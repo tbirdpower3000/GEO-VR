@@ -103,6 +103,21 @@ then the command while a blue Listening sign shows in the viewer), so talk near 
 word, or clear it to turn it off, in Settings under Pick and move. The phone's own speech recogniser does the hearing;
 in Safari, what it hears may be sent to Apple to turn it into words. Checked in a desktop browser with typed-in words;
 not yet on a phone.
+**Version 0.8.7** asks less of the phone's graphics chip. The hand finder looks at every camera picture only while a
+hand is in view; with none it looks ten times a second (five after 30 s), so a raised hand is still found within a
+fraction of a second. If pictures keep coming late, for example when the phone is hot after a long time outdoors, each
+eye's picture is made a little smaller until the phone catches up, then given back. The report has a new Graphics chip
+line, and `node scripts/perf-bench.cjs` measures the same figures in a desktop browser. Checked in a desktop browser
+only; not yet on a phone.
+
+**Version 0.8.4** makes the game controller the main control. The start page and Settings have a **Control with**
+choice: **Controller** (the default) or **Hands**. With the controller, the hand finder and the camera stay off, which
+saves the phone's graphics chip and battery. A card in the viewer shows what each button does for 12 seconds at Start,
+and the controller's View button shows or hides it: A picks, B goes back to the table, the left stick walks (or slides
+the table), the right stick turns, the triggers zoom, X builds detail, Y goes to where you are, the D-pad steps through
+the places and turns, Menu stops. Where the browser can rumble the controller, a pick is felt in it. Hands keeps the
+pinch moves of 0.7.7. Checked in a desktop browser with a made-up controller; not yet on a phone, and whether Safari
+on the iPhone can rumble an Xbox controller is not yet known.
 
 To show it on a screen without a viewer, add `?mono=1` to the address for one picture, and drag to look round.
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.

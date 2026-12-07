@@ -38,8 +38,14 @@ server.listen(0, async () => {
     ok(s.lens && s.lens.ew > 0, 'each eye is fitted to the lenses');
     // (0.7.7) hand moves, on by default: the made-up hand pinches while it circles, so each pinch is a drag that turns
     // and zooms the table and moves nobody; with hand moves off, the same pinch stands you at full size
-    await p.waitForFunction(() => { const l = window.geoVR.last(); return l && l.handMoves && l.handMoves.drags >= 1 && (l.tableView.yaw !== 0 || l.tableView.zoom !== 1); }, null, { timeout: 12000 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
-    ok(s.mode === 'on the table' && s.handMoves && s.handMoves.drags >= 1 && (s.tableView.yaw !== 0 || s.tableView.zoom !== 1), 'hand moves: a pinch that moves turns or zooms the table and does not move you (' + (s.handMoves && s.handMoves.drags) + ' drags, ' + (s.handMoves && s.handMoves.palms) + ' open-hand backs, hand turned ' + (s.handMoves && s.handMoves.turned) + ', turned ' + s.tableView.yaw + ' degrees, zoom ' + s.tableView.zoom.toFixed(2) + ')');
+    // (0.8.5) the made-up hand's pinch can end before it has moved far enough to be a drag, on a slow machine most of
+    // all: then it is a short pinch, which picks and stands you at full size, and drags no longer turn a table. That is
+    // right, so the check goes back to the table each time it happens and waits (up to 40 s) for a drag that turns or
+    // zooms it; no move may come from anything but a short pinch.
+    await p.waitForFunction(() => { const l = window.geoVR.last(); if (!l || !l.handMoves) return false;
+      if (l.mode !== 'on the table' && window.__lastBack !== l.handMoves.taps) { window.__lastBack = l.handMoves.taps; window.geoVR.send({ cmd: 'table' }); }
+      return l.mode === 'on the table' && l.handMoves.drags >= 1 && (l.handMoves.turned !== 0 || l.handMoves.zoomed !== 1); }, null, { timeout: 40000, polling: 250 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
+    ok(s.mode === 'on the table' && s.handMoves && s.handMoves.drags >= 1 && (s.handMoves.turned !== 0 || s.handMoves.zoomed !== 1) && (s.moves || 0) <= s.handMoves.taps, 'hand moves: a pinch that moves turns or zooms the table and does not move you (' + (s.handMoves && s.handMoves.drags) + ' drags, ' + (s.handMoves && s.handMoves.palms) + ' open-hand backs, hand turned ' + (s.handMoves && s.handMoves.turned) + ', turned ' + s.tableView.yaw + ' degrees, zoom ' + s.tableView.zoom.toFixed(2) + ')');
     await p.evaluate(() => window.geoVR.send({ cmd: 'reset' })); await p.evaluate(() => window.geoVR.send({ ctl: { hand: false } }));
     await p.waitForFunction(() => { const l = window.geoVR.last(); return l && l.mode === 'standing at full size'; }, null, { timeout: 12000 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
     ok(s.mode === 'standing at full size' && s.moves >= 1, 'a pinch on the model stands you at full size (hand moves off)');
@@ -60,10 +66,25 @@ server.listen(0, async () => {
     // (0.7.1) the looks: each one chosen (waited for: the view reports once a second, slower on GitHub's machines) while standing, the view keeps drawing, and none throws
     const lk = []; for (const L of ['survey', 'dusk', 'plain', 'clear']) { await p.evaluate((l) => window.geoVR.setLook(l), L); await p.waitForFunction((l) => window.geoVR.last().look === l && window.geoVR.last().pictures > 0, L, { timeout: 10000 }).catch(() => {}); const q = await p.evaluate(() => window.geoVR.last()); lk.push(q.look + ':' + q.pictures); }
     ok(lk.every((x, i) => x.startsWith(['survey', 'dusk', 'plain', 'clear'][i] + ':') && +x.split(':')[1] > 0), 'every look can be chosen and the view keeps drawing (' + lk.join(', ') + ')');
+    // (0.8.7) the hand finder's pace: every picture while a hand is seen, ten looks a second at most while none is
+    const rate = async (ms) => { const a = await p.evaluate(() => [window.geoVR.handSent(), performance.now()]); await p.waitForTimeout(ms); const b2 = await p.evaluate(() => [window.geoVR.handSent(), performance.now()]); return (b2[0] - a[0]) / ((b2[1] - a[1]) / 1000); }; /* (pictures handed to the finder, counted on the page) */
+    const withHand = await rate(2500); await p.evaluate(() => window.geoVR.hand({ fakeOff: true })); await p.waitForTimeout(2500); const noHand = await rate(3000); await p.evaluate(() => window.geoVR.hand({ fakeOn: true }));
+    ok(withHand >= 15 && noHand >= 4 && noHand <= 12, 'the hand finder looks at every picture while a hand is seen, ten times a second at most while none is (' + withHand.toFixed(1) + ' and ' + noHand.toFixed(1) + ' looks a second)');
+    // (0.8.7) smooth before sharp: late pictures two seconds running make each eye's picture smaller; 20 clean seconds give it back
+    const ew0 = (await p.evaluate(() => window.geoVR.last().lens.ew));
+    await p.evaluate(() => window.geoVR.send({ eyesFeed: [[60, 10], [60, 10]] }));
+    await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.eyes && l.eyes.scale < 1 && l.lens.ew < e0; }, ew0, { timeout: 10000 }).catch(() => {}); let ey = await p.evaluate(() => window.geoVR.last());
+    const repEased = (await p.evaluate(() => window.geoVR.report())).match(/Graphics chip: .*/) || [''];
+    ok(/eased to 85% across (just now|for \d+ s) when pictures came late \(still eased at the end\)/.test(repEased[0]), 'a report made just after the eyes are made smaller says so (' + repEased[0] + ')');
+    const ewLow = ey.lens.ew; ok(ey.eyes.scale === 0.85 && ewLow < ew0 && Math.abs(ewLow / ew0 - 0.85) < 0.02, 'with pictures late two seconds running, each eye\'s picture is made smaller (' + ew0 + ' to ' + ewLow + ' across)');
+    await p.evaluate(() => window.geoVR.send({ eyesFeed: Array.from({ length: 20 }, () => [60, 0]) }));
+    await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.eyes && l.eyes.scale === 1 && l.lens.ew === e0; }, ew0, { timeout: 10000 }).catch(() => {}); ey = await p.evaluate(() => window.geoVR.last());
+    ok(ey.eyes.scale === 1 && ey.lens.ew === ew0, 'after 20 s with none late, the eyes get their size back (' + ey.lens.ew + ' across)');
     await p.evaluate(() => window.geoVR.look(0, -70)); await p.waitForTimeout(800);
     ok(errs.length === 0, 'nothing threw' + (errs.length ? ': ' + errs.join('; ') : ''));
     const rep = await p.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Pictures a second/.test(rep) && /Picks: \d+/.test(rep), 'Stop makes a report');
+    ok(/Graphics chip: \d+ draws and \d+ thousand triangles a picture; each eye \d+x\d+, eased to 85% across for \d+ s/.test(rep) && /\d+\.\d looks a second/.test(rep), 'the report gives the graphics chip\'s share, the eyes\' size and the hand finder\'s looks a second (' + (rep.match(/Graphics chip: .*/) || [''])[0] + ')');
     const man = await p.evaluate(async () => { const l = document.querySelector('link[rel=manifest]'); if (!l) return null; const r = await fetch(l.href); return r.ok ? (await r.json()).display : null; });
     ok(man === 'fullscreen' && await p.evaluate(() => document.getElementById('homeTip').hidden), 'the page can be added to the Home Screen for the whole screen (the tip shows only on an iPhone in Safari)');
     ok(/Detail on demand: \d+ patches built \(\d+ from US lidar, [1-9]\d* from standard tiles\)/.test(rep), 'the report says which source built each patch');
@@ -227,11 +248,16 @@ server.listen(0, async () => {
     // (0.5.0) the easier controls, on a plain screen (?mono=1) with no hand: zoom, turn, voice, rest, the stick, tilt
     const p4 = await b.newPage({ viewport: { width: 844, height: 390 } }); p4.on('pageerror', (e) => errs.push(e.message));
     if (process.env.THREE_DIR) await p4.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
-    await p4.addInitScript(() => { window.__pad = { id: 'Xbox Wireless Controller (test)', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.__pad]; try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoControls', JSON.stringify({ rest: true, restGround: false, tilt: true, voice: false, touch: true })); } catch (e) {} });
+    await p4.addInitScript(() => { window.__pad = { id: 'Xbox Wireless Controller (test)', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), vibrationActuator: { playEffect: (t, o) => { (window.__rumbles = window.__rumbles || []).push([t, o.strongMagnitude, o.weakMagnitude]); return Promise.resolve('complete'); } } }; navigator.getGamepads = () => [window.__pad]; try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoControls', JSON.stringify({ rest: true, restGround: false, tilt: true, voice: false, touch: true })); } catch (e) {} });
     await nws(p4, 'outside'); await p4.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&mono=1');
     await p4.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
     // waits are for the state, not a fixed time: GitHub's machines draw only about 10 pictures a second
     const until = (f, ms) => p4.waitForFunction(f, null, { timeout: ms || 10000 }).catch(() => {});
+    // (0.8.4) the controller is the default: the hand finder never starts, and the button card shows at Start
+    const cw = await p4.evaluate(() => ({ pressed: document.querySelector('.dock [data-cw="pad"]').getAttribute('aria-pressed'), hand: window.geoVR.handStats.delegate, ready: window.geoVR.handStats.ready }));
+    ok(cw.pressed === 'true' && cw.hand === 'not started' && !cw.ready, 'Control with: the controller is chosen by default, and the hand finder is not started (' + JSON.stringify(cw) + ')');
+    await until(() => window.geoVR.last().padCard && window.geoVR.last().padCard.on); s = await p4.evaluate(() => window.geoVR.last());
+    ok(s.padCard && s.padCard.on, 'the controller\'s button card shows in the viewer at Start');
     await p4.evaluate(() => window.geoVR.look(0, -32)); await until(() => window.geoVR.last().mode === 'on the table');
     await p4.evaluate(() => window.geoVR.send({ zoomBy: 2 })); await until(() => Math.abs(window.geoVR.last().tableView.zoom - 2) < 0.01);
     s = await p4.evaluate(() => window.geoVR.last());
@@ -274,12 +300,25 @@ server.listen(0, async () => {
     await btn(1); await p4.waitForTimeout(1200); s = await p4.evaluate(() => window.geoVR.last()); const padTable = s.mode === 'on the table';
     await p4.evaluate(() => window.geoVR.look(0, -32)); await p4.waitForTimeout(500); await btn(0); await p4.waitForTimeout(1500); s = await p4.evaluate(() => window.geoVR.last());
     ok(padTable && s.mode === 'standing at full size' && s.pickedBy.pad === 1, 'a game controller: B goes back to the table, A picks');
+    const rum = await p4.evaluate(() => window.__rumbles || []);
+    ok(rum.some((r) => r[0] === 'dual-rumble' && r[1] > 0.3) && rum.some((r) => r[1] === 0 && r[2] > 0), 'the controller rumbles: firmly when A moves you, lightly for B (' + JSON.stringify(rum) + ')');
+    // (its 12 s at Start may be over by now: each press of View turns it the other way)
+    const card0 = await p4.evaluate(() => window.geoVR.last().padCard.on); await btn(8); await p4.waitForFunction((c) => window.geoVR.last().padCard.on !== c, card0, { timeout: 10000 }).catch(() => {}); const card1 = await p4.evaluate(() => window.geoVR.last().padCard.on);
+    await btn(8); await p4.waitForFunction((c) => window.geoVR.last().padCard.on !== c, card1, { timeout: 10000 }).catch(() => {}); s = await p4.evaluate(() => window.geoVR.last());
+    ok(card1 !== card0 && s.padCard.on === card0, 'the View button hides and shows the button card (' + JSON.stringify([card0, card1, s.padCard]) + ')');
+    if (s.padCard.on) { await btn(8); await until(() => !window.geoVR.last().padCard.on); }
     const at4 = s.spot; await p4.evaluate(() => { window.__pad.axes = [0, -1, 0, 0]; }); await p4.waitForTimeout(700); await p4.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; }); await p4.waitForTimeout(1100);
     s = await p4.evaluate(() => window.geoVR.last());
     ok(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z) > 10, 'the controller\'s left stick walks you (' + Math.round(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z)) + ' m)');
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/Control with: the controller \(the hand finder off\); \d+ presses, button card shown \d+ times, \d+ rumbles/.test(rep4) && /Hand moves: off \(the controller is chosen\)/.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');
+    // choosing Hands on the start page starts the hand finder; choosing the controller again ends it, and it is kept
+    await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 5000); const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
+    await p4.click('.dock [data-cw="pad"]'); const back = await p4.evaluate(() => [window.geoVR.handStats.delegate, localStorage.getItem('geoControlWith'), document.querySelector('#ctlBox [data-cw="pad"]').getAttribute('aria-pressed')]);
+    ok(hd !== 'not started' && /^off/.test(back[0]) && back[1] === 'pad' && back[2] === 'true', 'Hands starts the hand finder; Controller ends it, and the choice is kept (' + JSON.stringify([hd, back]) + ')');
     ok(/Weather: outside the US for the middle of the place/.test(rep4), 'outside the US the weather says US only, with no error');
     ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
+    ok(/presses: B 1, A 1/.test(rep4) && /controller A 1/.test(rep4), 'the report counts each controller button, and A\'s picks apart from touches (' + (/controller on \([^)]*\)/.exec(rep4) || [''])[0] + ')');
     ok(/; 2 spoken commands/.test(rep4), /* (0.8.1: "Geo" ... "zoom in", then "Geo, go there"; "Geo" alone and talk without it are not commands) */ 'the controller\'s buttons are not counted as spoken commands (' + (/\d+ spoken commands/.exec(rep4) || ['none'])[0] + ')');
     ok(errs.length === 0, 'nothing threw with the easier controls' + (errs.length ? ': ' + errs.join('; ') : ''));
     // (0.7.5) the geology layer, on a plain screen: Macrostrat's tiles and its rock answer are made-up files (tests/fixtures)
@@ -295,14 +334,15 @@ server.listen(0, async () => {
     await p5.evaluate(() => window.geoVR.look(0, -32)); await p5.waitForTimeout(1500); s = await p5.evaluate(() => window.geoVR.last());
     ok(s.geology && s.geology.on && s.geology.tiles.asked >= 36 && s.geology.tiles.got === s.geology.tiles.asked && gtiles === s.geology.tiles.asked, 'geology on: the place is draped with map tiles (' + JSON.stringify(s.geology && s.geology.tiles) + ', ' + gtiles + ' fetched)');
     // at your feet, the pinch panel cycles moves you > builds detail > names the rock
-    const panel = async () => { for (const yaw of [-22, -12, 0]) { await p5.evaluate((y) => window.geoVR.look(y, -70), yaw); await p5.waitForTimeout(400); await p5.evaluate((y) => window.geoVR.look(y, -52), yaw); await p5.waitForTimeout(500);
-      const was = await p5.evaluate(() => JSON.stringify([window.geoVR.last().detail.on, window.geoVR.last().geology.rockMode])); await p5.evaluate(() => window.geoVR.tap()); await p5.waitForTimeout(1300);
-      const now = await p5.evaluate(() => JSON.stringify([window.geoVR.last().detail.on, window.geoVR.last().geology.rockMode])); if (was !== now) return true; } return false; };
+    const panel = async () => { for (const yaw of [-22, -12, 0]) { await p5.evaluate((y) => window.geoVR.look(y, -70), yaw); await p5.waitForTimeout(900); await p5.evaluate((y) => window.geoVR.look(y, -52), yaw); await p5.waitForTimeout(1000);
+      const was = await p5.evaluate(() => JSON.stringify([window.geoVR.last().detail.on, window.geoVR.last().geology.rockMode])); await p5.evaluate(() => window.geoVR.tap());
+      /* (waits for the change itself, not a fixed time: GitHub's machine draws about 10 pictures a second) */
+      if (await p5.waitForFunction((w) => JSON.stringify([window.geoVR.last().detail.on, window.geoVR.last().geology.rockMode]) !== w, was, { timeout: 6000 }).then(() => true, () => false)) return true; } return false; };
     const toDetail = await panel(); s = await p5.evaluate(() => window.geoVR.last());
     ok(toDetail && s.detail.on && s.mode === 'on the table', 'the pinch panel goes to "builds detail"');
     // a detail patch with geology on is draped too (its map tiles come one zoom finer, held to the layer's finest zoom)
     const before = s.geology.tiles.asked; await p5.evaluate(() => window.geoVR.look(0, -40)); await p5.waitForTimeout(900); await p5.evaluate(() => window.geoVR.tap());
-    await p5.waitForFunction(() => window.geoVR.last().detail.built >= 1 || window.geoVR.last().detail.err, null, { timeout: 15000 }); await p5.waitForTimeout(1200); s = await p5.evaluate(() => window.geoVR.last());
+    await p5.waitForFunction(() => window.geoVR.last().detail.built >= 1 || window.geoVR.last().detail.err, null, { timeout: 30000 }).catch(() => {}); await p5.waitForTimeout(1200); s = await p5.evaluate(() => window.geoVR.last());
     ok(s.detail.built >= 1 && s.geology.tiles.asked > before && s.geology.tiles.got === s.geology.tiles.asked, 'a detail patch with geology on is draped too (' + (s.geology.tiles.asked - before) + ' more map tiles, ' + s.geology.tiles.got + ' of ' + s.geology.tiles.asked + ' drawn)');
     const toRock = await panel(); s = await p5.evaluate(() => window.geoVR.last());
     ok(toRock && s.geology.rockMode && !s.detail.on, 'the pinch panel then reaches "names the rock"');
@@ -437,6 +477,17 @@ server.listen(0, async () => {
     const m8 = /this run (\d+) tiles from saved packs, (\d+) from the network/.exec(rep8), noSw = await p8.evaluate(() => !navigator.serviceWorker.controller);
     ok(noSw && s.imagery.tiles.got === s.imagery.tiles.asked && s.geology.tiles.got === s.geology.tiles.asked && s.geology.tiles.asked >= 36 && m8 && +m8[1] > 70 && +m8[2] === 0 && cutOff === 0, 'with no service worker (the app) and no signal the place still drapes from the saved pack (photos ' + s.imagery.tiles.got + ' of ' + s.imagery.tiles.asked + '; ' + (/Offline: [^\n]*/.exec(rep8) || [''])[0] + ')');
     await p8.close(); offNet = false;
+    // with no connection at all, the folder's own address (as people open the site) still opens from the saved copy
+    await p7.goto(base); await p7.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 }).catch(() => {});
+    await cx.setOffline(true); const folderOk = await p7.goto('http://localhost:' + port + '/').then(() => p7.waitForSelector('#openSettings', { timeout: 10000 })).then(() => true, () => false); await cx.setOffline(false);
+    ok(folderOk, 'with no connection the site\'s folder address opens from the saved copy');
+    // a full store stops the save, takes back what it added and says so (Cache.put made to fail as a full phone does)
+    const fullP = await p7.evaluate(async () => { const m = await import('/src/packs.js'), before = m.listPacks().length, put = Cache.prototype.put, pl = { key: 'here', fix: { lat: 10, lon: 10 } }, want = m.planPack(pl, { layers: [], detailKm: 0 }).urls; let n = 0;
+      Cache.prototype.put = function (...a) { if (++n > 3) return Promise.reject(new DOMException('full', 'QuotaExceededError')); return put.apply(this, a); };
+      let name = ''; try { await m.savePack(pl, { layers: [], detailKm: 0 }); } catch (e) { name = e.name; } finally { Cache.prototype.put = put; }
+      const c = await caches.open('geo-tiles'); let left = 0; for (const u of want) if (await c.match(u)) left++;
+      return { name, before, after: m.listPacks().length, left, tiles: want.length }; });
+    ok(fullP.name === 'QuotaExceededError' && fullP.after === fullP.before && fullP.left === 0, 'a full phone stops the save, keeps no half pack and reports it (' + JSON.stringify(fullP) + ')');
     // delete: the pack's tiles go
     await p7.goto(base); await p7.waitForSelector('#openSettings'); await p7.click('#openSettings'); await p7.waitForSelector('#offList .saved button');
     await p7.click('#offList .saved button'); await p7.waitForFunction(() => document.getElementById('offList').hidden, null, { timeout: 10000 });

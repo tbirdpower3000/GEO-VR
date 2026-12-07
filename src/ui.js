@@ -195,7 +195,7 @@ const offOpts = () => ({ layers: Object.entries(offLayers).filter(([, id]) => $(
 const day = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 function offWarn(t) { $('offWarn').textContent = t || ''; $('offWarn').hidden = !t; }
 async function offRefresh() {
-  const ok = supported(); $('offOld').hidden = ok; $('offMain').hidden = !ok; if (!ok) { $('offList').hidden = true; return; }
+  const ok = supported(); if (!ok) $('offOldText').textContent = window.Capacitor ? 'Saving maps for offline is not available in this version of the app. It works in Safari.' : 'Saving maps for offline needs a newer browser than this one.'; $('offOld').hidden = ok; $('offMain').hidden = !ok; if (!ok) { $('offList').hidden = true; return; }
   if (!off.touched) { let g = {}; try { g = JSON.parse(store.get('geoLayers') || '{}') || {}; } catch (e) {} for (const [k, id] of Object.entries(offLayers)) $(id).checked = !!g[k]; }
   const pl = offPlace(); $('offPlace').textContent = pl.name; $('offSave').disabled = !!off.run; $('offSave').textContent = off.run ? 'Saving...' : 'Save for offline';
   if (!off.run) {
@@ -218,7 +218,7 @@ $('offSave').onclick = async () => {
   try { res = await savePack(pl, offOpts(), (p) => { $('offFill').style.width = (p.total ? Math.round((100 * p.done) / p.total) : 100) + '%'; $('offProgText').textContent = p.done + ' of ' + p.total + ' tiles' + (p.failed ? ', ' + p.failed + ' did not save' : ''); }, ac.signal); }
   catch (e) { bad = (e && e.message) || 'it failed'; }
   off.run = null; $('offProg').hidden = true; await offRefresh();
-  if (bad) offWarn('Could not save: ' + bad + (/quota|storage/i.test(bad) ? '. The phone has no room left for it.' : ''));
+  if (bad) offWarn(/quota|storage|full/i.test(bad) ? 'No room left on the phone for this place. Try a smaller detail size, fewer layers, or delete a saved place.' : 'Could not save: ' + bad);
   else if (res && res.failed) offWarn(res.failed + ' tiles did not save (no signal, or no map there). The rest are saved.');
 };
 $('offStop').onclick = () => { if (off.run) off.run.abort(); };
