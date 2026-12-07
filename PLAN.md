@@ -200,3 +200,7 @@ Decided along the way:
   developer account key or an unproven Safari port, so it waits; native iPhone speech waits for the app builds.
   Measured by: how often "Geo" is heard when said (the report's "heard N times" against the times said), commands
   run by talk that did not start with Geo (should be none), and pictures a second and worst gap with Voice on.
+- 0.8.2, the picture's look in Settings: a "Picture" group of four tiles (Clear day, the default; Dusk; Survey lines;
+  Plain) that calls the same setLook as the L key and keeps the choice as geoLook; the chosen one has the blue rim and
+  tick, and it is marked again whenever Settings opens, in case the viewer or the L key changed it. The sticky
+  Settings title is now solid enough that tiles scrolling under it do not show through. Not tried on a phone.
