@@ -73,3 +73,12 @@ Decided along the way:
   words larger (54 and 38 pixels on a 512 one), the floating line wraps instead of squeezing and sits where you look,
   the ring is thicker, the hand is glacier blue and flashes amber on a pinch, and the speed figures show only when
   Settings asks. Not yet tried on the phone.
+- 0.6.4, send to a computer (the owner, 7 Dec 2026: "stream my phone data to a computer", then "so my RTX 3060 could
+  help build better maps", "an option but not a requirement"): pc.html on the computer shows a 6-letter code; the
+  phone links from Settings (or by the QR code) and sends its head, GPS, compass, barometer, hand and speed figures
+  straight to the computer (WebRTC; the relay sees only scrambled notes). The computer shows them live, records a
+  .jsonl file and plays it back; it can send to the phone (a note now). The phone never waits for the link and
+  carries on alone if it drops. docs/STREAM.md has the file format and phase 2 (the computer's graphics card builds
+  finer ground, then fuses LiDAR, then an optional native helper). Measured by: on the phone, linked to the computer
+  on home Wi-Fi, the report's pictures a second and late share against an unlinked run, and the Computer link line
+  (readings sent, dropped, round trip).

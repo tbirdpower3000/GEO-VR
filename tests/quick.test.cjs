@@ -115,6 +115,38 @@ server.listen(0, async () => {
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
     ok(errs.length === 0, 'nothing threw with the easier controls' + (errs.length ? ': ' + errs.join('; ') : ''));
+    // (0.6.4) send to a computer: the phone and pc.html in two tabs, linked by a code (notes swapped between the tabs, not a relay)
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+    if (process.env.THREE_DIR) await ctx.route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    await ctx.route(/qrcode-generator/, (rt) => rt.abort());
+    const pc = await ctx.newPage(); pc.on('pageerror', (e) => errs.push('pc.html: ' + e.message));
+    await pc.goto('http://localhost:' + port + '/pc.html?relay=local&code=TEST23');
+    const ph = await ctx.newPage(); ph.on('pageerror', (e) => errs.push(e.message)); await ph.setViewportSize({ width: 844, height: 390 });
+    await ph.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&fakehand=1&relay=local&link=TEST23&geo=46.2,-122.2,1500');
+    await pc.waitForFunction(() => window.geoPC.state().kinds.stats >= 2 && window.geoPC.state().kinds.head > 20, null, { timeout: 30000 }).catch(() => {});
+    let S5 = await pc.evaluate(() => window.geoPC.state());
+    ok(S5.kinds.head > 20 && S5.kinds.stats >= 2 && S5.kinds.info === 1, 'the computer\'s page gets the phone\'s head, figures and details (' + JSON.stringify(S5.kinds) + ')');
+    ok(S5.path.length >= 1 && S5.pos && Math.abs(S5.pos.e) < 1, 'the GPS shows as metres from the first fix');
+    await pc.evaluate(() => document.getElementById('rec').click()); await pc.waitForTimeout(1500);
+    const recLines = await pc.evaluate(() => window.geoPC.rec()); await pc.evaluate(() => { window.__dl = 0; });
+    ok(recLines.length > 20 && JSON.parse(recLines[0]).format === 'geo-vr-stream' && recLines.slice(1).every((l) => { const m = JSON.parse(l); return typeof m.t === 'number' && typeof m.k === 'string'; }), 'a recording is one reading a line, each with its time and kind (' + recLines.length + ' lines)');
+    const [dl] = await Promise.all([pc.waitForEvent('download', { timeout: 5000 }).catch(() => null), pc.evaluate(() => document.getElementById('rec').click())]);
+    ok(dl && /^geo-vr-.*\.jsonl$/.test(dl.suggestedFilename()), 'Stop and save gives a .jsonl file (' + (dl && dl.suggestedFilename()) + ')');
+    await pc.evaluate(() => window.geoPC.sendNote('hello from the computer')); await ph.waitForTimeout(2500);
+    const live5 = await ph.evaluate(() => document.getElementById('live').textContent);
+    await pc.waitForFunction(() => document.getElementById('tRtt').textContent !== '-', null, { timeout: 6000 }).catch(() => {});
+    const rep5 = await ph.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/From the computer: hello from the computer/.test(live5) || /1 notes from the computer/.test(rep5), 'the computer can send to the phone (a note)');
+    ok(/Computer link: linked; \d+ readings sent/.test(rep5) && /round trip \d+ ms/.test(rep5), 'the report has the link line (' + (/Computer link: [^\n]*/.exec(rep5) || [''])[0] + ')');
+    await pc.waitForFunction(() => !document.getElementById('reportBox').hidden, null, { timeout: 5000 }).catch(() => {});
+    ok(await pc.evaluate(() => /Pictures a second/.test(document.getElementById('report').textContent)), 'the phone\'s report arrives on the computer at Stop');
+    const pcText = await pc.evaluate(() => document.body.innerText);
+    ok(!/46\.\d{3}|122\.\d{3}/.test(pcText), 'the computer\'s page shows no latitude or longitude');
+    const rows = recLines.slice(1).map((l) => JSON.parse(l)); await pc.evaluate((rows) => window.geoPC.play(rows), rows); await pc.waitForTimeout(2500);
+    ok(/played to the end|of \d+ s/.test(await pc.evaluate(() => document.getElementById('playText').textContent)), 'a recording plays back on the computer\'s page');
+    await ph.close(); await pc.waitForTimeout(1500);
+    ok(errs.length === 0, 'nothing threw with the computer linked, or when the phone went away' + (errs.length ? ': ' + errs.join('; ') : ''));
+    await ctx.close();
   } catch (e) { ok(false, 'the check ran to its end: ' + e.message); }
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 });

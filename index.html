@@ -146,6 +146,7 @@
     <div class="chips" role="status" aria-live="polite">
       <span class="chip wait" id="handNote">Getting hand pinch ready</span>
       <span class="chip on" id="lensChip">Cardboard lenses</span>
+      <span class="chip wait" id="linkChip" hidden>Looking for computer</span>
     </div>
 
     <div id="out" hidden>
@@ -192,11 +193,21 @@
       </div>
       <div class="hint" style="padding-left: 4px">On a computer: drag to look, click or Space to pick, arrows or W A S D to walk, + and - to zoom, Q and E to turn.</div>
     </div>
+    <div style="display: flex; flex-direction: column; gap: 8px" id="linkBox">
+      <div class="label">Send to a computer</div>
+      <div class="group">
+        <div style="display: flex; flex-direction: column; gap: 10px"><span>Optional. On the computer, open <b>pc.html</b> beside this page (Settings, About has the link) and type its 6-letter code here.<small class="hint" style="display: block; margin-top: 4px">The computer shows your head, position and figures live and can record them. GEO-VR works the same without it.</small></span>
+          <div style="display: flex; gap: 8px"><input id="linkCode" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="The computer's code" style="flex: 1; min-width: 0; height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--ground); color: var(--text); font: 600 20px var(--head); letter-spacing: 4px; text-transform: uppercase; padding: 0 12px" /><button id="linkGo" style="min-height: 48px; padding: 0 18px; border-radius: 12px; background: #2e3b44; color: var(--text); font-weight: 600; font-size: 15px">Link</button></div>
+          <span class="hint" id="linkState" role="status" aria-live="polite">Not linked</span></div>
+      </div>
+      <div class="hint" style="padding-left: 4px">Both on the same Wi-Fi. What is sent goes straight to your computer, scrambled; it is not kept anywhere else.</div>
+    </div>
     <div style="display: flex; flex-direction: column; gap: 8px">
       <div class="label">About</div>
       <div class="group">
         <a href="#" id="introAgain">Show the first-run steps again</a>
         <a href="demo/">The terrain demo on a flat screen</a>
+        <a href="pc.html">The computer's page (open it on the computer)</a>
         <a href="https://github.com/tbirdpower3000/GEO-VR">Source and plan</a>
         <div class="between"><span>Version</span><span id="ver2" style="color: var(--muted)"></span></div>
       </div>
