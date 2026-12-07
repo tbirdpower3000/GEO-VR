@@ -4,12 +4,16 @@
 # replaces the file on the "iphone-app" release, the one place to download it from.
 name: iPhone app
 
+# GitHub's Mac machines are few (about 5 at once on this account), and every branch push used to start two Mac builds
+# (its push and its pull request), so main's build, the one that goes on the phone, waited behind them. Now the Mac
+# builds main, and a pull request only when it changes the app's own native part. A pull request that changes only the
+# page is checked on Linux instead (app-copy.yml): the page copy into the app, where a new CDN script would stop the build.
 on:
   push:
-    branches: [main, 'claude/**']
-    paths: ['app/**', 'src/**', 'wasm/**', 'demo/**', 'index.html', '.github/workflows/ios-app.yml']
+    branches: [main]
+    paths: ['app/**', 'src/**', 'wasm/**', 'demo/**', 'index.html', 'rock.html', '.github/workflows/ios-app.yml']
   pull_request:
-    paths: ['app/**', 'src/**', 'wasm/**', 'demo/**', 'index.html', '.github/workflows/ios-app.yml']
+    paths: ['app/**', '.github/workflows/ios-app.yml']
   workflow_dispatch:
 
 # Read only by default: the build (which runs npm and the page copy, also for pull requests) cannot change the
@@ -17,9 +21,12 @@ on:
 permissions:
   contents: read
 
+# On a branch, a newer push cancels the build in progress. On main it does not: merges come every few minutes, and
+# cancelling would mean main's build (the one that goes on the release) might never finish. A build of main always
+# runs to its end; while it runs, only the newest waiting push is kept, and it builds next.
 concurrency:
   group: ios-app-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
