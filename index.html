@@ -94,6 +94,9 @@
   .btn2:active { background: var(--fill); transition: none; }
   #copy::before { content: ''; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--copyIcon) center / contain no-repeat; mask: var(--copyIcon) center / contain no-repeat; }
   #copy { --copyIcon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='8' width='14' height='14' rx='2'/%3E%3Cpath d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'/%3E%3C/svg%3E"); }
+  #share::before { content: ''; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--shareIcon) center / contain no-repeat; mask: var(--shareIcon) center / contain no-repeat; }
+  #share { --shareIcon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12'/%3E%3Cpath d='m7 8 5-5 5 5'/%3E%3Cpath d='M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7'/%3E%3C/svg%3E"); }
+  .outBtns { display: flex; gap: 8px; flex-wrap: wrap; }
   #out details { border-top: 1px solid var(--sep); margin: 0 -16px -16px; }
   #out summary { list-style: none; min-height: 48px; padding: 0 12px 0 16px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
   #out summary::-webkit-details-marker { display: none; }
@@ -420,7 +423,7 @@
       <div class="card">
         <div><b id="outPlace">Last run</b><p class="fn" id="outSum"></p></div>
         <dl class="stats" id="outStats" hidden></dl>
-        <div><button class="btn2" id="copy">Copy report</button></div>
+        <div class="outBtns"><button class="btn2" id="copy">Copy report</button><button class="btn2" id="share" hidden>Share</button></div>
         <details><summary>Details <svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary><textarea id="txt" readonly aria-label="Report"></textarea></details>
       </div>
     </section>

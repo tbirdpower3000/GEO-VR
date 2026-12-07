@@ -167,9 +167,9 @@ $('howTo').onclick = () => intro(0);
 if (!AUTO && !store.get('geoIntro')) intro(0);
 
 // ---------- after a run: the place, how long, how smooth; the full report folded away ----------
-new MutationObserver(() => { if ($('out').hidden) return; const t = $('txt').value, secs = (t.match(/, (\d+) s\n/) || [])[1], fps = (t.match(/Pictures a second: ([\d.]+)/) || [])[1];
+new MutationObserver(() => { if ($('out').hidden) return; const t = $('txt').value, secs = (t.match(/, (\d+) s\n/) || [])[1], fps = (t.match(/Pictures a second: ([\d.]+)/) || [])[1], how = (t.match(/In short: (smooth|mostly smooth|not smooth)/) || [])[1];
   $('outPlace').textContent = $('site').value === 'here' ? 'Where I am' : nameOf($('site').value).name;
-  $('outSum').textContent = [secs ? secs + ' s' : '', fps ? Math.round(fps) + ' pictures a second' : ''].filter(Boolean).join(' · ');
+  $('outSum').textContent = [secs ? secs + ' s' : '', fps ? Math.round(fps) + ' pictures a second' : '', how || ''].filter(Boolean).join(' · ');
   const st = [[ICON.timer, 'Time', secs ? secs + ' s' : ''], [ICON.gauge, 'Speed', fps ? Math.round(fps) + ' /s' : '']].filter((x) => x[2]);
   $('outStats').innerHTML = st.map(([d, l, v]) => '<div><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg><dt>' + l + '</dt><dd>' + v + '</dd></div>').join(''); $('outStats').hidden = !st.length;
   startReady(); }).observe($('out'), { attributes: true, attributeFilter: ['hidden'] });
