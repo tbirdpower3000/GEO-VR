@@ -48,7 +48,14 @@ with a made-up controller; not yet on a phone.
 **Version 0.6.1** turns on VR Portal's head prediction (its Rust part, already shipped here for the hand): each picture
 is drawn for where your head will be 25 ms on, when it reaches the screen. Add `?nopredict=1` to compare without it.
 
-**Version 0.7.1** adds an earthquake layer, switched on or off under Settings, Map layers. The earthquakes of the
+**Version 0.7.1** adds looks, chosen at your feet (the "Look" panel: each pick, the next; not in a LiDAR scan, which keeps its dark room) or with the L key: **Clear day**
+(the first look: a daylight sky, blue haze that thickens with distance, smoothed edges, a fine grain on the ground near
+you), **Dusk** (VR Portal's Sky colours round the table and over the land, with sharp stars, the land in cool moonlight),
+**Survey lines** (Clear day with height lines every 100 m, heavier every 500 m) and **Plain** (as before). Every look
+but Plain draws each eye with 4 samples a pixel. All four share one terrain shader and one sky shader (src/looks.js),
+so changing look does not pause the view. Screenshots in a desktop browser only; the cost on the phone is not yet measured.
+
+**Version 0.7.2** adds an earthquake layer, switched on or off under Settings, Map layers. The earthquakes of the
 last 30 days inside the place in view, magnitude 1.5 and up, come from the US Geological Survey's earthquake catalogue
 (public domain, free, no key). Each is drawn where it started: a ring on the ground above it (the epicentre), a dot at
 its true depth below (the focus), seen through the ground, and a line between them. Size goes with magnitude; colour
