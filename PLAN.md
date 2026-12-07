@@ -152,7 +152,18 @@ Decided along the way:
   Settings under Map layers (one saved object, geoLayers, shared with the geology and photo layers). Magnitude 1.5, not
   2.5: a place is only 20 to 30 km across, and at 2.5 most places show nothing in a month. Measured by: whether the
   dots and their details can be picked in the viewer, and the frame figures with the layer on and off.
-- 0.7.5, send to a computer (the owner, 7 Dec 2026: "stream my phone data to a computer", then "so my RTX 3060 could
+- 0.7.5, geology layer (the owner asked, 7 Dec 2026, to go ahead on the planned open data): Settings has a Map layers
+  section; Geology draws Macrostrat's rock map over the ground, on the place (one map zoom finer than its relief) and on
+  each detail patch, all fetched and drawn in the tile thread (src/layers.js lists the layers, so an aerial photo is one
+  more entry). A layer that does not load is skipped and counted, never a failed build. Switching a layer redoes the
+  picture of the place and of each patch where you stand; nothing else moves. At your feet the pinch cycles moves you,
+  builds detail, names the rock (only with geology on): the pick asks Macrostrat's API for the unit at that spot and shows
+  its name, age and main rock kind, and the same is shown after a move; "what rock" does it by voice. The credit shows in
+  the Settings row and once as a hint. Unverified: Macrostrat's hosts were unreachable from the cloud, so the tiles' finest
+  zoom (14 is a guess, a setting in the entry), whether faults show in the carto tiles, CORS, and the API's answer shape
+  (field names, the rock-kind text) are unchecked, and the checks use made-up tiles and a made-up answer. Not tried on a
+  phone.
+- 0.7.6, send to a computer (the owner, 7 Dec 2026: "stream my phone data to a computer", then "so my RTX 3060 could
   help build better maps", "an option but not a requirement"): pc.html on the computer shows a 6-letter code; the
   phone links from Settings (or by the QR code) and sends its head, GPS, compass, barometer, hand and speed figures
   straight to the computer (WebRTC; the relay sees only scrambled notes). The computer shows them live, records a

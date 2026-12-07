@@ -15,6 +15,7 @@ async function build(job) {
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const fx = i * st, fz = j * st, a = Math.min(N - 2, fx | 0), b = Math.min(N - 2, fz | 0), u = fx - a, v = fz - b;
     grid[j * M + i] = hN[b * N + a] * (1 - u) * (1 - v) + hN[b * N + a + 1] * u * (1 - v) + hN[(b + 1) * N + a] * (1 - u) * v + hN[(b + 1) * N + a + 1] * u * v - base; }
   const bands = job.loHi || { lo, hi }, img = colourise(hN, N, job.sizeM / N, bands.lo, bands.hi);
+  if (job.drape && job.drape.length) { const d = await drape(job.drape, img, N); return { N: d.S, grid, img: d.img, lo, hi, drapeStats: d.stats }; }
   return { N, grid, img, lo, hi };
 }
 
@@ -46,6 +47,26 @@ async function lidarHeights(job) {
   if (bad > hN.length * 0.01 || lo > hi) throw new Error('No US lidar here');
   if (bad) for (let q = 0; q < hN.length; q++) if (gone(hN[q])) hN[q] = lo;
   return { hN, N, lo, hi };
+}
+
+// (0.7.5) map layers laid on the relief picture: the relief is drawn into a picture S across (S = the finest layer's, never
+// smaller than the relief), then each layer's tiles on top at its strength. A tile that does not come (or is not a
+// picture) is skipped and counted: it never fails the build. The heights are not touched. Returns the new picture, S and
+// the counts { asked, got, failed, ms, err }.
+async function drape(layers, relief, N) {
+  const t0 = performance.now(); let S = N; for (const L of layers) S = Math.max(S, L.S);
+  const c = new OffscreenCanvas(S, S), g = c.getContext('2d'), rc = new OffscreenCanvas(N, N);
+  rc.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(relief.buffer, relief.byteOffset, relief.length), N, N), 0, 0);
+  g.imageSmoothingQuality = 'high'; g.drawImage(rc, 0, 0, S, S);
+  const stats = { asked: 0, got: 0, failed: 0, ms: 0, err: '' };
+  for (const L of layers) { const k = S / L.S;
+    const got = await Promise.all(L.tiles.map(async ([url, dx, dy, dw, dh]) => { stats.asked++; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);
+      try { const r = await fetch(url, { signal: ac.signal }); if (!r.ok) throw new Error('a map tile could not load (' + r.status + ')'); const bl = await r.blob(); clearTimeout(tm); return [await createImageBitmap(bl), dx, dy, dw, dh]; }
+      catch (e) { clearTimeout(tm); stats.failed++; if (!stats.err) stats.err = e && e.name === 'AbortError' ? 'a map tile did not come in 10 s' : (e && e.message) || 'a map tile failed'; return null; } }));
+    g.globalAlpha = L.alpha; g.globalCompositeOperation = L.mode === 'multiply' ? 'multiply' : 'source-over';
+    for (const t of got) if (t) { g.drawImage(t[0], t[1] * k, t[2] * k, t[3] * k + 0.5, t[4] * k + 0.5); t[0].close(); stats.got++; } } /* (+0.5: no hairline between tiles) */
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; stats.ms = performance.now() - t0;
+  return { S, img: new Uint8Array(g.getImageData(0, 0, S, S).data.buffer), stats };
 }
 
 // (0.6.1, after the review) the same colours as before, about six times faster: the height bands are looked up in a

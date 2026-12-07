@@ -77,7 +77,14 @@ no signal. The report's Quakes line says how many were shown and the largest, ne
 browser against a made-up USGS answer (the cloud test machine cannot reach USGS); not yet on a phone, and the
 aftershock forecast's layout has not been checked against a real one.
 
-**Version 0.7.5** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
+**Version 0.7.5** adds a geology layer: under Settings, Map layers, switch Geology on and the rock map is laid over the
+ground, on the place and on each detail patch. At your feet, "Pinch: moves you" then "Pinch: builds detail" then (with
+geology on) "Pinch: names the rock"; a pinch on the ground then shows the rock unit's name, its age and its main rock
+kind, and saying "what rock" does the same where the ring is. Not yet tried on a phone; it has been checked in a desktop
+browser only, with made-up map tiles and a made-up answer, because the map service could not be reached from where it
+was built.
+
+**Version 0.7.6** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
 the phone's Settings (or scan its QR code), and the computer shows the phone's head, position, compass, barometer,
 hand and speed figures live, records them to a file, and plays recordings back. The phone works the same without it.
 See [docs/STREAM.md](docs/STREAM.md) for how it works, what is private, the file format, and the plan for the
@@ -106,6 +113,11 @@ round you into a coloured mesh. A finished scan is saved on the phone as a true-
 simplifies it to within 5 mm), and a pinch on a face of a scan on the table reads its strike and dip against true
 north, kept with the scan. See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
 LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a made-up ARKit.
+
+## Map data
+
+- Elevation: Terrain Tiles on AWS (Mapzen, USGS, SRTM and others), https://registry.opendata.aws/terrain-tiles/
+- Geology: Macrostrat (CC BY 4.0) and the maps it draws on, https://macrostrat.org
 
 ## Related work
 
