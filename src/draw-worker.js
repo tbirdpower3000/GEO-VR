@@ -17,6 +17,17 @@ const head = new THREE.Quaternion();
 // (ARKit finding its place again) is left out.
 const arPos = new THREE.Vector3(), arBase = new THREE.Vector3(), arOff = new THREE.Vector3(), arPrev = new THREE.Vector3(); let arOn = false, arJumps = 0, arTrack = '', arkit = null;
 function rebase() { arBase.copy(arPos); }
+// (0.6.1, after the review) the head, guessed ahead: a reading of the motion sensor is a little old by the time its
+// picture reaches the screen, so VR Portal's Rust part (wasm/portal_core.wasm, the same copy the hand thread uses) keeps
+// the last readings, works out how fast and about which axis the head is turning, and gives the turn as it will be 25 ms
+// on, as VR Portal's view does (VR-Portal-WebGpu/src/draw-worker.js). Without it (or with ?nopredict=1) the last
+// reading is drawn as before.
+let core = null, coreOut = null, predictOn = true, predictUsed = 0, predictFrames = 0; const LEAD_MS = 25, predicted = new THREE.Quaternion(), fwdH = new THREE.Vector3();
+const abs = () => performance.timeOrigin + performance.now(); /* (the page's clock: its readings carry their time on it) */
+fetch(new URL('../wasm/portal_core.wasm', import.meta.url)).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, {})).then(({ instance }) => { core = instance.exports; coreOut = new Float64Array(core.memory.buffer, core.out_ptr(), 4); }, () => { core = null; });
+function headNow() { predictFrames++;
+  if (predictOn && core && core.head_at(abs() + LEAD_MS)) { if (coreOut.buffer !== core.memory.buffer) coreOut = new Float64Array(core.memory.buffer, core.out_ptr(), 4); predicted.set(coreOut[0], coreOut[1], coreOut[2], coreOut[3]); predictUsed++; }
+  else predicted.copy(head); return predicted; }
 // what the view last started doing, so a late picture can be put down to it in the report
 let lastEvent = { what: '', t: -1e9 }; const note = (what) => { lastEvent = { what, t: performance.now() }; };
 
@@ -475,11 +486,11 @@ function draw(now) {
   if (last) { const gap = now - last; pictures++; if (gap > 25) late++; if (gap > worst) { worst = gap; worstWhy = gap > 100 ? (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started') : ''; }
     if (gap > 100 && performance.now() - runT0 > 2000) { gaps.push({ ms: Math.round(gap), at: Math.round((performance.now() - runT0) / 1000), why: worstWhy || (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started'), end: Date.now(), page: null }); gaps.sort((a, b) => b.ms - a.ms); gaps.length = Math.min(gaps.length, 3); } } last = now;
   const t0 = performance.now(); settle(last ? Math.min(0.1, (now - prevNow) / 1000) : 0); prevNow = now;
-  cam.quaternion.copy(head); arFollow(); if (mode === 'scan') scanG.position.copy(arBase).negate(); cam.updateMatrixWorld();
+  cam.quaternion.copy(headNow()); arFollow(); if (mode === 'scan') scanG.position.copy(arBase).negate(); cam.updateMatrixWorld();
   // what the ring is on
   rayO.setFromMatrixPosition(cam.matrixWorld); rayD.set(0, 0, -1).applyQuaternion(cam.quaternion);
   const pitch = Math.asin(Math.max(-1, Math.min(1, rayD.y))) / D;
-  if (!menuOn && pitch < -50 && mode !== 'scan') { menuOn = true; note('showing the places at your feet'); menuYaw = Math.atan2(-rayD.x, -rayD.z) / D; placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
+  if (!menuOn && pitch < -50 && mode !== 'scan') { menuOn = true; note('showing the places at your feet'); fwdH.set(0, 0, -1).applyQuaternion(head); menuYaw = Math.atan2(-fwdH.x, -fwdH.z) / D; /* (from the last reading, not the guess ahead: a fast nod down must not swing the menu round) */ placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
   menu.visible = menuOn && ready;
   aimedPanel = panelHit(); for (const p of panels) { const lit = p === aimedPanel; if (p.userData.lit !== lit) { p.userData.lit = lit; p.userData.draw(lit); } }
   aimed = aimedPanel || mode === 'scan' || mode === 'model' ? null : groundHit();
@@ -493,7 +504,7 @@ function draw(now) {
   if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr }, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr }, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -527,7 +538,9 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.cam) { if (m.cam.w && m.cam.h) picAspect = Math.min(m.cam.w, m.cam.h) / Math.max(m.cam.w, m.cam.h); if (m.cam.across) camAcross = m.cam.across; }
     if (m.size && m.size.rot != null) rot = m.size.rot;
     if (m.lens) { Object.assign(lens, m.lens); if (mono) lens.on = false; lens.key = ''; }
-    if (m.head) head.fromArray(m.head);
+    if (m.headReset && core) core.head_reset(); /* (straight ahead set afresh: the earlier readings forgotten) */
+    if (m.predict != null) predictOn = !!m.predict;
+    if (m.head) { head.fromArray(m.head); if (core && m.t) core.head_push(m.t, m.head[0], m.head[1], m.head[2], m.head[3]); }
     if (m.tap) pick(m.by || 'tap');
     if (m.ctl) Object.assign(ctl, m.ctl);
     if (m.cmd) command(m.cmd, m.arg);

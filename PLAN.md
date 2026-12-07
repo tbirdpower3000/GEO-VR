@@ -53,6 +53,12 @@ Decided along the way:
   report keeps the three worst gaps and whether the page's thread stopped too (a tick from the page five times a
   second), and names lost focus. Still to check on the phone: north outdoors against a landmark, with the phone level
   and looking down (the review asks whether heading plus alpha holds with the phone on its side).
+- 0.6.1, the review's Rust advice: VR Portal's head prediction (head_push and head_at in wasm/portal_core.wasm, the
+  copy the hand thread already loads) now guesses the head 25 ms ahead in the view, as VR Portal does; the report's
+  Head line says in how many pictures, and ?nopredict=1 turns it off to compare. The tile colouring was tidied in plain
+  JavaScript (a colour table, a square root for Math.hypot): 49 ms to 11 ms for a 768 by 768 place on the cloud
+  desktop, the same colours to within one step. No new Rust and no build step. Measured by: the phone's feel when
+  turning, and the late pictures in the report, with and without ?nopredict=1.
 - 0.7.0, the iPhone app (the owner has an iPhone 15 Pro, with LiDAR): Apple's ARKit gives the head's position in metres
   as well as its turn. On the table and in a scan the view moves with you; standing on the terrain, steps move your
   spot and crouching lowers your eyes; at Where I am the GPS only corrects ARKit's drift (about 12 s to close a gap,
