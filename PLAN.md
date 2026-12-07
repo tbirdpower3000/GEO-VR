@@ -73,6 +73,11 @@ Decided along the way:
   words larger (54 and 38 pixels on a 512 one), the floating line wraps instead of squeezing and sits where you look,
   the ring is thicker, the hand is glacier blue and flashes amber on a pinch, and the speed figures show only when
   Settings asks. Not yet tried on the phone.
+- 0.6.4, after the first report from the iPhone app (0.6.0, 7 Dec 2026: 60.7 pictures a second, 0% late, one gap of
+  455 ms while moving): the fog was taken away on the table and put back at full size, and each change rebuilt the
+  terrain's graphics-chip program. Now the fog stays and is only pushed out of reach on the table. On the cloud
+  desktop the moves' gaps (130 to 200 ms each) went, and the slowest picture after a move fell from 45 to 17 ms. A
+  move's own work, if over 30 ms, is now named in the report's gaps.
 - 0.7.0, sharper detail (the owner asked for more detailed open data, 7 Dec 2026): a detail patch now asks the USGS 3DEP elevation service (1 m lidar where it
   exists in the US) for one 1024 x 1024 picture of heights over the same nine zoom-15 tiles' area, read by src/tiff.js.
   The colour picture shows about 2.5 m detail while the mesh stays 257 x 257 (smooth before sharp). Where 3DEP does not
