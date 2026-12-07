@@ -45,7 +45,20 @@ server.listen(0, async () => {
     ok(tiles === 9, 'nine elevation tiles are fetched round the GPS position (' + tiles + ')');
     ok(s.mode === 'standing at full size' && s.gps && s.gps.following, 'Where I am stands you at your own spot, following the GPS');
     ok(s.gps && s.gps.above > 3, 'a GPS height well above the ground lifts you (' + Math.round(s.gps && s.gps.above) + ' m above)');
+    // (0.6.0) standing still, a GPS that wanders by 8 m leaves you where you are; a real 60 m move still moves you
+    const at2 = s.spot;
+    for (let q = 0; q < 12; q++) { await p2.evaluate((q) => window.geoVR.send({ geo: { lat: 46.2 + (q % 2 ? 7e-5 : -7e-5), lon: -122.2 + (q % 3 ? 1e-4 : -1e-4), acc: 10, alt: 9000, altAcc: 4, speed: 0, t: Date.now() + q * 1000 } }), q); await p2.waitForTimeout(80); }
+    await p2.waitForTimeout(1500); s = await p2.evaluate(() => window.geoVR.last());
+    ok(Math.hypot(s.spot.x - at2.x, s.spot.z - at2.z) < 3, 'standing still, an 8 m GPS wobble does not slide you (' + Math.hypot(s.spot.x - at2.x, s.spot.z - at2.z).toFixed(1) + ' m)');
+    for (let q = 0; q < 6; q++) { await p2.evaluate((q) => window.geoVR.send({ geo: { lat: 46.2 + 54e-5, lon: -122.2, acc: 5, alt: 9000, altAcc: 4, speed: 1.4, t: Date.now() + 20000 + q * 1000 } }), q); await p2.waitForTimeout(80); }
+    await p2.waitForTimeout(3000); s = await p2.evaluate(() => window.geoVR.last());
+    ok(Math.hypot(s.spot.x - at2.x, s.spot.z - at2.z) > 40, 'a real 60 m walk still moves you (' + Math.round(Math.hypot(s.spot.x - at2.x, s.spot.z - at2.z)) + ' m)');
+    const live2 = await p2.evaluate(() => document.getElementById('live').textContent);
     const rep2 = await p2.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(!/46\.\d|122\.\d/.test(rep2 + live2) && /Where you are/.test(rep2) && await p2.evaluate(() => window.geoVR.noPos('at 46.1912, -122.1944 now') === 'at (position left out) now'), 'the report and the live bar hold no latitude or longitude');
+    const decl = await p2.evaluate(async () => (await import('/src/wmm.js')).declination(46.2, -122.2, 0, new Date(Date.UTC(2026, 11, 7))));
+    ok(decl > 13.5 && decl < 15.5, 'the magnetic model puts north 14 to 15 degrees east of true at Mount St. Helens (' + decl.toFixed(1) + ')');
+    ok(/Worst gaps:/.test(rep2), 'the report lists the worst gaps');
     ok(/GPS: \d+ fixes/.test(rep2) && /Compass:/.test(rep2), 'the report has the GPS and the compass');
     ok(errs.length === 0, 'nothing threw with the GPS' + (errs.length ? ': ' + errs.join('; ') : ''));
     // location refused: the page says how to allow it
@@ -59,7 +72,7 @@ server.listen(0, async () => {
     // (0.5.0) the easier controls, on a plain screen (?mono=1) with no hand: zoom, turn, voice, rest, the stick, tilt
     const p4 = await b.newPage({ viewport: { width: 844, height: 390 } }); p4.on('pageerror', (e) => errs.push(e.message));
     if (process.env.THREE_DIR) await p4.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
-    await p4.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoControls', JSON.stringify({ rest: true, restGround: false, tilt: true, voice: false, touch: true })); } catch (e) {} });
+    await p4.addInitScript(() => { window.__pad = { id: 'Xbox Wireless Controller (test)', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.__pad]; try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoControls', JSON.stringify({ rest: true, restGround: false, tilt: true, voice: false, touch: true })); } catch (e) {} });
     await p4.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&mono=1');
     await p4.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
     await p4.evaluate(() => { window.geoVR.look(0, -32); window.geoVR.send({ zoomBy: 2 }); }); await p4.waitForTimeout(1200);
@@ -68,9 +81,9 @@ server.listen(0, async () => {
     await p4.evaluate(() => window.geoVR.look(0, -32, 25)); await p4.waitForTimeout(1200); await p4.evaluate(() => window.geoVR.look(0, -32)); await p4.waitForTimeout(1100);
     s = await p4.evaluate(() => window.geoVR.last());
     ok(Math.abs(s.tableView.yaw) > 10, 'tipping the head turns the table model (' + s.tableView.yaw + ' degrees)');
-    const cmd = await p4.evaluate(() => [window.geoVR.voiceCommand('zoom in please'), window.geoVR.voiceCommand('take me to the Grand Canyon'), window.geoVR.voiceCommand('go there')]);
-    ok(cmd[0][0] === 'zoomIn' && cmd[1][0] === 'site' && /canyon/.test(cmd[1][1]) && cmd[2][0] === 'go', 'spoken words are understood (' + JSON.stringify(cmd) + ')');
-    await p4.evaluate(() => window.geoVR.voiceHeard('go')); await p4.waitForTimeout(1500);
+    const cmd = await p4.evaluate(() => [window.geoVR.voiceCommand('zoom in please'), window.geoVR.voiceCommand('take me to the Grand Canyon'), window.geoVR.voiceCommand('go there'), window.geoVR.voiceCommand('left'), window.geoVR.voiceCommand('ok back')]);
+    ok(cmd[0][0] === 'zoomIn' && cmd[1][0] === 'site' && /canyon/.test(cmd[1][1]) && cmd[2][0] === 'go' && cmd[3] === null && cmd[4] === null, 'spoken words are understood (' + JSON.stringify(cmd) + ')');
+    await p4.evaluate(() => window.geoVR.voiceHeard('go there')); await p4.waitForTimeout(1500);
     s = await p4.evaluate(() => window.geoVR.last());
     ok(s.mode === 'standing at full size' && s.pickedBy.voice === 1, 'saying "go" stands you where the ring is');
     const at = s.spot; await p4.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 1 } })); await p4.waitForTimeout(700); await p4.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 0 } })); await p4.waitForTimeout(1100);
@@ -80,8 +93,26 @@ server.listen(0, async () => {
     await p4.evaluate(() => window.geoVR.look(0, -70)); await p4.waitForTimeout(500); await p4.evaluate(() => window.geoVR.look(0, -51)); await p4.waitForTimeout(2600); /* (0.5.1: the panels are in rows of three, the first 51 degrees down) */
     s = await p4.evaluate(() => window.geoVR.last());
     ok(s.pickedBy.rest >= 1 && s.pickedBy.rest <= 2, 'resting the ring on a panel picks it, once (' + s.pickedBy.rest + ')');
+    // a tile download that never answers: rest still picks panels while it waits, and it gives up after 10 s
+    await p4.route(/elevation-tiles-prod\/terrarium\/15\//, () => {}); const rest0 = s.pickedBy.rest;
+    await p4.evaluate(() => { window.geoVR.send({ pinchBuilds: true }); window.geoVR.look(0, -40); }); await p4.waitForTimeout(600); await p4.evaluate(() => window.geoVR.tap()); await p4.waitForTimeout(400);
+    await p4.evaluate(() => window.geoVR.look(0, -70)); await p4.waitForTimeout(500); await p4.evaluate(() => window.geoVR.look(0, -58)); await p4.waitForTimeout(2600);
+    s = await p4.evaluate(() => window.geoVR.last());
+    ok(s.pickedBy.rest > rest0, 'while a download hangs, resting on a panel still picks');
+    await p4.evaluate(() => window.geoVR.look(0, -40)); await p4.waitForFunction(() => /No signal/.test(window.geoVR.last().detail.err), null, { timeout: 16000 }).catch(() => {});
+    s = await p4.evaluate(() => window.geoVR.last());
+    ok(/No signal/.test(s.detail.err), 'a download that never answers gives up with "No signal" (' + s.detail.err + ')');
+    await p4.evaluate(() => window.geoVR.send({ pinchBuilds: false }));
+    // the game controller: B back to the table, A picks, the left stick walks
+    const btn = async (i) => { await p4.evaluate((i) => { window.__pad.buttons[i] = { pressed: true, value: 1 }; }, i); await p4.waitForTimeout(150); await p4.evaluate((i) => { window.__pad.buttons[i] = { pressed: false, value: 0 }; }, i); await p4.waitForTimeout(150); };
+    await btn(1); await p4.waitForTimeout(1200); s = await p4.evaluate(() => window.geoVR.last()); const padTable = s.mode === 'on the table';
+    await p4.evaluate(() => window.geoVR.look(0, -32)); await p4.waitForTimeout(500); await btn(0); await p4.waitForTimeout(1500); s = await p4.evaluate(() => window.geoVR.last());
+    ok(padTable && s.mode === 'standing at full size' && s.pickedBy.pad === 1, 'a game controller: B goes back to the table, A picks');
+    const at4 = s.spot; await p4.evaluate(() => { window.__pad.axes = [0, -1, 0, 0]; }); await p4.waitForTimeout(700); await p4.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; }); await p4.waitForTimeout(1100);
+    s = await p4.evaluate(() => window.geoVR.last());
+    ok(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z) > 10, 'the controller\'s left stick walks you (' + Math.round(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z)) + ' m)');
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
-    ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4), 'the report says which controls were on and what picked');
+    ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
     ok(errs.length === 0, 'nothing threw with the easier controls' + (errs.length ? ': ' + errs.join('; ') : ''));
   } catch (e) { ok(false, 'the check ran to its end: ' + e.message); }
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
