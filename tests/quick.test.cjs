@@ -60,11 +60,11 @@ server.listen(0, async () => {
     // (0.7.1) the looks: each one chosen (waited for: the view reports once a second, slower on GitHub's machines) while standing, the view keeps drawing, and none throws
     const lk = []; for (const L of ['survey', 'dusk', 'plain', 'clear']) { await p.evaluate((l) => window.geoVR.setLook(l), L); await p.waitForFunction((l) => window.geoVR.last().look === l && window.geoVR.last().pictures > 0, L, { timeout: 10000 }).catch(() => {}); const q = await p.evaluate(() => window.geoVR.last()); lk.push(q.look + ':' + q.pictures); }
     ok(lk.every((x, i) => x.startsWith(['survey', 'dusk', 'plain', 'clear'][i] + ':') && +x.split(':')[1] > 0), 'every look can be chosen and the view keeps drawing (' + lk.join(', ') + ')');
-    // (0.8.5) the hand finder's pace: every picture while a hand is seen, ten looks a second at most while none is
+    // (0.8.6) the hand finder's pace: every picture while a hand is seen, ten looks a second at most while none is
     const rate = async (ms) => { const a = await p.evaluate(() => [window.geoVR.handSent(), performance.now()]); await p.waitForTimeout(ms); const b2 = await p.evaluate(() => [window.geoVR.handSent(), performance.now()]); return (b2[0] - a[0]) / ((b2[1] - a[1]) / 1000); }; /* (pictures handed to the finder, counted on the page) */
     const withHand = await rate(2500); await p.evaluate(() => window.geoVR.hand({ fakeOff: true })); await p.waitForTimeout(2500); const noHand = await rate(3000); await p.evaluate(() => window.geoVR.hand({ fakeOn: true }));
     ok(withHand >= 15 && noHand >= 4 && noHand <= 12, 'the hand finder looks at every picture while a hand is seen, ten times a second at most while none is (' + withHand.toFixed(1) + ' and ' + noHand.toFixed(1) + ' looks a second)');
-    // (0.8.5) smooth before sharp: late pictures two seconds running make each eye's picture smaller; 20 clean seconds give it back
+    // (0.8.6) smooth before sharp: late pictures two seconds running make each eye's picture smaller; 20 clean seconds give it back
     const ew0 = (await p.evaluate(() => window.geoVR.last().lens.ew));
     await p.evaluate(() => window.geoVR.send({ eyesFeed: [[60, 10], [60, 10]] }));
     await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.eyes && l.eyes.scale < 1 && l.lens.ew < e0; }, ew0, { timeout: 10000 }).catch(() => {}); let ey = await p.evaluate(() => window.geoVR.last());
@@ -325,14 +325,15 @@ server.listen(0, async () => {
     await p5.evaluate(() => window.geoVR.look(0, -32)); await p5.waitForTimeout(1500); s = await p5.evaluate(() => window.geoVR.last());
     ok(s.geology && s.geology.on && s.geology.tiles.asked >= 36 && s.geology.tiles.got === s.geology.tiles.asked && gtiles === s.geology.tiles.asked, 'geology on: the place is draped with map tiles (' + JSON.stringify(s.geology && s.geology.tiles) + ', ' + gtiles + ' fetched)');
     // at your feet, the pinch panel cycles moves you > builds detail > names the rock
-    const panel = async () => { for (const yaw of [-22, -12, 0]) { await p5.evaluate((y) => window.geoVR.look(y, -70), yaw); await p5.waitForTimeout(400); await p5.evaluate((y) => window.geoVR.look(y, -52), yaw); await p5.waitForTimeout(500);
-      const was = await p5.evaluate(() => JSON.stringify([window.geoVR.last().detail.on, window.geoVR.last().geology.rockMode])); await p5.evaluate(() => window.geoVR.tap()); await p5.waitForTimeout(1300);
-      const now = await p5.evaluate(() => JSON.stringify([window.geoVR.last().detail.on, window.geoVR.last().geology.rockMode])); if (was !== now) return true; } return false; };
+    const panel = async () => { for (const yaw of [-22, -12, 0]) { await p5.evaluate((y) => window.geoVR.look(y, -70), yaw); await p5.waitForTimeout(900); await p5.evaluate((y) => window.geoVR.look(y, -52), yaw); await p5.waitForTimeout(1000);
+      const was = await p5.evaluate(() => JSON.stringify([window.geoVR.last().detail.on, window.geoVR.last().geology.rockMode])); await p5.evaluate(() => window.geoVR.tap());
+      /* (waits for the change itself, not a fixed time: GitHub's machine draws about 10 pictures a second) */
+      if (await p5.waitForFunction((w) => JSON.stringify([window.geoVR.last().detail.on, window.geoVR.last().geology.rockMode]) !== w, was, { timeout: 6000 }).then(() => true, () => false)) return true; } return false; };
     const toDetail = await panel(); s = await p5.evaluate(() => window.geoVR.last());
     ok(toDetail && s.detail.on && s.mode === 'on the table', 'the pinch panel goes to "builds detail"');
     // a detail patch with geology on is draped too (its map tiles come one zoom finer, held to the layer's finest zoom)
     const before = s.geology.tiles.asked; await p5.evaluate(() => window.geoVR.look(0, -40)); await p5.waitForTimeout(900); await p5.evaluate(() => window.geoVR.tap());
-    await p5.waitForFunction(() => window.geoVR.last().detail.built >= 1 || window.geoVR.last().detail.err, null, { timeout: 15000 }); await p5.waitForTimeout(1200); s = await p5.evaluate(() => window.geoVR.last());
+    await p5.waitForFunction(() => window.geoVR.last().detail.built >= 1 || window.geoVR.last().detail.err, null, { timeout: 30000 }).catch(() => {}); await p5.waitForTimeout(1200); s = await p5.evaluate(() => window.geoVR.last());
     ok(s.detail.built >= 1 && s.geology.tiles.asked > before && s.geology.tiles.got === s.geology.tiles.asked, 'a detail patch with geology on is draped too (' + (s.geology.tiles.asked - before) + ' more map tiles, ' + s.geology.tiles.got + ' of ' + s.geology.tiles.asked + ' drawn)');
     const toRock = await panel(); s = await p5.evaluate(() => window.geoVR.last());
     ok(toRock && s.geology.rockMode && !s.detail.on, 'the pinch panel then reaches "names the rock"');
@@ -467,6 +468,17 @@ server.listen(0, async () => {
     const m8 = /this run (\d+) tiles from saved packs, (\d+) from the network/.exec(rep8), noSw = await p8.evaluate(() => !navigator.serviceWorker.controller);
     ok(noSw && s.imagery.tiles.got === s.imagery.tiles.asked && s.geology.tiles.got === s.geology.tiles.asked && s.geology.tiles.asked >= 36 && m8 && +m8[1] > 70 && +m8[2] === 0 && cutOff === 0, 'with no service worker (the app) and no signal the place still drapes from the saved pack (photos ' + s.imagery.tiles.got + ' of ' + s.imagery.tiles.asked + '; ' + (/Offline: [^\n]*/.exec(rep8) || [''])[0] + ')');
     await p8.close(); offNet = false;
+    // with no connection at all, the folder's own address (as people open the site) still opens from the saved copy
+    await p7.goto(base); await p7.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 }).catch(() => {});
+    await cx.setOffline(true); const folderOk = await p7.goto('http://localhost:' + port + '/').then(() => p7.waitForSelector('#openSettings', { timeout: 10000 })).then(() => true, () => false); await cx.setOffline(false);
+    ok(folderOk, 'with no connection the site\'s folder address opens from the saved copy');
+    // a full store stops the save, takes back what it added and says so (Cache.put made to fail as a full phone does)
+    const fullP = await p7.evaluate(async () => { const m = await import('/src/packs.js'), before = m.listPacks().length, put = Cache.prototype.put, pl = { key: 'here', fix: { lat: 10, lon: 10 } }, want = m.planPack(pl, { layers: [], detailKm: 0 }).urls; let n = 0;
+      Cache.prototype.put = function (...a) { if (++n > 3) return Promise.reject(new DOMException('full', 'QuotaExceededError')); return put.apply(this, a); };
+      let name = ''; try { await m.savePack(pl, { layers: [], detailKm: 0 }); } catch (e) { name = e.name; } finally { Cache.prototype.put = put; }
+      const c = await caches.open('geo-tiles'); let left = 0; for (const u of want) if (await c.match(u)) left++;
+      return { name, before, after: m.listPacks().length, left, tiles: want.length }; });
+    ok(fullP.name === 'QuotaExceededError' && fullP.after === fullP.before && fullP.left === 0, 'a full phone stops the save, keeps no half pack and reports it (' + JSON.stringify(fullP) + ')');
     // delete: the pack's tiles go
     await p7.goto(base); await p7.waitForSelector('#openSettings'); await p7.click('#openSettings'); await p7.waitForSelector('#offList .saved button');
     await p7.click('#offList .saved button'); await p7.waitForFunction(() => document.getElementById('offList').hidden, null, { timeout: 10000 });

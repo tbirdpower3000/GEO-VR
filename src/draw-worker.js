@@ -742,7 +742,7 @@ function lensFit(w, h) {
   const below = Math.min(hmm * 0.7, Math.max(hmm * 0.3, VIEWER.baseline - BEZEL_MM));
   const outer = see((wmm - VIEWER.lensSep) / 2), inner = see(VIEWER.lensSep / 2), down = see(below), up = see(hmm - below);
   lens.fov = { outer: Math.atan(outer) / D, inner: Math.atan(inner) / D, up: Math.atan(up) / D, down: Math.atan(down) / D };
-  const perTan = d * mm * pr, k = Math.min(1, EYE_CAP / ((outer + inner) * perTan), EYE_CAP / ((up + down) * perTan)) * eyes.scale; /* (0.8.5: eyes.scale, below) */
+  const perTan = d * mm * pr, k = Math.min(1, EYE_CAP / ((outer + inner) * perTan), EYE_CAP / ((up + down) * perTan)) * eyes.scale; /* (0.8.6: eyes.scale, below) */
   const ew = Math.max(64, Math.round((outer + inner) * perTan * k)), eh = Math.max(64, Math.round((up + down) * perTan * k)); lens.ew = ew; lens.eh = eh;
   const n = cam.near, f = cam.far;
   lens.eyes.forEach((e) => { const lft = e.side < 0 ? outer : inner, rgt = e.side < 0 ? inner : outer;
@@ -754,7 +754,7 @@ function lensFit(w, h) {
     e.rt.setSize(ew, eh); });
 }
 const eyeM = new THREE.Matrix4();
-// (0.8.5) smooth before sharp: when pictures keep coming late (more than 5% of them, two seconds running, with nothing
+// (0.8.6) smooth before sharp: when pictures keep coming late (more than 5% of them, two seconds running, with nothing
 // just built or moved, at 15 or more pictures a second, so a hot phone down at 20 to 30 still gets help; a
 // software stand-in drawing a few a second is left alone), each eye's picture is made smaller a step at a time (85%, then
 // 70% of the pixels across: 72% and 49% of the pixels), and given back a step after 20 s with none late (twice as long
@@ -823,7 +823,7 @@ function arFollow() {
 // phone (the notice shade, heat, a call), not the view.
 let gaps = [], runT0 = 0; const ticks = []; /* (ticks: [page time, gap before it] for the last 20 s) */
 function pageStalled(t1, gap) { const t0 = t1 - gap; return ticks.some(([t, g]) => g > Math.max(400, gap * 0.6) && t > t0 && t - g < t1); }
-// (0.8.5) what each picture asks of the graphics chip: draws and triangles (three.js counts them), and with ?gputime=1
+// (0.8.6) what each picture asks of the graphics chip: draws and triangles (three.js counts them), and with ?gputime=1
 // the chip's own time for it (WebGPU's timestamp queries, read back every 20 pictures; where the browser does not offer
 // them, nothing is measured and the report says so)
 let handTold = 0, gpuTime = false, gpuBusy = false, gpuSince = 0, gpuMsSum = 0, gpuFrames = 0, callsSum = 0, trisSum = 0, chipFrames = 0;
@@ -870,7 +870,7 @@ self.onmessage = async (e) => { const m = e.data;
   try {
     if (m.layers && !ready) layerOn = { ...m.layers }; /* (before the first place is made, so it is draped from the start) */
     if (m.canvas) { mono = !!m.mono; tilesOnly = m.detail === 'tiles'; if (mono) lens.on = false; W = m.w; H = m.h; dpr = m.dpr || 1; SITES = m.sites || {}; Object.assign(lens, m.lens || {});
-      renderer = new THREE.WebGPURenderer({ canvas: m.canvas, antialias: false, forceWebGL: !!m.webgl, trackTimestamp: !!m.gputime }); gpuTime = !!m.gputime; eyes.fixed = m.eyes === 'full' || +m.eyes > 0; if (+m.eyes > 0) eyes.scale = Math.max(0.5, Math.min(1, +m.eyes)); /* (?eyes=0.7: held at that size, to measure) */ /* (0.8.5: ?gputime=1 times each picture on the graphics chip, where the browser allows) */
+      renderer = new THREE.WebGPURenderer({ canvas: m.canvas, antialias: false, forceWebGL: !!m.webgl, trackTimestamp: !!m.gputime }); gpuTime = !!m.gputime; eyes.fixed = m.eyes === 'full' || +m.eyes > 0; if (+m.eyes > 0) eyes.scale = Math.max(0.5, Math.min(1, +m.eyes)); /* (?eyes=0.7: held at that size, to measure) */ /* (0.8.6: ?gputime=1 times each picture on the graphics chip, where the browser allows) */
       renderer.onDeviceLost = (info) => self.postMessage({ error: 'The graphics chip was lost: ' + ((info && info.message) || '') });
       await renderer.init(); backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
       renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); build();
@@ -919,7 +919,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.turnBy) { tv.yaw += m.turnBy; if (mode === 'table') setMode('table'); }
     if (m.stop) going = false;
     if (m.eyesFeed) for (const [pics, lateN] of m.eyesFeed) { lastEvent.t = -1e9; eyesPace(pics, lateN, performance.now() + (eyes.feedT = (eyes.feedT || 0) + 4000)); } /* (for the checks: seconds of made-up picture counts) */
-    if (m.handPort) m.handPort.onmessage = (ev) => { const h = ev.data; if (h.hand) { handSeen = performance.now(); if (handSeen - handTold > 250) { handTold = handSeen; self.postMessage({ handSeen: true }); } /* (0.8.5: the page paces the hand finder by it) */ pinch = !!h.pinch; handPtsIn = h.hand; handNow = true; handFresh = true; } else { pinch = false; handNow = false; } };
+    if (m.handPort) m.handPort.onmessage = (ev) => { const h = ev.data; if (h.hand) { handSeen = performance.now(); if (handSeen - handTold > 250) { handTold = handSeen; self.postMessage({ handSeen: true }); } /* (0.8.6: the page paces the hand finder by it) */ pinch = !!h.pinch; handPtsIn = h.hand; handNow = true; handFresh = true; } else { pinch = false; handNow = false; } };
   } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
 };
 let wantGo = false, pendingSite = null, mono = false, northFrom = '';

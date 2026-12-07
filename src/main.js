@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.8.5';
+const VERSION = '0.8.6';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -80,7 +80,7 @@ const lookQ = (yawDeg, pitchDeg, rollDeg = 0) => mul(mul([0, Math.sin((yawDeg * 
 const toView = (x, y, z) => { const c = Math.cos(-yaw0), s = Math.sin(-yaw0); return [c * x + s * z, y, -s * x + c * z]; };
 
 // ---------- the hand finder: VR Portal's own thread (src/hand-worker.js), started with the page ----------
-// (0.8.5) the hand finder's pace: every camera picture while a hand has been seen in the last 2 s; ten looks a second
+// (0.8.6) the hand finder's pace: every camera picture while a hand has been seen in the last 2 s; ten looks a second
 // while none has; five after 30 s with none. Each look costs the graphics chip 10 to 16 ms on the phone, and most of the
 // time no hand is up: a raised hand is still found within a tenth (or a fifth) of a second, then followed at full speed.
 // ?handpace=full looks at every picture, as before, to compare.
@@ -467,7 +467,7 @@ const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 
 // (after the review) nothing that looks like a latitude and longitude may leave the page in the report or the bar
 const noPos = (t) => String(t).replace(/-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}/g, '(position left out)');
 function report() { return noPos(reportText()); }
-// (0.8.5) the graphics chip's share: draws and triangles a picture, its time where measured (?gputime=1), the eyes' size
+// (0.8.6) the graphics chip's share: draws and triangles a picture, its time where measured (?gputime=1), the eyes' size
 function chipLine() { const c = stats.chip || [], m = (k) => med(c.map((x) => x[k]).filter((v) => v != null)), L = stats.lens, timed = c.some((x) => x.gpuMs != null);
   return 'Graphics chip: ' + (c.length ? m('draws') + ' draws and ' + Math.round(m('tris') / 1000) + ' thousand triangles a picture' : 'no figures') + (timed ? '; ' + m('gpuMs').toFixed(2) + ' ms of chip time a picture (middle value)' : Q.get('gputime') === '1' ? '; chip time not offered by this browser' : '') + (L && L.ew ? '; each eye ' + L.ew + 'x' + L.eh + (stats.eyes && (stats.eyes.steps || stats.eyes.scale < 1) ? ', eased to ' + Math.round(stats.eyes.low * 100) + '% across ' + (stats.eyes.eased ? 'for ' + stats.eyes.eased + ' s ' : 'just now ') + 'when pictures came late' + (stats.eyes.scale < 1 ? ' (still eased at the end)' : '') : '') : ''); }
 function reportText() {
