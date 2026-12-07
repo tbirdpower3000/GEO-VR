@@ -58,7 +58,10 @@ Head readings are dropped, not queued, when the link is slow, so the viewer neve
 read `t` as the clock and treat missing kinds as "not available" (the barometer is in the app only).
 
 Messages from the computer to the phone are JSON objects with `type`: `ping`/`rtt` (round trip time), `note` (text
-shown in the viewer's bottom bar), and `patch`, kept for phase 2 below (counted, not used yet).
+shown in the viewer's bottom bar), and `patch`, kept for phase 2 below (counted, not used yet). A patch follows the
+data pipeline's grid (agreed with that work, 7 Dec 2026): `{type:"patch", t, lat0, lon0 (south-west corner), cell (m),
+w, h (cells), base (m), h16 (base64 Int16: decimetres above base), n8 (base64 Uint8: readings behind each cell, 0 for
+cloud data only), src ("fused" or "cloud")}`.
 
 ## Phase 2: the computer's graphics card helps (optional, not built yet)
 
