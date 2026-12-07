@@ -73,6 +73,11 @@ Decided along the way:
   words larger (54 and 38 pixels on a 512 one), the floating line wraps instead of squeezing and sits where you look,
   the ring is thicker, the hand is glacier blue and flashes amber on a pinch, and the speed figures show only when
   Settings asks. Not yet tried on the phone.
+- 0.6.4, after the first report from the iPhone app (0.6.0, 7 Dec 2026: 60.7 pictures a second, 0% late, one gap of
+  455 ms while moving): the fog was taken away on the table and put back at full size, and each change rebuilt the
+  terrain's graphics-chip program. Now the fog stays and is only pushed out of reach on the table. On the cloud
+  desktop the moves' gaps (130 to 200 ms each) went, and the slowest picture after a move fell from 45 to 17 ms. A
+  move's own work, if over 30 ms, is now named in the report's gaps.
 - 0.8.0, geology layer (the owner asked, 7 Dec 2026, to go ahead on the planned open data): Settings has a Map layers
   section; Geology draws Macrostrat's rock map over the ground, on the place (one map zoom finer than its relief) and on
   each detail patch, all fetched and drawn in the tile thread (src/layers.js lists the layers, so an aerial photo is one

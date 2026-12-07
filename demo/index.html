@@ -57,6 +57,11 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .stage .num{font-size:18px;font-weight:600;white-space:nowrap}
 .stage.where::after{content:"";position:absolute;left:10px;right:10px;top:0;height:3px;background:var(--on)}
 .stage.lit{background:var(--zone)}
+.checks{padding:20px max(3vw,16px);border-bottom:1px solid var(--line)}
+.chkhead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:10px}.chkhead h2{margin:0;font-size:18px}.chkhead p{margin:0;font-size:14px;color:var(--quiet);flex:1 1 320px}.chkhead button{flex:0 0 auto}
+.quiet{color:var(--quiet);font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600}td.n{text-align:right;white-space:nowrap}
+.pass{color:#2b8a3e;font-weight:600}.fail{color:#c92a2a;font-weight:600}.todo{color:var(--quiet)}
 .notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px;padding:24px max(3vw,16px) 40px;max-width:1240px}
 .notes h2{font-size:18px;margin:0 0 6px}
 .notes p,.notes li{font-size:15px;margin:0 0 8px}
@@ -82,12 +87,16 @@ a{color:var(--on)}
     <div class="wear">
       <h2>Simulated wearer</h2>
       <div class="row"><button id="walk">Start walk</button><button id="wreset" class="ghost">Start over</button></div>
+      <label for="dev">Sensors of</label>
+      <select id="dev"><option value="head" selected>A made-up headset (sliders below)</option><option value="ip15">iPhone 15 Pro (figures from your phone's reports)</option></select>
       <label for="spd">Time speed <span id="spdV" class="num"></span></label>
       <input id="spd" type="range" min="1" max="60" step="1" value="20">
       <label for="gps">Satellite position error <span id="gpsV" class="num"></span></label>
       <input id="gps" type="range" min="0" max="30" step="1" value="5">
       <label for="drift">Compass drift <span id="driftV" class="num"></span></label>
       <input id="drift" type="range" min="0" max="10" step="0.5" value="1">
+      <label for="hsrc">Height from</label>
+      <select id="hsrc"><option value="both" selected>GPS and barometer together</option><option value="gps">GPS only</option><option value="baro">Barometer only</option></select>
       <label class="check"><input type="checkbox" id="snapOn" checked> Alignment snap (fit each scan to the cloud ground)</label>
       <label for="reach">Depth sensor reach <span id="reachV" class="num"></span></label>
       <input id="reach" type="range" min="10" max="300" step="10" value="120">
@@ -98,6 +107,8 @@ a{color:var(--on)}
         <div class="stat"><b id="wH">0.0°</b><span>compass error</span></div>
         <div class="stat"><b id="wE2">–</b><span>position error after snap</span></div>
         <div class="stat"><b id="wH2">–</b><span>heading error after snap</span></div>
+        <div class="stat"><b id="wV">0.0 m</b><span>height error</span></div>
+        <div class="stat"><b id="wV2">–</b><span>height error after snap</span></div>
         <div class="stat"><b id="wHit">0</b><span>real changes found</span></div>
         <div class="stat"><b id="wMiss">0</b><span>false changes</span></div>
       </div>
@@ -143,6 +154,10 @@ a{color:var(--on)}
 
 <section class="stages" id="stages" aria-label="Pipeline stages with their last time"></section>
 
+<section class="checks band2" aria-labelledby="chkH">
+  <div class="chkhead"><h2 id="chkH">Checks</h2><p>Scripted runs of the simulated wearer, each scored against a pass mark. The pass marks are first proposals, to be set from real recordings later.</p><button id="runChecks">Run all checks</button><span id="chkState" class="quiet"></span></div>
+  <div class="scroll"><table class="stack" id="chkT"><thead><tr><th>Scenario</th><th>Measure</th><th>Pass mark</th><th>Result</th><th>Verdict</th></tr></thead><tbody></tbody></table></div>
+</section>
 <section class="notes">
   <div>
     <h2>What is real</h2>
@@ -156,8 +171,9 @@ a{color:var(--on)}
       <li>The "real world" it scans is the cloud terrain plus two planted changes the cloud does not know about: a raised mound (40 m) to the north and a dug pit (30 m) to the north-east, each about 800 m from the starting point. Sweep or scan toward them to find them.</li>
       <li>Readings carry noise that grows with distance.</li>
       <li>The wearer walks at 1.4 m/s from the start to the mound, the pit and back, glancing around as people do (head turns of up to 150° a second, an occasional look behind). Its depth sensor is cast from where its head truly is, but the readings are placed where the headset believes it is: satellite position with a drifting error, and a compass that drifts. That is how bad sensors turn into false "changes".</li>
-      <li>The alignment snap slides and turns each depth scan, up to 40 m and 8 degrees from its last estimate, until it best fits the cloud ground, then moves its estimate halfway there. The green ball is where it puts the wearer; the orange ball is where the satellite says. It needs slopes to work: on flat ground it cannot tell where it is sideways.</li>
+      <li>The alignment snap turns each depth scan (up to 8 degrees from its last estimate) and raises or lowers it until it best fits the cloud ground, then moves its estimate a third of the way there. It corrects the compass and the height. It does not correct position: on this map's 40 m grid, sliding the scan sideways made position worse more often than better in the simulated walks. The green ball is where it puts the wearer; the orange ball is where the satellite says. It needs slopes to work: on flat ground it cannot tell where it is sideways. Height comes from GPS, a barometer or both (the choice above). GPS height is noisy; a barometer starts off by an unknown amount (8 m here) and then follows changes well; together, the barometer's offset is learnt from GPS. The snap also corrects height from the ground, except where the ground underfoot is far from the cloud's, which it treats as a change.</li>
       <li>The depth sensor's reach defaults to 120 m so its readings register on this map's 40 m cells; a real headset's depth sensor reaches a few metres to a few tens of metres. The person is drawn larger than life when the view is far away.</li>
+      <li><b>iPhone 15 Pro</b> (the Sensors of list) copies the owner's phone instead: LiDAR that reaches about 5 m, GPS off by about 8 m, a compass off by a fixed amount of up to 10° (all from the phone's own reports), a barometer that jitters by about 0.3 m, and ARKit's tracking, which is steady but wanders by about 1% of the distance walked. Where you are is ARKit's track, pulled towards the GPS over about 30 s and never faster than 0.2 m a second. With 5 m of reach the snap can fix height but not heading, so the heading is only as good as the phone's compass. These are figures put into a simulation, not a test on the phone.</li>
     </ul>
   </div>
   <div>
@@ -169,7 +185,7 @@ a{color:var(--on)}
 
 <script type="text/js-worker" id="workerSrc">
 let N=0,size=0,cell=0,H=null,T=null,F=null,W=null,S=null,C=null,changes=[];
-const SC=5; /* cloud height error, metres (assumed) */
+const SC=5,POS_FIT=false; /* cloud height error, metres (assumed) */
 function decode(px){const n=px.length/4,h=new Float32Array(n);for(let i=0;i<n;i++)h[i]=px[i*4]*256+px[i*4+1]+px[i*4+2]/256-32768;return h}
 function hAt(G,x,z){let fx=(x/size+.5)*(N-1),fz=(z/size+.5)*(N-1);if(fx<0||fz<0||fx>N-1||fz>N-1)return NaN;const i=Math.min(N-2,fx|0),j=Math.min(N-2,fz|0),u=fx-i,v=fz-j,a=G[j*N+i],b=G[j*N+i+1],c=G[(j+1)*N+i],d=G[(j+1)*N+i+1];return a*(1-u)*(1-v)+b*u*(1-v)+c*(1-u)*v+d*u*v}
 let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};const gauss=()=>Math.sqrt(-2*Math.log(rnd()+1e-12))*Math.cos(2*Math.PI*rnd());
@@ -203,22 +219,23 @@ function scan(p){const t0=performance.now(),pts=rays(T,p,96,48,70*Math.PI/180,34
 function wscan(m){const t0=performance.now(),tp=m.truth,rp=m.told;
  /* the eye height comes from the fine truth ground here (the page only has a coarser copy) */
  const gy=hAt(T,tp.x,tp.z);tp.y=gy+tp.h;rp.y=gy+tp.h+rp.dh;
- const raw=rays(T,{x:tp.x,z:tp.z,eyeY:tp.y,heading:tp.yaw,top:tp.pitch+25,range:m.range,near:.3,nz0:.01,nz1:.01},64,40,70*Math.PI/180,50*Math.PI/180,true);
+ /* the made-up headset: 64 x 40 readings over 70 x 50 degrees; the iPhone 15 Pro's LiDAR: about 5 m, sampled here as 32 x 24 readings over 60 x 48 degrees */
+ const ip=m.dev==='ip15',raw=ip?rays(T,{x:tp.x,z:tp.z,eyeY:tp.y,heading:tp.yaw,top:tp.pitch+24,range:m.range,near:.2,nz0:.01,nz1:.01},32,24,60*Math.PI/180,48*Math.PI/180,true):rays(T,{x:tp.x,z:tp.z,eyeY:tp.y,heading:tp.yaw,top:tp.pitch+25,range:m.range,near:.3,nz0:.01,nz1:.01},64,40,70*Math.PI/180,50*Math.PI/180,true);
  /* what the headset knows: each reading as an offset from its eye, turned by the compass it believes */
  const da=(rp.yaw-tp.yaw)*Math.PI/180,ca=Math.cos(da),sa=Math.sin(da),n=raw.length/3,off=new Float32Array(raw.length);
  for(let q=0;q<raw.length;q+=3){const ox=raw[q]-tp.x,oy=raw[q+1]-tp.y,oz=raw[q+2]-tp.z;off[q]=ox*ca-oz*sa;off[q+1]=oy;off[q+2]=ox*sa+oz*ca}
  const t1=performance.now();let est=m.prior||{dx:0,dz:0,dy:0,dyaw:0},snapMs=0,fit=null;
- if(m.snap&&n>=60){fit=snap(off,rp,est,m.sig||5,{dx:tp.x-rp.x,dz:tp.z-rp.z,dyaw:tp.yaw-rp.yaw});est=fit.est;snapMs=fit.ms}
+ if(m.snap&&n>=(ip?30:60)){fit=snap(off,rp,est,m.sig||5,{dx:tp.x-rp.x,dz:tp.z-rp.z,dyaw:tp.yaw-rp.yaw},m.sv);est=fit.est;snapMs=fit.ms}
  const cy=Math.cos(est.dyaw*Math.PI/180),sy=Math.sin(est.dyaw*Math.PI/180),ex=rp.x+est.dx,ez=rp.z+est.dz,ey=rp.y+est.dy,pts=new Float32Array(raw.length);
  for(let q=0;q<raw.length;q+=3){const ox=off[q],oz=off[q+2];pts[q]=ex+ox*cy-oz*sy;pts[q+1]=ey+off[q+1];pts[q+2]=ez+ox*sy+oz*cy}
  return {...fuse(pts,ex,ez),pts,scanMs:t1-t0,snapMs,est,fitOk:fit?fit.ok:false,dbg:fit?fit.dbg:null}}
 /* the alignment snap: slide and turn the scan until it best fits the cloud ground (heights trimmed so a new mound or pit cannot pull it), coarse then fine, around the last estimate; the result is blended in by half, smooth before sharp */
-function snap(off,rp,prior,sig,tru){const t0=performance.now(),n=off.length/3;
+function snap(off,rp,prior,sig,tru,m_sv){const t0=performance.now(),n=off.length/3;
  /* far readings carry the shape of the land; near ones mostly say "a slope": keep every far one, thin the near ones */
  const idx=[];for(let q=0;q<n;q++){const d=Math.hypot(off[q*3],off[q*3+2]);if(d>30||q%6===0)idx.push(q)}
  const K=Math.min(400,idx.length),st=idx.length/K,sub=new Float32Array(K*3),sd=new Float32Array(K);
  for(let k=0;k<K;k++){const q=idx[Math.floor(k*st)]*3;sub[k*3]=off[q];sub[k*3+1]=off[q+1];sub[k*3+2]=off[q+2];const d=Math.hypot(off[q],off[q+2]);sd[k]=1/Math.pow(1+.01*d,2)}
- const r=new Float32Array(K),rs=new Float32Array(K),sg=Math.max(1,sig),sv=1.5*sg,sy=10;
+ const r=new Float32Array(K),rs=new Float32Array(K),sg=Math.max(1,sig),sv=Math.max(1,m_sv||3),sy=10;
  /* the score: how badly the scan sits on the cloud ground (each reading weighed by its own noise, capped so a new mound or pit cannot pull it), plus how far the answer strays from what the satellite and compass say; the height offset is the median, so a change under part of the view does not move it */
  function cost(dx,dz,dyaw){const c=Math.cos(dyaw*Math.PI/180),s2=Math.sin(dyaw*Math.PI/180);let m=0;
   for(let k=0;k<K;k++){const ox=sub[k*3],oz=sub[k*3+2],x=rp.x+dx+ox*c-oz*s2,z=rp.z+dz+ox*s2+oz*c,g=hAt(H,x,z);r[k]=isNaN(g)?NaN:rp.y+sub[k*3+1]-g;if(!isNaN(r[k]))rs[m++]=r[k]}
@@ -228,21 +245,23 @@ function snap(off,rp,prior,sig,tru){const t0=performance.now(),n=off.length/3;
  /* standing on ground that is far higher or lower than the cloud says: that is a change underfoot, not a bad satellite height, so hold the last estimate */
  if(Math.abs(dy0)>3*sv)return {est:prior,ok:false,dbg:{c0,bc:c0,ct:0,best:prior,tru},ms:performance.now()-t0};
  let best={dx:prior.dx,dz:prior.dz,dyaw:prior.dyaw,dy:dy0},bc=c0;
- const R0=Math.min(40,Math.max(8,Math.ceil(sg*3/8)*8));
- for(const [ya,ys,xa,xs] of [[8,2,R0,R0/5],[2,1,R0/5,R0/20]]){const b0={...best};
-  for(let a=-ya;a<=ya;a+=ys)for(let i=-xa;i<=xa+1e-9;i+=xs)for(let j=-xa;j<=xa+1e-9;j+=xs){const [c,dy]=cost(b0.dx+i,b0.dz+j,b0.dyaw+a);if(c<bc){bc=c;best={dx:b0.dx+i,dz:b0.dz+j,dyaw:b0.dyaw+a,dy}}}}
- /* move only on clear evidence, and then only a third of the way: smooth before sharp */
+ /* first the compass alone (the land fixes it well), then position, which is taken only on strong evidence: on a 40 m map the land's shape often cannot say where you are sideways */
+ for(const [ya,ys] of [[8,2],[2,.5]]){const b0={...best};for(let a=-ya;a<=ya;a+=ys){const [c,dy]=cost(b0.dx,b0.dz,b0.dyaw+a);if(c<bc){bc=c;best={...b0,dyaw:b0.dyaw+a,dy}}}}
+ const cy=bc,R0=Math.min(40,Math.max(8,Math.ceil(sg*3/8)*8));let pb=best,pc=bc;
+ for(const [xa,xs] of [[R0,R0/5],[R0/5,R0/20]]){const b0={...pb};for(let i=-xa;i<=xa+1e-9;i+=xs)for(let j=-xa;j<=xa+1e-9;j+=xs){const [c,dy]=cost(b0.dx+i,b0.dz+j,b0.dyaw);if(c<pc){pc=c;pb={...b0,dx:b0.dx+i,dz:b0.dz+j,dy}}}}
+ /* measured in the simulated walks (7 Dec 2026): on this 40 m map, moving the position made it worse more often than better, so the position search is kept for the record but not applied (POS_FIT false) */
+ if(POS_FIT&&pc<cy-15){best=pb;bc=pc}
  /* tru (the true correction) feeds only the test readout below, never the answer */
- const ok=bc<c0-4,f=ok?1/3:0,ct=cost(tru.dx,tru.dz,tru.dyaw)[0],dbg={c0,bc,ct,best,tru};
+ const ok=bc<c0-1,f=ok?1/3:0,ct=cost(tru.dx,tru.dz,tru.dyaw)[0],dbg={c0,bc,ct,best,tru};
  const est={dx:prior.dx+(best.dx-prior.dx)*f,dz:prior.dz+(best.dz-prior.dz)*f,dyaw:prior.dyaw+(best.dyaw-prior.dyaw)*f,dy:prior.dy+(best.dy-prior.dy)*.5};
  return {est,ok,dbg,ms:performance.now()-t0}}
 function fuse(pts,ox,oz){const t1=performance.now(),n=pts.length;
  const sum=new Float32Array(N*N),cnt=new Uint16Array(N*N);
  for(let q=0;q<n;q+=3){const x=pts[q],y=pts[q+1],z=pts[q+2],i=Math.round((x/size+.5)*(N-1)),j=Math.round((z/size+.5)*(N-1));if(i<0||j<0||i>=N||j>=N)continue;const dist=Math.hypot(x-ox,z-oz),s=.5+.002*dist,w=1/(s*s),k=j*N+i;S[k]+=y*w;W[k]+=w;sum[k]+=y;cnt[k]++}
  for(let k=0;k<N*N;k++)if(cnt[k]){R[k]+=sum[k];Rn[k]+=cnt[k]}
- let changed=0,measured=0,max=0,up=0,dn=0,hit=0,miss=0,real=0;for(let k=0;k<N*N;k++){const truth=T[k]-H[k];if(Math.abs(truth)>5)real++;if(!Rn[k]){C[k]=0;continue}measured++;const m=R[k]/Rn[k],dd=m-H[k],ss=.5+.002*1500,lim=2*Math.hypot(SC,ss);C[k]=Rn[k]>=2&&Math.abs(dd)>lim?Math.sign(dd):0;
-  if(C[k]){changed++;if(C[k]>0)up++;else dn++;if(Math.abs(dd)>Math.abs(max))max=dd;if(Math.abs(truth)>5&&Math.sign(truth)===C[k])hit++;else miss++}}
- const t2=performance.now();return {up,dn,hit,miss,real,fuseMs:t2-t1,measured,changed,max}}
+ let changed=0,measured=0,max=0,up=0,dn=0,hit=0,hitU=0,hitD=0,miss=0,real=0;for(let k=0;k<N*N;k++){const truth=T[k]-H[k];if(Math.abs(truth)>5)real++;if(!Rn[k]){C[k]=0;continue}measured++;const m=R[k]/Rn[k],dd=m-H[k],ss=.5+.002*1500,lim=2*Math.hypot(SC,ss);C[k]=Rn[k]>=2&&Math.abs(dd)>lim?Math.sign(dd):0;
+  if(C[k]){changed++;if(C[k]>0)up++;else dn++;if(Math.abs(dd)>Math.abs(max))max=dd;if(Math.abs(truth)>5&&Math.sign(truth)===C[k]){hit++;if(C[k]>0)hitU++;else hitD++}else miss++}}
+ const t2=performance.now();return {up,dn,hit,hitU,hitD,miss,real,fuseMs:t2-t1,measured,changed,max}}
 let R=null,Rn=null;
 onmessage=async e=>{const m=e.data;try{
  if(m.type==='load'){const t0=performance.now();const bmp=await createImageBitmap(m.blob);const oc=new OffscreenCanvas(bmp.width,bmp.height),cx=oc.getContext('2d');cx.drawImage(bmp,0,0);const px=cx.getImageData(0,0,bmp.width,bmp.height).data;
@@ -297,7 +316,8 @@ function addPoints(p,k=1){const n=p.length/3;sv.setScalar(k);for(let q=0;q<n;q++
 /* the worker: every heavy job off the drawing thread */
 const wk=new Worker(URL.createObjectURL(new Blob([$('workerSrc').textContent],{type:'text/javascript'})));
 let busy=false,queue=[],sweeping=0;
-wk.onmessage=e=>{const d=e.data;busy=false;
+const waiters=[];function ask(m){return new Promise(r=>{waiters.push(r);send(m)})}
+wk.onmessage=e=>{const d=e.data;busy=false;if(d.type!=='error'&&waiters.length)setTimeout(((w)=>()=>w(d))(waiters.shift()),0);
  if(d.type==='error'){msg.hidden=false;msg.textContent='Worker error: '+d.msg;return}
  if(d.type==='ground'){if(!d.keep){setT('decode',d.decodeMs);/* align: this demo anchors the local frame at the tile centre, so there is nothing to time */}
   if(d.tm){truthH=d.tm;changes=d.changes||[];if(!Wr.on)resetWalk()}
@@ -356,15 +376,26 @@ const fpR=new THREE.WebGPURenderer({antialias:true,forceWebGL:location.hash==='#
 let fpReady=false;fpR.init().then(()=>{fpReady=true}).catch(()=>{});
 const fpC=fpR.domElement;fpC.className='fp';fpC.hidden=true;fpC.setAttribute('aria-label',"The wearer's view");view.append(fpC);
 let seedW=11;const rw=()=>{seedW=(seedW*16807)%2147483647;return seedW/2147483647},gw=()=>Math.sqrt(-2*Math.log(rw()+1e-12))*Math.cos(2*Math.PI*rw());
-const Wr={est:{dx:0,dz:0,dy:0,dyaw:0},snapMs:0,on:false,started:false,t:0,dist:0,x:0,z:0,leg:0,route:[],walkYaw:0,off:0,offT:0,nextLook:0,pitch:-12,bx:0,bz:0,by:0,gx:0,gz:0,drift:0,nextFix:0,nextScan:0,trailN:0,hit:0,miss:0,skipped:0};
+const Wr={est:{dx:0,dz:0,dy:0,dyaw:0},snapMs:0,on:false,started:false,t:0,dist:0,x:0,z:0,leg:0,route:[],walkYaw:0,off:0,offT:0,nextLook:0,pitch:-12,bx:0,bz:0,by:0,gv:0,bb:0,bo:0,gx:0,gz:0,drift:0,nextFix:0,nextScan:0,trailN:0,hit:0,miss:0,skipped:0,akx:0,akz:0,akDir:0,fox:0,foz:0,cb:0};
 const ang=a=>((a%360)+540)%360-180;
-function resetWalk(){Object.assign(Wr,{est:{dx:0,dz:0,dy:0,dyaw:0},on:false,t:0,dist:0,x:0,z:0,leg:0,off:0,offT:0,nextLook:0,pitch:-12,bx:0,bz:0,by:0,gx:0,gz:0,drift:0,nextFix:0,nextScan:0,trailN:0,skipped:0});seedW=11;
+function resetWalk(){Wr.bb0=8;Object.assign(Wr,{est:{dx:0,dz:0,dy:0,dyaw:0},on:false,t:0,dist:0,x:0,z:0,leg:0,off:0,offT:0,nextLook:0,pitch:-12,bx:0,bz:0,by:0,gv:0,bb:0,bo:0,gx:0,gz:0,drift:0,nextFix:0,nextScan:0,trailN:0,skipped:0,akx:0,akz:0,akDir:0,fox:0,foz:0});seedW=11;
+ /* the phone's compass is off by a fixed amount for the whole walk (your reports: within 10 degrees) */
+ if(isPhone()){Wr.cb=Math.max(-10,Math.min(10,gw()*5));Wr.akDir=rw()*2*Math.PI;Wr.drift=Wr.cb}
  Wr.route=changes.length?[[changes[0].x,changes[0].z],[changes[1].x,changes[1].z],[0,0]]:[[0,-800],[400,-600],[0,0]];trailG.setDrawRange(0,0);$('walk').textContent='Start walk';wStats()}
 function wStep(dt){const sig=+$('gps').value,rate=+$('drift').value;Wr.t+=dt;
- const tg=Wr.route[Wr.leg];if(tg){const dx=tg[0]-Wr.x,dz=tg[1]-Wr.z,d=Math.hypot(dx,dz),stp=Math.min(d,1.4*dt);if(d<1){Wr.leg++}else{Wr.x+=dx/d*stp;Wr.z+=dz/d*stp;Wr.dist+=stp;const want=Math.atan2(dx,-dz)*180/Math.PI;Wr.walkYaw+=Math.max(-90*dt,Math.min(90*dt,ang(want-Wr.walkYaw)))}}else{Wr.on=false;$('walk').textContent='Walk again'}
- if(Wr.t>=Wr.nextLook){Wr.offT=rw()<.12?(rw()<.5?-1:1)*(90+rw()*60):Math.max(-70,Math.min(70,gw()*30));Wr.nextLook=Wr.t+1+rw()*3}
+ if(Wr.stand){Wr.route=[];Wr.leg=0}
+ const ip=isPhone(),tg=Wr.route[Wr.leg];if(tg){const dx=tg[0]-Wr.x,dz=tg[1]-Wr.z,d=Math.hypot(dx,dz),stp=Math.min(d,1.4*dt);if(d<1){Wr.leg++}else{Wr.x+=dx/d*stp;Wr.z+=dz/d*stp;Wr.dist+=stp;
+  /* ARKit's own tracking: very steady, but it wanders by about 1% of the distance walked, in a slowly turning direction */
+  if(ip){Wr.akDir+=gw()*.02;Wr.akx+=Math.cos(Wr.akDir)*.01*stp;Wr.akz+=Math.sin(Wr.akDir)*.01*stp}const want=Math.atan2(dx,-dz)*180/Math.PI;Wr.walkYaw+=Math.max(-90*dt,Math.min(90*dt,ang(want-Wr.walkYaw)))}}else if(!Wr.stand){Wr.on=false;$('walk').textContent='Walk again'}
+ if(Wr.t>=Wr.nextLook&&Wr.fastTurns){Wr.offT=Wr.offT>0?-90:90;Wr.nextLook=Wr.t+2}else if(Wr.t>=Wr.nextLook){Wr.offT=rw()<.12?(rw()<.5?-1:1)*(90+rw()*60):Math.max(-70,Math.min(70,gw()*30));Wr.nextLook=Wr.t+1+rw()*3}
  Wr.off+=Math.max(-150*dt,Math.min(150*dt,(Wr.offT-Wr.off)*Math.min(1,6*dt)));Wr.pitch+=((-12+8*Math.sin(Wr.t*.4))-Wr.pitch)*Math.min(1,2*dt);
- if(Wr.t>=Wr.nextFix){const a=.95,k=Math.sqrt(1-a*a);Wr.bx=Wr.bx*a+gw()*sig*k;Wr.bz=Wr.bz*a+gw()*sig*k;Wr.by=Wr.by*a+gw()*sig*1.5*k;Wr.gx=Wr.bx+gw()*sig*.2;Wr.gz=Wr.bz+gw()*sig*.2;Wr.nextFix=Wr.t+1}
+ if(Wr.t>=Wr.nextFix){const a=.95,k=Math.sqrt(1-a*a);Wr.bx=Wr.bx*a+gw()*sig*k;Wr.bz=Wr.bz*a+gw()*sig*k;/* height, three ways: GPS height (about 1.5 times as noisy as GPS position); a barometer (starts off by an unknown amount, then follows changes well, drifting slowly with the weather); or both, the barometer's offset learnt from GPS over about a minute */
+  Wr.gv=Wr.gv*a+gw()*1.5*sig*k;const gpsE=Wr.gv+gw()*.3*sig;Wr.bb+=gw()*.03;const baroE=Wr.bb0+Wr.bb+gw()*.3;Wr.bo+=(gpsE-baroE-Wr.bo)/60;
+  const src=$('hsrc').value;Wr.by=src==='gps'?gpsE:src==='baro'?baroE:baroE+Wr.bo;const fx=Wr.bx+gw()*sig*.2,fz=Wr.bz+gw()*sig*.2;
+  /* the phone: ARKit's track, pulled towards each GPS fix over about 30 s and never faster than 0.2 m a second, so the GPS jitter does not move you (smooth before sharp) */
+  if(ip){let ux=(fx-Wr.akx-Wr.fox)/30,uz=(fz-Wr.akz-Wr.foz)/30;const ul=Math.hypot(ux,uz);if(ul>.2){ux*=.2/ul;uz*=.2/ul}Wr.fox+=ux;Wr.foz+=uz;Wr.gx=Wr.akx+Wr.fox;Wr.gz=Wr.akz+Wr.foz}else{Wr.gx=fx;Wr.gz=fz}Wr.nextFix=Wr.t+1}
+ if(ip){Wr.gx=Wr.akx+Wr.fox;Wr.gz=Wr.akz+Wr.foz}
+ /* heading: the made-up headset's compass drifts steadily; the phone's is off by a fixed amount, plus a little wander from ARKit */
  Wr.drift+=rate/60*dt}
 function wPose(){const g=tAt(Wr.x,Wr.z),bob=.03*Math.sin(2*Math.PI*1.9*Wr.t),yaw=Wr.walkYaw+Wr.off;
  return {truth:{x:Wr.x,z:Wr.z,y:g+eyeH+bob,h:eyeH+bob,yaw,pitch:Wr.pitch},told:{x:Wr.x+Wr.gx,z:Wr.z+Wr.gz,y:g+eyeH+bob+Wr.by,dh:Wr.by,yaw:yaw+Wr.drift}}}
@@ -373,18 +404,75 @@ function wDraw(){const P2=wPose(),tp=P2.truth,rp=P2.told,camD=cam.position.dista
  headG.rotation.y=-Wr.off*Math.PI/180;headG.rotation.x=Wr.pitch*Math.PI/180;headG.position.y=eyeH;
  ghost.position.set(rp.x,(rp.y-base)*ex,rp.z);ghost.scale.setScalar(sc);ghost2.visible=Wr.started&&$('snapOn').checked;ghost2.position.set(rp.x+Wr.est.dx,(rp.y+Wr.est.dy-base)*ex,rp.z+Wr.est.dz);ghost2.scale.setScalar(sc);
  fpCam.position.set(tp.x,(gy-base)*ex+eyeH*(1-ex),tp.z);fpCam.rotation.set(tp.pitch*Math.PI/180,-tp.yaw*Math.PI/180,0);}
-function wStats(){const m=Math.floor(Wr.t/60),sx=Math.floor(Wr.t%60);$('wT').textContent=m+':'+String(sx).padStart(2,'0');$('wD').textContent=Math.round(Wr.dist)+' m';$('wE').textContent=Math.hypot(Wr.gx,Wr.gz).toFixed(1)+' m';$('wH').textContent=Wr.drift.toFixed(1)+'°';const on=$('snapOn').checked;Wr.err2=Math.hypot(Wr.gx+Wr.est.dx,Wr.gz+Wr.est.dz);Wr.head2=Wr.drift+Wr.est.dyaw;$('wE2').textContent=on?Wr.err2.toFixed(1)+' m':'off';$('wH2').textContent=on?Wr.head2.toFixed(1)+'°':'off';$('wHit').textContent=Wr.hit;$('wMiss').textContent=Wr.miss}
+function wStats(){const m=Math.floor(Wr.t/60),sx=Math.floor(Wr.t%60);$('wT').textContent=m+':'+String(sx).padStart(2,'0');$('wD').textContent=Math.round(Wr.dist)+' m';$('wE').textContent=Math.hypot(Wr.gx,Wr.gz).toFixed(1)+' m';$('wH').textContent=Wr.drift.toFixed(1)+'°';const on=$('snapOn').checked;Wr.err2=Math.hypot(Wr.gx+Wr.est.dx,Wr.gz+Wr.est.dz);Wr.head2=Wr.drift+Wr.est.dyaw;$('wE2').textContent=on?Wr.err2.toFixed(1)+' m':'off';$('wH2').textContent=on?Wr.head2.toFixed(1)+'°':'off';Wr.v1=Math.abs(Wr.by);Wr.v2=Math.abs(Wr.by+Wr.est.dy);$('wV').textContent=Wr.v1.toFixed(1)+' m';$('wV2').textContent=on?Wr.v2.toFixed(1)+' m':'off';$('wHit').textContent=Wr.hit;$('wMiss').textContent=Wr.miss}
 let lastT=performance.now(),lastStat=0;
 function wTick(now){const real=Math.min(.1,(now-lastT)/1000);lastT=now;if(!Wr.on)return;let dt=real*+$('spd').value;
  while(dt>0){const h=Math.min(.05,dt);wStep(h);dt-=h;
-  if(Wr.t>=Wr.nextScan){Wr.nextScan=Wr.t+.5;if(busy||queue.length)Wr.skipped++;else{const P2=wPose();send({type:'wscan',truth:P2.truth,told:P2.told,range:+$('reach').value,snap:$('snapOn').checked,prior:Wr.est,sig:+$('gps').value,...opts()})}}
+  if(Wr.t>=Wr.nextScan){Wr.nextScan=Wr.t+.5;if(busy||queue.length)Wr.skipped++;else{const P2=wPose();send({type:'wscan',truth:P2.truth,told:P2.told,range:+$('reach').value,dev:$('dev').value,snap:$('snapOn').checked,prior:Wr.est,sig:+$('gps').value,sv:(()=>{const g=+$('gps').value,src=$('hsrc').value;return src==='gps'?1.5*g:src==='baro'?8:Math.max(2,g/2)})(),...opts()})}}
   if(Wr.trailN<TR&&Math.floor(Wr.t*2)!==Math.floor((Wr.t-h)*2)){const a=trailG.attributes.position;a.setXYZ(Wr.trailN++,Wr.x,(tAt(Wr.x,Wr.z)+.3-base)*ex,Wr.z);a.needsUpdate=true;trailG.setDrawRange(0,Wr.trailN)}}
  if(now-lastStat>250){wStats();lastStat=now}}
-function upW(){$('spdV').textContent=$('spd').value+'×';$('gpsV').textContent=$('gps').value+' m';$('driftV').textContent=$('drift').value+'° a minute';$('reachV').textContent=$('reach').value+' m'}
+function isPhone(){return $('dev').value==='ip15'}
+const PROF={head:{gps:5,drift:1,reach:120},ip15:{gps:8,drift:.5,reach:5}};
+function applyDev(){const ip=isPhone(),p=PROF[$('dev').value];for(const k of ['gps','drift','reach']){$(k).value=p[k];$(k).disabled=ip}$('hsrc').value='both';upW()}
+$('dev').onchange=()=>{applyDev();resetWalk()};
+function upW(){$('spdV').textContent=$('spd').value+'×';$('gpsV').textContent=$('gps').value+' m';$('driftV').textContent=(isPhone()?'fixed error of up to 10°, then ':'')+$('drift').value+'° a minute';$('reachV').textContent=$('reach').value+' m'+(isPhone()?' (LiDAR)':'')}
 for(const id of ['spd','gps','drift','reach'])$(id).oninput=upW;upW();
 function followWearer(){const g=(tAt(Wr.x,Wr.z)-base)*ex;controls.target.set(Wr.x,g,Wr.z);cam.position.set(Wr.x+260,g+320,Wr.z+420);controls.update();flown=true}
 $('walk').onclick=()=>{if(!Wr.started||Wr.leg>=Wr.route.length){resetWalk();Wr.started=true;followWearer()}Wr.on=!Wr.on;$('walk').textContent=Wr.on?'Pause':'Carry on';lastT=performance.now()};
 $('wreset').onclick=()=>{send({type:'reset',x:0,z:0,...opts()});resetWalk();Wr.started=true;followWearer()};
+/* the checks: each scenario sets the wearer up, walks it as fast as the background thread can scan (one scan every two simulated seconds), and scores the run */
+const CK=[
+ {id:'stand',name:'Stand still, turning the head fast',set:{gps:5,h:'both',stand:true,fastTurns:true,secs:90}},
+ {id:'walk5',name:'Walk the route, good satellite signal (5 m)',set:{gps:5,h:'both'}},
+ {id:'walk30',name:'Walk the route, bad satellite signal (30 m)',set:{gps:30,h:'both'}},
+ {id:'ipstand',name:'iPhone 15 Pro: stand still, looking around',set:{dev:'ip15',gps:8,h:'both',stand:true,secs:60}},
+ {id:'ipwalk',name:'iPhone 15 Pro: walk the route',set:{dev:'ip15',gps:8,h:'both'}},
+];
+const MARKS=[
+ ['stand','Heading error after snap (median)','3°',r=>r.head,v=>v<=3,v=>v.toFixed(1)+'°'],
+ ['stand','False changed cells','5 or fewer',r=>r.fake,v=>v<=5,v=>v],
+ ['walk5','Position error after snap (median)','8 m',r=>r.pos,v=>v<=8,v=>v.toFixed(1)+' m'],
+ ['walk5','Heading error after snap (median)','3°',r=>r.head,v=>v<=3,v=>v.toFixed(1)+'°'],
+ ['walk5','Height error after snap (median)','2 m',r=>r.hgt,v=>v<=2,v=>v.toFixed(1)+' m'],
+ ['walk5','New mound found (cells marked higher)','10 or more',r=>r.hitU,v=>v>=10,v=>v],
+ ['walk5','New pit found (cells marked lower)','10 or more',r=>r.hitD,v=>v>=10,v=>v],
+ ['walk5','False changed cells','10 or fewer',r=>r.fake,v=>v<=10,v=>v],
+ ['walk30','Heading error after snap (median)','3°',r=>r.head,v=>v<=3,v=>v.toFixed(1)+'°'],
+ ['walk30','Height error after snap (median)','3 m',r=>r.hgt,v=>v<=3,v=>v.toFixed(1)+' m'],
+ ['walk30','False changed cells','40 or fewer',r=>r.fake,v=>v<=40,v=>v],
+ ['ipstand','Biggest jump of where you are, one second to the next','0.3 m',r=>r.jump,v=>v<=.3,v=>v.toFixed(2)+' m'],
+ ['ipstand','False changed cells','5 or fewer',r=>r.fake,v=>v<=5,v=>v],
+ ['ipwalk','Position error (median)','8 m',r=>r.pos,v=>v<=8,v=>v.toFixed(1)+' m'],
+ ['ipwalk','Biggest jump of where you are, one second to the next','0.5 m',r=>r.jump,v=>v<=.5,v=>v.toFixed(2)+' m'],
+ ['ipwalk','Heading error (median)','10°',r=>r.head,v=>v<=10,v=>v.toFixed(1)+'°'],
+ ['ipwalk','Height error after snap (median)','2 m',r=>r.hgt,v=>v<=2,v=>v.toFixed(1)+' m'],
+ ['ipwalk','New mound found (cells marked higher)','3 or more',r=>r.hitU,v=>v>=3,v=>v],
+ ['ipwalk','New pit found (cells marked lower)','3 or more',r=>r.hitD,v=>v>=3,v=>v],
+ ['ipwalk','False changed cells','10 or fewer',r=>r.fake,v=>v<=10,v=>v],
+ ['walk30','Drawing time per picture, this computer (worst one-second average)','16.7 ms',r=>r.draw,v=>v<=16.7,v=>v.toFixed(1)+' ms'],
+];
+const TODO=['People and cars moving through','Cloud cut off mid-walk','An hour-long session','Indoor room at headset range'];
+const med=a=>a.length?a.slice().sort((x,y)=>x-y)[a.length>>1]:NaN;
+let drawWorst=0;
+async function runOne(sc){const o=sc.set;$('dev').value=o.dev||'head';applyDev();$('gps').value=o.gps;$('hsrc').value=o.h;$('snapOn').checked=true;upW();Wr.on=false;
+ await ask({type:'reset',x:0,z:0,...opts()});resetWalk();Wr.started=true;Wr.stand=!!o.stand;Wr.fastTurns=!!o.fastTurns;followWearer();
+ const pos=[],head=[],hgt=[];let last=null,jump=0;drawWorst=0;const end=o.secs||1e9;
+ /* how far where-you-are jumps between one second and the next, beyond the real walking: the review's 'GPS jitter moves you while standing' */
+ while(Wr.t<end&&(Wr.stand||Wr.leg<Wr.route.length)){const t1=Wr.t+2;let px=Wr.gx+Wr.est.dx,pz=Wr.gz+Wr.est.dz,ps=Math.floor(Wr.t);while(Wr.t<t1){wStep(.05);if(Math.floor(Wr.t)!==ps){ps=Math.floor(Wr.t);const qx=Wr.gx+Wr.est.dx,qz=Wr.gz+Wr.est.dz;if(Wr.t>10)jump=Math.max(jump,Math.hypot(qx-px,qz-pz));px=qx;pz=qz}}
+  const P2=wPose();const d=await ask({type:'wscan',truth:P2.truth,told:P2.told,range:+$('reach').value,dev:$('dev').value,snap:true,prior:Wr.est,sig:o.gps,sv:o.h==='gps'?1.5*o.gps:o.h==='baro'?8:Math.max(2,o.gps/2),...opts()});
+  last=d;if(Wr.t>10){pos.push(Math.hypot(Wr.gx+Wr.est.dx,Wr.gz+Wr.est.dz));head.push(Math.abs(Wr.drift+Wr.est.dyaw));hgt.push(Math.abs(Wr.by+Wr.est.dy))}
+  if(Wr.trailN<TR){const a=trailG.attributes.position;a.setXYZ(Wr.trailN++,Wr.x,(tAt(Wr.x,Wr.z)+.3-base)*ex,Wr.z);a.needsUpdate=true;trailG.setDrawRange(0,Wr.trailN)}
+  $('chkState').textContent=sc.name+': '+Math.round(Wr.t)+' s simulated';wStats();followWearer()}
+ Wr.stand=false;Wr.fastTurns=false;$('dev').value='head';applyDev();
+ return {jump,pos:med(pos),head:med(head),hgt:med(hgt),hitU:last?last.hitU:0,hitD:last?last.hitD:0,fake:last?last.miss:0,draw:drawWorst}}
+async function runChecks(only){const b=$('runChecks');b.disabled=true;const res={},rows=[];
+ for(const sc of CK)if(!Array.isArray(only)||only.includes(sc.id))res[sc.id]=await runOne(sc);
+ for(const [id,meas,mark,get,ok,fmt] of MARKS){if(!res[id])continue;const v=get(res[id]),p=ok(v);rows.push({scenario:CK.find(c=>c.id===id).name,meas,mark,result:fmt(v),pass:p})}
+ const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ $('chkT').tBodies[0].innerHTML=rows.map(r=>`<tr><td>${esc(r.scenario)}</td><td>${esc(r.meas)}</td><td class="n">${esc(r.mark)}</td><td class="n">${esc(r.result)}</td><td class="${r.pass?'pass':'fail'}">${r.pass?'Pass':'Fail'}</td></tr>`).join('')+TODO.map(t=>`<tr><td>${esc(t)}</td><td colspan="3" class="todo">Not built yet</td><td class="todo">–</td></tr>`).join('');
+ const np=rows.filter(r=>r.pass).length;$('chkState').textContent=`${np} of ${rows.length} passed`;b.disabled=false;window.__checks=rows;return rows}
+$('runChecks').onclick=()=>runChecks().catch(e=>{$('chkState').textContent='Stopped: '+e.message;$('runChecks').disabled=false});
+$('chkT').tBodies[0].innerHTML=CK.map(c=>`<tr><td>${c.name}</td><td colspan="3" class="todo">Not run yet</td><td class="todo">–</td></tr>`).join('')+TODO.map(t=>`<tr><td>${t}</td><td colspan="3" class="todo">Not built yet</td><td class="todo">–</td></tr>`).join('');
 /* size and draw */
 function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
  const IW=Math.round(Math.max(160,Math.min(420,w*.34))),IH=Math.round(IW*10/16);fpR.setSize(IW,IH,false);fpC.style.width=IW+'px';fpC.style.height=IH+'px';$('inset').style.bottom=(IH+18)+'px'}
@@ -392,10 +480,10 @@ new ResizeObserver(resize).observe(view);resize();
 let acc=0,nf=0,last=performance.now();
 renderer.setAnimationLoop(()=>{const t=performance.now();wTick(t);wDraw();controls.update();
  mast.visible=!Wr.started||droneUsed;renderer.render(scene,cam);acc+=performance.now()-t;nf++;
- if(Wr.started&&fpReady){const dv=dot.visible,mv=mast.visible;dot.visible=mast.visible=false;fpR.render(scene,fpCam);dot.visible=dv;mast.visible=mv}fpC.hidden=$('inset').hidden=!Wr.started;if(t-last>1000){setT('draw',acc/nf);acc=0;nf=0;last=t}});
+ if(Wr.started&&fpReady){const dv=dot.visible,mv=mast.visible;dot.visible=mast.visible=false;fpR.render(scene,fpCam);dot.visible=dv;mast.visible=mv}fpC.hidden=$('inset').hidden=!Wr.started;if(t-last>1000){setT('draw',acc/nf);drawWorst=Math.max(drawWorst,acc/nf);acc=0;nf=0;last=t}});
 upd();
 const first=Object.keys(sites)[0];if(first)loadSite(first).catch(e=>{msg.hidden=false;msg.textContent=e.message});
-window.__geo={P,Wr,snap:v=>{$('snapOn').checked=v},stats:()=>({pts:$('sPts').textContent,chg:$('sChg').textContent+' ('+$('sChg').title+')',max:$('sMax').textContent,gpu})};
+window.__geo={runChecks,P,Wr,snap:v=>{$('snapOn').checked=v},height:v=>{$('hsrc').value=v},stats:()=>({pts:$('sPts').textContent,chg:$('sChg').textContent+' ('+$('sChg').title+')',max:$('sMax').textContent,gpu})};
 }
 </script>
 </body>
