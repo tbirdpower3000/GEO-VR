@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.7.1';
+const VERSION = '0.7.3';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -12,6 +12,9 @@ $('ver').textContent = 'Version ' + VERSION;
 
 // (0.5.0) the easier ways to pick and move, each switched on or off on the start page and kept for next time
 const MONO = Q.get('mono') === '1';
+// (0.7.1) the look: how the terrain, sky and air are drawn (src/looks.js); ?look= for a check, else the one last chosen
+const LOOKS = ['plain', 'clear', 'dusk', 'survey']; let LOOK = (() => { let v = Q.get('look'); if (!LOOKS.includes(v)) try { v = localStorage.getItem('geoLook'); } catch (e) {} return LOOKS.includes(v) ? v : 'clear'; })();
+function setLook(v) { if (!LOOKS.includes(v)) return; LOOK = v; try { localStorage.setItem('geoLook', v); } catch (e) {} if (worker) worker.postMessage({ look: v }); }
 const CTL = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoControls') || '{}') || {}; } catch (e) {} return { rest: v.rest !== false, restGround: !!v.restGround, tilt: !!v.tilt, voice: !!v.voice, touch: v.touch !== false, pad: v.pad !== false, hand: v.hand !== false }; })();
 const CTL_IDS = { rest: 'cRest', restGround: 'cRestGround', tilt: 'cTilt', voice: 'cVoice', touch: 'cTouch', pad: 'cPad', hand: 'cHand' };
 for (const [k, id] of Object.entries(CTL_IDS)) { $(id).checked = CTL[k]; $(id).onchange = () => { CTL[k] = $(id).checked; try { localStorage.setItem('geoControls', JSON.stringify(CTL)); } catch (e) {} if (worker) worker.postMessage({ ctl: { ...CTL } }); }; }
@@ -155,7 +158,7 @@ let siteSent = '';
 let gpsDenied = false, gpsWatch = null, gpsErr = '', lastGeo = null, gpsFixes = 0, compass = { n: 0, s: 0, c: 0, acc: -1, sent: 0 };
 const GEO_FAKE = Q.get('geo'); /* (for the checks: ?geo=lat,lon,alt) */
 function gotGeo(p) { const c = p.coords; gpsFixes++; lastGeo = { lat: c.latitude, lon: c.longitude, acc: c.accuracy, alt: c.altitude, altAcc: c.altitudeAccuracy, speed: c.speed, t: p.timestamp };
-  try { magDecl = declination(c.latitude, c.longitude, c.altitude || 0); } catch (e) {} if (worker) worker.postMessage({ geo: lastGeo }); }
+  try { magDecl = declination(c.latitude, c.longitude, c.altitude || 0); } catch (e) {} if (worker) worker.postMessage({ geo: lastGeo }); if (running && wx && wx.by !== 'gps' && !wxBusy) wxRefresh(); }
 // (after the review, 7 Dec 2026) Safari's compass heading is measured from magnetic north (WebKit passes Core
 // Location's magneticHeading on), so the magnetic difference where you are (the World Magnetic Model, src/wmm.js,
 // worked out here on the phone) is added to make it true north. Before the first GPS fix it is 0, and the report says so.
@@ -178,10 +181,11 @@ function drawStart() {
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.scan) scanCmd(m.scan);
     if (m.dip) onDip(m.dip);
+    if (m.saveLook) { LOOK = m.saveLook; try { localStorage.setItem('geoLook', m.saveLook); } catch (e) {} }
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
-  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO }, [off]); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: { ...CTL } });
+  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: { ...CTL } });
   scanStartW(); /* (in the iPhone app: the LiDAR scan's thread) */
 }
 
@@ -251,6 +255,7 @@ const KEYDIR = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Arr
 addEventListener('keydown', (e) => { if (!running || !worker) return;
   if (e.code === 'Space') { e.preventDefault(); worker.postMessage({ tap: true }); }
   else if (KEYDIR[e.code]) { e.preventDefault(); if (!keysDown.has(KEYDIR[e.code])) { keysDown.add(KEYDIR[e.code]); keyWalk(); } }
+  else if (e.key === 'l' || e.key === 'L') setLook(LOOKS[(LOOKS.indexOf(LOOK) + 1) % LOOKS.length]);
   else if (e.key === '+' || e.key === '=') worker.postMessage({ zoomBy: 1.25 });
   else if (e.key === '-' || e.key === '_') worker.postMessage({ zoomBy: 0.8 });
   else if (e.code === 'KeyQ') worker.postMessage({ turnBy: 15 * D }); else if (e.code === 'KeyE') worker.postMessage({ turnBy: -15 * D }); });
@@ -325,6 +330,27 @@ function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0
 function voiceHeard(text) { heard = text.trim(); const c = voiceCommand(heard); if (c && worker) worker.postMessage({ cmd: c[0], arg: c[1] });
   $('live').textContent = 'Heard "' + heard + '"' + (c ? ': ' + c[0] : ' (not a command)'); }
 
+// (0.7.2) weather alerts and the latest weather, from the US National Weather Service (src/weather.js): asked for when
+// the viewer starts and every 10 minutes while it runs, for the GPS spot (or, with no fix, the middle of the place in
+// view); shown as a banner in the viewer when it comes or changes, on the bar at the top, and as a line in the report.
+// It hangs off the view's messages, so the rest of this page needs no change for it.
+import { weatherFor, weatherBanner, weatherShort, weatherLine } from './weather.js';
+let wx = null, wxBusy = false, wxTimer = 0, wxShown = 0, wxHooked = null;
+function wxHook() { if (!worker || wxHooked === worker) return; wxHooked = worker;
+  worker.addEventListener('message', (e) => { const m = e.data; if (m.wxShown) wxShown = m.wxShown;
+    if (m.stats && running) { const w = weatherShort(wx); if (w) $('live').textContent += ' · ' + w;
+      if (!wxTimer) { wxRefresh(); wxTimer = setInterval(() => { if (running) wxRefresh(); else { clearInterval(wxTimer); wxTimer = 0; } }, 10 * 60000); } } }); }
+setInterval(() => { wxHook(); if (!running && wxTimer) { clearInterval(wxTimer); wxTimer = 0; } }, 500);
+queueMicrotask(() => Object.assign(window.geoVR, { weather: () => wx, weatherShown: () => wxShown, weatherAgain: () => wxRefresh() }));
+const wxSig = (w) => (w ? JSON.stringify([w.us, !!w.failed, w.by, (w.alerts || []).map((a) => a.event)]) : '');
+async function wxRefresh() {
+  if (wxBusy) return; const s = SITES[siteSent];
+  const at = lastGeo ? { lat: lastGeo.lat, lon: lastGeo.lon, key: 'here', by: 'gps' } : s ? { lat: (s.south + s.north) / 2, lon: (s.west + s.east) / 2, key: siteSent, by: 'place' } : null;
+  if (!at) return; wxBusy = true;
+  try { const w = await weatherFor(at.lat, at.lon, at.key, at.by), was = wxSig(wx); wx = w; /* (shown again only when the alerts change) */
+    if (worker && running && wxSig(w) !== was) worker.postMessage({ weather: weatherBanner(w) }); }
+  finally { wxBusy = false; } }
+
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing
 import { inApp, appLabel, baroStart, baroStop, baroLine } from './barometer.js';
 import { saveScan, scansHere, listScans, readScan, setNote, removeScan, shareScan, addMeasure } from './scans.js';
@@ -354,10 +380,12 @@ function reportText() {
     'Head: ' + (arMode ? 'ARKit (the camera and the motion sensors), with position' : AUTO ? 'the checks\' made-up head' : sensor ? 'the motion sensor' : 'dragged on the screen') + '; ' + (!stats.predict ? 'not guessed ahead' : !stats.predict.on ? 'not guessed ahead (switched off)' : !stats.predict.loaded ? 'not guessed ahead (the Rust part did not load)' : 'guessed ' + stats.predict.lead + ' ms ahead by the Rust part in ' + Math.round(100 * stats.predict.share) + '% of pictures' + (stats.turnMax ? ', turning at up to ' + stats.turnMax + ' degrees a second' : '')),
     'Place: ' + (stats.site || '?') + '; terrain built in ' + Math.round(stats.buildMs || 0) + ' ms; ended ' + (stats.mode || '?'),
     'Picks: ' + (stats.picks || 0) + ', of which ' + (stats.moves || 0) + ' moved you and ' + (stats.missed || 0) + ' found nothing under the ring',
+    'Look: ' + LOOK + (LOOK === 'plain' ? ', no smoothing of edges' : ', edges smoothed (4 samples a pixel)'),
     'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + padSeen.replace(/\(.*?\)/g, '').trim().slice(0, 40) + ', ' + padPresses + ' presses)' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => k + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
     'Hand moves: ' + (CTL.hand ? 'on; ' + (stats.handMoves ? stats.handMoves.taps + ' pinches picked, ' + stats.handMoves.drags + ' drags (turned ' + stats.handMoves.turned + ' degrees, zoomed ' + stats.handMoves.zoomed.toFixed(1) + 'x), ' + stats.handMoves.palms + ' open-hand backs, ' + stats.handMoves.saves + ' pinches kept through a lost hand' : 'none yet') : 'off (a pinch picks as the fingers close)'),
     'Compass: ' + (stats.compass && stats.compass.from === 'ARKit' ? 'north from ARKit, set from the compass as tracking began; how far off is not known (indoors it can be well off)' : stats.compass ? 'north lined up (' + compass.n + ' readings, ' + Math.round(stats.compass.acc) + ' degrees off at worst, as the phone says; ' + (magDecl == null ? 'not corrected for magnetic north: no GPS position' : 'magnetic north corrected by ' + Math.round(magDecl) + ' degrees') + ')' : 'not used (' + (compass.n ? 'no readings in the view' : 'the phone gave no compass heading') + ')'),
     'GPS: ' + (stats.gps ? gpsFixes + ' fixes, ' + Math.round(stats.gps.acc) + ' m across' + (stats.gps.alt != null ? '; height ' + Math.round(stats.gps.alt) + ' m, to ' + Math.round(stats.gps.altAcc || 0) + ' m' + (stats.gps.above != null ? ', ' + Math.round(stats.gps.above) + ' m above the ground the map shows' : '') : '; no height') + (stats.gps.where ? (stats.gps.following ? '; following you' : '; at Where you are, not following') : '') : 'no position' + (gpsErr ? ' (' + gpsErr + ')' : '')),
+    weatherLine(wx),
     'Detail on demand: ' + (stats.detail && stats.detail.built ? stats.detail.built + ' patches built, the last in ' + (stats.detail.ms / 1000).toFixed(1) + ' s from the pinch' : 'none built') + (stats.detail && stats.detail.err ? '; last failure: ' + stats.detail.err : ''),
     arMode ? null : 'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),
     baroLine(),
@@ -372,4 +400,4 @@ $('stop').onclick = stop;
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('txt').value); $('copy').textContent = 'Copied'; } catch (e) { $('txt').select(); document.execCommand('copy'); $('copy').textContent = 'Copied'; } setTimeout(() => { $('copy').textContent = 'Copy report'; }, 1500); };
 if (AUTO) { const iv = setInterval(() => { if (Object.keys(SITES).length) { clearInterval(iv); start(); } }, 50); }
 // for the checks: the page's state
-window.geoVR = { ar, stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, CTL, noPos };
+window.geoVR = { setLook, ar, stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, CTL, noPos };

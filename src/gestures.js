@@ -1,4 +1,4 @@
-// Hand moves (0.7.1): what the hand does, read from the hand finder's 21 points, for the moves that ranked easiest in
+// Hand moves (0.7.3): what the hand does, read from the hand finder's 21 points, for the moves that ranked easiest in
 // the hand control training games (see README, "Hand moves"):
 // - a short pinch: a pick, made when the fingers open, so a pinch that turns into a drag does not also pick
 // - pinch, hold and move: a drag; side to side turns the table, up and down zooms it
