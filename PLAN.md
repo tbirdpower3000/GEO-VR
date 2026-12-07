@@ -243,7 +243,7 @@ Decided along the way:
   `node scripts/perf-bench.cjs` measures these in a desktop browser. Measured by: on the phone, the Hand line's looks a
   second with no hand up (about 10 or 5, from about 30), the same pictures a second and late share as before, and, on a
   long outdoor run, whether the Graphics chip line says the eyes were eased.
-- 0.8.8, memory (7 Dec 2026): each detail patch's picture is sent to the graphics chip at once and the page's own copy
+- 0.8.10, memory (7 Dec 2026): each detail patch's picture is sent to the graphics chip at once and the page's own copy
   is let go (up to 9 MB a patch with photos on); the tile thread's drawing surfaces are made 0 by 0 as soon as their
   pixels are read (Safari counts all surfaces against a limit of its own); the saved weather keeps the last 12 spots,
   as the earthquakes do. The report has a Memory line: the map pictures, shapes, LiDAR scan and eye pictures, worked out

@@ -27,6 +27,7 @@ server.listen(0, async () => {
   await handMoveChecks();
   const port = server.address().port, b = await chromium.launch(), p = await b.newPage({ viewport: { width: 844, height: 390 } });
   if (process.env.THREE_DIR) await p.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+  await p.addInitScript(() => { try { localStorage.setItem('geoControlWith', 'hands'); } catch (e) {} }); /* (hands chosen outright, not only through ?fakehand=1) */
   const errs = []; p.on('pageerror', (e) => errs.push(e.message)); await nws(p, 'down');
   try {
     await p.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&fakehand=1');
@@ -103,6 +104,8 @@ server.listen(0, async () => {
     ok(s.gps && s.gps.above > 3, 'a GPS height well above the ground lifts you (' + Math.round(s.gps && s.gps.above) + ' m above)');
     await p2.waitForFunction(() => window.geoVR.weatherShown() >= 1, null, { timeout: 10000 }).catch(() => {});
     ok(await p2.evaluate(() => window.geoVR.weatherShown() === 1 && window.geoVR.weather().alerts.length === 1), 'a weather alert shows as a banner in the viewer, once');
+    // the top bar redraws once a second, so on a fast computer the banner can come before the bar names it
+    await p2.waitForFunction(() => /Winter Storm Warning/.test(document.getElementById('live').textContent), null, { timeout: 5000 }).catch(() => {});
     ok(/Winter Storm Warning/.test(await p2.evaluate(() => document.getElementById('live').textContent)), 'the bar at the top names the alert');
     const pts = nwsAsked.filter((u) => /\/points\/|point=/.test(u)).map((u) => decodeURIComponent(u).match(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/)).filter(Boolean);
     ok(pts.length >= 2 && pts.every((m) => !/\.\d{4}/.test(m[1]) && !/\.\d{4}/.test(m[2])), 'the weather service is asked for the GPS spot, rounded to 3 decimals at most');
@@ -241,7 +244,7 @@ server.listen(0, async () => {
     await p3.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1');
     await p3.waitForFunction(() => /Website Settings/.test(document.getElementById('msg').textContent), null, { timeout: 15000 }).catch(() => {});
     ok(/Website Settings/.test(await p3.evaluate(() => document.getElementById('msg').textContent)), 'location refused: the page says how to allow it');
-    const look = await p3.evaluate(() => ({ cards: document.querySelectorAll('#places .place').length, title: document.getElementById('problemTitle').textContent, acts: document.querySelectorAll('#problemActs button').length }));
+    const look = await p3.evaluate(() => ({ cards: document.querySelectorAll('#hero .place, #places .place').length, title: document.getElementById('problemTitle').textContent, acts: document.querySelectorAll('#problemActs button').length }));
     ok(look.cards === 4 && look.title === 'Location is off' && look.acts >= 1, 'the start page shows a card for each place, and the refusal as a titled box with a way on (' + look.cards + ' cards, "' + look.title + '")');
     // (0.5.0) the easier controls, on a plain screen (?mono=1) with no hand: zoom, turn, voice, rest, the stick, tilt
     const p4 = await b.newPage({ viewport: { width: 844, height: 390 } }); p4.on('pageerror', (e) => errs.push(e.message));
@@ -256,6 +259,16 @@ server.listen(0, async () => {
     ok(cw.pressed === 'true' && cw.hand === 'not started' && !cw.ready, 'Control with: the controller is chosen by default, and the hand finder is not started (' + JSON.stringify(cw) + ')');
     await until(() => window.geoVR.last().padCard && window.geoVR.last().padCard.on); s = await p4.evaluate(() => window.geoVR.last());
     ok(s.padCard && s.padCard.on, 'the controller\'s button card shows in the viewer at Start');
+    // (0.8.9) the words in front of you are one column: a weather alert, a hint and the Listening sign, with the button
+    // card up as well, all show and none covers another; calm weather goes to your feet, not in front of you
+    await p4.evaluate(() => window.geoVR.send({ hudDemo: true }));
+    await until(() => { const h = window.geoVR.last().hud; return h && h.on.length === 3 && h.overlaps === 0 && window.geoVR.last().padCard.on; });
+    s = await p4.evaluate(() => window.geoVR.last());
+    ok(s.hud && s.hud.on.length === 3 && s.hud.overlaps === 0 && s.padCard.on, 'the cards in front of you stack without covering each other or the button card (' + JSON.stringify(s.hud) + ')');
+    await p4.evaluate(() => window.geoVR.send({ weather: { title: 'No weather alerts', line: '39 °F (4 °C), light rain', short: '39 °F light rain', alert: false } }));
+    await until(() => window.geoVR.last().hud.weatherAtFeet); s = await p4.evaluate(() => window.geoVR.last());
+    ok(s.hud.weatherAtFeet && !s.hud.on.includes('weather'), 'calm weather waits at your feet and is not put in front of you (' + JSON.stringify(s.hud) + ')');
+    await p4.evaluate(() => window.geoVR.send({ hudDemo: 'off' })); await until(() => !window.geoVR.last().listening);
     await p4.evaluate(() => window.geoVR.look(0, -32)); await until(() => window.geoVR.last().mode === 'on the table');
     await p4.evaluate(() => window.geoVR.send({ zoomBy: 2 })); await until(() => Math.abs(window.geoVR.last().tableView.zoom - 2) < 0.01);
     s = await p4.evaluate(() => window.geoVR.last());
