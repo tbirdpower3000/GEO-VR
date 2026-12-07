@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.4.1';
+const VERSION = '0.4.2';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -65,7 +65,7 @@ handStart();
 let fixedLook = null; /* (for the checks: the made-up head held still) */
 let siteSent = '';
 // (step 2) the GPS and the compass
-let gpsWatch = null, gpsErr = '', lastGeo = null, gpsFixes = 0, compass = { n: 0, s: 0, c: 0, acc: -1, sent: 0 };
+let gpsDenied = false, gpsWatch = null, gpsErr = '', lastGeo = null, gpsFixes = 0, compass = { n: 0, s: 0, c: 0, acc: -1, sent: 0 };
 const GEO_FAKE = Q.get('geo'); /* (for the checks: ?geo=lat,lon,alt) */
 function gotGeo(p) { const c = p.coords; gpsFixes++; lastGeo = { lat: c.latitude, lon: c.longitude, acc: c.accuracy, alt: c.altitude, altAcc: c.altitudeAccuracy, t: p.timestamp }; if (worker) worker.postMessage({ geo: lastGeo }); }
 if (GEO_FAKE) { const [la, lo, al] = GEO_FAKE.split(',').map(Number); navigator.geolocation.watchPosition = (ok) => { setTimeout(() => ok({ coords: { latitude: la, longitude: lo, accuracy: 5, altitude: al == null || Number.isNaN(al) ? null : al, altitudeAccuracy: 4 }, timestamp: Date.now() }), 50); return 1; }; }
@@ -101,9 +101,11 @@ async function start() {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
         video.srcObject = stream; await video.play(); } catch (e) { video = null; $('handNote').textContent = 'No camera (' + ((e && e.message) || e) + '): the viewer\'s button still picks.'; } }
     // (step 2) the GPS: asked for here, on the start page, so its question never comes up inside the viewer
-    if (navigator.geolocation && !gpsWatch) { const first = new Promise((res) => { gpsWatch = navigator.geolocation.watchPosition((p) => { gotGeo(p); res(true); }, (er) => { gpsErr = er.message || 'refused'; res(false); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }); });
+    if (navigator.geolocation && !gpsWatch) { gpsDenied = false; const first = new Promise((res) => { gpsWatch = navigator.geolocation.watchPosition((p) => { gotGeo(p); res(true); }, (er) => { gpsErr = er.message || 'refused'; gpsDenied = er.code === 1; if (gpsDenied) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } res(false); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }); });
       if ($('site').value === 'here') { $('msg').textContent = 'Finding where you are...'; const okGeo = await Promise.race([first, new Promise((r) => setTimeout(() => r(false), 12000))]); $('msg').textContent = '';
-        if (!okGeo) throw new Error('The GPS gave no position' + (gpsErr ? ' (' + gpsErr + ')' : '') + '. Choose a place instead, or try outdoors.'); } }
+        if (!okGeo) throw new Error(gpsDenied
+          ? 'Location is not allowed for this page. To allow it: in Safari, tap the page menu (aA or the icon beside the address), then Website Settings, then Location, and choose Allow. If that is already set, open the iPhone\'s Settings, then Privacy & Security, then Location Services, then Safari Websites, and choose While Using the App. Then press Start again.'
+          : 'The GPS gave no position yet' + (gpsErr ? ' (' + gpsErr + ')' : '') + '. Try outdoors with a clear view of the sky, or choose a place instead.'); } }
   } catch (e) { $('msg').textContent = (e && e.message) || String(e); return; }
   for (const k of Object.keys(stats)) delete stats[k]; Object.assign(stats, { seconds: 0, pictures: 0, late: 0, worst: 0, drawMs: [] });
   Object.assign(handStats, { looks: 0, found: 0, ms: [], pinches: 0 });
