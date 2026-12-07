@@ -8,7 +8,9 @@ name: Checks
 #   changes. Everything else runs the quick check. workflow_dispatch (Actions tab) runs everything.
 # - The browser jobs run inside Playwright's own image (Chromium and its system libraries already in it), so no
 #   machine spends minutes on apt installing them.
-# - The wearer's five scenarios run side by side on four machines (the three walks take 11 to 15 minutes each).
+# - The wearer's five scenarios run as four jobs, at most three at once (the three walks take 11 to 15 minutes each;
+#   the short standing job runs when one is free). GitHub's free plan runs about 20 jobs at once across all the
+#   account's repositories, the iPhone app's Mac build included, so the tests leave room.
 # - A newer push to the same pull request (or to main) stops the older run.
 on:
   pull_request:
@@ -80,6 +82,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: 3 # (at most 3 of the 4 at once, leaving room on the account's 20 machines for the iPhone app's Mac build)
       matrix:
         only: ['stand,ipstand', walk5, walk30, ipwalk]
     steps:
