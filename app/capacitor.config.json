@@ -3,7 +3,7 @@
   "appName": "GEO-VR",
   "webDir": "www",
   "ios": {
-    "backgroundColor": "#0d1316",
+    "backgroundColor": "#14110e",
     "contentInset": "never",
     "scrollEnabled": false,
     "appendUserAgent": "GEO-VR-app/3"

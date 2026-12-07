@@ -262,3 +262,8 @@ Decided along the way:
   WebGL, photos and geology on) three detail patches took about 58 MB less of the page's memory, in two runs each way;
   no growth over nine patches, six place changes and four layer switches, before or after. Measured by: the Memory line
   and whether the app is ever closed by iOS (a reload back to the start page) after many patches or a long scan.
+- 0.8.19, WebGPU start in desktop Chrome (found on the PC bench, 7 Dec 2026): the page stayed at "Starting" because
+  Start came while WebGPU was still starting (about half a second on a desktop), and the size it carries was set on a
+  camera not yet made; the error was caught and the view never began. The size is now kept until the scene exists. On
+  the RTX 3060 in Chrome: WebGPU, 75 pictures a second, none late. A quick check sends Start before the graphics are
+  ready. Measured by: the phone report's pictures a second and late share, unchanged.
