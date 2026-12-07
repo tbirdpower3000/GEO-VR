@@ -62,6 +62,7 @@ function hereXZ(lat, lon) { const m = mercator(lat, lon, here.z); return { x: ((
 // Every place is three by three map tiles (the bundled ones too: sites.json gives them), so a spot's x and z in metres
 // and its place on the map go both ways by the same straight sum. frame: the place's corner tile, zoom and size.
 let frame = null;
+let notePins = null, noteLL = [], notesDropped = 0; /* (field notes, set before any setMode can run) */
 function frameLatLon(x, z) { const n = 2 ** frame.z, mx = frame.x0 + (x / frame.size + 0.5) * 3, my = frame.y0 + (z / frame.size + 0.5) * 3;
   return { lat: Math.atan(Math.sinh(Math.PI * (1 - (2 * my) / n))) / D, lon: (mx / n) * 360 - 180 }; }
 // the tiles round the GPS position, and the place they make
@@ -101,6 +102,7 @@ async function loadSite(k, keep) {
   if (keep) { if (siteKey !== k) return; } /* (the person went elsewhere while it was made: this picture is for the old place) */
   else { siteKey = k; site = s; size = s.sizeM; gpsF = null; gpsAt = null; base = lo; looks.U.base.value = lo; loHi = { lo, hi }; clearPatches(); Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); }
   frame = fr; heights = keep ? heights : r.grid; /* (the grid's heights, in metres above the lowest point) */
+  if (noteLL.length) pinsMake();
   // the mesh: made once, its heights and colours replaced for each place
   if (!terrain) {
     const g2 = new THREE.BufferGeometry(), pos = new Float32Array(M * M * 3), uvs = new Float32Array(M * M * 2), idx = new Uint32Array((M - 1) * (M - 1) * 6);
@@ -279,7 +281,7 @@ const UP = new THREE.Vector3(0, 1, 0), wp = new THREE.Vector3();
 const tv = { yaw: 0, zoom: 1, cx: 0, cz: 0 }, TABLE_AT = new THREE.Vector3(0, -0.62, -1.15);
 function setMode(m, x, z) {
   const was = mode; if (m !== mode) rebase();
-  mode = m; world.rotation.y = northYaw + (m === 'table' ? tv.yaw : 0); world.visible = m === 'table' || m === 'stand'; scanG.visible = m === 'scan' || m === 'model';
+  mode = m; world.rotation.y = northYaw + (m === 'table' ? tv.yaw : 0); world.visible = m === 'table' || m === 'stand'; scanG.visible = m === 'scan' || m === 'model'; pinsScale(); /* (field notes' pins, sized for the table or for standing) */
   if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * TABLE_EX, s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; /* (0.6.5: the fog is never taken away, only pushed out of reach: taking it away and back made every move between the table and full size rebuild the terrain's graphics-chip program, a 455 ms stall on the phone) */ scene.background.set(0x221c17); }
   else if (m === 'model') { tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x221c17); }
   else if (m === 'scan') { tableTop.visible = false; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x05080c); }
@@ -621,6 +623,7 @@ function padCardMesh() {
     else if (kind === 'D') { g.fillStyle = '#d9d1c7'; g.fillRect(x - 9, y - 27, 18, 54); g.fillRect(x - 27, y - 9, 54, 18); }
     else if (kind === 'M') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; for (const dy of [-7, 0, 7]) g.fillRect(x - 10, y + dy - 1.5, 20, 3); }
     else if (kind === 'LB') { g.beginPath(); g.roundRect(x - 30, y - 18, 60, 36, [18, 8, 8, 8]); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; g.font = F(700, 22); g.fillText('LB', x, y + 1); }
+    else if (kind === 'RB') { g.beginPath(); g.roundRect(x - 30, y - 18, 60, 36, [8, 18, 8, 8]); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; g.font = F(700, 22); g.fillText('RB', x, y + 1); }
     else if (kind === 'V') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.strokeStyle = '#f0ebe4'; g.lineWidth = 2.5; g.strokeRect(x - 10, y - 8, 13, 11); g.strokeRect(x - 4, y - 3, 13, 11); }
     g.restore(); };
   const rows = [
@@ -629,7 +632,7 @@ function padCardMesh() {
     [['RS', 'Right stick', 'turn the table'], ['Y', 'Where I am', 'go to your spot']],
     [['T', 'Triggers', 'zoom out, zoom in'], ['D', 'D-pad', 'up, down: places; sides: turn']],
     [['V', 'View', 'this card'], ['M', 'Menu', 'stop, back to the page']],
-    [['LB', 'Left bumper', 'scan with LiDAR; again: finish']],
+    [['LB', 'Left bumper', 'scan with LiDAR; again: finish'], ['RB', 'Right bumper', 'drop a note; hold: voice memo']],
   ];
   rows.forEach((r, i) => r.forEach(([k, name, what], j) => { const x = 48 + j * 488, y = 150 + i * 96; badge(k, x + 34, y);
     g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 32); g.fillText(name, x + 86, y - 15, 380); g.fillStyle = '#d9d1c7'; g.font = F(500, 26); g.fillText(what, x + 86, y + 20, 380); }));
@@ -828,6 +831,27 @@ function measureDip() {
   note('strike and dip'); return true;
 }
 
+// ---------- field notes: a note dropped where the ring is (src/notes.js keeps them, on the phone only) ----------
+// The right bumper (or "note ..." said with the voice on) drops a note at the spot under the ring: the view sends the
+// page the spot's latitude, longitude and height, and the page keeps it with the time and anything said or recorded.
+// On a scan on the table, the note is for the scan. Each note of this place shows as a sandstone pin, so you find it again.
+const pinMat = new THREE.MeshBasicMaterial({ color: ACCENT, fog: false }), pinStem = new THREE.MeshBasicMaterial({ color: CHALK, fog: false });
+const pinHead = new THREE.SphereGeometry(0.14, 16, 12).translate(0, 1, 0), pinLine = new THREE.CylinderGeometry(0.025, 0.025, 1, 6).translate(0, 0.5, 0);
+function llToXZ(lat, lon) { if (!frame) return null; const n = 2 ** frame.z, mx = ((lon + 180) / 360) * n, my = ((1 - Math.log(Math.tan(lat * D) + 1 / Math.cos(lat * D)) / Math.PI) / 2) * n;
+  const x = ((mx - frame.x0) / 3 - 0.5) * frame.size, z = ((my - frame.y0) / 3 - 0.5) * frame.size; return Math.abs(x) <= size / 2 && Math.abs(z) <= size / 2 ? { x, z } : null; }
+function pinsMake() { if (!scene) return; if (notePins) { world.remove(notePins); } notePins = new THREE.Group(); notePins.renderOrder = 6;
+  for (const n of noteLL) { const p = llToXZ(n.lat, n.lon); if (!p) continue; const h = hAt(p.x, p.z); if (Number.isNaN(h)) continue;
+    const g = new THREE.Group(); g.add(new THREE.Mesh(pinLine, pinStem), new THREE.Mesh(pinHead, pinMat)); g.position.set(p.x, h, p.z); notePins.add(g); }
+  world.add(notePins); pinsScale(); }
+function pinsScale() { if (!notePins) return; const s = mode === 'table' ? size * 0.03 : 6; for (const g of notePins.children) g.scale.set(s, s, s); notePins.visible = mode === 'table' || mode === 'stand'; }
+function dropNote(text, by) {
+  if (mode === 'model') { notesDropped++; self.postMessage({ fieldNote: { onScan: true, text: text || '', by, place: (site && site.name) || '' } }); hint('Note kept', 'With this scan. It is on the start page, under Field notes.'); return; }
+  if (!aimed || !frame) { hint('No spot for a note', 'Put the ring on the ground, then press the right bumper.'); self.postMessage({ feel: 'miss' }); return; }
+  const ll = frameLatLon(aimed.x, aimed.z), elev = Math.round(aimed.y + (base || 0)); notesDropped++;
+  self.postMessage({ fieldNote: { lat: ll.lat, lon: ll.lon, elev, text: text || '', by, place: siteKey === 'here' ? 'Where I am' : ((site && site.name) || '').split(',')[0], standing: mode === 'stand' }, feel: 'panel' });
+  noteLL.push({ lat: ll.lat, lon: ll.lon }); pinsMake();
+  hint('Note dropped', text ? '"' + text + '"' : 'Hold the right bumper to record a voice memo with it. All notes are on the start page.'); note('a field note'); }
+
 // ---------- (easier controls, 7 Dec 2026) ----------
 // Ways to pick and move besides the pinch and the viewer's button, each switched on or off on the start page, so the
 // owner can try them side by side:
@@ -865,6 +889,7 @@ function zoomTable(f) { if (mode !== 'table') return; const z2 = Math.max(0.5, M
 // a spoken command, as the page heard it
 function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a command'); if (by === 'voice') voiceCmds++; /* (0.7.2: only the voice's own are counted as spoken; the controller sends the same commands) */
   if (c === 'go') return pick(by === 'voice' ? 'voice' : by || 'tap');
+  if (c === 'note') return dropNote(arg, by);
   if (c === 'zoomIn') return zoomTable(1.6); if (c === 'zoomOut') return zoomTable(1 / 1.6);
   if (c === 'turnLeft' || c === 'turnRight') { if (mode === 'table') gTot.tableMoved++; tv.yaw += (c === 'turnLeft' ? 1 : -1) * 30 * D; if (mode === 'table') setMode('table'); return; }
   if (c === 'table') { pulse('back'); if (mode !== 'table') blink(() => { setMode('table'); makePanels(); }); return; }
@@ -1084,7 +1109,7 @@ function draw(now) {
   if (mode === 'stand') { lodStep(false); autoDetail(performance.now()); } standing.update(cam, now, mode === 'stand' && !menuOn && ready, northYaw, spot); looks.follow(cam); renderer.info.reset(); if (lens.on) lensRender(); else plainRender(); chipCount();
   drawMs.push(performance.now() - t0); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now; eyesPace(pictures, late, now);
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), standing: standing ? standing.counts() : null, lod: { on: lodOn, skirt: !!(skirt && skirt.visible), tris: lodTris, full: (terrain ? (M - 1) * (M - 1) * 2 : 0) + patches.length * (PM - 1) * (PM - 1) * 2 }, eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed }, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { auto: autoOn, autoBuilt, built: patchesBuilt, ms: patchMs, lidarMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, pulses, moving: { holds, holdMs: Math.round(holdMs), held: fadeAct === HOLD }, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, city3d: city ? city.stats() : null, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, notesDropped, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), standing: standing ? standing.counts() : null, lod: { on: lodOn, skirt: !!(skirt && skirt.visible), tris: lodTris, full: (terrain ? (M - 1) * (M - 1) * 2 : 0) + patches.length * (PM - 1) * (PM - 1) * 2 }, eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed }, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { auto: autoOn, autoBuilt, built: patchesBuilt, ms: patchMs, lidarMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, pulses, moving: { holds, holdMs: Math.round(holdMs), held: fadeAct === HOLD }, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, city3d: city ? city.stats() : null, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -1140,6 +1165,8 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.look) { looks.apply(m.look); if (scene) looks.setMode(looks.mode, cam.far, scene.background); }
     if (m.listen) listenCue(m.listen.on, m.listen.ms);
     if (m.cmd) command(m.cmd, m.arg, m.by);
+    if (m.noteRec) { hint('Recording a voice memo', 'Let go of the right bumper to drop the note here.'); hintUntil = performance.now() + 30000; }
+    if (m.notesHere) { noteLL = m.notesHere; if (ready) pinsMake(); }
     if (m.walk) walkIn = m.walk;
     if (m.weather) wxNext = m.weather;
     if (m.hudDemo === 'off') { hintUntil = wxUntil = listenUntil = 0; if (wxQuiet) { wxQuiet = null; if (ready) makePanels(); } } else if (m.hudDemo) { hint('A hint', 'Words that say what to do next, for a few seconds.'); wxNext = { title: 'Winter Storm Warning', line: 'Severe, until 6 PM', alert: true }; listenCue(true, 8000); padWant = 'show'; } /* (0.8.9, for the checks and pictures: every card at once) */

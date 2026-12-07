@@ -391,6 +391,16 @@
     #intro .sheet { max-height: calc(100% - 16px); gap: 10px; padding-bottom: 14px; }
     #intro .art { height: 96px; } #intro .art svg { height: 88px; width: auto; }
   }
+  /* field notes: one glass row a note, the words editable, tags for what came with it */
+  #noteList { display: flex; flex-direction: column; gap: 10px; }
+  .fnote { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .fnHead { display: flex; flex-direction: column; gap: 2px; } .fnHead b { font: 600 17px/22px var(--head); }
+  .fnMeta { color: var(--t2); font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .fnTags { display: flex; flex-wrap: wrap; gap: 6px; } .fnTags:empty { display: none; }
+  .fnTags span { font-size: 12px; line-height: 16px; font-weight: 600; padding: 4px 10px; border-radius: 999px; color: var(--t1); background: var(--accent-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
+  .fnote textarea.fnText { display: block; margin: 0; box-sizing: border-box; width: 100%; height: 64px; min-height: 48px; resize: vertical; border-radius: 12px; border: 0; padding: 10px 12px; font: inherit; font-size: 15px; color: var(--t1); background: var(--fill); }
+  .fnote .acts { display: flex; gap: 8px; } .fnote .acts .del { margin-left: auto; }
+  .noteFoot { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
   /* accessibility: a visible focus ring for keyboards, and only quiet fades for those who ask for less motion */
   :focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
   .place:focus-visible { outline-offset: 3px; }
@@ -422,6 +432,13 @@
       <div style="padding: 0 16px"><a class="btn2" id="rockGo" href="rock.html" style="text-decoration: none; width: 100%">Scan a rock on a table, phone in hand</a></div>
       <p class="fn">Each LiDAR scan is kept on this phone at true size, with the GPS position and the time: in the Files app under On My iPhone, GEO-VR, Scans, as .glb files that Blender and most 3D tools open. Nothing is sent anywhere.</p>
       <div id="scanList"></div>
+    </section>
+
+    <section id="notes" hidden aria-labelledby="notesTitle">
+      <div class="label" id="notesTitle">Field notes <span id="noteCount" class="num"></span></div>
+      <p class="fn">Dropped in the viewer with the right bumper (hold it for a voice memo), or by saying "note" and your words with voice on. They stay on this phone until you export them.</p>
+      <div id="noteList"></div>
+      <div class="noteFoot"><button class="btn2" id="noteExport" type="button">Export as GeoJSON</button><span class="fn" id="noteHow"></span></div>
     </section>
 
     <section id="out" hidden aria-labelledby="outLabel">
