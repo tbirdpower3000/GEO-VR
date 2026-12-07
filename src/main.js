@@ -171,7 +171,7 @@ async function showScans() {
   if (!scansHere() || !(ar.avail && ar.avail.lidar)) return; let list = [];
   try { list = await listScans(); } catch (e) { $('scanList').textContent = 'The saved scans could not be read: ' + ((e && e.message) || e); $('scans').hidden = false; return; }
   $('scans').hidden = false; const box = $('scanList'); box.className = ''; box.textContent = '';
-  if (!list.length) { box.className = 'fn'; box.textContent = 'None yet. In the viewer, look down at your feet and pick Scan with LiDAR; a pinch ends the scan and keeps it here.'; return; }
+  if (!list.length) { box.className = 'fn'; box.textContent = 'None yet. Scan a rock above, or in the viewer look down at your feet and pick Scan with LiDAR; a pinch ends the scan and keeps it here.'; return; }
   for (const f of list) {
     const d = document.createElement('div'); d.className = 'scan glass'; d.dataset.name = f.name;
     const h = document.createElement('div'); h.className = 'scanHead';
@@ -182,7 +182,7 @@ async function showScans() {
     note.onchange = () => setNote(f, note.value).catch((e) => { $('msg').textContent = 'The note was not saved: ' + e.message; });
     const bt = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; b.className = 'btn2' + (cls ? ' ' + cls : ''); b.onclick = fn; return b; };
     const acts = document.createElement('div'); acts.className = 'acts';
-    acts.append(bt('View on the table', () => { viewName = f.name; start(); }), bt('Share', () => shareScan(f.name).catch((e) => { $('msg').textContent = e.message; })),
+    acts.append(bt('View on the table', () => { viewName = f.name; start(); }), bt('Turn it round', () => { location.href = 'rock.html?view=' + encodeURIComponent(f.name); }), bt('Share', () => shareScan(f.name).catch((e) => { $('msg').textContent = e.message; })),
       bt('Delete', () => { if (confirm('Delete this scan for good?')) removeScan(f.name).then(showScans).catch((e) => { $('msg').textContent = e.message; }); }, 'del'));
     d.append(h, dipsEl, note, acts);
     box.appendChild(d);

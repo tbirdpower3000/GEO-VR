@@ -1,4 +1,4 @@
-// Copies the web page (the repository's own index.html, src, wasm, demo and assets) into www/, the folder the iPhone
+// Copies the web page (the repository's own index.html, rock.html, src, wasm, demo and assets) into www/, the folder the iPhone
 // app is built from. This copy is the one the app opens when it cannot reach the site (offline), so it is made to work
 // with no connection: the outside files the headset page loads from the internet (three.js, meshoptimizer and Google's
 // hand finder, with its model) are packed in beside it, and the page's addresses for them are pointed at the packed copies. Only
@@ -9,7 +9,7 @@
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..'), www = path.join(__dirname, 'www'), mods = path.join(__dirname, 'node_modules');
 fs.rmSync(www, { recursive: true, force: true }); fs.mkdirSync(www);
-for (const p of ['index.html', 'src', 'wasm', 'demo', 'assets']) if (fs.existsSync(path.join(root, p))) fs.cpSync(path.join(root, p), path.join(www, p), { recursive: true });
+for (const p of ['index.html', 'rock.html', 'src', 'wasm', 'demo', 'assets']) if (fs.existsSync(path.join(root, p))) fs.cpSync(path.join(root, p), path.join(www, p), { recursive: true });
 console.log('Copied the page into ' + www);
 
 // the outside files: [the address's start, as the page writes it, the npm package, the files to pack]
