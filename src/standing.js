@@ -32,7 +32,7 @@ function drop(m) { if (!m) return; m.parent && m.parent.remove(m); m.geometry.di
 // the bearing every 30 and the eight points of the compass, north in the sandstone accent; turned with the land to the compass
 function compassBand(THREE) {
   const W = 4096, H = 128, c = new OffscreenCanvas(W, H), g = c.getContext('2d');
-  const paint = (credit) => { g.clearRect(0, 0, W, H);
+  const paint = (names, maps) => { g.clearRect(0, 0, W, H);
   const back = g.createLinearGradient(0, 0, 0, H); back.addColorStop(0, 'rgba(20,17,14,0)'); back.addColorStop(0.3, 'rgba(20,17,14,0.3)'); back.addColorStop(0.7, 'rgba(20,17,14,0.3)'); back.addColorStop(1, 'rgba(20,17,14,0)');
   g.fillStyle = back; g.fillRect(0, 0, W, H);
   const at = (b) => ((((b + 180) % 360) + 360) % 360) / 360 * W, NAMES = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
@@ -41,15 +41,18 @@ function compassBand(THREE) {
     g.fillStyle = 'rgba(240,235,228,' + (big ? 0.95 : mid ? 0.7 : 0.4) + ')'; g.fillRect(x - (big ? 2 : 1), big ? 92 : 100, big ? 4 : 2, big ? 26 : mid ? 16 : 10);
     if (NAMES[b] != null) { g.font = FONT(700, b % 90 === 0 ? 54 : 40); g.fillStyle = b === 0 ? ACCENT : '#F0EBE4'; g.fillText(NAMES[b], x, 50); }
     else if (b % 30 === 0) { g.font = FONT(500, 30); g.fillStyle = 'rgba(184,175,164,0.95)'; g.fillText(String(b), x, 52); } }
-    // (0.9.2) the peak names' credit, small, in the band between N and 30 and the same each quarter round, where it is
-    // always in sight but never over the view (it was a card in the middle of the view once: the RTX 3060 shots, 7 Dec)
-    if (credit) { g.font = FONT(600, 21); g.fillStyle = 'rgba(216,208,198,0.95)'; for (const b of [15, 105, 195, 285]) for (const wrap of [-W, 0, W]) g.fillText('Names \u00a9 OpenStreetMap', at(b) + wrap, 52); } };
-  paint(false);
+    // (0.9.2) the credits, small, in the band between the marks (the peak names' between N and 30, the map's between 60
+    // and E, and the same each quarter round), always in sight somewhere but never over the view: they were cards in the
+    // middle of the view once (the RTX 3060 shots, 7 Dec), and a peak's label can cover one, never all
+    const say = (text, bs) => { if (!text) return; g.font = FONT(600, 21); const fit = Math.min(1, 300 / g.measureText(text).width); g.font = FONT(600, Math.floor(21 * fit)); g.fillStyle = 'rgba(216,208,198,0.95)';
+      for (const b of bs) for (const wrap of [-W, 0, W]) g.fillText(text, at(b) + wrap, 52); };
+    say(names ? 'Names \u00a9 OpenStreetMap' : '', [15, 105, 195, 285]); say(maps, [75, 165, 255, 345]); };
+  paint(false, '');
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.repeat.x = -1; tex.anisotropy = 4; /* (seen from inside: turned round, so the words read the right way) */
   const r = 3, y0 = r * Math.tan(14 * D), y1 = r * Math.tan(18 * D);
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, 128, 1, true), new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false }));
   m.geometry.translate(0, (y0 + y1) / 2, 0); m.renderOrder = 18; m.frustumCulled = false; m.visible = false;
-  let had = false; m.userData.credit = (on) => { if (on === had) return; had = on; paint(on); tex.needsUpdate = true; }; return m;
+  let had = [false, '']; m.userData.credit = (names = had[0], maps = had[1]) => { if (names === had[0] && maps === had[1]) return; had = [names, maps]; paint(names, maps); tex.needsUpdate = true; }; return m;
 }
 
 export function makeStanding(THREE, { scene, world, hAt }) {
@@ -68,6 +71,7 @@ export function makeStanding(THREE, { scene, world, hAt }) {
       peaks.sort((a, b) => (b.ele || b.h) - (a.ele || a.h)); const keep = [];
       for (const p of peaks) if (keep.length < 14 && !keep.some((k) => Math.hypot(k.x - p.x, k.z - p.z) < 600)) keep.push(p);
       peaks = keep; for (const p of peaks) { if (p.name) named++; p.mesh = null; p.seen = true; p.lastD = -1; } band.userData.credit(named > 0); },
+    mapCredit(text) { band.userData.credit(undefined, text || ''); },
     // the ground's own high points: a point higher than everything within about 1.2 km round it, at least 120 m above the
     // lowest point of that circle; the eight highest, labelled by height alone
     summits(heights, M, size, base) { const out = [], R = Math.max(4, Math.round((1200 / size) * (M - 1)));

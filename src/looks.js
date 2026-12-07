@@ -31,7 +31,7 @@ function skyPicture(THREE) {
 }
 
 export function makeLooks(THREE) {
-  const T = THREE.TSL, { Fn, uniform, texture, vec3, vec2, float, positionLocal, positionWorld, cameraPosition, length, exp, clamp, mix, smoothstep, abs, fract, fwidth, min, max, atan, asin, normalize, floor, dot, pow, mx_noise_float, mx_cell_noise_float } = T;
+  const T = THREE.TSL, { Fn, uniform, texture, vec3, vec2, float, positionLocal, positionWorld, cameraPosition, length, exp, clamp, mix, smoothstep, abs, fract, fwidth, min, max, atan, asin, normalize, floor, dot, pow, mx_noise_float, mx_cell_noise_float, dFdx, dFdy, cross } = T;
   const col = (h) => new THREE.Color(h);
   const U = { hazeOn: uniform(0), hazeKind: uniform(0), haze: uniform(col(0x9cc0e0)), dens: uniform(0), tint: uniform(new THREE.Vector3(1, 1, 1)), lift: uniform(0), sat: uniform(1), grain: uniform(0), contour: uniform(0), base: uniform(0),
     top: uniform(col(0x1b2430)), hor: uniform(col(0x1b2430)), gnd: uniform(col(0x1b2430)), stars: uniform(0),
@@ -60,6 +60,10 @@ export function makeLooks(THREE) {
     // shape, about two pixels wide at any distance, in chalk
     const rd = length(positionLocal.xz.sub(U.ringAt)), rw = max(fwidth(rd), 0.01);
     let ring = float(0); for (const R of [1000, 2000, 5000, 10000]) ring = max(ring, float(1).sub(smoothstep(rw.mul(0.4), rw.mul(1.3), abs(rd.sub(R)))));
+    // (0.9.2) only where the ground faces you: seen edge-on (far flat ground, the top of a ridge) a ring was a thin pale
+    // line along the skyline that read as a crack (the RTX 3060 shots, 7 Dec); on slopes turned toward you it stays
+    const fn = normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), facing = abs(dot(fn, normalize(cameraPosition.sub(positionWorld))));
+    ring = ring.mul(smoothstep(0.08, 0.25, facing));
     c = mix(c, vec3(0.87, 0.83, 0.78), ring.mul(0.7).mul(U.rings)); /* (chalk, which reads on photos and on the relief alike) */
     // the air: plain's straight-line fog (4 to 40 km), or real air's thickening with distance (1 - e^-d/L)
     const toP = positionWorld.sub(cameraPosition), dist = length(toP);

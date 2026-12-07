@@ -82,7 +82,10 @@ let drapedSig = '', layerOn = {}, restyling = 0, rockMode = false, rockPicks = 0
 const anyLayer = () => Object.keys(LAYERS).some((id) => layerOn[id]), layerSig = () => Object.keys(LAYERS).filter((id) => layerOn[id]).join(',');
 function drapeOf(fr, zWant) { return anyLayer() && fr ? drapeFor(layerOn, { z: fr.z, x0: fr.x0, y0: fr.y0, n: 3 }, zWant) : undefined; }
 function drapeCount(r) { const d = r.drapeStats; if (!d) return; for (const id in d.by) { for (const k of ['asked', 'got', 'failed']) layStats[id][k] += d.by[id][k]; layStats[id].ms = Math.max(layStats[id].ms || 0, d.by[id].ms || 0); } if (d.err) rockErr = d.err; }
-function creditNow(quiet) { for (const id of Object.keys(LAYERS)) if (layerOn[id] && !creditSeen[id] && layStats[id].got > 0) { creditSeen[id] = 1; if (quiet) hintLater = ['Map data', LAYERS[id].credit]; else hint('Map data', LAYERS[id].credit); } }
+function creditNow(quiet) {
+  // (0.9.2) standing, the credits are in the compass band (src/standing.js), not a card in the middle of the view
+  if (standing) standing.mapCredit(Object.keys(LAYERS).filter((id) => layerOn[id] && layStats[id].got > 0).map((id) => LAYERS[id].credit.replace(/ \(.*$/, '')).join(' \u00b7 '));
+  for (const id of Object.keys(LAYERS)) if (layerOn[id] && !creditSeen[id] && layStats[id].got > 0) { if (mode === 'stand') continue; creditSeen[id] = 1; if (quiet) hintLater = ['Map data', LAYERS[id].credit]; else hint('Map data', LAYERS[id].credit); } }
 function siteFrame(k, s) { if (k === 'here') return here ? { z: here.z, x0: here.x0, y0: here.y0, size: s.sizeM } : null;
   const t = /^(\d+)\/(\d+)-\d+\/(\d+)-\d+$/.exec(s.tiles || ''); return t ? { z: +t[1], x0: +t[2], y0: +t[3], size: s.sizeM } : null; }
 async function loadSite(k, keep) {
@@ -961,6 +964,7 @@ function draw(now) {
   if (ctl.hand) handMoves(now); else if (pinch && !wasPinch) pick('pinch'); wasPinch = pinch;
   controls(now);
   ring.material.color.set(moves2.dragging ? 0xb4e4f7 : pinch ? 0x4fd08a : performance.now() - handSeen < 400 ? 0x5cb8e0 : 0xe8edf0); /* (chalk; glacier blue while a hand is seen; green on a pinch; pale ice blue while a pinch drags the table; 7 Dec: no yellow, CORRECTIONS.md C1) */
+  if (hintLater && mode === 'stand' && hintLater[0] === 'Map data') { hintLater = null; creditSeen = {}; } /* (0.9.2: standing, the credit is in the compass band) */
   if (hintLater && performance.now() > hintUntil && !menuOn) { const h = hintLater; hintLater = null; hint(h[0], h[1]); } /* (the credit, once, after the place's own words) */
   if (wxNext && ready && !fadeAct) { showWeather(wxNext); wxNext = null; }
   padCardStep(performance.now(), frameDt); hudStep(now, frameDt); hudOverlaps(); placeHand(performance.now()); pulseStep(performance.now()); fadeStep(now);
