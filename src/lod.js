@@ -6,7 +6,8 @@
 // The heights used to pick and to stand on (hAt in src/draw-worker.js) are never touched: only what is drawn.
 //   const lod = makeGridLod(M, C);
 //   lod.update({ ex, ez, x0, z0, cell, maxL, full, keep(ci, cj), hide(ci, cj) }) -> true when the chunks' steps changed
-//   lod.apply(geometry, baseY) -> triangles drawn (writes the index and the heights, sets the draw range)
+//   lod.apply(geometry, baseY, skip) -> triangles drawn (writes the index and the heights, sets the draw range); skip(i, j):
+//     a cell (by the grid point at its middle, in cells) left out
 export const STEP_AT = 80; /* (a chunk goes to every 2nd point past 80 cells from the eye, every 4th past 160) */
 
 export function makeGridLod(M, C) {
@@ -30,10 +31,11 @@ export function makeGridLod(M, C) {
       if (changed || api.tris === 0) level.set(want);
       return changed || api.tris === 0;
     },
-    apply(geometry, baseY) {
+    apply(geometry, baseY, skip) {
       const idx = geometry.index.array, pos = geometry.attributes.position.array; let c = 0;
       for (let cj = 0; cj < n; cj++) for (let ci = 0; ci < n; ci++) { const L = level[cj * n + ci]; if (L < 0) continue; const s = 1 << L;
         for (let j = cj * C; j < (cj + 1) * C; j += s) for (let i = ci * C; i < (ci + 1) * C; i += s) { const a = j * M + i, b = a + s, c2 = a + s * M, d = c2 + s;
+          if (skip && skip(i + s / 2, j + s / 2)) continue; /* (0.10.0: a cell left out, the hole under the ring, src/under.js) */
           idx[c] = a; idx[c + 1] = c2; idx[c + 2] = b; idx[c + 3] = b; idx[c + 4] = c2; idx[c + 5] = d; c += 6; } }
       for (let q = 0; q < M * M; q++) pos[q * 3 + 1] = baseY[q];
       // the edges between chunks of different steps: the finer side's in-between points laid on the coarser side's line

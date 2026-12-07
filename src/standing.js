@@ -11,7 +11,7 @@ const ACCENT = '#C9854A'; /* (the sandstone accent, Brian's choice of 7 Dec) */
 const FONT = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
 
 // a glass label: a title and an optional second line, on a dark frosted pill (the panels' look), drawn once
-function label(THREE, title, line, opts = {}) {
+export function label(THREE, title, line, opts = {}) {
   const S = 2, meas = new OffscreenCanvas(8, 8).getContext('2d'); meas.font = FONT(600, 30 * S); const tw = meas.measureText(title).width; meas.font = FONT(500, 22 * S); const lw = line ? meas.measureText(line).width : 0;
   const W = Math.ceil(Math.max(tw, lw) + 44 * S + (opts.dot ? 22 * S : 0)), H = (line ? 78 : 50) * S + (opts.stem ? 40 * S : 0), c = new OffscreenCanvas(W, H), g = c.getContext('2d');
   const ph = (line ? 78 : 50) * S, r = 22 * S;
@@ -26,7 +26,7 @@ function label(THREE, title, line, opts = {}) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(W / H, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
   m.renderOrder = 19; m.frustumCulled = false; m.visible = false; m.userData.stemFrom = opts.stem ? (H - ph) / H : 0; return m;
 }
-function drop(m) { if (!m) return; m.parent && m.parent.remove(m); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); }
+export function drop(m) { if (!m) return; m.parent && m.parent.remove(m); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); }
 
 // the compass band: an open ring 3 m round your eyes, 13 to 18 degrees above the horizon, with a mark every 5 degrees,
 // the bearing every 30 and the eight points of the compass, north in the sandstone accent; turned with the land to the compass

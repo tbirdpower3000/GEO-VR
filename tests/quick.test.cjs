@@ -352,9 +352,9 @@ server.listen(0, async () => {
     const at4 = s.spot; await p4.evaluate(() => { window.__pad.axes = [0, -1, 0, 0]; }); await p4.waitForTimeout(700); await p4.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; }); await p4.waitForTimeout(1100);
     s = await p4.evaluate(() => window.geoVR.last());
     ok(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z) > 10, 'the controller\'s left stick walks you (' + Math.round(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z)) + ' m)');
-    await btn(4); await btn(5); /* (Brian, 7 Dec: the left bumper scans; the right one does nothing now) */
+    await btn(4); await btn(5); /* (Brian, 7 Dec: the left bumper scans; 0.10.0: the right one opens the ground under you) */
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
-    ok(/LB 1/.test(rep4) && !/RB \d/.test(rep4), 'the left bumper is the LiDAR scan button, and the right one is free (' + (/controller on \([^)]*\)/.exec(rep4) || ['none'])[0] + ')');
+    ok(/LB 1/.test(rep4) && /RB 1/.test(rep4), 'the left bumper is the LiDAR scan button, and the right one is read too (0.10.0: it opens the ground) (' + (/controller on \([^)]*\)/.exec(rep4) || ['none'])[0] + ')');
     ok(/Control with: the controller \(the hand finder and hand moves off\); button card shown \d+ times, \d+ rumbles/.test(rep4) && !/^Hand moves: /m.test(rep4) && !/^Hand: /m.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');
     // choosing Hands on the start page starts the hand finder; choosing the controller again ends it, and it is kept
     await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 30000); /* (the finder says it has started once its model has loaded: 5 s was too short on GitHub's machines) */ const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
@@ -421,6 +421,7 @@ server.listen(0, async () => {
       if (process.env.THREE_DIR) await pa.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
       await pa.route(/basemap\.nationalmap\.gov\//, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'photo-tile.jpg'), contentType: 'image/jpeg', headers: cors }));
       await pa.route(/elevation\.nationalmap\.gov\/arcgis/, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', '3dep-tile.tif'), contentType: 'image/tiff', headers: cors }));
+      await pa.route(/macrostrat\.org\/api\/v2\/units/, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'macrostrat-units.json'), contentType: 'application/json', headers: cors })); /* (0.10.0: a made-up rock column) */
       await pa.route(/overpass-api\.de\//, (rt) => rt.abort()); await nws(pa, 'down');
       await pa.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.removeItem('geoLayers'); localStorage.setItem('geoControlWith', 'pad'); } catch (e) {} });
       await pa.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&mono=1');
@@ -435,6 +436,13 @@ server.listen(0, async () => {
       ok(s.lod && s.lod.skirt === true && s.standing && typeof s.standing.crowded === 'number', 'standing, the land is carried out to the horizon and crowded labels are left out (' + JSON.stringify({ skirt: s.lod && s.lod.skirt, crowded: s.standing && s.standing.crowded }) + ')');
       const repSt = await pa.evaluate(() => window.geoVR.report());
       ok(/Standing view: compass band and distance rings; \d+ peak names \(bundled with the app\), \d+ in sight/.test(repSt) && /of them by themselves on arrival/.test(repSt), 'the report has the Standing view line and counts detail built by itself (' + (/Standing view: [^\n]*/.exec(repSt) || [''])[0] + ')');
+      // (0.10.0) under the ground: the right bumper opens a hole at your feet with the rock column on its walls, and closes it
+      const trisBefore = s.lod.tris; await pa.evaluate(() => window.geoVR.send({ cmd: 'under', by: 'pad' }));
+      await pa.waitForFunction(() => { const u = window.geoVR.last().under; return u && u.on && u.layers > 0; }, null, { timeout: 8000 }).catch(() => {}); s = await pa.evaluate(() => window.geoVR.last());
+      const repU = await pa.evaluate(() => window.geoVR.report());
+      ok(s.under && s.under.on && s.under.layers === 9 && s.under.depthM >= 3000 && s.lod.tris !== trisBefore && /Under the ground: opened 1 time; open now, [\d.]+ km across, [\d.]+ km below sea level, 9 rock layers from Macrostrat/.test(repU), 'the right bumper opens the ground at your feet, the rock column on its walls (' + JSON.stringify(s.under) + ', ground ' + Math.round(trisBefore / 1000) + 'k to ' + Math.round(s.lod.tris / 1000) + 'k triangles; ' + (/Under the ground: [^\n]*/.exec(repU) || ['no Under line'])[0] + ')');
+      await pa.evaluate(() => window.geoVR.send({ cmd: 'under', by: 'pad' })); await pa.waitForTimeout(1300); s = await pa.evaluate(() => window.geoVR.last());
+      ok(s.under && !s.under.on && Math.abs(s.lod.tris - trisBefore) < 3000, 'pressed again, the ground closes');
       await pa.close(); }
     // (0.7.6) the aerial photo layer, with a made-up photo tile (tests/fixtures/photo-tile.jpg; make-photo.py makes it)
     const pPh = await b.newPage({ viewport: { width: 844, height: 390 } }); pPh.on('pageerror', (e) => errs.push(e.message));
