@@ -1,8 +1,8 @@
-// Map layers draped over the terrain (0.8.0). Each entry is one picture made of map tiles that is laid on the relief
+// Map layers draped over the terrain (0.7.5). Each entry is one picture made of map tiles that is laid on the relief
 // picture in the tile thread. To add another (an aerial photo, say) add one more entry here: its address, the closest
 // zoom its tiles go to, how it is laid on ('over' = on top, 'multiply' = darkens) and how strongly, and its credit.
 export const LAYERS = {
-  // (0.9.0) photos come first so geology can be laid over them. mode 'photo' = drawn solid, then the relief's shading is
+  // (0.7.6) photos come first so geology can be laid over them. mode 'photo' = drawn solid, then the relief's shading is
   // laid on lightly (shade) so the hills still read. ArcGIS tile addresses go zoom/row/column. maxZ 16 is a guess that has
   // not been checked against the service; it is only a setting.
   imagery: { name: 'Aerial photos', url: (z, x, y) => 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/' + z + '/' + y + '/' + x, maxZ: 16, mode: 'photo', alpha: 1, shade: 0.35,

@@ -36,7 +36,7 @@ self.addEventListener('message', (e) => { if (e.data && e.data.ask === 'counts')
 
 // ---------- the ways of answering ----------
 const withTimeout = (p, ms) => new Promise((ok, bad) => { const t = setTimeout(() => bad(new Error('slow')), ms); p.then((v) => { clearTimeout(t); ok(v); }, (er) => { clearTimeout(t); bad(er); }); });
-async function tile(e, r) { const hit = await (await caches.open(TILES)).match(r.url); if (hit) { e.waitUntil(bump('pack')); return hit; } e.waitUntil(bump('net')); return fetch(r); }
+async function tile(e, r) { const hit = await (await caches.open(TILES)).match(r.url); if (hit) { e.waitUntil(bump('pack')); return hit; } const res = await fetch(r); e.waitUntil(bump('net')); return res; } /* (only tiles that came: a failed ask with no signal is not counted) */
 async function api(e, r) { const c = await caches.open(API), key = r.url;
   try { const res = await withTimeout(fetch(r), 4000); if (res.ok) { c.put(key, res.clone()).then(async () => { const ks = await c.keys(); for (const k of ks.slice(0, Math.max(0, ks.length - 100))) await c.delete(k); }).catch(() => {}); } return res; }
   catch (er) { const hit = await c.match(key); if (hit) return hit; throw er; } }

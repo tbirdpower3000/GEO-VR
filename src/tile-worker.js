@@ -2,12 +2,25 @@
 // (on the phone, 7 Dec 2026, building places and detail patches on the view's thread made 7% of pictures late). It
 // fetches the tiles, stitches them, reads the Terrarium-coded heights (red x 256 + green + blue / 256 - 32768 metres),
 // samples them onto the model's grid and paints its colours (height bands, shaded by a sun in the north-west). The
-// results go back as moved buffers, not copies.
+// results go back as moved buffers, not copies. Detail patches try US lidar heights first (a TIFF picture, read with
+// tiff.js) and use the standard tiles when there are none.
+import { readTiff } from './tiff.js';
 self.onmessage = async (e) => { const { id, job } = e.data;
   try { const r = await build(job); self.postMessage({ id, ...r }, [r.grid.buffer, r.img.buffer]); }
   catch (er) { self.postMessage({ id, error: (er && er.message) || String(er) }); } };
 
 async function build(job) {
+  const { hN, N, lo, hi } = job.tiff ? await lidarHeights(job) : await tileHeights(job);
+  const base = job.base != null ? job.base : lo, M = job.M, grid = new Float32Array(M * M), st = (N - 1) / (M - 1);
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const fx = i * st, fz = j * st, a = Math.min(N - 2, fx | 0), b = Math.min(N - 2, fz | 0), u = fx - a, v = fz - b;
+    grid[j * M + i] = hN[b * N + a] * (1 - u) * (1 - v) + hN[b * N + a + 1] * u * (1 - v) + hN[(b + 1) * N + a] * (1 - u) * v + hN[(b + 1) * N + a + 1] * u * v - base; }
+  const bands = job.loHi || { lo, hi }, shade = job.drape && job.drape.some((L) => L.mode === 'photo') ? new Uint8Array(N * N) : null, img = colourise(hN, N, job.sizeM / N, bands.lo, bands.hi, shade);
+  if (job.drape && job.drape.length) { const d = await drape(job.drape, img, N, shade); return { N: d.S, grid, img: d.img, lo, hi, drapeStats: d.stats }; }
+  return { N, grid, img, lo, hi };
+}
+
+// Terrarium tiles: job.tiles is [[address, column, row], ...]; each tile is drawn at its column and row in a square of job.n by job.n
+async function tileHeights(job) {
   // job.tiles: [[address, column, row], ...]; each tile is drawn at its column and row in a square of job.n by job.n
   // Each tile is given 10 s: on a weak signal a fetch can hang for minutes, and while it does the view waits. The
   // pixels are read exactly as stored (no colour adjustment, no premultiplied alpha), because the heights are coded
@@ -20,19 +33,27 @@ async function build(job) {
   for (const [b, i, j] of bmps) { g.drawImage(b, i * T, j * T); b.close(); }
   const px = g.getImageData(0, 0, N, N).data, hN = new Float32Array(N * N); let lo = 1e9, hi = -1e9;
   for (let q = 0; q < N * N; q++) { const h = px[q * 4] * 256 + px[q * 4 + 1] + px[q * 4 + 2] / 256 - 32768; hN[q] = h; if (h < lo) lo = h; if (h > hi) hi = h; }
-  const base = job.base != null ? job.base : lo, M = job.M, grid = new Float32Array(M * M), st = (N - 1) / (M - 1);
-  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const fx = i * st, fz = j * st, a = Math.min(N - 2, fx | 0), b = Math.min(N - 2, fz | 0), u = fx - a, v = fz - b;
-    grid[j * M + i] = hN[b * N + a] * (1 - u) * (1 - v) + hN[b * N + a + 1] * u * (1 - v) + hN[(b + 1) * N + a] * (1 - u) * v + hN[(b + 1) * N + a + 1] * u * v - base; }
-  const bands = job.loHi || { lo, hi }, shade = job.drape && job.drape.some((L) => L.mode === 'photo') ? new Uint8Array(N * N) : null, img = colourise(hN, N, job.sizeM / N, bands.lo, bands.hi, shade);
-  if (job.drape && job.drape.length) { const d = await drape(job.drape, img, N, shade); return { N: d.S, grid, img: d.img, lo, hi, drapeStats: d.stats }; }
-  return { N, grid, img, lo, hi };
+  return { hN, N, lo, hi };
 }
 
-// (0.8.0) map layers laid on the relief picture: the relief is drawn into a picture S across (S = the finest layer's, never
+// US lidar (USGS 3DEP): job.tiff is the address of one TIFF picture of heights. It is read here; any height that is
+// missing (no number, or a number that cannot be a height on Earth) is counted, and if more than 1% are missing there is
+// no lidar here and this throws, so the caller can fall back to the standard tiles. A few gaps are filled with the lowest height.
+async function lidarHeights(job) {
+  const r = await fetch(job.tiff, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error((job.what || 'The lidar heights') + ' could not load (' + r.status + ')');
+  const t = await readTiff(await r.arrayBuffer()), hN = t.data, N = t.w; if (t.h !== t.w) throw new Error('The lidar picture is not square');
+  let lo = 1e9, hi = -1e9, bad = 0; const gone = (h) => !(h >= -1000 && h <= 9000) || (t.nodata !== null && h === t.nodata);
+  for (let q = 0; q < hN.length; q++) { const h = hN[q]; if (gone(h)) bad++; else { if (h < lo) lo = h; if (h > hi) hi = h; } }
+  if (bad > hN.length * 0.01 || lo > hi) throw new Error('No US lidar here');
+  if (bad) for (let q = 0; q < hN.length; q++) if (gone(hN[q])) hN[q] = lo;
+  return { hN, N, lo, hi };
+}
+
+// (0.7.5) map layers laid on the relief picture: the relief is drawn into a picture S across (S = the finest layer's, never
 // smaller than the relief), then each layer's tiles on top at its strength. A tile that does not come (or is not a
 // picture) is skipped and counted: it never fails the build. The heights are not touched. Returns the new picture, S and
 // the counts { asked, got, failed, ms, err }.
-// (0.9.0) 'photo' layers: the photo is drawn solid; then, over each photo tile that came, the relief's own light and shade
+// (0.7.6) 'photo' layers: the photo is drawn solid; then, over each photo tile that came, the relief's own light and shade
 // (a grey, 1 = full light) is multiplied in at the layer's shade strength (35%), so slopes facing away from the sun
 // darken the photo by up to about a quarter and hills read without the relief's band colours tinting the photo.
 async function drape(layers, relief, N, shade) {
