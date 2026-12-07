@@ -11,6 +11,8 @@ const raf = typeof self.requestAnimationFrame === 'function' ? (f) => self.reque
 let renderer = null, scene = null, cam = null, stereo = null, backend = '', W = 1, H = 1, dpr = 1;
 let going = false, ready = false;
 const head = new THREE.Quaternion();
+// what the view last started doing, so a late picture can be put down to it in the report
+let lastEvent = { what: '', t: -1e9 }; const note = (what) => { lastEvent = { what, t: performance.now() }; };
 
 // ---------- the terrain ----------
 // Heights come as Terrarium-coded pixels (red x 256 + green + blue / 256 - 32768 metres), 512 across. The model is a
@@ -21,7 +23,7 @@ const world = new THREE.Group(); // the terrain's own place: on the table, or ro
 let tableTop = null, mode = 'table', spot = { x: 0, z: 0 };
 
 async function loadSite(k) {
-  const s = SITES[k]; if (!s) return; const t0 = performance.now();
+  const s = SITES[k]; if (!s) return; const t0 = performance.now(); note('changing place');
   const r = await fetch(new URL('../demo/sites/' + k + '.png', import.meta.url)); if (!r.ok) throw new Error('The terrain tile could not load (' + r.status + ')');
   const bmp = await createImageBitmap(await r.blob()); const N = bmp.width, c = new OffscreenCanvas(N, N), g = c.getContext('2d', { willReadFrequently: true });
   g.drawImage(bmp, 0, 0); const px = g.getImageData(0, 0, N, N).data;
@@ -67,7 +69,7 @@ function setMode(m, x, z) {
   world.updateMatrixWorld(true); setCam();
 }
 let fog = null;
-function setCam() { const near = mode === 'table' ? 0.05 : 0.5, far = mode === 'table' ? 60 : 3 * size; if (cam.near !== near || cam.far !== far) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); lens.key = ''; } }
+function setCam() { const near = mode === 'table' ? 0.05 : 0.3, far = mode === 'table' ? 60 : 3 * size; if (cam.near !== near || cam.far !== far) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); lens.key = ''; } }
 
 // ---------- what you look at ----------
 // The ring in the middle of the view; where its line meets the ground, a marker. The line is followed through the
@@ -84,6 +86,31 @@ function groundHit() {
       return { x: lo3.x + ld3.x * b, z: lo3.z + ld3.z * b, y: hAt(lo3.x + ld3.x * b, lo3.z + ld3.z * b), t: b }; }
     if (ld3.y > 0 && y > 9000) break; prev = t; }
   return null;
+}
+
+// ---------- your hand, as the camera sees it ----------
+// The hand finder's 21 points (in parts of the camera's picture) are drawn as joints and bones 45 cm ahead, in
+// the direction the camera sees each one, as VR Portal does: amber, and green while pinching. The back camera looks the
+// same way as your eyes, so the drawn hand sits about where your real hand is.
+const BONES = [0, 1, 1, 2, 2, 3, 3, 4, 0, 5, 5, 6, 6, 7, 7, 8, 5, 9, 9, 10, 10, 11, 11, 12, 9, 13, 13, 14, 14, 15, 15, 16, 13, 17, 0, 17, 17, 18, 18, 19, 19, 20];
+let handJoints = null, handBones = null, handPtsIn = null, camAcross = 68, picAspect = 0.5625, rot = 0;
+const hp = new THREE.Vector3(), mtx = new THREE.Matrix4();
+function makeHand() {
+  handJoints = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0042, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffc94a, depthTest: false, transparent: true, opacity: 0.95, fog: false }), 21);
+  handJoints.renderOrder = 40; handJoints.frustumCulled = false; handJoints.visible = false; cam.add(handJoints);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(BONES.length * 3), 3));
+  handBones = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffc94a, depthTest: false, transparent: true, opacity: 0.8, fog: false }));
+  handBones.renderOrder = 39; handBones.frustumCulled = false; handBones.visible = false; cam.add(handBones);
+}
+const jp = new Float32Array(63);
+function placeHand(now) {
+  const on = !!handPtsIn && now - handSeen < 300; handJoints.visible = handBones.visible = on; if (!on) return;
+  const k = 2 * Math.tan((camAcross * D) / 2), c = Math.cos(rot * D), sn = Math.sin(rot * D), H2 = handPtsIn;
+  for (let i = 0; i < 21; i++) { const px = (H2[i * 3] - 0.5) * k, py = (0.5 - H2[i * 3 + 1]) * k * picAspect;
+    hp.set(px * c - py * sn, px * sn + py * c, -1).normalize().multiplyScalar(0.45); jp[i * 3] = hp.x; jp[i * 3 + 1] = hp.y; jp[i * 3 + 2] = hp.z; mtx.makeTranslation(hp.x, hp.y, hp.z); handJoints.setMatrixAt(i, mtx); }
+  const bp = handBones.geometry.attributes.position.array; for (let b = 0; b < BONES.length; b++) { bp[b * 3] = jp[BONES[b] * 3]; bp[b * 3 + 1] = jp[BONES[b] * 3 + 1]; bp[b * 3 + 2] = jp[BONES[b] * 3 + 2]; }
+  handBones.geometry.attributes.position.needsUpdate = true; handJoints.instanceMatrix.needsUpdate = true;
+  const col = pinch ? 0x6fe39a : 0xffc94a; handJoints.material.color.set(col); handBones.material.color.set(col);
 }
 
 // ---------- the panels at your feet: the places, and the way back to the table ----------
@@ -123,16 +150,16 @@ function hint(title, line) { if (hintMesh) { scene.remove(hintMesh); hintMesh.ma
   hintMesh = textPanel([title, line], 0.62, 0.12, { big: 40, small: 22, bg: 'rgba(12,18,26,0.8)' }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z); hintMesh.position.set(-Math.sin(hy) * 1.4, 0.3, -Math.cos(hy) * 1.4); hintMesh.lookAt(0, 0, 0); scene.add(hintMesh); /* (placed in the world ahead of you and a little up, not fixed to the head) */ hintUntil = performance.now() + 6000; }
 
 // ---------- moving: a short blink to black, the move, and back (a glide at this scale would make you sick) ----------
-let fade = null, fadeT = 0, fadeAct = null, moves = 0, picks = 0;
+let fade = null, fadeT = 0, fadeAct = null, moves = 0, picks = 0, missed = 0;
 function blink(act) { if (fadeAct) return; fadeAct = act; fadeT = performance.now(); }
 function fadeStep(now) { if (!fadeAct && fade.material.opacity === 0) return; const e = now - fadeT, half = 140;
-  if (fadeAct && e >= half) { const a = fadeAct; fadeAct = null; fadeT = now; try { a(); } catch (er) { self.postMessage({ error: er.message }); } fade.material.opacity = 1; return; }
+  if (fadeAct && e >= half) { const a = fadeAct; fadeAct = null; fadeT = now; note('moving'); try { a(); } catch (er) { self.postMessage({ error: er.message }); } fade.material.opacity = 1; return; }
   fade.material.opacity = fadeAct ? Math.min(1, e / half) : Math.max(0, 1 - e / half); fade.visible = fade.material.opacity > 0; }
 
 function pick() {
-  if (!ready || fadeAct) return; picks++;
+  if (!ready || fadeAct) return; picks++; note('a pick');
   if (aimedPanel) { aimedPanel.userData.act(); return; }
-  if (!aimed) return; moves++; const x = aimed.x, z = aimed.z;
+  if (!aimed) { missed++; return; } moves++; const x = aimed.x, z = aimed.z;
   if (mode === 'table') blink(() => { setMode('stand', x, z); makePanels(); hint(site.name.split(',')[0], 'Pinch on the ground to walk there. Look at your feet for the table.'); });
   else blink(() => setMode('stand', x, z));
 }
@@ -214,21 +241,21 @@ function build() {
   ring = new THREE.Mesh(new THREE.RingGeometry(0.010, 0.014, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, fog: false })); ring.renderOrder = 30; ring.position.z = -1.25; cam.add(ring);
   marker = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffd88a, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false })); marker.rotation.x = -Math.PI / 2; marker.renderOrder = 25; marker.visible = false; scene.add(marker);
   menu.visible = false; scene.add(menu);
-  fade = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); fade.renderOrder = 50; fade.position.z = -0.2; fade.visible = false; cam.add(fade);
-  lensBuild();
+  fade = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); fade.renderOrder = 50; fade.position.z = -0.33; /* (inside both near planes: 0.05 m on the table, 0.3 m at full size) */ fade.visible = false; cam.add(fade);
+  makeHand(); lensBuild();
 }
 
 // ---------- each picture ----------
-let last = 0, pictures = 0, late = 0, worst = 0, drawMs = [], sinceReport = 0, pinch = false, wasPinch = false, handSeen = 0;
+let worstWhy = '', last = 0, pictures = 0, late = 0, worst = 0, drawMs = [], sinceReport = 0, pinch = false, wasPinch = false, handSeen = 0;
 function draw(now) {
   if (!going) return; raf(draw);
-  if (last) { const gap = now - last; pictures++; if (gap > 25) late++; if (gap > worst) worst = gap; } last = now;
+  if (last) { const gap = now - last; pictures++; if (gap > 25) late++; if (gap > worst) { worst = gap; worstWhy = gap > 100 ? (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started') : ''; } } last = now;
   const t0 = performance.now();
   cam.quaternion.copy(head); cam.updateMatrixWorld();
   // what the ring is on
   rayO.setFromMatrixPosition(cam.matrixWorld); rayD.set(0, 0, -1).applyQuaternion(cam.quaternion);
   const pitch = Math.asin(Math.max(-1, Math.min(1, rayD.y))) / D;
-  if (!menuOn && pitch < -50) { menuOn = true; menuYaw = Math.atan2(-rayD.x, -rayD.z) / D; placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
+  if (!menuOn && pitch < -50) { menuOn = true; note('showing the places at your feet'); menuYaw = Math.atan2(-rayD.x, -rayD.z) / D; placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
   menu.visible = menuOn && ready;
   aimedPanel = panelHit(); for (const p of panels) { const lit = p === aimedPanel; if (p.userData.lit !== lit) { p.userData.lit = lit; p.userData.draw(lit); } }
   aimed = aimedPanel ? null : groundHit();
@@ -237,12 +264,12 @@ function draw(now) {
   if (pinch && !wasPinch) pick(); wasPinch = pinch;
   ring.material.color.set(pinch ? 0x7fe08a : performance.now() - handSeen < 400 ? 0xffd88a : 0xffffff);
   if (hintMesh) hintMesh.visible = performance.now() < hintUntil && !menuOn;
-  fadeStep(now);
+  placeHand(performance.now()); fadeStep(now);
   if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, mode: mode === 'table' ? 'on the table' : 'standing at full size', site: site ? site.name : '', buildMs, hand: performance.now() - handSeen < 1000 } });
-    pictures = 0; late = 0; worst = 0; drawMs = []; }
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, mode: mode === 'table' ? 'on the table' : 'standing at full size', site: site ? site.name : '', buildMs, hand: performance.now() - handSeen < 1000 } });
+    pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
 }
 
 self.onmessage = async (e) => { const m = e.data;
@@ -252,16 +279,29 @@ self.onmessage = async (e) => { const m = e.data;
       renderer.onDeviceLost = (info) => self.postMessage({ error: 'The graphics chip was lost: ' + ((info && info.message) || '') });
       await renderer.init(); backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
       renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); build();
-      await loadSite(m.site); ready = true; if (wantGo) { going = true; raf(draw); } }
+      await loadSite(m.site); await warm(); ready = true; if (wantGo) { going = true; last = 0; raf(draw); } }
     if (m.site && !m.canvas && ready && m.site !== siteKey) await loadSite(m.site);
     if (m.go) { if (m.size) { W = m.size.w; H = m.size.h; if (renderer) { renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; } }
       if (ready) { if (!going) { going = true; last = 0; raf(draw); } } else wantGo = true; }
     if (m.size && !m.go && renderer) { W = m.size.w; H = m.size.h; renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; }
+    if (m.cam) { if (m.cam.w && m.cam.h) picAspect = Math.min(m.cam.w, m.cam.h) / Math.max(m.cam.w, m.cam.h); if (m.cam.across) camAcross = m.cam.across; }
+    if (m.size && m.size.rot != null) rot = m.size.rot;
     if (m.lens) { Object.assign(lens, m.lens); lens.key = ''; }
     if (m.head) head.fromArray(m.head);
     if (m.tap) pick();
     if (m.stop) going = false;
-    if (m.handPort) m.handPort.onmessage = (ev) => { const h = ev.data; if (h.hand) { handSeen = performance.now(); pinch = !!h.pinch; } else pinch = false; };
+    if (m.handPort) m.handPort.onmessage = (ev) => { const h = ev.data; if (h.hand) { handSeen = performance.now(); pinch = !!h.pinch; handPtsIn = h.hand; } else pinch = false; };
   } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
 };
 let wantGo = false;
+// Before Start, everything that can show is drawn once, out of sight of the person (the start page covers the screen):
+// the places at your feet, the words ahead, the marker and the blink. Their graphics-chip programs are made now, not
+// the first time each shows (on the phone, 7 Dec 2026, one picture came 399 ms late).
+async function warm() {
+  const was = [menu.visible, marker.visible, fade.visible, fade.material.opacity, hintMesh ? hintMesh.visible : false];
+  menu.visible = true; marker.visible = true; handJoints.visible = handBones.visible = true; fade.visible = true; fade.material.opacity = 0.01; if (hintMesh) hintMesh.visible = true;
+  try { if (renderer.compileAsync) await renderer.compileAsync(scene, cam); } catch (e) {}
+  if (lens.on) lensRender(); else plainRender();
+  for (const p of panels) { p.userData.draw(true); } if (lens.on) lensRender(); for (const p of panels) { p.userData.draw(false); p.userData.lit = false; }
+  [menu.visible, marker.visible, fade.visible, fade.material.opacity] = was; handJoints.visible = handBones.visible = false; if (hintMesh) hintMesh.visible = was[4];
+}

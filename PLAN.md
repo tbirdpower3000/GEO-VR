@@ -17,3 +17,7 @@ Decided along the way:
 - Step 1: each eye's picture keeps a 32-bit depth; the 16-bit one first used could not tell ground 2 m away from
   ground 20 km away, and the far hills showed through the near ground.
 - Step 1: pinch or the viewer's button picks; a rest of the ring (VR Portal's third way) is not in yet.
+- 0.2.1, after the first phone report (7 Dec 2026: 61.7 pictures a second, none late, but one gap of 399 ms): the view's
+  thread starts with the page and draws everything once before Start, so its graphics-chip programs are made then; the
+  report now says what the view had just started when its worst gap came. Your hand is drawn as joints and bones (the
+  owner asked for it), 45 cm ahead where the camera sees it. In dim light the hand finder finds the hand less often.
