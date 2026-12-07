@@ -42,3 +42,24 @@ export function baroLine() {
   return 'Barometer (app): ' + baro.reads + ' readings; height now ' + baro.rise.toFixed(2) + ' m from Start (lowest ' + baro.low.toFixed(2) + ', highest ' + baro.high.toFixed(2) + '); air ' + baro.kPa.toFixed(2) + ' kPa' +
     (baro.sea != null ? '; about ' + Math.round(baro.sea) + ' m above sea level (give or take ' + Math.round(baro.seaAcc) + ' m)' : '');
 }
+
+// (0.8.11) the phone's heat and battery, from the app's DeviceState part (app 3 and later; Safari cannot read them).
+// Read once a second while running: seconds at each heat level, how often it changed, battery at Start and at Stop.
+export const dev = { on: false, heat: {}, changes: 0, was: '', b0: null, b1: null, charging: '', lowPower: false };
+let devIv = 0;
+export function devStart() {
+  Object.assign(dev, { on: false, heat: {}, changes: 0, was: '', b0: null, b1: null, charging: '', lowPower: false });
+  if (!inApp || appNative < 3) return; dev.on = true; clearInterval(devIv);
+  const read = async () => { try { const r = await cap.nativePromise('DeviceState', 'read', {}); const t = r.thermal || 'unknown';
+    dev.heat[t] = (dev.heat[t] || 0) + 1; if (dev.was && t !== dev.was) dev.changes++; dev.was = t;
+    if (r.battery >= 0) { if (dev.b0 == null) dev.b0 = r.battery; dev.b1 = r.battery; } dev.charging = r.charging || ''; dev.lowPower = dev.lowPower || !!r.lowPower; } catch (e) { dev.err = (e && e.message) || 'no answer'; } };
+  read(); devIv = setInterval(read, 1000);
+}
+export function devStop() { clearInterval(devIv); devIv = 0; }
+export function devLines() {
+  if (!inApp) return [];
+  if (!dev.on) return ['Heat and battery (app): not read (app ' + appNative + '; app 3 or later reads them)'];
+  const order = ['nominal', 'fair', 'serious', 'critical', 'unknown'], h = order.filter((k) => dev.heat[k]).map((k) => k + ' ' + dev.heat[k] + ' s');
+  return ['Heat (app): ' + (h.length ? h.join(', ') + (dev.changes ? '; changed ' + dev.changes + ' times' : '') : 'no readings' + (dev.err ? ' (' + dev.err + ')' : '')),
+    'Battery (app): ' + (dev.b0 == null ? 'not given by the phone' : Math.round(dev.b0 * 100) + '% at Start, ' + Math.round(dev.b1 * 100) + '% at Stop') + (dev.charging && dev.charging !== 'unknown' ? ', ' + { unplugged: 'not charging', charging: 'charging', full: 'full' }[dev.charging] : '') + (dev.lowPower ? '; Low Power Mode on' : '')];
+}
