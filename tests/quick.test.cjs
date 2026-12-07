@@ -25,7 +25,7 @@ async function nws(pg, mode) { await pg.route(/api\.weather\.gov\//, (rt) => { c
   rt.fulfill({ contentType: 'application/geo+json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) }); }); }
 let fails = 0; const ok = (c, what) => { console.log((c ? 'ok   ' : 'FAIL ') + what); if (!c) fails++; };
 server.listen(0, async () => {
-  await handMoveChecks();
+  await handMoveChecks(); await heatAndGuideChecks();
   const port = server.address().port, b = await chromium.launch(), p = await b.newPage({ viewport: { width: 844, height: 390 } });
   if (process.env.THREE_DIR) await p.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
   await p.addInitScript(() => { try { localStorage.setItem('geoControlWith', 'hands'); } catch (e) {} }); /* (hands chosen outright, not only through ?fakehand=1) */
@@ -100,6 +100,16 @@ server.listen(0, async () => {
     await p.evaluate(() => window.geoVR.send({ eyesFeed: Array.from({ length: 20 }, () => [60, 0]) }));
     await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.eyes && l.eyes.scale === 1 && l.lens.ew === e0; }, ew0, { timeout: 10000 }).catch(() => {}); ey = await p.evaluate(() => window.geoVR.last());
     ok(ey.eyes.scale === 1 && ey.lens.ew === ew0, 'after 20 s with none late, the eyes get their size back (' + ey.lens.ew + ' across)');
+    // (0.9.6) a hot phone (iOS's thermal state, from the app) draws less: serious holds the eyes at 85% across at most;
+    // nominal gives them back
+    await p.evaluate(() => window.geoVR.send({ heat: 'serious' }));
+    await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.heat && l.heat.now === 2 && l.lens.ew < e0; }, ew0, { timeout: 8000 }).catch(() => {}); ey = await p.evaluate(() => window.geoVR.last());
+    ok(ey.heat && ey.heat.now === 2 && Math.abs(ey.lens.ew / ew0 - 0.85) < 0.02 && ey.eyes.scale === 1, 'a phone grown hot ("serious") has each eye\'s picture at 85% across, without counting it as late pictures (' + ew0 + ' to ' + ey.lens.ew + ')');
+    const repHot = (await p.evaluate(() => window.geoVR.report())).match(/Graphics chip: .*/) || [''];
+    ok(/less drawn while the phone was hot: .*serious \d+ s/.test(repHot[0]), 'the report says what was left undrawn while the phone was hot (' + repHot[0] + ')');
+    await p.evaluate(() => window.geoVR.send({ heat: 'nominal' }));
+    await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.heat && l.heat.now === 0 && l.lens.ew === e0; }, ew0, { timeout: 8000 }).catch(() => {}); ey = await p.evaluate(() => window.geoVR.last());
+    ok(ey.heat.now === 0 && ey.lens.ew === ew0, 'cooled again ("nominal"), the eyes get their size back (' + ey.lens.ew + ' across)');
     // (0.9.5) a jump in the head's direction (90 degrees in 16 ms) is not guessed ahead across: the guess starts again
     await p.evaluate(() => { const t = performance.timeOrigin + performance.now() + 5000, q = (a) => [0, Math.sin(a / 2), 0, Math.cos(a / 2)]; window.geoVR.send({ head: q(0), t }); window.geoVR.send({ head: q(Math.PI / 2), t: t + 16 }); });
     await p.waitForFunction(() => { const l = window.geoVR.last(); return l.predict && l.predict.jumps > 0; }, null, { timeout: 5000 }).catch(() => {});
@@ -810,6 +820,20 @@ server.listen(0, async () => {
   } catch (e) { ok(false, 'the field notes check ran to its end: ' + e.message); }
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 });
+
+// (0.9.6) in Node: a second guide in one visit counts only its own steps (Brian's 0.9.2 report: "8 of 5 steps done"), and
+// the ground's thinning on a hot phone (minL) draws every 2nd point even where every point would be drawn
+async function heatAndGuideChecks() {
+  const { makeGuide, GUIDE_STEPS } = await import(require('url').pathToFileURL(path.join(root, 'src', 'guide.js')).href);
+  const g = makeGuide(); let t = 0; const s = { turned: 0, mode: 'table', walked: 0, tableMoved: 0 };
+  for (let run = 0; run < 2; run++) { g.begin(t, s); for (let k = 0; k < 20 && g.active; k++) { t += 21000; g.tick(t, s); } }
+  ok(g.out.done + g.out.timedOut <= GUIDE_STEPS.length, 'the guide shown twice in one visit counts only the second showing\'s steps (' + g.line() + ')');
+  const { makeGridLod } = await import(require('url').pathToFileURL(path.join(root, 'src', 'lod.js')).href);
+  const M = 65, geo = { index: { array: new Uint32Array((M - 1) * (M - 1) * 6) }, attributes: { position: { array: new Float32Array(M * M * 3) } }, setDrawRange() {} }, base = new Float32Array(M * M);
+  const lod = makeGridLod(M, 32), o = { ex: 0, ez: 0, x0: 0, z0: 0, cell: 1, maxL: 1, full: true };
+  lod.update(o); const all = lod.apply(geo, base); lod.update({ ...o, minL: 1 }); const hot = lod.apply(geo, base); lod.update({ ...o, minL: 1, keep: (i, j) => i === 0 && j === 0 }); const kept = lod.apply(geo, base);
+  ok(all === (M - 1) * (M - 1) * 2 && hot === all / 4 && kept === all / 4 + (all / 4) * 3 / 4, 'on a hot phone the table\'s ground is drawn with every 2nd point, a quarter of the triangles, but a chunk kept whole stays whole (' + all + ', ' + hot + ', ' + kept + ')');
+}
 
 // (0.7.7) the hand moves on their own, in Node: made-up hands in the view's frame (x right, y up, hand size 0.1)
 async function handMoveChecks() {
