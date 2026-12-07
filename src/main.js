@@ -382,7 +382,7 @@ import { declination } from './wmm.js';
 import { LAYERS as layerDefs } from './layers.js';
 layerLines();
 import { quakesFor, quakesLine } from './quakes.js';
-import { streamPut, streamLine, streamOnNote } from './stream.js'; /* (0.7.7: send to a computer, optional) */
+import { streamPut, streamLine, streamOnNote } from './stream.js'; /* (0.7.9: send to a computer, optional) */
 streamOnNote((text) => { if (running) $('live').textContent = 'From the computer: ' + text; });
 function stop() {
   running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn);
