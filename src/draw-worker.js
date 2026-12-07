@@ -229,20 +229,38 @@ function placeHand(now) {
 // ---------- the panels at your feet: the places, and the way back to the table ----------
 // They show when you look more than 50 degrees down, laid out round the way you were facing then, 1.1 m off.
 let panels = [], menuOn = false, menuYaw = 0;
+// (0.6.4) one icon set with the page (Lucide shapes on a 24 grid), drawn with Path2D, which works in a worker
+const PICON = { locate: 'M12 2v3M12 19v3M2 12h3M19 12h3M12 5a7 7 0 1 0 0 14a7 7 0 0 0 0-14ZM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5Z',
+  back: 'M10 6l-6 6 6 6M4 12h16', move: 'M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10ZM12 8.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5Z',
+  layers: 'M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5', mountain: 'M3 19l6-11 4 6 2.5-3.5L21 19Z', check: 'M5 12.5l4.5 4.5L19 7.5', info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01' };
+function drawIcon(g, name, cx, cy, size, color, width = 1.75) { g.save(); g.translate(cx - size / 2, cy - size / 2); g.scale(size / 24, size / 24); g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = color; g.stroke(new Path2D(PICON[name])); g.restore(); }
 function textPanel(lines, wide, tall, opts = {}) {
-  // (0.5.1) the first line is the title; the rest wrap to the panel's width (about 40 letters a line) rather than being
-  // squeezed, and with opts.wrap the panel grows to fit them
+  // (0.5.1) the first line is the title; the rest wrap to the panel's width rather than being squeezed, and with
+  // opts.wrap the panel grows to fit them. (0.6.4) Glass like the page: lit along the top edge, shaded below; an
+  // optional icon on the left with the words beside it; aimed at, a blue outline (not a fill, which flickers at the
+  // lens edge); picked, a blue fill; opts.sel, a blue tick for the place you are at.
   const px = 512, big = opts.big || 46, small = opts.small || 30, fontOf = (q) => (q === 0 ? '600 ' + big : '500 ' + small) + 'px system-ui, -apple-system, sans-serif';
+  const ix = opts.icon ? 116 : 0, maxW = opts.icon ? (opts.sel ? 316 : 372) : px - 56;
   const meas = new OffscreenCanvas(8, 8).getContext('2d'), rows = [];
   lines.forEach((l, q) => { if (q === 0) { rows.push([l, 0]); return; } meas.font = fontOf(1); let cur = '';
-    for (const w of String(l).split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && meas.measureText(t).width > px - 56) { rows.push([cur, 1]); cur = w; } else cur = t; } if (cur) rows.push([cur, 1]); });
+    for (const w of String(l).split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && meas.measureText(t).width > maxW) { rows.push([cur, 1]); cur = w; } else cur = t; } if (cur) rows.push([cur, 1]); });
   const lh = (k) => (k ? small * 1.22 : big * 1.18), textH = rows.reduce((a, r) => a + lh(r[1]), 0);
   if (opts.wrap) tall = (wide * (textH + 40)) / px;
   const c = new OffscreenCanvas(px, Math.round((px * tall) / wide)), g = c.getContext('2d');
-  const draw = (lit) => { g.clearRect(0, 0, c.width, c.height); g.fillStyle = lit ? 'rgba(92,184,224,0.96)' : opts.bg || 'rgba(24,34,42,0.9)'; const r = 28;
-    g.beginPath(); g.roundRect(4, 4, c.width - 8, c.height - 8, r); g.fill(); g.lineWidth = 3; g.strokeStyle = lit ? '#a9dcf2' : 'rgba(255,255,255,0.16)'; g.stroke();
-    g.textAlign = 'center'; g.textBaseline = 'middle'; let y = (c.height - textH) / 2;
-    for (const [l, k] of rows) { g.fillStyle = lit ? '#04141c' : k === 0 ? '#e8edf0' : '#c9d3d9'; g.font = fontOf(k); y += lh(k) / 2; g.fillText(l, c.width / 2, y, c.width - 40); y += lh(k) / 2; }
+  const draw = (lit) => { const W = c.width, H = c.height, r = 36, picked = lit === 'picked'; g.clearRect(0, 0, W, H);
+    const fill = g.createLinearGradient(0, 0, 0, H);
+    if (picked) { fill.addColorStop(0, 'rgba(143,211,240,0.97)'); fill.addColorStop(1, 'rgba(68,159,202,0.97)'); }
+    else if (lit) { fill.addColorStop(0, 'rgba(58,78,92,0.98)'); fill.addColorStop(1, 'rgba(30,42,50,0.98)'); }
+    else { fill.addColorStop(0, opts.bg ? 'rgba(36,49,58,0.92)' : 'rgba(44,60,71,0.94)'); fill.addColorStop(1, opts.bg ? 'rgba(13,19,22,0.9)' : 'rgba(18,26,32,0.94)'); }
+    g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, r); g.fillStyle = fill; g.fill();
+    const shine = g.createLinearGradient(0, 0, 0, H * 0.5); shine.addColorStop(0, 'rgba(255,255,255,0.10)'); shine.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = shine; g.fill(); /* (the glass's sheen) */
+    const edge = g.createLinearGradient(0, 0, 0, H); edge.addColorStop(0, 'rgba(255,255,255,0.38)'); edge.addColorStop(0.5, 'rgba(255,255,255,0.10)'); edge.addColorStop(1, 'rgba(255,255,255,0.06)');
+    g.lineWidth = lit && !picked ? 6 : 2.5; g.strokeStyle = lit && !picked ? '#5cb8e0' : edge; g.beginPath(); g.roundRect(lit && !picked ? 6 : 5, lit && !picked ? 6 : 5, W - (lit && !picked ? 12 : 10), H - (lit && !picked ? 12 : 10), r - 2); g.stroke();
+    const ink = picked ? '#04141c' : null;
+    if (opts.icon) drawIcon(g, opts.icon, 64, H / 2, 64, ink || (lit ? '#ffffff' : '#a7b4bd'), 1.75);
+    if (opts.sel) { g.beginPath(); g.arc(462, H / 2, 22, 0, Math.PI * 2); g.fillStyle = picked ? '#04141c' : '#5cb8e0'; g.fill(); drawIcon(g, 'check', 462, H / 2, 28, picked ? '#5cb8e0' : '#04141c', 3); }
+    g.textAlign = opts.icon ? 'left' : 'center'; g.textBaseline = 'middle'; let y = (H - textH) / 2;
+    for (const [l, k] of rows) { g.fillStyle = ink || (k === 0 ? (lit ? '#ffffff' : '#e8edf0') : opts.sel ? '#5cb8e0' : '#c9d3d9'); g.font = fontOf(k); y += lh(k) / 2; g.fillText(l, opts.icon ? ix : W / 2, y, opts.icon ? maxW : W - 40); y += lh(k) / 2; }
     tex.needsUpdate = true; };
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
@@ -252,11 +270,11 @@ const menu = new THREE.Group();
 function makePanels() {
   for (const p of panels) { menu.remove(p); p.geometry.dispose(); p.material.map.dispose(); p.material.dispose(); } panels = [];
   const items = [];
-  if (geo && !(siteKey === 'here' && following)) items.push({ lines: ['Where I am', 'GPS, ' + Math.round(geo.acc) + ' m'], act: () => blink(() => { if (siteKey === 'here' && here && Math.hypot(hereXZ(geo.lat, geo.lon).x, hereXZ(geo.lat, geo.lon).z) < here.size * 0.35) standHere(); else loadSite('here').catch((e) => { self.postMessage({ error: e.message }); hint('Where you are', e.message); }); }) });
-  items.push({ lines: [pinchBuilds ? 'Pinch: builds detail' : 'Pinch: moves you', 'pick to change'], act: () => { pinchBuilds = !pinchBuilds; makePanels(); } });
-  if (mode === 'stand') items.push({ lines: ['Back to the table'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
-  for (const [k, s] of Object.entries(SITES)) items.push({ lines: [s.name.split(',')[0], k === siteKey ? 'here now' : (s.name.split(',')[1] || '').trim()], act: () => { if (k !== siteKey) blink(() => loadSite(k).catch((e) => self.postMessage({ error: e.message }))); } });
-  items.forEach((it, q) => { const p = textPanel(it.lines, 0.34, 0.16, { big: 54, small: 38 }); p.userData.act = it.act; p.userData.row = Math.floor(q / 3); p.userData.col = q % 3; p.userData.inRow = Math.min(3, items.length - p.userData.row * 3); panels.push(p); menu.add(p); });
+  if (geo && !(siteKey === 'here' && following)) items.push({ icon: 'locate', lines: ['Where I am', 'Within ' + Math.round(geo.acc) + ' m'], act: () => blink(() => { if (siteKey === 'here' && here && Math.hypot(hereXZ(geo.lat, geo.lon).x, hereXZ(geo.lat, geo.lon).z) < here.size * 0.35) standHere(); else loadSite('here').catch((e) => { self.postMessage({ error: e.message }); hint('Where you are', e.message); }); }) });
+  items.push({ icon: pinchBuilds ? 'layers' : 'move', lines: ['Pinch', pinchBuilds ? 'Builds detail' : 'Moves you'], act: () => { pinchBuilds = !pinchBuilds; makePanels(); } });
+  if (mode === 'stand') items.push({ icon: 'back', lines: ['Back to the table'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
+  for (const [k, s] of Object.entries(SITES)) items.push({ icon: 'mountain', sel: k === siteKey, lines: [s.name.split(',')[0], k === siteKey ? 'Here now' : (s.name.split(',')[1] || '').trim()], act: () => { if (k !== siteKey) blink(() => loadSite(k).catch((e) => self.postMessage({ error: e.message }))); } });
+  items.forEach((it, q) => { const p = textPanel(it.lines, 0.34, 0.16, { big: 46, small: 34, icon: it.icon, sel: it.sel }); p.userData.act = it.act; p.userData.row = Math.floor(q / 3); p.userData.col = q % 3; p.userData.inRow = Math.min(3, items.length - p.userData.row * 3); panels.push(p); menu.add(p); });
   placeMenu();
 }
 // (0.5.1) at most three a row, laid on one flat board square to your look 56 degrees down, 1.05 m off: 37 cm apart
@@ -289,7 +307,7 @@ function fadeStep(now) { if (!fadeAct && fade.material.opacity === 0) return; co
 const pickedBy = { tap: 0, pinch: 0, rest: 0, voice: 0, pad: 0 };
 function pick(by) {
   if (!ready || fadeAct) return; picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
-  if (aimedPanel) { aimedPanel.userData.act(); return; }
+  if (aimedPanel) { const ap = aimedPanel; ap.userData.draw('picked'); ap.userData.lit = 'picked'; ap.userData.pickedUntil = performance.now() + 160; ap.userData.act(); return; } /* (a blue flash as it is picked) */
   if (!aimed) { missed++; return; } const x = aimed.x, z = aimed.z;
   if (pinchBuilds) { if (!building) { hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(x, z); } return; }
   moves++;
@@ -446,7 +464,7 @@ function draw(now) {
   const pitch = Math.asin(Math.max(-1, Math.min(1, rayD.y))) / D;
   if (!menuOn && pitch < -50) { menuOn = true; note('showing the places at your feet'); fwdH.set(0, 0, -1).applyQuaternion(head); menuYaw = Math.atan2(-fwdH.x, -fwdH.z) / D; /* (from the last reading, not the guess ahead: a fast nod down must not swing the menu round) */ placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
   menu.visible = menuOn && ready;
-  aimedPanel = panelHit(); for (const p of panels) { const lit = p === aimedPanel; if (p.userData.lit !== lit) { p.userData.lit = lit; p.userData.draw(lit); } }
+  aimedPanel = panelHit(); for (const p of panels) { const lit = p === aimedPanel; if (p.userData.lit !== lit && !(performance.now() < (p.userData.pickedUntil || 0))) { p.userData.lit = lit; p.userData.draw(lit); p.scale.setScalar(lit ? 1.04 : 1); } }
   aimed = aimedPanel ? null : groundHit();
   if (aimed) { lp.set(aimed.x, aimed.y, aimed.z).applyMatrix4(world.matrixWorld); marker.position.copy(lp); const dist = lp.distanceTo(rayO); marker.scale.setScalar(Math.max(0.004, dist * 0.018)); marker.visible = true; } else marker.visible = false;
   // the hand: a pinch, or the viewer's button, picks
