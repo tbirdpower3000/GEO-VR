@@ -243,3 +243,8 @@ Decided along the way:
   `node scripts/perf-bench.cjs` measures these in a desktop browser. Measured by: on the phone, the Hand line's looks a
   second with no hand up (about 10 or 5, from about 30), the same pictures a second and late share as before, and, on a
   long outdoor run, whether the Graphics chip line says the eyes were eased.
+- 0.8.10, WebGPU start in desktop Chrome (found on the PC bench, 7 Dec 2026): the page stayed at "Starting" because
+  Start came while WebGPU was still starting (about half a second on a desktop), and the size it carries was set on a
+  camera not yet made; the error was caught and the view never began. The size is now kept until the scene exists. On
+  the RTX 3060 in Chrome: WebGPU, 75 pictures a second, none late. A quick check sends Start before the graphics are
+  ready. Measured by: the phone report's pictures a second and late share, unchanged.
