@@ -474,7 +474,7 @@ async function rockAt(x, z, quiet) {
     const lith = String(u.lith || ''), major = /Major:\{([^}]*)\}/.exec(lith), kind = (major ? major[1] : lith.replace(/[{}]|Major:|Minor:/g, '')).split(',')[0].trim().slice(0, 30);
     hint(u.name || u.strat_name || 'Unnamed rock unit', [[when, yrs].filter(Boolean).join(', '), kind ? 'mostly ' + kind : ''].filter(Boolean).join('; ') || 'No age given'); rockPicks++; }
   catch (e) { clearTimeout(tm); if (!quiet) { rockErr = e && e.name === 'AbortError' ? 'the rock map did not answer in 10 s' : (e && e.message) || 'the rock map failed'; hint('No rock named', rockErr); } } }
-const pickedBy = { tap: 0, pinch: 0, rest: 0, voice: 0, pad: 0 };
+const pickedBy = { tap: 0, key: 0, pinch: 0, rest: 0, voice: 0, pad: 0 }; /* (tap: a touch on the screen, which is what the viewer's button does; key: Space on a keyboard) */
 function pick(by) {
   if (!ready || fadeAct) return; picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
   if (aimedPanel) { const ap = aimedPanel; ap.userData.draw('picked'); ap.userData.lit = 'picked'; ap.userData.pickedUntil = performance.now() + 160; ap.userData.act(); return; } /* (a blue flash as it is picked) */
