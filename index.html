@@ -8,6 +8,11 @@
 <meta name="theme-color" content="#0d1316" />
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="assets/icon-180.png" />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="GEO-VR" />
 <style>
   /* The look (0.6.5): a field instrument, drawn to one set of tokens. Basalt ground so the terrain is the colour on
      screen, slate cards, one blue action a screen, glacier blue for what is live, ember for what needs you. Headings
@@ -349,6 +354,7 @@
       <div><b id="problemTitle"></b><p id="problemBody" hidden></p><p id="msg"></p><details id="problemMore" hidden><summary>How to turn it on</summary><p id="problemSteps"></p></details><div class="acts" id="problemActs"></div></div>
     </div>
     <div class="status wait" id="status" role="status" aria-live="polite"><i class="dot"></i><span><span id="handNote">Getting hand pinch ready</span><span id="lensSep"> · </span><span id="lensChip">Cardboard lenses</span></span></div>
+    <p class="fn" id="homeTip" hidden>For the whole screen in the viewer: tap Share, then Add to Home Screen, and open GEO-VR from its icon. In Safari, its bars take part of the screen, so each eye's picture is shorter.</p>
     <div class="status wait" id="linkChip" hidden role="status" aria-live="polite"><i class="dot"></i><span>Looking for computer</span></div>
     <button class="primary" id="go">
       <svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="3"/><circle cx="8" cy="12.5" r="2"/><circle cx="16" cy="12.5" r="2"/></svg>
