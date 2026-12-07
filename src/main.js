@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.7.3';
+const VERSION = '0.7.5';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -18,6 +18,12 @@ function setLook(v) { if (!LOOKS.includes(v)) return; LOOK = v; try { localStora
 const CTL = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoControls') || '{}') || {}; } catch (e) {} return { rest: v.rest !== false, restGround: !!v.restGround, tilt: !!v.tilt, voice: !!v.voice, touch: v.touch !== false, pad: v.pad !== false }; })();
 const CTL_IDS = { rest: 'cRest', restGround: 'cRestGround', tilt: 'cTilt', voice: 'cVoice', touch: 'cTouch', pad: 'cPad' };
 for (const [k, id] of Object.entries(CTL_IDS)) { $(id).checked = CTL[k]; $(id).onchange = () => { CTL[k] = $(id).checked; try { localStorage.setItem('geoControls', JSON.stringify(CTL)); } catch (e) {} if (worker) worker.postMessage({ ctl: { ...CTL } }); }; }
+
+// (0.7.4) the map layers, each switched on or off in Settings and kept for next time (one saved object, geoLayers,
+// shared with the other layers); the view's thread is told at once
+const LAYERS = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} return { ...v, quakes: v.quakes !== false }; })();
+$('lQuakes').checked = LAYERS.quakes;
+$('lQuakes').onchange = () => { LAYERS.quakes = $('lQuakes').checked; try { localStorage.setItem('geoLayers', JSON.stringify(LAYERS)); } catch (e) {} if (worker) worker.postMessage({ layers: { ...LAYERS } }); if (LAYERS.quakes) quakesAsk(); };
 
 // the lens settings are VR Portal's own: the same site, so the same saved settings
 const LENS = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('vrLens') || '{}') || {}; } catch (e) {} return { on: v.on !== false, size: Math.min(125, Math.max(80, +v.size || 100)) }; })();
@@ -177,17 +183,26 @@ function drawStart() {
   worker = new Worker(new URL('./draw-worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
-    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.ground = s.ground; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
+    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.quakes = s.quakes; stats.ground = s.ground; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.scan) scanCmd(m.scan);
     if (m.dip) onDip(m.dip);
     if (m.saveLook) { LOOK = m.saveLook; try { localStorage.setItem('geoLook', m.saveLook); } catch (e) {} }
+    if (m.quakeLook) window.__quakeLook = m.quakeLook;
+    if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
-  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: { ...CTL } });
+  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO, detail: Q.get('detail') }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: { ...CTL } }); worker.postMessage({ layers: { ...LAYERS } });
   scanStartW(); /* (in the iPhone app: the LiDAR scan's thread) */
 }
+
+// (0.7.4) the earthquakes in the place in view (src/quakes.js): asked for when a place is built, again every 10 minutes
+// while the viewer runs, and handed to the view's thread to draw. With no signal, the saved copy is shown.
+let quakeArea = null, quakeLast = null, quakeBusy = false, quakeIv = 0;
+async function quakesAsk() { if (!LAYERS.quakes || !quakeArea || quakeBusy) return; const a = quakeArea; quakeBusy = true;
+  try { const q = await quakesFor(a.key, a); if (quakeArea && quakeArea.key === a.key) { quakeLast = q; if (worker) worker.postMessage({ quakes: { key: a.key, list: q.list, at: q.at, cached: !!q.cached } }); } }
+  finally { quakeBusy = false; } }
 
 async function start() {
   $('msg').textContent = '';
@@ -217,6 +232,7 @@ async function start() {
   $('panel').hidden = true; $('bar').hidden = false; $('out').hidden = true; running = true; startedAt = performance.now(); recenter(); groundStart();
   if (!worker) drawStart(); if (lastGeo) worker.postMessage({ geo: lastGeo }); if ($('site').value !== siteSent) { siteSent = $('site').value; worker.postMessage({ site: siteSent }); }
   worker.postMessage({ go: true, size: fit() }); worker.postMessage({ ctl: { ...CTL } }); if (GROUND_ANY) worker.postMessage({ groundAny: true });
+  clearInterval(quakeIv); quakeIv = setInterval(quakesAsk, 10 * 60 * 1000); quakesAsk();
   if (viewName) { const n = viewName; viewName = null; scanName = n; readScan(n).then((glb) => scanW.postMessage({ model: { glb, name: n } }, [glb.buffer])).catch((e) => worker.postMessage({ scanErr: 'could not read ' + n + ': ' + e.message })); }
   if (CTL.voice) voiceStart(); if (CTL.pad) padStart(); tickStart(); streamPut('run', { on: true, site: $('site').value, mono: MONO, arkit: arMode }); $('stick').hidden = !(MONO && CTL.touch);
   if (video) worker.postMessage({ cam: { w: video.videoWidth, h: video.videoHeight } }); /* (the hand is drawn where the camera sees it: its picture's shape) */
@@ -297,11 +313,11 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
   if (rx || ry) { if (dragLook) { lookYP.yaw += rx * 2.5; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 2)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 1.5 * D }); }
   const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (rt > 0.1 || lt > 0.1) worker.postMessage({ zoomBy: 1 + (rt - lt) * 0.025 });
   if (press(0)) { padPresses++; worker.postMessage({ tap: true, by: 'pad' }); }
-  if (press(1)) { padPresses++; worker.postMessage({ cmd: 'table' }); }
-  if (press(2)) { padPresses++; worker.postMessage({ cmd: 'detail' }); }
-  if (press(3)) { padPresses++; worker.postMessage({ cmd: 'here' }); }
-  if (press(14)) { padPresses++; worker.postMessage({ cmd: 'turnLeft' }); } if (press(15)) { padPresses++; worker.postMessage({ cmd: 'turnRight' }); }
-  if (press(12) || press(13)) { padPresses++; const ks = Object.keys(SITES), i = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((i < 0 ? 0 : i) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k }); }
+  if (press(1)) { padPresses++; worker.postMessage({ cmd: 'table', by: 'pad' }); }
+  if (press(2)) { padPresses++; worker.postMessage({ cmd: 'detail', by: 'pad' }); }
+  if (press(3)) { padPresses++; worker.postMessage({ cmd: 'here', by: 'pad' }); }
+  if (press(14)) { padPresses++; worker.postMessage({ cmd: 'turnLeft', by: 'pad' }); } if (press(15)) { padPresses++; worker.postMessage({ cmd: 'turnRight', by: 'pad' }); }
+  if (press(12) || press(13)) { padPresses++; const ks = Object.keys(SITES), i = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((i < 0 ? 0 : i) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k, by: 'pad' }); }
   if (press(9)) { padPresses++; padWas = []; stop(); return; }
   padWas = bt.map((b, i) => down(i)); }
 
@@ -327,7 +343,7 @@ function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0
   if (has('show table', 'back to table', 'back to the table', 'the table')) return ['table'];
   if (has('go here', 'go there', 'pick this', 'pick that')) return ['go'];
   return null; }
-function voiceHeard(text) { heard = text.trim(); const c = voiceCommand(heard); if (c && worker) worker.postMessage({ cmd: c[0], arg: c[1] });
+function voiceHeard(text) { heard = text.trim(); const c = voiceCommand(heard); if (c && worker) worker.postMessage({ cmd: c[0], arg: c[1], by: 'voice' });
   $('live').textContent = 'Heard "' + heard + '"' + (c ? ': ' + c[0] : ' (not a command)'); }
 
 // (0.7.2) weather alerts and the latest weather, from the US National Weather Service (src/weather.js): asked for when
@@ -357,14 +373,15 @@ import { saveScan, scansHere, listScans, readScan, setNote, removeScan, shareSca
 import { ar, arAvailable, arStart, arStop, arPinch, arScanStart, arScanRead, arScanStop, arLines, arDepth } from './arkit.js';
 import { inApp as inAppUI } from './barometer.js'; /* (the start page's words differ in the app: its own Settings entry) */
 import { declination } from './wmm.js';
-import { streamPut, streamLine, streamOnNote } from './stream.js'; /* (0.7.3: send to a computer, optional) */
+import { quakesFor, quakesLine } from './quakes.js';
+import { streamPut, streamLine, streamOnNote } from './stream.js'; /* (0.7.5: send to a computer, optional) */
 streamOnNote((text) => { if (running) $('live').textContent = 'From the computer: ' + text; });
 function stop() {
   running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn);
   if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video = null;
   clearInterval(groundTimer); groundTimer = 0;
   if (arMode) { clearInterval(scanTimer); scanTimer = 0; if (ar.scan.on) arScanStop(); arStop(); }
-  if (worker) worker.postMessage({ stop: true }); baroStop(); if (gpsWatch != null && navigator.geolocation) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } /* (the GPS off between runs: battery and heat) */ padStop(); clearInterval(tickIv); voiceStop(); $('stick').hidden = true; keysDown.clear();
+  if (worker) worker.postMessage({ stop: true }); baroStop(); if (gpsWatch != null && navigator.geolocation) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } /* (the GPS off between runs: battery and heat) */ padStop(); clearInterval(tickIv); clearInterval(quakeIv); voiceStop(); $('stick').hidden = true; keysDown.clear();
   $('panel').hidden = false; $('bar').hidden = true; $('out').hidden = false; $('txt').value = report(); streamPut('run', { on: false, report: $('txt').value }); showScans();
 }
 const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
@@ -383,11 +400,12 @@ function reportText() {
     'Place: ' + (stats.site || '?') + '; terrain built in ' + Math.round(stats.buildMs || 0) + ' ms; ended ' + (stats.mode || '?'),
     'Picks: ' + (stats.picks || 0) + ', of which ' + (stats.moves || 0) + ' moved you and ' + (stats.missed || 0) + ' found nothing under the ring',
     'Look: ' + LOOK + (LOOK === 'plain' ? ', no smoothing of edges' : ', edges smoothed (4 samples a pixel)'),
-    'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + padSeen.replace(/\(.*?\)/g, '').trim().slice(0, 40) + ', ' + padPresses + ' presses)' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => k + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
+    'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + padSeen.replace(/\(.*?\)/g, '').replace(/\s*Extended Gamepad.*$/i, '').trim().slice(0, 40) + ', ' + padPresses + ' presses)' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => k + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
     'Compass: ' + (stats.compass && stats.compass.from === 'ARKit' ? 'north from ARKit, set from the compass as tracking began; how far off is not known (indoors it can be well off)' : stats.compass ? 'north lined up (' + compass.n + ' readings, ' + Math.round(stats.compass.acc) + ' degrees off at worst, as the phone says; ' + (magDecl == null ? 'not corrected for magnetic north: no GPS position' : 'magnetic north corrected by ' + Math.round(magDecl) + ' degrees') + ')' : 'not used (' + (compass.n ? 'no readings in the view' : 'the phone gave no compass heading') + ')'),
     'GPS: ' + (stats.gps ? gpsFixes + ' fixes, ' + Math.round(stats.gps.acc) + ' m across' + (stats.gps.alt != null ? '; height ' + Math.round(stats.gps.alt) + ' m, to ' + Math.round(stats.gps.altAcc || 0) + ' m' + (stats.gps.above != null ? ', ' + Math.round(stats.gps.above) + ' m above the ground the map shows' : '') : '; no height') + (stats.gps.where ? (stats.gps.following ? '; following you' : '; at Where you are, not following') : '') : 'no position' + (gpsErr ? ' (' + gpsErr + ')' : '')),
     weatherLine(wx),
-    'Detail on demand: ' + (stats.detail && stats.detail.built ? stats.detail.built + ' patches built, the last in ' + (stats.detail.ms / 1000).toFixed(1) + ' s from the pinch' : 'none built') + (stats.detail && stats.detail.err ? '; last failure: ' + stats.detail.err : ''),
+    'Detail on demand: ' + (stats.detail && stats.detail.built ? stats.detail.built + ' patches built (' + stats.detail.src['3DEP'] + ' from US lidar, ' + stats.detail.src.tiles + ' from standard tiles), the last in ' + (stats.detail.ms / 1000).toFixed(1) + ' s from the pinch' + (stats.detail.why ? '; last fallback: ' + stats.detail.why : '') : 'none built') + (stats.detail && stats.detail.err ? '; last failure: ' + stats.detail.err : ''),
+    quakesLine(LAYERS.quakes, quakeLast, stats.quakes && stats.quakes.picked),
     arMode ? null : 'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),
     baroLine(),
     ...arLines(),
@@ -402,4 +420,4 @@ $('stop').onclick = stop;
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('txt').value); $('copy').textContent = 'Copied'; } catch (e) { $('txt').select(); document.execCommand('copy'); $('copy').textContent = 'Copied'; } setTimeout(() => { $('copy').textContent = 'Copy report'; }, 1500); };
 if (AUTO) { const iv = setInterval(() => { if (Object.keys(SITES).length) { clearInterval(iv); start(); } }, 50); }
 // for the checks: the page's state
-window.geoVR = { version: VERSION, setLook, ar, stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, CTL, noPos };
+window.geoVR = { version: VERSION, setLook, ar, stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, CTL, noPos, LAYERS, quakes: () => quakeLast };

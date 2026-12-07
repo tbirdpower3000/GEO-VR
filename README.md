@@ -26,6 +26,9 @@ real north by the compass. Walk, and you move in it.
 
 **Step 3 (version 0.4.0)** builds detail on demand: at your feet, pick "Pinch: moves you" to turn it to "Pinch: builds
 detail". Then look at an area and pinch, and finer elevation for that patch is fetched and built in place.
+From version 0.7.3 the patch asks the USGS 3DEP elevation service first (lidar, down to 1 m where it exists in the US) and
+uses the standard tiles where it has nothing or cannot be reached; the report says which built each patch, and
+`?detail=tiles` on the address skips 3DEP. This has been checked in a desktop browser against a made-up stand-in for the service only.
 
 **Easier controls (version 0.5.0)**, each switched on or off under "Easier ways to pick and move" on the start page:
 rest the ring on a menu panel for a second to pick it (and, if chosen, on the ground for 1.5 seconds to go there); tip
@@ -63,7 +66,18 @@ covers the US only. The report gets a Weather line with only the number and kind
 the reading is (no station, no area name, no position). Checked in a desktop browser only, with the weather service made
 up by the check.
 
-**Version 0.7.3** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
+**Version 0.7.4** adds an earthquake layer, switched on or off under Settings, Map layers. The earthquakes of the
+last 30 days inside the place in view, magnitude 1.5 and up, come from the US Geological Survey's earthquake catalogue
+(public domain, free, no key). Each is drawn where it started: a ring on the ground above it (the epicentre), a dot at
+its true depth below (the focus), seen through the ground, and a line between them. Size goes with magnitude; colour
+with age (ember for the past day, amber for the past week, grey before that). Rest the ring on one, or pinch, for its
+magnitude, time and depth, and, for one of magnitude 5 or more in the US, USGS's aftershock forecast for the next week.
+The list is asked for again every 10 minutes while the viewer runs, and the last one is kept on the phone for use with
+no signal. The report's Quakes line says how many were shown and the largest, never where. Checked in a desktop
+browser against a made-up USGS answer (the cloud test machine cannot reach USGS); not yet on a phone, and the
+aftershock forecast's layout has not been checked against a real one.
+
+**Version 0.7.5** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
 the phone's Settings (or scan its QR code), and the computer shows the phone's head, position, compass, barometer,
 hand and speed figures live, records them to a file, and plays recordings back. The phone works the same without it.
 See [docs/STREAM.md](docs/STREAM.md) for how it works, what is private, the file format, and the plan for the
@@ -73,7 +87,7 @@ To show it on a screen without a viewer, add `?mono=1` to the address for one pi
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
 
 At full size the ground close by is soft: the elevation tiles have one point every 40 metres or so, and every 10 to 14
-metres inside a detail patch.
+metres inside a detail patch (the picture's shading is finer where US lidar was used).
 
 `demo/` is the first browser terrain demo: real elevation tiles turned into a 3D model in a background thread,
 drawn with three.js (WebGPU, with WebGL 2 where WebGPU is missing). Open `demo/index.html` over HTTP:
