@@ -32,6 +32,16 @@ Status: the app is built by GitHub on a Mac in the cloud. It has not yet been in
   the phone. Nothing is sent anywhere by the app itself.
 - The native part can also hand the page the LiDAR's raw distances and a camera picture, for later page features
   that then need no new install.
+- **Scan a rock on a table (rock.html; Saved scans, "Scan a rock on a table, phone in hand").** Handheld, no viewer, no
+  map and no GPS needed (a scan with no GPS fix is kept as "indoors"). Aim the ring at the rock from 20 to 40 cm and walk
+  slowly round it. A few times a second the page takes the LiDAR's distances and a camera picture (the two methods
+  above, so it needed no new install) and merges them into one closed, coloured shape in 2.5 mm cubes (6 mm for a
+  bigger rock): the table is cut away and the unseen underside filled flat, so the size and volume are measured. The
+  right bumper (or A) on a controller starts and finishes. Saved scans gain "Turn it round", which shows one turning.
+  Limits: the iPhone's LiDAR measures to about 1 cm, and published tests found it poor below about 10 cm, so a
+  pebble comes out as a smooth lump with the right colours; a fist-sized rock or larger shows its shape. Fine detail
+  would need Apple's own photo-based Object Capture (on iPhone, its reduced detail level only), which is native work
+  and a new install. Not yet tried on a phone.
 - **No status bar or home bar**, and the screen stays awake while the app is open (the phone is in a viewer).
 - The permission prompts for the camera (ARKit, the hand finder and the scan), location (placing the terrain where you stand) and Motion &
   Fitness (head turning and the barometer) carry

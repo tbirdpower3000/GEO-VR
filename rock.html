@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<title>Scan a rock · GEO-VR</title>
+<meta name="theme-color" content="#0d1316" />
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+<style>
+  /* the same tokens as index.html's start page */
+  @font-face { font-family: 'Space Grotesk'; font-weight: 600; font-display: swap; src: url(assets/fonts/space-grotesk-latin-600-normal.woff2) format('woff2'); }
+  :root { --s0: #0d1316; --s1: #131b20; --s2: #18222a; --s3: #202c35; --fill: #2a3842; --t1: #e8edf0; --t2: #a7b4bd; --t3: #a3b0ba; --t4: #7d8b95;
+    --accent: #5cb8e0; --accent-press: #4aa3cb; --on-accent: #04141c; --positive: #4fd08a; --warning: #f08466; --hairline: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --head: 'Space Grotesk', -apple-system, system-ui, sans-serif; --ease: cubic-bezier(0.2, 0, 0, 1); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--s0); color: var(--t1); font: 400 17px/22px -apple-system, system-ui, 'Segoe UI', sans-serif; letter-spacing: -0.4px; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; letter-spacing: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
+  [hidden] { display: none !important; }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); gap: 10px; max-width: 620px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 10px; height: 44px; flex: none; }
+  header h1 { margin: 0; font: 600 20px/25px var(--head); flex: 1; }
+  .round { height: 40px; padding: 0 14px; border-radius: 20px; background: var(--s2); box-shadow: var(--hairline); font-size: 15px; }
+  #panes { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  .pane { position: relative; border-radius: 20px; overflow: hidden; background: var(--s1); box-shadow: var(--hairline); flex: 1; min-height: 0; }
+  #cam { background: #000; }
+  #cam img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #ring { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); pointer-events: none; }
+  #ring.good { border-color: var(--positive); } #ring.bad { border-color: var(--warning); }
+  #hint { position: absolute; left: 10px; right: 10px; bottom: 10px; padding: 8px 12px; border-radius: 14px; background: rgba(13, 19, 22, 0.72); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); font-size: 15px; line-height: 20px; }
+  #model canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #modelNote { position: absolute; left: 12px; top: 10px; right: 12px; font-size: 13px; line-height: 18px; color: var(--t2); pointer-events: none; font-variant-numeric: tabular-nums; }
+  #bar { flex: none; display: flex; flex-direction: column; gap: 10px; }
+  .chips { display: flex; gap: 8px; }
+  .chip { flex: 1; height: 40px; border-radius: 20px; background: var(--s2); box-shadow: var(--hairline); font-size: 15px; color: var(--t2); }
+  .chip[aria-pressed="true"] { background: var(--s3); color: var(--t1); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  #go { height: 54px; border-radius: 27px; background: var(--accent); color: var(--on-accent); font: 600 18px var(--head); transition: background 0.2s var(--ease); }
+  #go:active { background: var(--accent-press); }
+  #go.stop { background: var(--warning); }
+  #go:disabled { background: var(--fill); color: var(--t4); }
+  .row { display: flex; gap: 8px; } .row > button { flex: 1; height: 46px; border-radius: 23px; background: var(--s2); box-shadow: var(--hairline); font-size: 16px; }
+  #msg { font-size: 13px; line-height: 18px; color: var(--t2); margin: 0; }
+  #facts { font-size: 15px; line-height: 21px; margin: 0; font-variant-numeric: tabular-nums; }
+  #intro { font-size: 15px; line-height: 21px; color: var(--t2); margin: 0; }
+  #intro b { color: var(--t1); font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header><button class="round" id="back" aria-label="Back to the start page">‹ GEO-VR</button><h1>Scan a rock</h1></header>
+  <p id="intro" hidden>Put the rock on a table with some pattern on it (a magazine or a wood grain helps the phone keep its place). Hold the phone in your hand, <b>20 to 40 cm</b> from the rock, aim the ring at it and press Start. Then walk slowly all the way round it, and once more from higher up. The right bumper on a controller starts and finishes too.</p>
+  <div id="panes">
+    <div class="pane" id="cam" hidden><img id="camImg" alt="" /><div id="ring"></div><div id="hint">Aim the ring at the rock.</div></div>
+    <div class="pane" id="model"><div id="modelNote"></div></div>
+  </div>
+  <div id="bar">
+    <p id="facts" hidden></p>
+    <div class="chips" id="sizes" role="group" aria-label="How big is the rock">
+      <button class="chip" id="small" aria-pressed="true">Hand-sized rock</button>
+      <button class="chip" id="large" aria-pressed="false">Bigger rock</button>
+    </div>
+    <button id="go" disabled>Start</button>
+    <div class="row" id="after" hidden><button id="again">Scan another</button><button id="share">Share</button><button id="done">Done</button></div>
+    <p id="msg" role="status"></p>
+  </div>
+</div>
+<script type="module" src="src/rock.js"></script>
+</body>
+</html>

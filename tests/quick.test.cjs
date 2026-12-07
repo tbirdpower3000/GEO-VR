@@ -559,6 +559,18 @@ server.listen(0, async () => {
     ok(/typed code/.test(await pc.evaluate(() => document.getElementById('match').textContent)), 'a phone with the code only (typed, no secret) links too');
     await ph2.close();
     await ctx.close();
+    // Scan a rock (rock.html), on its made-up rock away from the app: the distances and pictures merged into one closed
+    // rock of the right size and volume (10 x 8 cm, 6.7 cm tall, about 292 cm3 above the table), with its colours
+    const pr = await b.newPage({ viewport: { width: 390, height: 844 } }); pr.on('pageerror', (e) => errs.push('rock.html: ' + e.message));
+    if (process.env.THREE_DIR) await pr.route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    await pr.goto('http://localhost:' + port + '/rock.html?fake=1&auto=1');
+    await pr.waitForFunction(() => window.rockScan && window.rockScan.mode === 'aiming' && window.rockScan.dist > 0, null, { timeout: 20000 });
+    await pr.click('#go'); await pr.waitForFunction(() => window.rockScan.frames >= 24, null, { timeout: 60000 }); await pr.click('#go');
+    await pr.waitForFunction(() => window.rockScan.mode === 'done', null, { timeout: 30000 }).catch(() => {});
+    const rk = await pr.evaluate(() => window.rockScan), rf = rk.facts || {}, rs = rf.size || [0, 0, 0];
+    ok(rk.mode === 'done' && Math.abs(rs[0] - 0.1) < 0.006 && Math.abs(rs[2] - 0.08) < 0.006 && Math.abs(rs[1] - 0.067) < 0.008 && Math.abs(rf.volumeCm3 - 292) < 30 && rf.seenShare > 0.9 && rf.place && /indoors/.test(rf.place),
+      'Scan a rock: the made-up rock comes out closed, the right size and volume, coloured, and kept as indoors (' + rs.map((v) => (v * 100).toFixed(1)).join(' x ') + ' cm, ' + rf.volumeCm3 + ' cm3, ' + Math.round((rf.seenShare || 0) * 100) + '% seen, ' + rk.frames + ' frames)');
+    await pr.close();
   } catch (e) { ok(false, 'the check ran to its end: ' + e.message); }
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 });
