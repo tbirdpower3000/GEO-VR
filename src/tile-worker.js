@@ -14,8 +14,8 @@ async function build(job) {
   const base = job.base != null ? job.base : lo, M = job.M, grid = new Float32Array(M * M), st = (N - 1) / (M - 1);
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const fx = i * st, fz = j * st, a = Math.min(N - 2, fx | 0), b = Math.min(N - 2, fz | 0), u = fx - a, v = fz - b;
     grid[j * M + i] = hN[b * N + a] * (1 - u) * (1 - v) + hN[b * N + a + 1] * u * (1 - v) + hN[(b + 1) * N + a] * (1 - u) * v + hN[(b + 1) * N + a + 1] * u * v - base; }
-  const bands = job.loHi || { lo, hi }, img = colourise(hN, N, job.sizeM / N, bands.lo, bands.hi);
-  if (job.drape && job.drape.length) { const d = await drape(job.drape, img, N); return { N: d.S, grid, img: d.img, lo, hi, drapeStats: d.stats }; }
+  const bands = job.loHi || { lo, hi }, shade = job.drape && job.drape.some((L) => L.mode === 'photo') ? new Uint8Array(N * N) : null, img = colourise(hN, N, job.sizeM / N, bands.lo, bands.hi, shade);
+  if (job.drape && job.drape.length) { const d = await drape(job.drape, img, N, shade); return { N: d.S, grid, img: d.img, lo, hi, drapeStats: d.stats }; }
   return { N, grid, img, lo, hi };
 }
 
@@ -53,18 +53,23 @@ async function lidarHeights(job) {
 // smaller than the relief), then each layer's tiles on top at its strength. A tile that does not come (or is not a
 // picture) is skipped and counted: it never fails the build. The heights are not touched. Returns the new picture, S and
 // the counts { asked, got, failed, ms, err }.
-async function drape(layers, relief, N) {
+// (0.7.6) 'photo' layers: the photo is drawn solid; then, over each photo tile that came, the relief's own light and shade
+// (a grey, 1 = full light) is multiplied in at the layer's shade strength (35%), so slopes facing away from the sun
+// darken the photo by up to about a quarter and hills read without the relief's band colours tinting the photo.
+async function drape(layers, relief, N, shade) {
   const t0 = performance.now(); let S = N; for (const L of layers) S = Math.max(S, L.S);
   const c = new OffscreenCanvas(S, S), g = c.getContext('2d'), rc = new OffscreenCanvas(N, N);
   rc.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(relief.buffer, relief.byteOffset, relief.length), N, N), 0, 0);
   g.imageSmoothingQuality = 'high'; g.drawImage(rc, 0, 0, S, S);
-  const stats = { asked: 0, got: 0, failed: 0, ms: 0, err: '' };
-  for (const L of layers) { const k = S / L.S;
-    const got = await Promise.all(L.tiles.map(async ([url, dx, dy, dw, dh]) => { stats.asked++; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);
+  let sc = null; if (shade) { sc = new OffscreenCanvas(N, N); const gi = new Uint8ClampedArray(N * N * 4); for (let q = 0; q < N * N; q++) { gi[q * 4] = gi[q * 4 + 1] = gi[q * 4 + 2] = shade[q]; gi[q * 4 + 3] = 255; } sc.getContext('2d').putImageData(new ImageData(gi, N, N), 0, 0); }
+  const stats = { asked: 0, got: 0, failed: 0, ms: 0, err: '', by: {} };
+  for (const L of layers) { const k = S / L.S, by = stats.by[L.id] = { asked: 0, got: 0, failed: 0 };
+    const got = await Promise.all(L.tiles.map(async ([url, dx, dy, dw, dh]) => { stats.asked++; by.asked++; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);
       try { const r = await fetch(url, { signal: ac.signal }); if (!r.ok) throw new Error('a map tile could not load (' + r.status + ')'); const bl = await r.blob(); clearTimeout(tm); return [await createImageBitmap(bl), dx, dy, dw, dh]; }
-      catch (e) { clearTimeout(tm); stats.failed++; if (!stats.err) stats.err = e && e.name === 'AbortError' ? 'a map tile did not come in 10 s' : (e && e.message) || 'a map tile failed'; return null; } }));
-    g.globalAlpha = L.alpha; g.globalCompositeOperation = L.mode === 'multiply' ? 'multiply' : 'source-over';
-    for (const t of got) if (t) { g.drawImage(t[0], t[1] * k, t[2] * k, t[3] * k + 0.5, t[4] * k + 0.5); t[0].close(); stats.got++; } } /* (+0.5: no hairline between tiles) */
+      catch (e) { clearTimeout(tm); stats.failed++; by.failed++; if (!stats.err) stats.err = e && e.name === 'AbortError' ? 'a map tile did not come in 10 s' : (e && e.message) || 'a map tile failed'; return null; } }));
+    g.globalAlpha = L.alpha; g.globalCompositeOperation = L.mode === 'multiply' ? 'multiply' : 'source-over'; const kn = N / S;
+    for (const t of got) if (t) { const dx = t[1] * k, dy = t[2] * k, dw = t[3] * k + 0.5, dh = t[4] * k + 0.5; g.drawImage(t[0], dx, dy, dw, dh); t[0].close(); stats.got++; by.got++;
+      if (L.mode === 'photo' && sc && L.shade) { g.globalAlpha = L.shade; g.globalCompositeOperation = 'multiply'; g.drawImage(sc, dx * kn, dy * kn, dw * kn, dh * kn, dx, dy, dw, dh); g.globalAlpha = L.alpha; g.globalCompositeOperation = 'source-over'; } } } /* (+0.5: no hairline between tiles) */
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; stats.ms = performance.now() - t0;
   return { S, img: new Uint8Array(g.getImageData(0, 0, S, S).data.buffer), stats };
 }
@@ -72,7 +77,7 @@ async function drape(layers, relief, N) {
 // (0.6.1, after the review) the same colours as before, about six times faster: the height bands are looked up in a
 // table of 1024 steps made once a place, not worked out for each point, and the shading's length is a square root,
 // not Math.hypot (slow in every browser). Snow-white only above 2700 m, as before.
-function colourise(hN, N, cell, lo, hi) {
+function colourise(hN, N, cell, lo, hi, shade) { /* shade (optional, for photo layers): the light alone, 0 to 255 */
   const img = new Uint8Array(N * N * 4), sx = -0.54, sy = 0.64, sz = -0.54;
   const S = [[0, [70, 104, 62]], [0.3, [118, 128, 76]], [0.55, [140, 116, 88]], [0.8, [150, 146, 140]], [0.93, [236, 238, 242]], [1, [255, 255, 255]]];
   const L = 1024, lut = new Float32Array((L + 1) * 3);
@@ -83,6 +88,6 @@ function colourise(hN, N, cell, lo, hi) {
       const nx = -hx * inv, nz = -hz * inv, d = nx * sx + sy + nz * sz, lit = d > 0 ? d / Math.sqrt(nx * nx + 1 + nz * nz) : 0, sh = 0.38 + 0.75 * lit;
       let t = (h - lo) * span * L; const top = h > 2700 ? L : cap; t = t < 0 ? 0 : t > top ? top : t; const q = (t | 0) * 3; /* (grey-white only above 2700 m: the Grand Canyon's high rim is not snow) */
       const r = lut[q] * sh, g = lut[q + 1] * sh, b = lut[q + 2] * sh, o = k * 4;
-      img[o] = r > 255 ? 255 : r; img[o + 1] = g > 255 ? 255 : g; img[o + 2] = b > 255 ? 255 : b; img[o + 3] = 255; } }
+      img[o] = r > 255 ? 255 : r; img[o + 1] = g > 255 ? 255 : g; img[o + 2] = b > 255 ? 255 : b; img[o + 3] = 255; if (shade) { const w = sh * 226; shade[k] = w > 255 ? 255 : w; } } }
   return img;
 }
