@@ -171,7 +171,7 @@ async function showScans() {
   if (!scansHere() || !(ar.avail && ar.avail.lidar)) return; let list = [];
   try { list = await listScans(); } catch (e) { $('scanList').textContent = 'The saved scans could not be read: ' + ((e && e.message) || e); $('scans').hidden = false; return; }
   $('scans').hidden = false; const box = $('scanList'); box.className = ''; box.textContent = '';
-  if (!list.length) { box.className = 'fn'; box.textContent = 'None yet. In the viewer, look down at your feet and pick Scan with LiDAR; a pinch ends the scan and keeps it here.'; return; }
+  if (!list.length) { box.className = 'fn'; box.textContent = 'None yet. Scan a rock above, or in the viewer look down at your feet and pick Scan with LiDAR; a pinch ends the scan and keeps it here.'; return; }
   for (const f of list) {
     const d = document.createElement('div'); d.className = 'scan glass'; d.dataset.name = f.name;
     const h = document.createElement('div'); h.className = 'scanHead';
@@ -182,7 +182,7 @@ async function showScans() {
     note.onchange = () => setNote(f, note.value).catch((e) => { $('msg').textContent = 'The note was not saved: ' + e.message; });
     const bt = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; b.className = 'btn2' + (cls ? ' ' + cls : ''); b.onclick = fn; return b; };
     const acts = document.createElement('div'); acts.className = 'acts';
-    acts.append(bt('View on the table', () => { viewName = f.name; start(); }), bt('Share', () => shareScan(f.name).catch((e) => { $('msg').textContent = e.message; })),
+    acts.append(bt('View on the table', () => { viewName = f.name; start(); }), bt('Turn it round', () => { location.href = 'rock.html?view=' + encodeURIComponent(f.name); }), bt('Share', () => shareScan(f.name).catch((e) => { $('msg').textContent = e.message; })),
       bt('Delete', () => { if (confirm('Delete this scan for good?')) removeScan(f.name).then(showScans).catch((e) => { $('msg').textContent = e.message; }); }, 'del'));
     d.append(h, dipsEl, note, acts);
     box.appendChild(d);
@@ -230,6 +230,7 @@ function drawStart() {
     if (m.guideAt != null) guideAt = m.guideAt;
     if (m.guide) { guideLine = m.guide; if (m.guideDone) { try { localStorage.setItem('geoGuide', 'done'); } catch (e) {} } } /* (the guided first 30 s, src/guide.js: shown once) */
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
+  worker.addEventListener('message', (e) => { const m = e.data; if (m && m.mem) { stats.mem = m.mem; stats.memTop = Math.max(stats.memTop || 0, m.mem.map + m.mem.shapes + m.mem.scan + m.mem.eyes); } }); /* (0.8.18) the Memory figures */
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
   worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO, detail: Q.get('detail'), gputime: Q.get('gputime') === '1', eyes: Q.get('eyes'), layers: { ...LAYERS } }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: ctlOut() }); worker.postMessage({ layers: { ...LAYERS } });
@@ -491,6 +492,11 @@ function stop() {
 const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
 // (after the review) nothing that looks like a latitude and longitude may leave the page in the report or the bar
 const noPos = (t) => String(t).replace(/-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}/g, '(position left out)');
+// (0.8.18) what the view holds, worked out from sizes (a guess, not read from the phone), and the page's own JavaScript
+// memory where the browser tells it (desktop Chrome does; Safari does not)
+function memLine(m) { if (!m) return 'Memory: not known';
+  const js = performance.memory ? '; page scripts ' + Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB' : '';
+  return 'Memory (worked out from sizes): map pictures ' + m.map + ' MB (' + m.patches + (m.patches === 1 ? ' detail patch' : ' detail patches') + '), shapes ' + m.shapes + ' MB, LiDAR scan ' + m.scan + ' MB, eye pictures ' + m.eyes + ' MB; ' + m.pictures + ' pictures and ' + m.geometries + ' shapes held; the most at once ' + Math.round(stats.memTop || 0) + ' MB' + js; }
 function report() { return noPos(reportText()); }
 // (0.8.7) the graphics chip's share: draws and triangles a picture, its time where measured (?gputime=1); each eye's size only when it was eased (the Lens line has it otherwise)
 function chipLine() { const c = stats.chip || [], m = (k) => med(c.map((x) => x[k]).filter((v) => v != null)), L = stats.lens, timed = c.some((x) => x.gpuMs != null), eased = stats.eyes && (stats.eyes.steps || stats.eyes.scale < 1);
@@ -507,6 +513,7 @@ function reportText() {
     'Drawn with: ' + (stats.backend || '?') + (WEBGL ? ' (WebGL asked for)' : ''),
     'Pictures a second: ' + fps.toFixed(1) + '; late (more than 25 ms after the one before): ' + late + '%; worst gap after the first 2 s: ' + gap + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value; ' + (stats.drawMs.length ? Math.max(...stats.drawMs) : 0).toFixed(1) + ' in the slowest second)' + (stats.firstMs != null ? '; the first picture came ' + (stats.firstMs / 1000).toFixed(1) + ' s after Start' : ''),
     chipLine(),
+    memLine(stats.mem),
     'Worst gaps: ' + (stats.gaps && stats.gaps.length ? stats.gaps.map((g) => g.ms + ' ms at ' + g.at + ' s, while ' + g.why + (g.page == null ? '' : g.page ? ', the page stopped too (the phone)' : ', the page kept going (the view)')).join('; ') : 'none over 100 ms'),
   ];
   const view = [

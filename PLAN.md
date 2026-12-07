@@ -254,6 +254,14 @@ Decided along the way:
   the lens's degrees when they are the usual 90 by 90, the weather's temperature and sky, "4 samples a pixel". A Share
   button beside Copy opens the phone's share sheet where the browser has one. Measured by: the next phone report, read
   for whether the "In short" line matches what the owner saw, and whether the row script fills the log without edits.
+- 0.8.18, memory (7 Dec 2026): each detail patch's picture is sent to the graphics chip at once and the page's own copy
+  is let go (up to 9 MB a patch with photos on); the tile thread's drawing surfaces are made 0 by 0 as soon as their
+  pixels are read (Safari counts all surfaces against a limit of its own); the saved weather keeps the last 12 spots,
+  as the earthquakes do. The report has a Memory line: the map pictures, shapes, LiDAR scan and eye pictures, worked out
+  from their sizes (not read from the phone), and the most held at once. In a desktop browser (Playwright's Chromium,
+  WebGL, photos and geology on) three detail patches took about 58 MB less of the page's memory, in two runs each way;
+  no growth over nine patches, six place changes and four layer switches, before or after. Measured by: the Memory line
+  and whether the app is ever closed by iOS (a reload back to the start page) after many patches or a long scan.
 - 0.8.16, WebGPU start in desktop Chrome (found on the PC bench, 7 Dec 2026): the page stayed at "Starting" because
   Start came while WebGPU was still starting (about half a second on a desktop), and the size it carries was set on a
   camera not yet made; the error was caught and the view never began. The size is now kept until the scene exists. On
