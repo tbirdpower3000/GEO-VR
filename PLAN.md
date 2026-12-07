@@ -243,7 +243,18 @@ Decided along the way:
   `node scripts/perf-bench.cjs` measures these in a desktop browser. Measured by: on the phone, the Hand line's looks a
   second with no hand up (about 10 or 5, from about 30), the same pictures a second and late share as before, and, on a
   long outdoor run, whether the Graphics chip line says the eyes were eased.
-- 0.8.11, the USGS lidar map (3DEP, about 1 m heights) on the phone: the 0.8.7 phone report showed it never used, because
+- 0.8.11, a clearer run report (the owner, 7 Dec 2026: "how we can better this reporting structure", and "not just look
+  into the data we are reporting; I like the copying and pasting"). Copy report stays the way to send it. The report now
+  opens with one "In short" line (smooth or not, what worked, and any failure or fallback found further down), then its
+  lines under headings (Speed, View, Place and map layers, Controls, Sensors), and ends with a "For the log" line that
+  `node scripts/report-row.cjs` turns into a draft REPORTS.md row. Repeats are gone (the controller's presses are said
+  once; no Hand or Hand moves lines on a controller run; each eye's size is on the Lens line unless eased; layers that
+  were off share one "Off:" line). New figures: the time from Start to the first picture, the slowest second's draw time,
+  why a pick found nothing (at the sky, past the map's edge, or no face to measure), and each layer's slowest load. Cut:
+  the lens's degrees when they are the usual 90 by 90, the weather's temperature and sky, "4 samples a pixel". A Share
+  button beside Copy opens the phone's share sheet where the browser has one. Measured by: the next phone report, read
+  for whether the "In short" line matches what the owner saw, and whether the row script fills the log without edits.
+- 0.8.12, the USGS lidar map (3DEP, about 1 m heights) on the phone: the 0.8.7 phone report showed it never used, because
   the service sends its heights LZW-packed (TIFF compression 5) whatever is asked for, and the page read only zlib. The
   page now reads LZW too (checked exactly against files written by another program). The map is a 2 to 4 MB download, so
   if it has not come within 1.5 s the standard detail is built at once and the map sharpens the same patch when it lands.

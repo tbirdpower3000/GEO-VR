@@ -7,6 +7,7 @@
 // MESHOPT_DIR to one holding meshoptimizer@1.3.0 (its package folder).
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
+const window_v = (rep) => (/^GEO-VR (\d+\.\d+\.\d+)/.exec(rep) || [])[1];
 const root = path.join(__dirname, '..');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.tif': 'image/tiff', '.wasm': 'application/wasm' };
 const server = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); const p = f.endsWith('/') ? f + 'index.html' : f;
@@ -64,7 +65,7 @@ server.listen(0, async () => {
     await p.evaluate(() => window.geoVR.tap()); await p.waitForFunction(() => window.geoVR.last().detail.src.tiles >= 1 || window.geoVR.last().detail.err, null, { timeout: 15000 }); await p.waitForTimeout(1500); /* (the made-up hand may pinch more than once) */
     s = await p.evaluate(() => window.geoVR.last());
     ok(dtiles > 0 && dtiles % 9 === 0 && s.detail.src.tiles >= 1 && s.detail.last === 'tiles' && s.detail.why && !s.detail.err, 'with 3DEP refused, nine zoom-15 tiles build the patch instead (' + dtiles + ' tiles; ' + s.detail.why + ')');
-    // (0.8.11) slow USGS lidar map (3.5 s): the standard detail shows first (well before the map comes), then the map sharpens that
+    // (0.8.12) slow USGS lidar map (3.5 s): the standard detail shows first (well before the map comes), then the map sharpens that
     // patch (the made-up hand may pinch twice, so the latest patch can be a second standard one still waiting)
     lidarUp = 'slow'; const was = s.detail; await p.evaluate(() => window.geoVR.look(0, -42)); await p.waitForTimeout(900);
     await p.evaluate(() => window.geoVR.tap()); await p.waitForFunction((n) => window.geoVR.last().detail.built > n, was.built, { timeout: 15000 }).catch(() => {});
@@ -93,6 +94,12 @@ server.listen(0, async () => {
     ok(errs.length === 0, 'nothing threw' + (errs.length ? ': ' + errs.join('; ') : ''));
     const rep = await p.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Pictures a second/.test(rep) && /Picks: \d+/.test(rep), 'Stop makes a report');
+    { const ln = rep.split('\n'), lg = (/^For the log: (\{.*\})$/m.exec(rep) || [])[1]; let j = null; try { j = JSON.parse(lg); } catch (e) {}
+      ok(/^In short: (smooth|mostly smooth|not smooth) \(\d+\.\d pictures a second, \d+% late, worst gap \d+ ms\)/.test(ln[1]) && ['SPEED', 'VIEW', 'PLACE AND MAP LAYERS', 'CONTROLS', 'SENSORS'].every((h) => ln.includes(h)) && ln.indexOf('SPEED') < ln.indexOf('CONTROLS'), 'the report opens with a short summary, then its lines under headings (' + ln[1] + ')');
+      ok(j && j.v === window_v(rep) && typeof j.fps === 'number' && typeof j.late === 'number' && typeof j.gap === 'number' && Array.isArray(j.worked) && !/\d+\.\d{3,}\s*,/.test(lg), 'the report ends with one line for the log that a script can read, with no position (' + (lg || 'none').slice(0, 80) + ')');
+      { const row = require('child_process').execFileSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'report-row.cjs')], { input: rep }).toString().trim();
+        ok(/^\| \d+ \w{3} \d{4} \| \d+\.\d+\.\d+ \| [^|]+ \| [^|]+ \| \d+\.\d \| \d+% \| \d+ ms \| \d+ \(\d+\) \| [^|]+ \| [^|]* \|$/.test(row) && !/\d+\.\d{3,}\s*,/.test(row), 'scripts/report-row.cjs turns the report into a REPORTS.md row (' + row.slice(0, 90) + ')'); }
+      ok(/To look at: [^\n]*detail on demand: fell back, /.test(ln[1]) || !/last fallback/.test(rep), 'a fallback or a failure further down is named in the summary'); }
     ok(/Graphics chip: \d+ draws and \d+ thousand triangles a picture; each eye \d+x\d+, eased to 85% across for \d+ s/.test(rep) && /\d+\.\d looks a second/.test(rep), 'the report gives the graphics chip\'s share, the eyes\' size and the hand finder\'s looks a second (' + (rep.match(/Graphics chip: .*/) || [''])[0] + ')');
     const man = await p.evaluate(async () => { const l = document.querySelector('link[rel=manifest]'); if (!l) return null; const r = await fetch(l.href); return r.ok ? (await r.json()).display : null; });
     ok(man === 'fullscreen' && await p.evaluate(() => document.getElementById('homeTip').hidden), 'the page can be added to the Home Screen for the whole screen (the tip shows only on an iPhone in Safari)');
@@ -119,7 +126,7 @@ server.listen(0, async () => {
     ok(pts.length >= 2 && pts.every((m) => !/\.\d{4}/.test(m[1]) && !/\.\d{4}/.test(m[2])), 'the weather service is asked for the GPS spot, rounded to 3 decimals at most');
     const repW = await p2.evaluate(() => window.geoVR.report());
     const wl = (repW.match(/Weather: .*/) || [''])[0];
-    ok(/for the GPS spot; 1 alert \(Winter Storm Warning, Severe\); 4 °C, light rain/.test(wl), 'the report has the weather (' + wl + ')');
+    ok(/for the GPS spot; 1 alert \(Winter Storm Warning, Severe\); reading observed /.test(wl), 'the report has the weather (' + wl + ')');
     ok(!/TST|Test County|46\.2|122\.2/.test(wl), 'the report\'s weather line holds no station, area or position');
     // (0.6.0) standing still, a GPS that wanders by 8 m leaves you where you are; a real 60 m move still moves you
     const at2 = s.spot;
@@ -143,7 +150,7 @@ server.listen(0, async () => {
     // (0.7.0) the iPhone app with ARKit, faked: a head looking 30 degrees down that sways and steps, a hand 40 cm ahead
     // that pinches every other second, and a LiDAR scan of one box. The page must take all three from ARKit, never ask
     // for the web camera, and still draw. (It shows the page's side only: the native part is built on GitHub's Mac.)
-    const pa = await b.newPage({ viewport: { width: 844, height: 390 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GEO-VR-app/2' }); /* (the app's native part, number 2: ARKit and the scan files) */ pa.on('pageerror', (e) => errs.push(e.message)); if (process.env.DBG) { pa.on('console', (c) => console.log('console:', c.text())); pa.on('worker', (w) => w.on('console', (c) => console.log('worker:', c.text()))); }
+    const pa = await b.newPage({ viewport: { width: 844, height: 390 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GEO-VR-app/3' }); /* (the app's native part, number 3: ARKit, the scan files, heat and battery) */ pa.on('pageerror', (e) => errs.push(e.message)); if (process.env.DBG) { pa.on('console', (c) => console.log('console:', c.text())); pa.on('worker', (w) => w.on('console', (c) => console.log('worker:', c.text()))); }
     if (process.env.THREE_DIR) await pa.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
     if (process.env.MESHOPT_DIR) await pa.route(/cdn\.jsdelivr\.net\/npm\/meshoptimizer@1\.3\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.MESHOPT_DIR, rt.request().url().split('meshoptimizer@1.3.0/')[1]), contentType: 'text/javascript' }));
     await pa.addInitScript(() => {
@@ -155,6 +162,7 @@ server.listen(0, async () => {
       window.Capacitor = { getPlatform: () => 'ios', addListener: (pl, ev, cb) => { L[ev] = cb; return { remove() { delete L[ev]; } }; },
         nativePromise: async (pl, m, o) => {
           if (pl === 'Altimeter') return m === 'start' ? { available: false } : {};
+          if (pl === 'DeviceState') { window.__dev = (window.__dev || 0) + 1; return { thermal: window.__dev > 3 ? 'serious' : 'nominal', battery: 0.84 - window.__dev * 0.001, charging: 'unplugged', lowPower: false }; }
           if (pl === 'ScanFiles') { if (m === 'save') { files[o.name] = o.data; return { name: o.name }; } if (m === 'list') return { files: Object.keys(files).map((name, i) => ({ name, bytes: files[name].length, time: 1e12 + i })) };
             if (m === 'read') { if (!(o.name in files)) throw new Error('no file'); return { data: files[o.name] }; } if (m === 'remove') { delete files[o.name]; return {}; } return {}; }
           if (m === 'available') return { supported: true, lidar: true, depth: true };
@@ -202,6 +210,7 @@ server.listen(0, async () => {
     ok(vs.length === 2 && vs.some((b) => /^plant\? 0\.5 m at [23]\.\d,[23]\.\d/.test(b)) && vs.some((b) => /^rock\? 0\.4 m at [01]\.\d,[01]\.\d/.test(b)), 'Scan against the map: a grey 40 cm boulder and a green 50 cm bush on flat ground are marked as a rock? and a plant? (' + vs.join('; ') + ')');
     ok(s.pictures > 0 && Math.hypot(s.ar.x, s.ar.z) > 0.005, 'ARKit: pictures are drawn and the view moves with the head (' + s.pictures + ' a second, ' + Math.round(Math.hypot(s.ar.x, s.ar.z) * 100) + ' cm from the last move)');
     const repA = await pa.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/^Heat \(app\): nominal \d+ s, serious \d+ s; changed 1 times$/m.test(repA) && /^Battery \(app\): 8\d% at Start, 8\d% at Stop, not charging$/m.test(repA) && /To look at: [^\n]*heat \(app\): nominal/.test(repA), 'app 3: the report has the phone\'s heat and battery, and a hot phone is named in the summary (' + (/^Heat \(app\): [^\n]*/m.exec(repA) || ['none'])[0] + ')');
     ok(/Head: ARKit/.test(repA) && /Tracking \(app\): ARKit, \d+(\.\d)? poses a second/.test(repA) && /Hand \(app\).*[1-9]\d* pinches/.test(repA) && /Scan \(app\): 1 mesh piece, 8 points/.test(repA) && !/^Hand: /m.test(repA), 'ARKit: the report has the tracking, the hand and the scan');
     // Scan a rock: the scan was kept as a .glb with its .json, it is listed on the start page, and View puts it on the table
     const saved = await pa.evaluate(() => Object.keys(window.__files));
@@ -330,7 +339,7 @@ server.listen(0, async () => {
     s = await p4.evaluate(() => window.geoVR.last());
     ok(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z) > 10, 'the controller\'s left stick walks you (' + Math.round(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z)) + ' m)');
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
-    ok(/Control with: the controller \(the hand finder off\); \d+ presses, button card shown \d+ times, \d+ rumbles/.test(rep4) && /Hand moves: off \(the controller is chosen\)/.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');
+    ok(/Control with: the controller \(the hand finder and hand moves off\); button card shown \d+ times, \d+ rumbles/.test(rep4) && !/^Hand moves: /m.test(rep4) && !/^Hand: /m.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');
     // choosing Hands on the start page starts the hand finder; choosing the controller again ends it, and it is kept
     await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 5000); const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
     await p4.click('.dock [data-cw="pad"]'); const back = await p4.evaluate(() => [window.geoVR.handStats.delegate, localStorage.getItem('geoControlWith'), document.querySelector('#ctlBox [data-cw="pad"]').getAttribute('aria-pressed')]);
