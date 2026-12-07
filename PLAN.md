@@ -39,3 +39,8 @@ Decided along the way:
   now fetched, read and coloured in a thread of their own (src/tile-worker.js), and a patch's graphics-chip program is
   made before it shows, so the view's thread does not wait for either. The 5 s gap was put down to nothing the view
   had started; a gap while the page is out of sight (another app, a notice, the lock screen) is now named as that.
+- 0.5.0, easier controls (the owner asked, 7 Dec 2026, for easier ways to use the maps, to try side by side): rest to
+  pick with a filling ring (panels 1 s; the ground 1.5 s if chosen; once per look), head tilt turns the table, voice
+  commands (the browser's own speech recogniser), and on a plain screen a stick, two-finger zoom and turn, and keys.
+  The table model can now be zoomed (0.5x to 8x, round the spot under the ring), turned and slid. Measured by: picks by
+  each way, in the report, and which the owner finds easiest in the viewer.
