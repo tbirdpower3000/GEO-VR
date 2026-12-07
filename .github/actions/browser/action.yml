@@ -10,7 +10,7 @@ runs:
     - name: Install Playwright and three.js
       shell: bash
       run: |
-        npm install --no-save --no-audit --no-fund playwright@1 three@0.178.0
+        npm install --no-save --no-audit --no-fund playwright@1.65.2 three@0.178.0 # (exact versions, so a new release cannot slip in unseen)
         echo "THREE_DIR=$PWD/node_modules/three" >> "$GITHUB_ENV"
         echo "PW_VERSION=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_ENV"
     - name: Keep Chromium between runs

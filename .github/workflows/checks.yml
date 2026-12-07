@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: read # (read only: the checks change nothing)
 
 concurrency:
   group: checks-${{ github.event.pull_request.number || github.ref }}
