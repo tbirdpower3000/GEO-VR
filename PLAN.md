@@ -171,3 +171,7 @@ Decided along the way:
   a Photos line after the Geology line; the credit shows in the Settings row and once as a hint. Unverified: the host was
   unreachable from the cloud, so the finest zoom (16 is a guess, a setting in the entry), CORS and coverage are unchecked,
   and the checks use a made-up photo tile. Not tried on a phone.
+- 0.7.7, the picture's look in Settings: a "Picture" group of four tiles (Clear day, the default; Dusk; Survey lines;
+  Plain) that calls the same setLook as the L key and keeps the choice as geoLook; the chosen one has the blue rim and
+  tick, and it is marked again whenever Settings opens, in case the viewer or the L key changed it. The sticky
+  Settings title is now solid enough that tiles scrolling under it do not show through. Not tried on a phone.

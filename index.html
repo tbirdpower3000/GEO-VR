@@ -223,7 +223,7 @@
   .shade { background: rgba(3, 6, 8, 0.38); }
   .sheet { background: linear-gradient(170deg, rgba(42, 56, 66, 0.78), rgba(20, 29, 35, 0.86) 40%, rgba(16, 23, 28, 0.9)); -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.08), var(--e3); }
-  .sheethead { background: linear-gradient(rgba(36, 49, 58, 0.92), rgba(30, 41, 49, 0.0)); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+  .sheethead { background: linear-gradient(rgba(36, 49, 58, 0.97), rgba(30, 41, 49, 0.94)); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
   .group { background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
   .tile { background: linear-gradient(160deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25); }
   .art { background: radial-gradient(120% 90% at 30% 0%, rgba(92, 184, 224, 0.18), transparent 60%), linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14); }
@@ -383,6 +383,16 @@
         <div class="slider"><input type="range" id="lensSize" min="80" max="125" step="1" value="100" aria-label="Picture size" /><div class="ends" aria-hidden="true"><span>Smaller</span><span>Bigger</span></div></div>
       </div>
       <div class="note">Made for the 2015 Cardboard. If edges look doubled, make the picture smaller. Show speed puts pictures a second in the viewer, for reports.</div>
+    </div>
+    <div class="sect">
+      <div class="label" id="lookTitle">Picture</div>
+      <div class="tiles three pair" id="lookBox" role="group" aria-labelledby="lookTitle">
+        <button type="button" class="vt" data-look="clear" style="--h: 200" aria-pressed="false" aria-label="Clear day: bright sun and clear air"><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v2M12 19v2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M3 12h2M19 12h2M5.6 18.4 7 17M17 7l1.4-1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></svg></span><span class="name">Clear day</span></button>
+        <button type="button" class="vt" data-look="dusk" style="--h: 20" aria-pressed="false" aria-label="Dusk: low warm light and long shadows"><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 10V2M5.2 11.2 4 10M2 18h2M20 18h2M19 11.2l1.4-1.4M22 22H2M16 18a4 4 0 0 0-8 0"/></svg></span><span class="name">Dusk</span></button>
+        <button type="button" class="vt" data-look="survey" style="--h: 140" aria-pressed="false" aria-label="Survey lines: contour lines on the ground"><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6c3-2 6 2 9 0s6-2 9 0M3 12c3-2 6 2 9 0s6-2 9 0M3 18c3-2 6 2 9 0s6-2 9 0"/></svg></span><span class="name">Survey lines</span></button>
+        <button type="button" class="vt" data-look="plain" style="--h: 215" aria-pressed="false" aria-label="Plain: flat colours, the lightest to draw"><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3ZM3 12h18"/></svg></span><span class="name">Plain</span></button>
+      </div>
+      <div class="note">How the ground, sky and air are drawn in the viewer. Press L on a computer to step through them.</div>
     </div>
     <div class="sect">
       <div class="label">Map layers</div>
