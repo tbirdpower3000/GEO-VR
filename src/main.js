@@ -2,6 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
+import { inApp, baroStart, baroStop, baroLine } from './barometer.js';
 const VERSION = '0.2.1';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
@@ -91,6 +92,7 @@ async function start() {
   } catch (e) { $('msg').textContent = (e && e.message) || String(e); return; }
   for (const k of Object.keys(stats)) delete stats[k]; Object.assign(stats, { seconds: 0, pictures: 0, late: 0, worst: 0, drawMs: [] });
   Object.assign(handStats, { looks: 0, found: 0, ms: [], pinches: 0 });
+  baroStart(); /* (in the iPhone app only) */
   $('panel').hidden = true; $('bar').hidden = false; $('out').hidden = true; running = true; startedAt = performance.now(); recenter();
   if (!worker) drawStart(); else if ($('site').value !== siteSent) worker.postMessage({ site: $('site').value });
   worker.postMessage({ go: true, size: fit() });
@@ -121,14 +123,14 @@ addEventListener('keydown', (e) => { if (e.code === 'Space' && running && worker
 function stop() {
   running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn);
   if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video = null;
-  if (worker) worker.postMessage({ stop: true });
+  if (worker) worker.postMessage({ stop: true }); baroStop();
   $('panel').hidden = false; $('bar').hidden = true; $('out').hidden = false; $('txt').value = report();
 }
 const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
 function report() {
   const secs = Math.max(1, stats.seconds), L = stats.lens;
   return [
-    'GEO-VR ' + VERSION + ', ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ', ' + secs + ' s',
+    'GEO-VR ' + VERSION + (inApp ? ' (iPhone app)' : '') + ', ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ', ' + secs + ' s',
     'Drawn with: ' + (stats.backend || '?') + (WEBGL ? ' (WebGL asked for)' : ''),
     'Pictures a second: ' + (stats.pictures / secs).toFixed(1) + '; late (more than 25 ms after the one before): ' + Math.round((100 * stats.late) / Math.max(1, stats.pictures)) + '%; worst gap after the first 2 s: ' + Math.round(stats.worst) + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value)',
     'Lens: ' + (L && L.fov ? 'fitted to the 2015 Cardboard, picture size ' + L.size + '%; each eye ' + L.ew + 'x' + L.eh + ' pixels, seeing ' + Math.round(L.fov.outer + L.fov.inner) + ' degrees across and ' + Math.round(L.fov.up + L.fov.down) + ' up and down' : 'not fitted (switched off)'),
@@ -136,8 +138,9 @@ function report() {
     'Place: ' + (stats.site || '?') + '; terrain built in ' + Math.round(stats.buildMs || 0) + ' ms; ended ' + (stats.mode || '?'),
     'Picks: ' + (stats.picks || 0) + ', of which ' + (stats.moves || 0) + ' moved you and ' + (stats.missed || 0) + ' found nothing under the ring',
     'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),
+    baroLine(),
     'Screen: ' + innerWidth + 'x' + innerHeight + ' at ' + (devicePixelRatio || 1) + 'x' + (rot ? ', turned ' + rot + ' degrees' : ''),
-  ].join('\n');
+  ].filter((l) => l !== null).join('\n');
 }
 $('go').onclick = () => start();
 $('stop').onclick = stop;

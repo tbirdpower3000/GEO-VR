@@ -30,6 +30,12 @@ python3 -m http.server 8000
 # then visit http://localhost:8000/ for the headset, or http://localhost:8000/demo/ for the demo
 ```
 
+## The iPhone app
+
+`app/` wraps the same page in a small iPhone app, built by GitHub in the cloud and put on the phone from a Windows PC
+with Sideloadly and a free Apple ID. The app can read the phone's barometer, which Safari cannot. See
+[app/README.md](app/README.md). It has not yet been tried on a phone.
+
 ## Related work
 
 - [VR-Portal-WebGpu](https://github.com/tbirdpower3000/VR-Portal-WebGpu): the phone VR home this borrows its lens fitting,

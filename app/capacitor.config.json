@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.tbirdpower3000.geovr",
+  "appName": "GEO-VR",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false
+  }
+}
