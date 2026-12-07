@@ -73,7 +73,12 @@ Decided along the way:
   words larger (54 and 38 pixels on a 512 one), the floating line wraps instead of squeezing and sits where you look,
   the ring is thicker, the hand is glacier blue and flashes amber on a pinch, and the speed figures show only when
   Settings asks. Not yet tried on the phone.
-- 0.6.4, send to a computer (the owner, 7 Dec 2026: "stream my phone data to a computer", then "so my RTX 3060 could
+- 0.6.4, after the first report from the iPhone app (0.6.0, 7 Dec 2026: 60.7 pictures a second, 0% late, one gap of
+  455 ms while moving): the fog was taken away on the table and put back at full size, and each change rebuilt the
+  terrain's graphics-chip program. Now the fog stays and is only pushed out of reach on the table. On the cloud
+  desktop the moves' gaps (130 to 200 ms each) went, and the slowest picture after a move fell from 45 to 17 ms. A
+  move's own work, if over 30 ms, is now named in the report's gaps.
+- 0.6.5, send to a computer (the owner, 7 Dec 2026: "stream my phone data to a computer", then "so my RTX 3060 could
   help build better maps", "an option but not a requirement"): pc.html on the computer shows a 6-letter code; the
   phone links from Settings (or by the QR code) and sends its head, GPS, compass, barometer, hand and speed figures
   straight to the computer (WebRTC; the relay sees only scrambled notes). The computer shows them live, records a
