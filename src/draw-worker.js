@@ -604,7 +604,7 @@ function guideStep(now) {
   if (gGlide) { gYaw += dy * 0.08; guidePlace(gYaw); } }
 
 // ---------- moving: a short blink to black, the move, and back (a glide at this scale would make you sick) ----------
-// (0.8.14) Eased both ways (smoothstep): out in 0.16 s, back in 0.28 s. A move that has to wait for something (a new
+// (0.8.16) Eased both ways (smoothstep): out in 0.16 s, back in 0.28 s. A move that has to wait for something (a new
 // place's terrain, Where I am) holds the dark until it is ready, so the old place never shows again and the new one never
 // pops in half made; after 0.3 s in the dark a card says what is coming. If it takes over 12 s, the view comes back anyway.
 let afterMove = 0, moveMs = 0, fade = null, fadeT = 0, fadeAct = null, moves = 0, picks = 0, missed = 0, fadeWhat = '', holdT = 0, holds = 0, holdMs = 0, loadMesh = null; const missWhy = { sky: 0, edge: 0, face: 0 }; /* (0.8.11: why a pick found nothing, for the report) */

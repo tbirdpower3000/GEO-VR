@@ -346,7 +346,7 @@ server.listen(0, async () => {
     ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
     ok(/presses: B 1, A 1/.test(rep4) && /controller A 1/.test(rep4), 'the report counts each controller button, and A\'s picks apart from touches (' + (/controller on \([^)]*\)/.exec(rep4) || [''])[0] + ')');
     ok(/; 2 spoken commands/.test(rep4), /* (0.8.1: "Geo" ... "zoom in", then "Geo, go there"; "Geo" alone and talk without it are not commands) */ 'the controller\'s buttons are not counted as spoken commands (' + (/\d+ spoken commands/.exec(rep4) || ['none'])[0] + ')');
-    // (0.8.14) changing place holds the dark until the new place is ready, with a card saying what is coming: the old
+    // (0.8.16) changing place holds the dark until the new place is ready, with a card saying what is coming: the old
     // place never shows again and the new one never pops in half made
     {
       const pm = await b.newPage({ viewport: { width: 844, height: 390 } }); pm.on('pageerror', (e) => errs.push(e.message));
