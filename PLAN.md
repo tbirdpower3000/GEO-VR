@@ -243,3 +243,9 @@ Decided along the way:
   `node scripts/perf-bench.cjs` measures these in a desktop browser. Measured by: on the phone, the Hand line's looks a
   second with no hand up (about 10 or 5, from about 30), the same pictures a second and late share as before, and, on a
   long outdoor run, whether the Graphics chip line says the eyes were eased.
+- 0.8.8, the app matches the page (the owner, 7 Dec 2026: "can we update the ui on the inside of the app to match the
+  web page"). The app's icon, splash and launch screen were already glacier blue on slate from 0.6.5, and the app loads
+  the site, so its pages match by themselves. In the viewer, the last amber mark (the strike-and-dip disc on a scan) is
+  now the same blue as the panels. Data colours stay as they are: earthquakes by age (ember, amber, grey) and the
+  rock? (amber) and plant? (green) guesses, because the words on screen name those colours. Measured by: on the phone,
+  that nothing in the viewer or the app's opening screens is still yellow apart from those data marks.
