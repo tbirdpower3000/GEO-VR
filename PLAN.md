@@ -132,3 +132,8 @@ Decided along the way:
   with it the depth is the chip's 24-bit kind, since a 32-bit depth picture with 4 samples drew nothing in a desktop
   browser. Plain keeps the 32-bit one. Measured by: pictures a second, late share and worst gap with each look, and
   whether far ground ever shows through near ground with smoothing on (the reason for the 32-bit depth in step 1).
+- 0.7.2, weather alerts (the owner asked, 7 Dec 2026; plan requirements R17 and R19): the alerts in force and the latest
+  station reading from the US National Weather Service, for the GPS spot (or the middle of the place in view), at Start
+  and every 10 minutes; a banner in the viewer when they come or change, a word on the top bar, a Weather line in the
+  report (no station, area or position), and the last answer kept on the phone for when there is no signal. Measured
+  by: the report's Weather line, and whether the banner is easy to read in the viewer.
