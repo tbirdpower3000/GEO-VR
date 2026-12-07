@@ -7,7 +7,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const root = path.join(__dirname, '..');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.tif': 'image/tiff', '.wasm': 'application/wasm' };
 const server = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); const p = f.endsWith('/') ? f + 'index.html' : f;
   fs.readFile(p, (e, b) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(p)] || 'application/octet-stream' }); r.end(b); }); });
 // (0.7.2) the National Weather Service, made up: never the real service, so the checks need no network
@@ -35,19 +35,27 @@ server.listen(0, async () => {
     ok(s.pictures > 0, 'pictures are drawn (' + s.pictures + ' in the last second, ' + s.backend + ')');
     ok(/St\. Helens|Canyon|Yosemite/.test(s.site) && s.buildMs > 0, 'the terrain is built (' + s.site + ', ' + Math.round(s.buildMs) + ' ms)');
     ok(s.lens && s.lens.ew > 0, 'each eye is fitted to the lenses');
-    // (0.7.3) hand moves, on by default: the made-up hand pinches while it circles, so each pinch is a drag that turns
+    // (0.7.4) hand moves, on by default: the made-up hand pinches while it circles, so each pinch is a drag that turns
     // and zooms the table and moves nobody; with hand moves off, the same pinch stands you at full size
     await p.waitForFunction(() => { const l = window.geoVR.last(); return l && l.handMoves && l.handMoves.drags >= 1 && (l.tableView.yaw !== 0 || l.tableView.zoom !== 1); }, null, { timeout: 12000 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
     ok(s.mode === 'on the table' && s.handMoves && s.handMoves.drags >= 1 && (s.tableView.yaw !== 0 || s.tableView.zoom !== 1), 'hand moves: a pinch that moves turns or zooms the table and does not move you (' + (s.handMoves && s.handMoves.drags) + ' drags, turned ' + s.tableView.yaw + ' degrees, zoom ' + s.tableView.zoom.toFixed(2) + ')');
     await p.evaluate(() => window.geoVR.send({ cmd: 'reset' })); await p.evaluate(() => window.geoVR.send({ ctl: { hand: false } }));
     await p.waitForFunction(() => { const l = window.geoVR.last(); return l && l.mode === 'standing at full size'; }, null, { timeout: 12000 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
     ok(s.mode === 'standing at full size' && s.moves >= 1, 'a pinch on the model stands you at full size (hand moves off)');
-    // (step 3) detail on demand: the zoom-15 tiles are all one bundled tile
-    let dtiles = 0; await p.route(/elevation-tiles-prod\/terrarium\/15\//, (rt) => { dtiles++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' } }); });
+    // (step 3, 0.6.0) detail on demand: first from US lidar (the 3DEP address answers with a made-up TIFF picture and the
+    // zoom-15 tiles must not be asked for); then, with 3DEP refused, from nine standard tiles (all one bundled tile)
+    let dtiles = 0, lidar = 0, lidarUp = true, lidarUrl = '';
+    await p.route(/elevation-tiles-prod\/terrarium\/15\//, (rt) => { dtiles++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' } }); });
+    await p.route(/elevation\.nationalmap\.gov\/arcgis\/rest\/services\/3DEPElevation\/ImageServer\/exportImage/, (rt) => { lidar++; lidarUrl = rt.request().url(); if (lidarUp) rt.fulfill({ path: path.join(__dirname, 'fixtures', '3dep-tile.tif'), contentType: 'image/tiff', headers: { 'Access-Control-Allow-Origin': '*' } }); else rt.abort(); });
     await p.evaluate(() => { window.geoVR.send({ pinchBuilds: true }); window.geoVR.look(0, -40); }); await p.waitForTimeout(900);
     await p.evaluate(() => window.geoVR.tap()); await p.waitForFunction(() => window.geoVR.last().detail.built >= 1 || window.geoVR.last().detail.err, null, { timeout: 15000 });
     s = await p.evaluate(() => window.geoVR.last());
-    ok(dtiles > 0 && dtiles % 9 === 0 && s.detail.built >= 1 && !s.detail.err, 'a pinch with Builds detail fetches nine zoom-15 tiles and builds a patch (' + dtiles + ' tiles, ' + Math.round(s.detail.ms) + ' ms' + (s.detail.err ? ', ' + s.detail.err : '') + ')');
+    ok(lidar >= 1 && /bbox=-?[\d.]+,-?[\d.]+,-?[\d.]+,-?[\d.]+&bboxSR=3857&imageSR=3857&size=1024,1024&format=tiff&pixelType=F32/.test(lidarUrl), 'a pinch with Builds detail asks the 3DEP service for one 1024 x 1024 picture of heights (' + lidar + ' asks)');
+    ok(dtiles === 0 && s.detail.built >= 1 && s.detail.src['3DEP'] === s.detail.built && s.detail.src.tiles === 0 && !s.detail.err, 'the patch is built from US lidar, with no zoom-15 tiles fetched (' + Math.round(s.detail.ms) + ' ms' + (s.detail.err ? ', ' + s.detail.err : '') + ')');
+    lidarUp = false; await p.evaluate(() => window.geoVR.look(0, -41)); await p.waitForTimeout(900);
+    await p.evaluate(() => window.geoVR.tap()); await p.waitForFunction(() => window.geoVR.last().detail.src.tiles >= 1 || window.geoVR.last().detail.err, null, { timeout: 15000 }); await p.waitForTimeout(1500); /* (the made-up hand may pinch more than once) */
+    s = await p.evaluate(() => window.geoVR.last());
+    ok(dtiles > 0 && dtiles % 9 === 0 && s.detail.src.tiles >= 1 && s.detail.last === 'tiles' && s.detail.why && !s.detail.err, 'with 3DEP refused, nine zoom-15 tiles build the patch instead (' + dtiles + ' tiles; ' + s.detail.why + ')');
     // (0.7.1) the looks: each one chosen (waited for: the view reports once a second, slower on GitHub's machines) while standing, the view keeps drawing, and none throws
     const lk = []; for (const L of ['survey', 'dusk', 'plain', 'clear']) { await p.evaluate((l) => window.geoVR.setLook(l), L); await p.waitForFunction((l) => window.geoVR.last().look === l && window.geoVR.last().pictures > 0, L, { timeout: 10000 }).catch(() => {}); const q = await p.evaluate(() => window.geoVR.last()); lk.push(q.look + ':' + q.pictures); }
     ok(lk.every((x, i) => x.startsWith(['survey', 'dusk', 'plain', 'clear'][i] + ':') && +x.split(':')[1] > 0), 'every look can be chosen and the view keeps drawing (' + lk.join(', ') + ')');
@@ -55,6 +63,7 @@ server.listen(0, async () => {
     ok(errs.length === 0, 'nothing threw' + (errs.length ? ': ' + errs.join('; ') : ''));
     const rep = await p.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Pictures a second/.test(rep) && /Picks: \d+/.test(rep), 'Stop makes a report');
+    ok(/Detail on demand: \d+ patches built \(\d+ from US lidar, [1-9]\d* from standard tiles\)/.test(rep), 'the report says which source built each patch');
     ok(/Weather: not available for the middle of the place/.test(rep), 'with the weather service down, the report says so (' + (rep.match(/Weather: .*/) || [''])[0] + ')');
     ok(/guessed 25 ms ahead by the Rust part in [1-9]\d*% of pictures/.test(rep), 'the head is guessed ahead by the Rust part (' + (/Head: [^\n]*/.exec(rep) || [''])[0] + ')');
     // (step 2) Where you are: a made-up GPS position and height; the elevation tiles are all one bundled tile
@@ -224,7 +233,7 @@ server.listen(0, async () => {
     s = await p4.evaluate(() => window.geoVR.last());
     ok(s.pickedBy.rest >= 1 && s.pickedBy.rest <= 2, 'resting the ring on a panel picks it, once (' + s.pickedBy.rest + ')');
     // a tile download that never answers: rest still picks panels while it waits, and it gives up after 10 s
-    await p4.route(/elevation-tiles-prod\/terrarium\/15\//, () => {}); const rest0 = s.pickedBy.rest;
+    await p4.route(/elevation-tiles-prod\/terrarium\/15\//, () => {}); await p4.route(/3DEPElevation\/ImageServer\/exportImage/, (rt) => rt.abort()); /* (no lidar here, so the hanging standard tiles are what it waits for) */ const rest0 = s.pickedBy.rest;
     await p4.evaluate(() => { window.geoVR.send({ pinchBuilds: true }); window.geoVR.look(0, -40); }); await p4.waitForTimeout(600); await p4.evaluate(() => window.geoVR.tap()); await p4.waitForTimeout(400);
     await p4.evaluate(() => window.geoVR.look(0, -70)); await p4.waitForTimeout(500); await p4.evaluate(() => window.geoVR.look(0, -58)); await p4.waitForTimeout(2600);
     s = await p4.evaluate(() => window.geoVR.last());
@@ -244,6 +253,7 @@ server.listen(0, async () => {
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Weather: outside the US for the middle of the place/.test(rep4), 'outside the US the weather says US only, with no error');
     ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
+    ok(/; 1 spoken commands/.test(rep4), 'the controller\'s buttons are not counted as spoken commands (' + (/\d+ spoken commands/.exec(rep4) || ['none'])[0] + ')');
     ok(errs.length === 0, 'nothing threw with the easier controls' + (errs.length ? ': ' + errs.join('; ') : ''));
   } catch (e) { ok(false, 'the check ran to its end: ' + e.message); }
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);

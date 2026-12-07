@@ -26,6 +26,9 @@ real north by the compass. Walk, and you move in it.
 
 **Step 3 (version 0.4.0)** builds detail on demand: at your feet, pick "Pinch: moves you" to turn it to "Pinch: builds
 detail". Then look at an area and pinch, and finer elevation for that patch is fetched and built in place.
+From version 0.7.3 the patch asks the USGS 3DEP elevation service first (lidar, down to 1 m where it exists in the US) and
+uses the standard tiles where it has nothing or cannot be reached; the report says which built each patch, and
+`?detail=tiles` on the address skips 3DEP. This has been checked in a desktop browser against a made-up stand-in for the service only.
 
 **Easier controls (version 0.5.0)**, each switched on or off under "Easier ways to pick and move" on the start page:
 rest the ring on a menu panel for a second to pick it (and, if chosen, on the ground for 1.5 seconds to go there); tip
@@ -63,7 +66,7 @@ covers the US only. The report gets a Weather line with only the number and kind
 the reading is (no station, no area name, no position). Checked in a desktop browser only, with the weather service made
 up by the check.
 
-**Version 0.7.3: hand moves**, chosen from a ranking of the moves in the hand control training games (a short pinch
+**Version 0.7.4: hand moves**, chosen from a ranking of the moves in the hand control training games (a short pinch
 was the most reliable: 85% of pinches hit in the bubble game). On by default, switched in Settings: a short pinch
 picks, as the fingers open; pinch, hold and move turns the table model side to side (about 90 degrees for a
 hand-length) and zooms it up and down; an open hand, fingers spread, held still for 0.6 s goes back to the table, or on
@@ -75,7 +78,7 @@ To show it on a screen without a viewer, add `?mono=1` to the address for one pi
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
 
 At full size the ground close by is soft: the elevation tiles have one point every 40 metres or so, and every 10 to 14
-metres inside a detail patch.
+metres inside a detail patch (the picture's shading is finer where US lidar was used).
 
 `demo/` is the first browser terrain demo: real elevation tiles turned into a 3D model in a background thread,
 drawn with three.js (WebGPU, with WebGL 2 where WebGPU is missing). Open `demo/index.html` over HTTP:

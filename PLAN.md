@@ -137,7 +137,13 @@ Decided along the way:
   and every 10 minutes; a banner in the viewer when they come or change, a word on the top bar, a Weather line in the
   report (no station, area or position), and the last answer kept on the phone for when there is no signal. Measured
   by: the report's Weather line, and whether the banner is easy to read in the viewer.
-- 0.7.3, the owner's ask to rank the hand control games' moves and use the easiest: a short pinch picks as the
+- 0.7.3, sharper detail (the owner asked for more detailed open data, 7 Dec 2026): a detail patch now asks the USGS 3DEP elevation service (1 m lidar where it
+  exists in the US) for one 1024 x 1024 picture of heights over the same nine zoom-15 tiles' area, read by src/tiff.js.
+  The colour picture shows about 2.5 m detail while the mesh stays 257 x 257 (smooth before sharp). Where 3DEP does not
+  answer, is not a TIFF, has over 1% of heights missing or takes over 15 s, the nine standard tiles are used as before;
+  ?detail=tiles forces them. The report says how many patches came from each and the last fallback reason. Measured by:
+  the report's "Detail on demand" line on the phone and how the ground looks close by; not yet tried on a phone.
+- 0.7.4, the owner's ask to rank the hand control games' moves and use the easiest: a short pinch picks as the
   fingers open; pinch, hold and move turns and zooms the table; an open hand held still 0.6 s goes back; a hand lost
   under 0.25 s keeps the pinch (src/gestures.js). Measured by: the report's Hand moves line (picks, drags, backs,
   pinches kept) and whether the owner finds turning and zooming by hand easier than tilt or voice.
