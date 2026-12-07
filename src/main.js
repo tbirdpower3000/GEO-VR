@@ -381,13 +381,14 @@ import { ar, arAvailable, arStart, arStop, arPinch, arScanStart, arScanRead, arS
 import { inApp as inAppUI } from './barometer.js'; /* (the start page's words differ in the app: its own Settings entry) */
 import { declination } from './wmm.js';
 import { LAYERS as layerDefs } from './layers.js';
-import { supported as offlineOk, swCounts, offlineLine } from './packs.js';
+import { supported as offlineOk, offlineLine } from './packs.js';
 layerLines();
 import { quakesFor, quakesLine } from './quakes.js';
-// (0.10.0) offline map packs: the service worker (sw.js) keeps the page and serves tiles saved in Settings > Offline. Not in the
-// iPhone app (it carries its own copy of the page), and not with ?nosw=1 (for the checks). Its count of tiles from saved packs
-// and from the network is read at Start and Stop for the report's Offline line.
-let swCount = null; const swNow = () => swCounts().then((c) => { swCount = c; });
+// (0.10.0) offline map packs: the tile thread reads tiles saved in Settings > Offline itself and announces each tile from a saved
+// pack or from the network, counted here for the report's Offline line. The service worker (sw.js) also keeps the page itself
+// for opening with no signal: not in the iPhone app (it carries its own copy of the page), and not with ?nosw=1 (the checks).
+const swCount = { pack: 0, net: 0 }; if (offlineOk()) new BroadcastChannel('geo-tile-count').onmessage = (e) => { if (e.data in swCount) swCount[e.data]++; };
+const swNow = () => Promise.resolve(swCount);
 if (offlineOk() && !inAppUI && Q.get('nosw') !== '1') { const reg = () => navigator.serviceWorker.register('sw.js').catch(() => {}); if (document.readyState === 'complete') reg(); else addEventListener('load', reg); }
 function stop() {
   running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn);
@@ -422,7 +423,7 @@ function reportText() {
     quakesLine(LAYERS.quakes, quakeLast, stats.quakes && stats.quakes.picked),
     'Geology: ' + (stats.geology && stats.geology.on ? 'on, ' + stats.geology.tiles.got + ' of ' + stats.geology.tiles.asked + ' map tiles drawn; ' + stats.geology.picks + ' rocks named' + (stats.geology.lastErr ? '; last failure: ' + stats.geology.lastErr : '') : 'off'),
     'Photos: ' + (stats.imagery && stats.imagery.on ? 'on, ' + stats.imagery.tiles.got + ' of ' + stats.imagery.tiles.asked + ' photo tiles drawn' + (stats.imagery.tiles.failed ? ' (' + stats.imagery.tiles.failed + ' did not come)' : '') : 'off'),
-    offlineLine(swCount, inAppUI),
+    offlineLine(offlineOk() ? swCount : null),
     arMode ? null : 'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),
     baroLine(),
     ...arLines(),

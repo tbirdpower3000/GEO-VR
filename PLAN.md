@@ -181,13 +181,12 @@ Decided along the way:
   I am), with each ticked layer at the detail zoom over the same square, so a detail patch built anywhere in the square
   works with no signal. The size is estimated first ("about N MB"); saving runs 6 tiles at a time on the start page, never
   in the viewer, retries a failed tile once and counts it, and can be stopped (taking back what that run added). Saved
-  places are listed with size, date and any tiles that did not save, each with Delete. A service worker (sw.js, scope the
-  page's folder) serves saved tiles even with signal, never adds tiles it merely sees, keeps the page and the pinned
-  three.js and hand finder for opening with no signal after one visit (the page's own files network first, so updates still
-  arrive), and counts tiles from saved packs and from the network for the report's Offline line. Not in the iPhone app
-  (it carries its own copy of the page) and not with ?nosw=1. The list of packs is in the phone's own storage; no place or
-  position goes into the repository or the report. Unverified: whether Safari sends the view's background threads' requests
-  through the service worker (Chromium does for dedicated workers); how much storage an iPhone gives a site and whether
+  places are listed with size, date and any tiles that did not save, each with Delete. The tile thread reads saved tiles
+  straight from Cache Storage before the network, so packs work with no service worker too (the iPhone app most likely
+  cannot run one without a native change), and counts tiles from saved packs and from the network for the report's Offline
+  line. A service worker (sw.js, scope the page's folder; not in the iPhone app, not with ?nosw=1) keeps every page file and
+  the pinned three.js and hand finder for opening with no signal after one visit (network first, so updates still arrive). The list of packs is in the phone's own storage; no place or
+  position goes into the repository or the report. Unverified: how much storage an iPhone gives a site and whether
   Safari clears it for a site not used for a while unless it is added to the Home Screen (the page asks for lasting storage
   once, the answer is not shown); the hand finder works offline only after it has run once with signal; the tile hosts'
   terms for bulk saving of imagery. The checks use made-up tiles, cut the network by routes and check the cache's contents

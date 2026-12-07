@@ -1,7 +1,7 @@
 // Offline map packs (0.10.0). A pack is the map tiles of one place, saved on the phone on purpose (Settings > Offline) so the
 // place works with no signal: the place's own terrain, each ticked layer at the zoom the viewer asks for it, and "detail
 // round the middle": zoom-15 elevation tiles over a square (1, 3 or 5 km) with each ticked layer at the detail zoom over the
-// same square. The service worker (sw.js) serves them; this page module plans, saves and deletes them. Saving runs here, on
+// same square. The tile thread (src/tile-worker.js) reads them first, with or without the service worker (sw.js); this page module plans, saves and deletes them. Saving runs here, on
 // the start page, never in the viewer. The pack list is kept in this phone's own storage (localStorage 'geoPacks'); each
 // pack's address list is kept in Cache Storage (cache 'geo-packs'), since it can be long. No position is ever written to the
 // repository; a saved "Where I am" pack is named by the day, never by where it is.
@@ -9,7 +9,7 @@ import { LAYERS, drapePlan } from './layers.js';
 export const ELEV = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'; /* (the same address src/draw-worker.js asks for) */
 const TILES = 'geo-tiles', LISTS = 'geo-packs', DETAIL_Z = 15, SIZES = { elev12: 90e3, elev15: 60e3, imagery: 25e3, geology: 15e3 };
 const D = Math.PI / 180;
-export const supported = () => typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof caches !== 'undefined' && !(window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'ios');
+export const supported = () => typeof caches !== 'undefined' && typeof BroadcastChannel === 'function'; /* (no service worker needed: the tile thread reads saved tiles itself) */
 const mercator = (lat, lon, z) => { const n = 2 ** z, la = lat * D; return { x: ((lon + 180) / 360) * n, y: ((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2) * n }; };
 const latOf = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) / D;
 
@@ -71,10 +71,6 @@ export async function savePack(place, opts, onProgress, signal) {
   const prev = listPacks().find((p) => p.key === key), entry = { key, name, when: Date.now(), tiles: urls.length - failed, bytes: bytes + (prev ? prev.bytes : 0), failed, layers: (opts.layers || []).filter((id) => LAYERS[id]), detailKm: +opts.detailKm || 0 };
   setList([...listPacks().filter((p) => p.key !== key), entry]); return entry;
 }
-// ---------- the service worker's count ----------
-export async function swCounts() { if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return null;
-  return new Promise((ok) => { const ch = new MessageChannel(), t = setTimeout(() => ok(null), 1500); ch.port1.onmessage = (e) => { clearTimeout(t); ok(e.data && e.data.counts || null); }; navigator.serviceWorker.controller.postMessage({ ask: 'counts' }, [ch.port2]); }); }
 // the report's line
-export function offlineLine(counts, inApp) { const l = listPacks(), tot = l.reduce((s, p) => s + (p.bytes || 0), 0);
-  if (inApp) return 'Offline: not available in the app yet';
-  return 'Offline: ' + (l.length ? l.length + (l.length === 1 ? ' place' : ' places') + ' saved (' + mb(tot) + ')' : 'no places saved') + '; ' + (counts ? 'this run ' + counts.pack + ' tiles from saved packs, ' + counts.net + ' from the network' : 'the service worker is not running'); }
+export function offlineLine(counts) { const l = listPacks(), tot = l.reduce((s, p) => s + (p.bytes || 0), 0);
+  return 'Offline: ' + (l.length ? l.length + (l.length === 1 ? ' place' : ' places') + ' saved (' + mb(tot) + ')' : 'no places saved') + '; ' + (counts ? 'this run ' + counts.pack + ' tiles from saved packs, ' + counts.net + ' from the network' : 'not counted'); }
