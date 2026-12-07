@@ -254,7 +254,7 @@ Decided along the way:
   the lens's degrees when they are the usual 90 by 90, the weather's temperature and sky, "4 samples a pixel". A Share
   button beside Copy opens the phone's share sheet where the browser has one. Measured by: the next phone report, read
   for whether the "In short" line matches what the owner saw, and whether the row script fills the log without edits.
-- 0.8.14, WebGPU start in desktop Chrome (found on the PC bench, 7 Dec 2026): the page stayed at "Starting" because
+- 0.8.16, WebGPU start in desktop Chrome (found on the PC bench, 7 Dec 2026): the page stayed at "Starting" because
   Start came while WebGPU was still starting (about half a second on a desktop), and the size it carries was set on a
   camera not yet made; the error was caught and the view never began. The size is now kept until the scene exists. On
   the RTX 3060 in Chrome: WebGPU, 75 pictures a second, none late. A quick check sends Start before the graphics are
