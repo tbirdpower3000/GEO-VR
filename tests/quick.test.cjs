@@ -70,7 +70,9 @@ server.listen(0, async () => {
     ok(lk.every((x, i) => x.startsWith(['survey', 'dusk', 'plain', 'clear'][i] + ':') && +x.split(':')[1] > 0), 'every look can be chosen and the view keeps drawing (' + lk.join(', ') + ')');
     // (0.8.7) the hand finder's pace: every picture while a hand is seen, ten looks a second at most while none is
     const rate = async (ms) => { const a = await p.evaluate(() => [window.geoVR.handSent(), performance.now()]); await p.waitForTimeout(ms); const b2 = await p.evaluate(() => [window.geoVR.handSent(), performance.now()]); return (b2[0] - a[0]) / ((b2[1] - a[1]) / 1000); }; /* (pictures handed to the finder, counted on the page) */
-    const withHand = await rate(2500); await p.evaluate(() => window.geoVR.hand({ fakeOff: true })); await p.waitForTimeout(2500); const noHand = await rate(3000); await p.evaluate(() => window.geoVR.hand({ fakeOn: true }));
+    const withHand = await rate(2500); await p.evaluate(() => window.geoVR.hand({ fakeOff: true }));
+    /* (waited for, not timed: on a slow machine the finder's last answers, hand still seen, come back after the made-up hand is gone; the slow pace starts 2 s after the last one) */
+    await p.waitForFunction(() => window.geoVR.handSeenAgo() > 2200, null, { timeout: 20000 }).catch(() => {}); const noHand = await rate(3000); await p.evaluate(() => window.geoVR.hand({ fakeOn: true }));
     ok(withHand >= 15 && noHand >= 4 && noHand <= 12, 'the hand finder looks at every picture while a hand is seen, ten times a second at most while none is (' + withHand.toFixed(1) + ' and ' + noHand.toFixed(1) + ' looks a second)');
     // (0.8.7) smooth before sharp: late pictures two seconds running make each eye's picture smaller; 20 clean seconds give it back
     const ew0 = (await p.evaluate(() => window.geoVR.last().lens.ew));
@@ -200,6 +202,8 @@ server.listen(0, async () => {
         const h = rock ? 0.4 : bush ? 0.5 : 0.02 * Math.sin(i); pos.push(x, h, z); dif.push(h); col.push(...(bush ? [60, 140, 50, 255] : [120, 115, 110, 255])); }
       return v.bumps(new Float32Array(pos), new Uint8Array(col), new Float32Array(dif), 0).map((b) => b.kind + ' ' + b.high + ' m at ' + b.at[0].toFixed(1) + ',' + b.at[2].toFixed(1)); });
     ok(vs.length === 2 && vs.some((b) => /^plant\? 0\.5 m at [23]\.\d,[23]\.\d/.test(b)) && vs.some((b) => /^rock\? 0\.4 m at [01]\.\d,[01]\.\d/.test(b)), 'Scan against the map: a grey 40 cm boulder and a green 50 cm bush on flat ground are marked as a rock? and a plant? (' + vs.join('; ') + ')');
+    /* (waited for: the view reports once a second, so its last report can come from just after the scan was put on the table, before the head has moved from there) */
+    await pa.waitForFunction(() => { const q = window.geoVR.last(); return q && q.ar && Math.hypot(q.ar.x, q.ar.z) > 0.005; }, null, { timeout: 10000 }).catch(() => {}); s = await pa.evaluate(() => window.geoVR.last());
     ok(s.pictures > 0 && Math.hypot(s.ar.x, s.ar.z) > 0.005, 'ARKit: pictures are drawn and the view moves with the head (' + s.pictures + ' a second, ' + Math.round(Math.hypot(s.ar.x, s.ar.z) * 100) + ' cm from the last move)');
     const repA = await pa.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/^Heat \(app\): nominal \d+ s, serious \d+ s; changed 1 times$/m.test(repA) && /^Battery \(app\): 8\d% at Start, 8\d% at Stop, not charging$/m.test(repA) && /To look at: [^\n]*heat \(app\): nominal/.test(repA), 'app 3: the report has the phone\'s heat and battery, and a hot phone is named in the summary (' + (/^Heat \(app\): [^\n]*/m.exec(repA) || ['none'])[0] + ')');
@@ -335,7 +339,7 @@ server.listen(0, async () => {
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Control with: the controller \(the hand finder and hand moves off\); button card shown \d+ times, \d+ rumbles/.test(rep4) && !/^Hand moves: /m.test(rep4) && !/^Hand: /m.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');
     // choosing Hands on the start page starts the hand finder; choosing the controller again ends it, and it is kept
-    await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 5000); const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
+    await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 30000); /* (the finder says it has started once its model has loaded: 5 s was too short on GitHub's machines) */ const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
     await p4.click('.dock [data-cw="pad"]'); const back = await p4.evaluate(() => [window.geoVR.handStats.delegate, localStorage.getItem('geoControlWith'), document.querySelector('#ctlBox [data-cw="pad"]').getAttribute('aria-pressed')]);
     ok(hd !== 'not started' && /^off/.test(back[0]) && back[1] === 'pad' && back[2] === 'true', 'Hands starts the hand finder; Controller ends it, and the choice is kept (' + JSON.stringify([hd, back]) + ')');
     ok(/Weather: outside the US for the middle of the place/.test(rep4), 'outside the US the weather says US only, with no error');
@@ -611,6 +615,26 @@ server.listen(0, async () => {
     ok(phs.st.mode === 'done' && phs.st.textured && phs.json.length === 1 && /Object Capture/.test(phs.st.facts && phs.st.facts.method), 'Scan a rock with photos: the app\'s textured rock is shown with its picture and kept with a .json (' + phs.st.mode + ', ' + phs.json.join(', ') + ')');
     await po.close();
   } catch (e) { ok(false, 'the check ran to its end: ' + e.message); }
+  // (the guided first 30 s, src/guide.js) the first run with the controller: five steps, each ended by doing it (look
+  // round, A to stand, the left stick to walk, B back, the right stick to turn), then "done" is kept so it shows once
+  try {
+    const pg = await b.newPage({ viewport: { width: 844, height: 390 } }); pg.on('pageerror', (e) => errs.push(e.message));
+    if (process.env.THREE_DIR) await pg.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    await pg.addInitScript(() => { try { localStorage.setItem('geoControlWith', 'pad'); localStorage.removeItem('geoGuide'); } catch (e) {} }); await nws(pg, 'down');
+    await pg.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&mono=1&guide=1');
+    await pg.waitForFunction(() => window.geoVR && window.geoVR.last(), null, { timeout: 30000 });
+    const g = () => pg.evaluate(() => window.geoVR.guide()), at = (k) => pg.waitForFunction((k) => window.geoVR.guideAt() >= k, k, { timeout: 15000 }).catch(() => {});
+    await at(1); /* (the made-up head looks slowly round: step 1 ends by itself) */
+    await pg.evaluate(() => window.geoVR.look(0, -40)); await pg.waitForTimeout(800); await pg.evaluate(() => window.geoVR.send({ tap: true, by: 'pad' }));
+    await at(2); await pg.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 1 } })); await at(3); await pg.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 0 } }));
+    await pg.evaluate(() => window.geoVR.send({ cmd: 'table', by: 'pad' })); await at(4);
+    await pg.evaluate(() => window.geoVR.send({ turnBy: 0.2 })); await pg.waitForFunction(() => /done by doing/.test(window.geoVR.guide()) && /s$/.test(window.geoVR.guide()), null, { timeout: 12000 }).catch(() => {});
+    const line = await g(), kept = await pg.evaluate(() => localStorage.getItem('geoGuide'));
+    ok(/^Guide: 5 of 5 steps done by doing, 0 moved on by themselves, \d+ s$/.test(line) && kept === 'done', 'the guided first 30 s: five steps, each ended by doing it, and kept as done (' + line + ')');
+    const rep = await pg.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/\nGuide: 5 of 5/.test(rep), 'the report has the Guide line');
+    await pg.close();
+  } catch (e) { ok(false, 'the guide check ran to its end: ' + e.message); }
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 });
 
