@@ -12,7 +12,7 @@ Status: the app is built by GitHub on a Mac in the cloud. It has not yet been in
   on newer iPhones a height above sea level. The page asks for a reading once a second and puts it in the report
   (a "Barometer (app)" line). On the web site there is no such line. The native part is
   `ios/App/App/CapacitorView.swift`; the page's side is `../src/barometer.js` (and `../src/arkit.js` for ARKit).
-- **ARKit tracking (0.5.0, not yet tried on a phone).** Apple's ARKit follows the phone with the camera and the motion
+- **ARKit tracking (0.6.0, not yet tried on a phone).** Apple's ARKit follows the phone with the camera and the motion
   sensors together, so the view gets your position in metres as well as the turn of your head: lean in to the model on
   the table, crouch, or walk, and the view moves with you. Standing at Where I am, your steps move you at once and the
   GPS only corrects ARKit's slow drift. ARKit also sets north from the compass. A box on the start page, "Use ARKit",

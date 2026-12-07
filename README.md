@@ -27,6 +27,14 @@ real north by the compass. Walk, and you move in it.
 **Step 3 (version 0.4.0)** builds detail on demand: at your feet, pick "Pinch: moves you" to turn it to "Pinch: builds
 detail". Then look at an area and pinch, and finer elevation for that patch is fetched and built in place.
 
+**Easier controls (version 0.5.0)**, each switched on or off under "Easier ways to pick and move" on the start page:
+rest the ring on a menu panel for a second to pick it (and, if chosen, on the ground for 1.5 seconds to go there); tip
+your head to one side to turn the table model; spoken commands ("go", "zoom in", "zoom out", "turn left", "turn right",
+"table", "reset", "detail", "where am I", or a place's name); and, on a plain screen (`?mono=1`), a stick to walk or
+slide the model and two fingers to zoom and turn it. On a computer: drag to look, click or Space to pick, arrow keys or
+W A S D to walk, + and - to zoom, Q and E to turn. The report says which were on and what each pick came from. These
+have been checked in a desktop browser only, with a made-up head and with spoken words typed in by the check.
+
 To show it on a screen without a viewer, add `?mono=1` to the address for one picture, and drag to look round.
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
 
@@ -47,7 +55,7 @@ python3 -m http.server 8000
 with Sideloadly and a free Apple ID. The app can do things Safari cannot: read the phone's barometer, follow the head's
 position in metres with Apple's ARKit (with Apple's hand finder on ARKit's camera), and on phones with LiDAR scan what is
 round you into a coloured mesh. See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit
-parts (0.5.0) have not yet.
+parts (0.6.0) have not yet.
 
 ## Related work
 

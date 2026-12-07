@@ -39,7 +39,12 @@ Decided along the way:
   now fetched, read and coloured in a thread of their own (src/tile-worker.js), and a patch's graphics-chip program is
   made before it shows, so the view's thread does not wait for either. The 5 s gap was put down to nothing the view
   had started; a gap while the page is out of sight (another app, a notice, the lock screen) is now named as that.
-- 0.5.0, the iPhone app (the owner has an iPhone 15 Pro, with LiDAR): Apple's ARKit gives the head's position in metres
+- 0.5.0, easier controls (the owner asked, 7 Dec 2026, for easier ways to use the maps, to try side by side): rest to
+  pick with a filling ring (panels 1 s; the ground 1.5 s if chosen; once per look), head tilt turns the table, voice
+  commands (the browser's own speech recogniser), and on a plain screen a stick, two-finger zoom and turn, and keys.
+  The table model can now be zoomed (0.5x to 8x, round the spot under the ring), turned and slid. Measured by: picks by
+  each way, in the report, and which the owner finds easiest in the viewer.
+- 0.6.0, the iPhone app (the owner has an iPhone 15 Pro, with LiDAR): Apple's ARKit gives the head's position in metres
   as well as its turn. On the table and in a scan the view moves with you; standing on the terrain, steps move your
   spot and crouching lowers your eyes; at Where I am the GPS only corrects ARKit's drift (about 12 s to close a gap,
   at once if more than 50 m off). North comes from ARKit's world, which it sets from the compass. ARKit holds the back

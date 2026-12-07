@@ -11,7 +11,7 @@ const raf = typeof self.requestAnimationFrame === 'function' ? (f) => self.reque
 let renderer = null, scene = null, cam = null, stereo = null, backend = '', W = 1, H = 1, dpr = 1;
 let going = false, ready = false;
 const head = new THREE.Quaternion();
-// (0.5.0) ARKit, in the iPhone app: where the head is, in metres, as well as its turn. arBase is where it was when the
+// (0.6.0) ARKit, in the iPhone app: where the head is, in metres, as well as its turn. arBase is where it was when the
 // view last changed (Start, a move, the table): on the table and in a scan the view moves with you from there; standing
 // on the terrain, walking moves your spot on it and crouching lowers your eyes. A jump of more than 30 cm in one picture
 // (ARKit finding its place again) is left out.
@@ -57,7 +57,7 @@ async function loadSite(k) {
   else { if (!s) return; tiles = [[new URL('../demo/sites/' + k + '.png', import.meta.url).href, 0, 0]]; }
   const r = await tileJob({ tiles, n: k === 'here' ? 3 : 1, M, sizeM: s.sizeM, what: 'The terrain' }); note('placing the new place');
   const N = r.N, img = r.img, lo = r.lo, hi = r.hi;
-  siteKey = k; site = s; size = s.sizeM; base = lo; loHi = { lo, hi }; clearPatches();
+  siteKey = k; site = s; size = s.sizeM; base = lo; loHi = { lo, hi }; clearPatches(); Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 });
   if (k === 'here') frame = { z: here.z, x0: here.x0, y0: here.y0, size };
   else { const t = /^(\d+)\/(\d+)-\d+\/(\d+)-\d+$/.exec(s.tiles || ''); frame = t ? { z: +t[1], x0: +t[2], y0: +t[3], size } : null; }
   heights = r.grid; /* (the grid's heights, in metres above the lowest point) */
@@ -129,10 +129,13 @@ function hAt(x, z) { if (!heights) return NaN;
 // The terrain is turned so its north lies where the compass says north is (step 2), slowly, so the ground does not swing.
 let northYaw = 0, northTarget = 0, northKnown = false, northAcc = -1;
 const UP = new THREE.Vector3(0, 1, 0), wp = new THREE.Vector3();
+// (easier controls) the table's own turn, zoom and middle: turned by tilting the head, a voice or two fingers; zoomed in
+// on the spot under the ring; tv.cx, tv.cz is the place's spot at the table's middle
+const tv = { yaw: 0, zoom: 1, cx: 0, cz: 0 }, TABLE_AT = new THREE.Vector3(0, -0.62, -1.15);
 function setMode(m, x, z) {
   if (m !== mode) rebase();
-  mode = m; world.rotation.y = northYaw; world.visible = m === 'table' || m === 'stand'; scanG.visible = m === 'scan' || m === 'model';
-  if (m === 'table') { const s = TABLE_W / size; world.scale.set(s, s * TABLE_EX, s); world.position.set(0, -0.62, -1.15); tableTop.visible = true; scene.fog = null; scene.background.set(0x1b2430); }
+  mode = m; world.rotation.y = northYaw + (m === 'table' ? tv.yaw : 0); world.visible = m === 'table' || m === 'stand'; scanG.visible = m === 'scan' || m === 'model';
+  if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * TABLE_EX, s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = null; scene.background.set(0x1b2430); }
   else if (m === 'model') { tableTop.visible = true; scene.fog = null; scene.background.set(0x1b2430); }
   else if (m === 'scan') { tableTop.visible = false; scene.fog = null; scene.background.set(0x05080c); }
   else { spot = { x, z }; const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; scene.background.set(0x9cc0e0); }
@@ -160,7 +163,7 @@ function setCam() { const close = mode !== 'stand', near = close ? 0.05 : 0.3, f
 // ---------- what you look at ----------
 // The ring in the middle of the view; where its line meets the ground, a marker. The line is followed through the
 // terrain's grid in steps, then narrowed down, so no triangle by triangle search is needed (fast enough for each picture).
-let ring = null, marker = null, aimed = null, aimedPanel = null;
+let ringFill = null, ring = null, marker = null, aimed = null, aimedPanel = null;
 const rayO = new THREE.Vector3(), rayD = new THREE.Vector3(), inv = new THREE.Matrix4(), lo3 = new THREE.Vector3(), ld3 = new THREE.Vector3();
 function groundHit() {
   if (!heights) return null; inv.copy(world.matrixWorld).invert();
@@ -249,8 +252,9 @@ function fadeStep(now) { if (!fadeAct && fade.material.opacity === 0) return; co
   if (fadeAct && e >= half) { const a = fadeAct; fadeAct = null; fadeT = now; note('moving'); try { a(); } catch (er) { self.postMessage({ error: er.message }); } fade.material.opacity = 1; return; }
   fade.material.opacity = fadeAct ? Math.min(1, e / half) : Math.max(0, 1 - e / half); fade.visible = fade.material.opacity > 0; }
 
-function pick() {
-  if (!ready || fadeAct) return; picks++; note('a pick');
+const pickedBy = { tap: 0, pinch: 0, rest: 0, voice: 0 };
+function pick(by) {
+  if (!ready || fadeAct) return; picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
   if (aimedPanel) { aimedPanel.userData.act(); return; }
   if (mode === 'scan') { scanEnd(); return; }
   if (mode === 'model') { missed++; return; }
@@ -261,7 +265,7 @@ function pick() {
   else blink(() => { if (following) { following = false; makePanels(); } rebase(); setMode('stand', x, z); });
 }
 
-// ---------- (0.5.0) the LiDAR scan, in the iPhone app on a phone with LiDAR ----------
+// ---------- (0.6.0) the LiDAR scan, in the iPhone app on a phone with LiDAR ----------
 // Scan with LiDAR (at your feet) shows what ARKit's LiDAR mesh has of the room or the rocks round you, at full size where
 // it is, dark where nothing is yet, coloured from the camera where the camera saw it, and growing as you look round.
 // A pinch ends it, and the scan is put on the table as a model to lean in to. The page reads the pieces from ARKit.
@@ -293,6 +297,53 @@ function scanToTable() {
   setMode('model'); makePanels(); note('the scan on the table');
   hint('Your scan, on the table', Math.round(bs.x * 10) / 10 + ' x ' + Math.round(bs.z * 10) / 10 + ' m, ' + Math.round(bs.y * 10) / 10 + ' m high; ' + scanPts + ' points. Lean in to look.');
 }
+
+// ---------- (easier controls, 7 Dec 2026) ----------
+// Ways to pick and move besides the pinch and the viewer's button, each switched on or off on the start page, so the
+// owner can try them side by side:
+// - rest: hold the ring still on a panel for 1 s, or (if chosen) on the ground for 1.5 s; the ring fills as it runs
+// - tilt: on the table, tip your head to one side to turn the model that way
+// - voice, joystick and two fingers: worked out on the page, sent here as commands, walks, zooms and turns
+const ctl = { rest: true, restGround: false, tilt: false }; let restArm = true, restT = 0, restKey = null, restDir = new THREE.Vector3(), restAim = new THREE.Vector3(), walkIn = null;
+const rightV = new THREE.Vector3();
+function controls(now) {
+  const dt = lastCtl ? Math.min(0.1, (now - lastCtl) / 1000) : 0; lastCtl = now;
+  // rest to pick: the same target, with the head held within 2 degrees, for long enough
+  const key = aimedPanel ? aimedPanel : aimed && ctl.restGround ? 'ground' : null, need = aimedPanel ? 1000 : 1500;
+  // (after any pick it waits until the head has moved 4 degrees, so one long look picks only once)
+  if (!restArm && rayD.angleTo(restDir) > 4 * D) restArm = true;
+  if (!ctl.rest || !key || fadeAct || building) { restKey = null; restT = 0; }
+  else if (restArm && (key !== restKey || rayD.angleTo(restAim) > 2 * D)) { restKey = key; restT = now; restAim.copy(rayD); }
+  const f = restKey && restArm ? Math.min(1, (now - restT) / need) : 0; ringFill.scale.setScalar(Math.max(0.001, f));
+  if (f >= 1) { restKey = null; pick('rest'); }
+  // tilt: the head's roll, past 10 degrees, turns the table at up to 60 degrees a second
+  if (ctl.tilt && mode === 'table' && !menuOn) { rightV.set(1, 0, 0).applyQuaternion(cam.quaternion); const roll = Math.asin(Math.max(-1, Math.min(1, rightV.y))) / D;
+    if (Math.abs(roll) > 10) { tv.yaw += Math.sign(roll) * Math.min(60, (Math.abs(roll) - 10) * 3) * D * dt; setMode('table'); } }
+  // the joystick: at full size you walk the way you face, up to 40 m a second; on the table it slides the model
+  if (walkIn && (walkIn.x || walkIn.y) && !fadeAct) { const yaw = Math.atan2(-rayD.x, -rayD.z), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    if (mode === 'stand') { const v = 40 * dt, wx = (fx * walkIn.y + rx * walkIn.x) * v, wz = (fz * walkIn.y + rz * walkIn.x) * v; wp.set(wx, 0, wz).applyAxisAngle(UP, -northYaw);
+      const nx = spot.x + wp.x, nz = spot.z + wp.z; if (!Number.isNaN(hAt(nx, nz))) { if (following) { following = false; makePanels(); } setMode('stand', nx, nz); } }
+    else if (mode === 'table') { const v = (0.4 * dt) / ((TABLE_W / size) * tv.zoom); wp.set(-(fx * walkIn.y + rx * walkIn.x) * v, 0, -(fz * walkIn.y + rz * walkIn.x) * v).applyAxisAngle(UP, -world.rotation.y);
+      tv.cx = Math.max(-size / 2, Math.min(size / 2, tv.cx - wp.x)); tv.cz = Math.max(-size / 2, Math.min(size / 2, tv.cz - wp.z)); setMode('table'); } }
+}
+let lastCtl = 0;
+// zoom the table in or out, keeping the spot under the ring (or the middle) where it is
+function zoomTable(f) { if (mode !== 'table') return; const z2 = Math.max(0.5, Math.min(8, tv.zoom * f)); if (z2 === tv.zoom) return;
+  if (aimed && f > 1) { tv.cx += (aimed.x - tv.cx) * (1 - tv.zoom / z2); tv.cz += (aimed.z - tv.cz) * (1 - tv.zoom / z2); }
+  if (z2 <= 1) { tv.cx *= z2 < tv.zoom ? 0.5 : 1; tv.cz *= z2 < tv.zoom ? 0.5 : 1; }
+  tv.zoom = z2; setMode('table'); }
+// a spoken command, as the page heard it
+function command(c, arg) { note('a spoken command'); voiceCmds++;
+  if (c === 'go') return pick('voice');
+  if (c === 'zoomIn') return zoomTable(1.6); if (c === 'zoomOut') return zoomTable(1 / 1.6);
+  if (c === 'turnLeft' || c === 'turnRight') { tv.yaw += (c === 'turnLeft' ? 1 : -1) * 30 * D; if (mode === 'table') setMode('table'); return; }
+  if (c === 'table') { if (mode !== 'table') blink(() => { setMode('table'); makePanels(); }); return; }
+  if (c === 'reset') { Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); if (mode === 'table') setMode('table'); return; }
+  if (c === 'detail') { if (aimed) { hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(aimed.x, aimed.z); } return; }
+  if (c === 'here') { if (geo) blink(() => loadSite('here').catch((e) => hint('Where you are', e.message))); return; }
+  if (c === 'site' && SITES[arg] && arg !== siteKey) blink(() => loadSite(arg).catch((e) => self.postMessage({ error: e.message })));
+}
+let voiceCmds = 0;
 
 // ---------- fitting each eye's picture to the viewer's lenses (VR Portal's own, VR-Portal-WebGpu src/draw-worker.js) ----------
 // For the Google Cardboard of 2015, with the figures from Google's viewer profile: lenses 63.9 mm apart, 39.3 mm from
@@ -369,7 +420,7 @@ function build() {
   tableTop = new THREE.Group(); scene.add(tableTop);
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.04, 64), new THREE.MeshBasicMaterial({ color: 0x3a2f26 })); top.position.set(0, -0.66, -1.15); tableTop.add(top);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshBasicMaterial({ color: 0x232c38 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -EYE_H; tableTop.add(floor);
-  ring = new THREE.Mesh(new THREE.RingGeometry(0.010, 0.014, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, fog: false })); ring.renderOrder = 30; ring.position.z = -1.25; cam.add(ring);
+  ring = new THREE.Mesh(new THREE.RingGeometry(0.010, 0.014, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, fog: false })); ringFill = new THREE.Mesh(new THREE.CircleGeometry(0.0095, 32), new THREE.MeshBasicMaterial({ color: 0xffd88a, depthTest: false, transparent: true, opacity: 0.85, fog: false })); ringFill.renderOrder = 31; ringFill.scale.setScalar(0.001); ring.renderOrder = 30; ring.position.z = -1.25; cam.add(ring); ring.add(ringFill);
   marker = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffd88a, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false })); marker.rotation.x = -Math.PI / 2; marker.renderOrder = 25; marker.visible = false; scene.add(marker);
   menu.visible = false; scene.add(menu);
   scanMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }); scanG.visible = false; scene.add(scanG);
@@ -401,14 +452,15 @@ function draw(now) {
   aimed = aimedPanel || mode === 'scan' || mode === 'model' ? null : groundHit();
   if (aimed) { lp.set(aimed.x, aimed.y, aimed.z).applyMatrix4(world.matrixWorld); marker.position.copy(lp); const dist = lp.distanceTo(rayO); marker.scale.setScalar(Math.max(0.004, dist * 0.018)); marker.visible = true; } else marker.visible = false;
   // the hand: a pinch, or the viewer's button, picks
-  if (pinch && !wasPinch) pick(); wasPinch = pinch;
+  if (pinch && !wasPinch) pick('pinch'); wasPinch = pinch;
+  controls(now);
   ring.material.color.set(pinch ? 0x7fe08a : performance.now() - handSeen < 400 ? 0xffd88a : 0xffffff);
   if (hintMesh) hintMesh.visible = performance.now() < hintUntil && !menuOn;
   placeHand(performance.now()); fadeStep(now);
   if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr }, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr }, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
 }
 
@@ -438,7 +490,12 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.size && m.size.rot != null) rot = m.size.rot;
     if (m.lens) { Object.assign(lens, m.lens); if (mono) lens.on = false; lens.key = ''; }
     if (m.head) head.fromArray(m.head);
-    if (m.tap) pick();
+    if (m.tap) pick('tap');
+    if (m.ctl) Object.assign(ctl, m.ctl);
+    if (m.cmd) command(m.cmd, m.arg);
+    if (m.walk) walkIn = m.walk;
+    if (m.zoomBy) zoomTable(m.zoomBy);
+    if (m.turnBy) { tv.yaw += m.turnBy; if (mode === 'table') setMode('table'); }
     if (m.stop) going = false;
     if (m.handPort) m.handPort.onmessage = (ev) => { const h = ev.data; if (h.hand) { handSeen = performance.now(); pinch = !!h.pinch; handPtsIn = h.hand; } else pinch = false; };
   } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
