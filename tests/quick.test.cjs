@@ -259,7 +259,7 @@ server.listen(0, async () => {
     ok(cw.pressed === 'true' && cw.hand === 'not started' && !cw.ready, 'Control with: the controller is chosen by default, and the hand finder is not started (' + JSON.stringify(cw) + ')');
     await until(() => window.geoVR.last().padCard && window.geoVR.last().padCard.on); s = await p4.evaluate(() => window.geoVR.last());
     ok(s.padCard && s.padCard.on, 'the controller\'s button card shows in the viewer at Start');
-    // (0.8.8) the words in front of you are one column: a weather alert, a hint and the Listening sign, with the button
+    // (0.8.9) the words in front of you are one column: a weather alert, a hint and the Listening sign, with the button
     // card up as well, all show and none covers another; calm weather goes to your feet, not in front of you
     await p4.evaluate(() => window.geoVR.send({ hudDemo: true }));
     await until(() => { const h = window.geoVR.last().hud; return h && h.on.length === 3 && h.overlaps === 0 && window.geoVR.last().padCard.on; });

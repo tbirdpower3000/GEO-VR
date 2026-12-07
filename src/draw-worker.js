@@ -416,7 +416,7 @@ function makePanels() {
   if (mode === 'model' && scanMapped()) items.push({ icon: 'layers', lines: ['Colours', scanCol === 'map' ? 'Against the map' : 'From the camera'], act: () => { scanColours(scanCol === 'map' ? 'cam' : 'map'); makePanels(); mapColourHint(); } });
   if (mode === 'model') items.push({ icon: 'back', lines: ['Back to the terrain'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
   if (mode === 'stand') items.push({ icon: 'back', lines: ['Back to the table'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
-  if (wxQuiet) items.push({ icon: 'cloud', lines: ['Weather', wxQuiet.short || wxQuiet.title], act: () => { hint(wxQuiet.title, wxQuiet.line); } }); /* (0.8.8: calm weather waits here; a pick shows the full line) */
+  if (wxQuiet) items.push({ icon: 'cloud', lines: ['Weather', wxQuiet.short || wxQuiet.title], act: () => { hint(wxQuiet.title, wxQuiet.line); } }); /* (0.8.9: calm weather waits here; a pick shows the full line) */
   for (const [k, s] of Object.entries(SITES)) items.push({ icon: 'mountain', sel: k === siteKey, lines: [s.name.split(',')[0], k === siteKey ? 'Here now' : (s.name.split(',')[1] || '').trim()], act: () => { if (k !== siteKey) blink(() => loadSite(k).catch((e) => self.postMessage({ error: e.message }))); } });
   items.forEach((it, q) => { const p = textPanel(it.lines, 0.34, 0.16, { big: 46, small: 34, icon: it.icon, sel: it.sel }); p.userData.act = it.act; p.userData.row = Math.floor(q / 3); p.userData.col = q % 3; p.userData.inRow = Math.min(3, items.length - p.userData.row * 3); panels.push(p); menu.add(p); });
   placeMenu();
@@ -435,7 +435,7 @@ function panelHit() { if (!menuOn) return null; r3.set(rayO, rayD); let best = n
     lp.copy(hitP); p.worldToLocal(lp); const g = p.geometry.parameters; if (Math.abs(lp.x) <= g.width / 2 && Math.abs(lp.y) <= g.height / 2) { const t = hitP.distanceTo(rayO); if (t < bt) { bt = t; best = p; } } }
   return best; }
 
-// ---------- (0.8.8) the words that float ahead: one column where you look, nothing on top of anything else ----------
+// ---------- (0.8.9) the words that float ahead: one column where you look, nothing on top of anything else ----------
 // Top to bottom: a weather alert, the hint line, the Listening sign. They lie on one board square to the eye, 1.4 m off,
 // stacked by their real heights with a 3 cm gap; the column's foot sits a little above the ring, where you looked when
 // the first of them came (a later one joins the column, it does not move it). With the controller card up, the column
@@ -459,7 +459,7 @@ function hint(title, line) { line = padWords(line); const was = hintMesh && hint
   hintMesh = hudCard(textPanel([title, line], 0.7, 0.16, { big: 44, small: 32, bg: 'rgba(13,19,22,0.86)', wrap: true }));
   if (was) { hintMesh.userData.a = was.a; hintMesh.userData.y = was.y; } /* (new words in the same place: no fade out and back in) */ hintUntil = performance.now() + 6000; }
 
-// (0.7.2) the weather: alerts from the National Weather Service, worked out on the page (src/weather.js). (0.8.8) An
+// (0.7.2) the weather: alerts from the National Weather Service, worked out on the page (src/weather.js). (0.8.9) An
 // alert is the top card of the column, in ember, for 15 s, and again whenever the alerts change; with none in force, the
 // weather is a tile at your feet with the places, and picking the tile shows the full line in the column.
 let wxMesh = null, wxUntil = 0, wxNext = null, wxShown = 0, wxQuiet = null;
@@ -486,7 +486,7 @@ function hudStep(now, dt) {
     const e = u.a * u.a * (3 - 2 * u.a); m.material.opacity = e; /* (smoothstep: no snap at either end) */
     m.position.copy(hDir).multiplyScalar(HUD_R).add(o).addScaledVector(hY, u.y - (1 - e) * 0.02); m.rotation.copy(hE); }
 }
-// (0.8.8) for the checks: how many pairs of the cards in front of you (and the controller card) cover each other, as
+// (0.8.9) for the checks: how many pairs of the cards in front of you (and the controller card) cover each other, as
 // seen from the eye. Worked out only while two or more are up.
 const hudV = new THREE.Vector3(), hudBox = [];
 function hudOverlaps() { const ms = [wxMesh, hintMesh, listenMesh, padMesh].filter((m) => m && m.visible && m.material.opacity > 0.5);
@@ -538,7 +538,7 @@ function padCardPlace(yaw) { fwd.set(0, 0, -1).applyQuaternion(head); if (yaw ==
 function padCardStep(now, dt = 0) {
   if (padWant && ready && !fadeAct) { const w = padWant; padWant = null; const on = w === 'show' || (w === 'toggle' && !(padMesh && now < padUntil));
     if (on) { if (!padMesh) { padMesh = padCardMesh(); padMesh.userData.a = 0; padMesh.material.opacity = 0; scene.add(padMesh); } padCardPlace(); padUntil = w === 'show' ? now + 12000 : now + 600000; padShown++; } else padUntil = 0; }
-  if (!padMesh) return; const u = padMesh.userData, want = now < padUntil && !menuOn; /* (0.8.8: it fades in and out, never pops) */
+  if (!padMesh) return; const u = padMesh.userData, want = now < padUntil && !menuOn; /* (0.8.9: it fades in and out, never pops) */
   u.a = want ? Math.min(1, u.a + dt / 0.22) : Math.max(0, u.a - dt / 0.3); padMesh.material.opacity = u.a * u.a * (3 - 2 * u.a); padMesh.visible = u.a > 0;
   if (padMesh.visible) { fwd.set(0, 0, -1).applyQuaternion(head); let dy = Math.atan2(-fwd.x, -fwd.z) - padYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (Math.abs(dy) > 25 * D) padGlide = true; else if (Math.abs(dy) < 2 * D) padGlide = false;
     if (padGlide) { padYaw += dy * 0.08; padCardPlace(padYaw); } /* (turned away, it glides after you, never jumps) */ padMesh.lookAt(cam ? cam.position : UP.clone().setY(0)); } } /* (it faces the eye, level, so its words stay square on) */
@@ -885,7 +885,7 @@ function draw(now) {
   rayO.setFromMatrixPosition(cam.matrixWorld); rayD.set(0, 0, -1).applyQuaternion(cam.quaternion);
   const pitch = Math.asin(Math.max(-1, Math.min(1, rayD.y))) / D;
   if (!menuOn && pitch < -50 && mode !== 'scan') { menuOn = true; note('showing the places at your feet'); fwdH.set(0, 0, -1).applyQuaternion(head); menuYaw = Math.atan2(-fwdH.x, -fwdH.z) / D; /* (from the last reading, not the guess ahead: a fast nod down must not swing the menu round) */ placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
-  menuA = menuOn && ready ? Math.min(1, menuA + frameDt / 0.16) : Math.max(0, menuA - frameDt / 0.2); menu.visible = menuA > 0; /* (0.8.8: the panels at your feet fade in, rising 3 cm, and fade out) */
+  menuA = menuOn && ready ? Math.min(1, menuA + frameDt / 0.16) : Math.max(0, menuA - frameDt / 0.2); menu.visible = menuA > 0; /* (0.8.9: the panels at your feet fade in, rising 3 cm, and fade out) */
   if (menu.visible) { const e = menuA * menuA * (3 - 2 * menuA); for (const p of panels) p.material.opacity = e; menu.position.y = (e - 1) * 0.03; }
   aimedPanel = panelHit(); for (const p of panels) { const lit = p === aimedPanel; if (p.userData.lit !== lit && !(performance.now() < (p.userData.pickedUntil || 0))) { p.userData.lit = lit; p.userData.draw(lit); p.scale.setScalar(lit ? 1.04 : 1); } }
   aimed = aimedPanel || mode === 'scan' || mode === 'model' ? null : groundHit(); aimedQuake = aimedPanel || mode === 'scan' || mode === 'model' ? null : quakeHit();
@@ -956,7 +956,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.cmd) command(m.cmd, m.arg, m.by);
     if (m.walk) walkIn = m.walk;
     if (m.weather) wxNext = m.weather;
-    if (m.hudDemo === 'off') { hintUntil = wxUntil = listenUntil = 0; if (wxQuiet) { wxQuiet = null; if (ready) makePanels(); } } else if (m.hudDemo) { hint('A hint', 'Words that say what to do next, for a few seconds.'); wxNext = { title: 'Winter Storm Warning', line: 'Severe, until 6 PM', alert: true }; listenCue(true, 8000); padWant = 'show'; } /* (0.8.8, for the checks and pictures: every card at once) */
+    if (m.hudDemo === 'off') { hintUntil = wxUntil = listenUntil = 0; if (wxQuiet) { wxQuiet = null; if (ready) makePanels(); } } else if (m.hudDemo) { hint('A hint', 'Words that say what to do next, for a few seconds.'); wxNext = { title: 'Winter Storm Warning', line: 'Severe, until 6 PM', alert: true }; listenCue(true, 8000); padWant = 'show'; } /* (0.8.9, for the checks and pictures: every card at once) */
     if (m.zoomBy) zoomTable(m.zoomBy);
     if (m.turnBy) { tv.yaw += m.turnBy; if (mode === 'table') setMode('table'); }
     if (m.stop) going = false;
