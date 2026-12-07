@@ -59,10 +59,10 @@ function handStart() {
   handW = new Worker('src/hand-worker.js');
   handW.onmessage = (e) => { const m = e.data;
     if (m.ready) { handStats.ready = true; handStats.delegate = m.delegate; $('handNote').textContent = 'Hand pinch ready'; }
-    if (m.error) { handStats.delegate = 'not running: ' + m.error; $('handNote').textContent = 'Viewer button only (no hand finder)'; }
+    if (m.error) { handStats.delegate = 'not running: ' + m.error; $('handNote').textContent = 'Hand pinch off: use the viewer button'; }
     if (m.done) handBusy = false;
     if (m.stats && running) { handStats.looks += m.stats.looks; handStats.found += m.stats.found; if (m.stats.looks) handStats.ms.push(m.stats.ms); handStats.pinches += m.stats.pinches; handStats.rust = m.stats.rust; } };
-  handW.onerror = (e) => { handStats.delegate = 'not running: ' + (e.message || 'it stopped'); $('handNote').textContent = 'Viewer button only (no hand finder)'; };
+  handW.onerror = (e) => { handStats.delegate = 'not running: ' + (e.message || 'it stopped'); $('handNote').textContent = 'Hand pinch off: use the viewer button'; };
   handW.postMessage({ start: { fake: FAKE_HAND } });
 }
 handStart();
@@ -89,7 +89,7 @@ function drawStart() {
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
     if (m.stats) { const s = m.stats; lastStats = s; stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView;
-      $('live').textContent = s.pictures + ' pictures a second · ' + s.mode + ' · ' + (s.site || '') + (s.hand ? ' · hand seen' : ''); }
+      $('live').textContent = (s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : ''); } /* (the figures only when Settings asks for them) */
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
@@ -105,7 +105,7 @@ async function start() {
     if (!FAKE_HAND && navigator.mediaDevices && handW && !/^not running/.test(handStats.delegate)) {
       try { video = document.createElement('video'); video.playsInline = true; video.muted = true;
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-        video.srcObject = stream; await video.play(); } catch (e) { video = null; $('handNote').textContent = 'Viewer button only (no camera)'; handStats.delegate = 'no camera: ' + ((e && e.message) || e); } }
+        video.srcObject = stream; await video.play(); } catch (e) { video = null; $('handNote').textContent = 'No camera: use the viewer button'; handStats.delegate = 'no camera: ' + ((e && e.message) || e); } }
     // (step 2) the GPS: asked for here, on the start page, so its question never comes up inside the viewer
     if (navigator.geolocation && !gpsWatch) { gpsDenied = false; const first = new Promise((res) => { gpsWatch = navigator.geolocation.watchPosition((p) => { gotGeo(p); res(true); }, (er) => { gpsErr = er.message || 'refused'; gpsDenied = er.code === 1; if (gpsDenied) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } res(false); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }); });
       if ($('site').value === 'here') { $('msg').textContent = 'Finding where you are...'; const okGeo = await Promise.race([first, new Promise((r) => setTimeout(() => r(false), 12000))]); $('msg').textContent = '';

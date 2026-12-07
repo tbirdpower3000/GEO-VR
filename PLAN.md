@@ -50,4 +50,11 @@ Decided along the way:
   paragraphs, and a problem box that names what went wrong and offers a way on (src/ui.js, which only watches what
   src/main.js writes). In the viewer the ring is chalk with a soft dark edge and a dot, amber while a hand is seen and
   glacier blue on a pinch; the panels at your feet use the same colours. Headings use Space Grotesk (OFL, in
-  assets/fonts). Not yet tried on the phone.
+  assets/fonts). Then a design review against industry practice (Apple's guidelines; the owner asked for one, and to
+  keep the slate): buttons at least 44 points, the iPhone's own type steps, a tick on the chosen place, the report folded
+  to one line, the location problem as one line with the steps behind "How to turn it on", sheets in slate with their
+  title fixed, first-run steps with Back and one picture style. In the viewer the panels at your feet are in rows of
+  three on one board square to your look 56 degrees down (about 20 degrees each side at most, words level), their
+  words larger (54 and 38 pixels on a 512 one), the floating line wraps instead of squeezing and sits where you look,
+  the ring is thicker, the hand is glacier blue and flashes amber on a pinch, and the speed figures show only when
+  Settings asks. Not yet tried on the phone.

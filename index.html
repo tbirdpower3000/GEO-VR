@@ -17,7 +17,7 @@
   :root { --ground: #0d1316; --raised: #131b20; --card: #18222a; --line: #24313a; --text: #e8edf0; --soft: #c9d3d9; --muted: #a7b4bd; --faint: #8695a0;
     --amber: #f5a524; --amber-ink: #1a1200; --glacier: #6cc4e6; --ember: #f08466; --head: 'Space Grotesk', -apple-system, system-ui, sans-serif; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; background: #000; color: var(--text); font: 16px/1.5 -apple-system, system-ui, 'Segoe UI', sans-serif; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--text); font: 17px/1.5 -apple-system, system-ui, 'Segoe UI', sans-serif; overflow: hidden; -webkit-font-smoothing: antialiased; }
   #view { position: fixed; left: 50%; top: 50%; width: 100vw; height: 100vh; transform: translate(-50%, -50%); display: block; touch-action: none; }
   button { font: inherit; color: inherit; border: 0; cursor: pointer; }
   a { color: var(--amber); }
@@ -28,81 +28,89 @@
   .brand { display: flex; align-items: center; gap: 10px; font: 700 20px var(--head); letter-spacing: 0.2px; }
   .brand i { font-style: normal; color: var(--amber); }
   .round { width: 44px; height: 44px; border-radius: 22px; background: var(--card); color: var(--soft); display: grid; place-items: center; }
-  h1 { margin: 0; font: 600 30px/1.15 var(--head); letter-spacing: -0.4px; }
-  h2 { margin: 0; font: 600 24px/1.2 var(--head); }
+  h1 { margin: 0; font: 600 28px/1.15 var(--head); letter-spacing: -0.4px; }
+  h2 { margin: 0; font: 600 22px/1.25 var(--head); }
   .lede { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
-  .label { font-size: 12px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--faint); padding-left: 4px; }
+  .label { font-size: 13px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--faint); padding-left: 4px; }
   #places { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
   .place { padding: 0; border-radius: 18px; background: var(--card); border: 2px solid transparent; text-align: left; overflow: hidden; display: flex; flex-direction: column; }
   .place[aria-pressed="true"] { border-color: var(--amber); }
   .place .pic { height: 96px; background: var(--raised) center / cover no-repeat; display: grid; place-items: center; }
   .place .pic.gps { border-bottom: 1px solid var(--line); }
   .place .txt { padding: 9px 12px 11px; display: flex; flex-direction: column; gap: 1px; }
-  .place b { font-size: 15px; font-weight: 600; }
-  .place small { font-size: 13px; color: var(--faint); }
+  .place b { font-size: 16px; font-weight: 600; }
+  .place small { font-size: 13px; color: var(--muted); }
+  .place { position: relative; transition: transform 0.1s; }
+  .place:active { transform: scale(0.98); }
+  .place[aria-pressed="true"]::after { content: ''; position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 11px; background: var(--amber) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231a1200' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center / 14px no-repeat; box-shadow: 0 1px 4px rgba(0,0,0,0.5); }
+  .place.ghost { min-height: 150px; animation: pulse 1.2s ease-in-out infinite; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; }
-  .chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; background: var(--raised); color: var(--soft); }
+  .sheet:focus { outline: none; }
+  .chip { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; background: var(--raised); color: var(--soft); }
   .chip::before { content: ''; width: 7px; height: 7px; border-radius: 4px; background: var(--faint); }
   .chip.on::before { background: var(--glacier); }
   .chip.wait::before { background: var(--faint); animation: pulse 1.2s ease-in-out infinite; }
   .chip.off::before { background: var(--ember); }
+  .chip.idle::before { background: var(--faint); }
   @keyframes pulse { 50% { opacity: 0.3; } }
   .grow { flex: 1; }
-  .primary { height: 58px; width: 100%; border-radius: 16px; background: var(--amber); color: var(--amber-ink); font-weight: 600; font-size: 18px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .primary { height: 58px; width: 100%; border-radius: 16px; background: var(--amber); color: var(--amber-ink); font-weight: 600; font-size: 17px; display: flex; align-items: center; justify-content: center; gap: 10px; }
   .primary:active { filter: brightness(0.92); }
   .primary[disabled] { opacity: 0.55; }
   .secondary { height: 52px; width: 100%; border-radius: 16px; background: var(--card); font-weight: 600; font-size: 16px; }
   .foot { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--faint); }
-  .foot a, .foot button { color: var(--amber); background: none; padding: 8px 0; font-size: 13px; text-decoration: none; }
+  .foot a, .foot button { color: var(--amber); background: none; padding: 14px 0; min-height: 44px; font-size: 13px; text-decoration: none; }
   /* a problem: what happened, then what to do, never red text on its own */
   #problem { border-radius: 16px; background: #24160f; border: 1px solid #5a3426; padding: 14px 16px; display: flex; gap: 12px; }
   #problem svg { flex: none; margin-top: 2px; }
   #problem b { display: block; font-size: 16px; margin-bottom: 2px; }
   #msg { margin: 0; color: var(--soft); font-size: 15px; white-space: pre-line; }
   #msg:empty { display: none; }
+  #problemBody { margin: 0; color: var(--soft); font-size: 15px; }
+  #problemMore summary { color: var(--amber); font-size: 15px; min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  #problemSteps { margin: 0; color: var(--soft); font-size: 15px; white-space: pre-line; }
+  #msg.folded { display: none; }
   #problem .acts { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-  #problem .acts button { height: 38px; padding: 0 14px; border-radius: 10px; background: var(--card); font-weight: 600; font-size: 14px; }
+  #problem .acts button { min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--card); font-weight: 600; font-size: 14px; }
   #problem .acts button.go { background: var(--amber); color: var(--amber-ink); }
   /* the report after a run */
   #out { border-radius: 16px; background: var(--card); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   #out .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-  #out b { font-size: 16px; }
-  #copy { height: 38px; padding: 0 14px; border-radius: 10px; background: #2e3b44; color: var(--text); font-weight: 600; font-size: 14px; }
-  textarea { width: 100%; height: 150px; background: var(--ground); color: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 8px; font: 12px/1.45 ui-monospace, Menlo, monospace; resize: vertical; }
+  #out b { font-size: 16px; display: block; }
+  #out .sum { font-size: 13px; color: var(--muted); }
+  #out summary { color: var(--amber); font-size: 15px; min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  #copy { min-height: 44px; padding: 0 14px; border-radius: 10px; background: #2e3b44; color: var(--text); font-weight: 600; font-size: 14px; }
+  textarea { width: 100%; height: 170px; background: var(--ground); color: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 8px; font: 12px/1.45 ui-monospace, Menlo, monospace; resize: none; font-size: 13px; }
   /* sheets: settings, and the first-run steps */
   .shade { position: fixed; inset: 0; background: rgba(3, 6, 8, 0.72); display: flex; align-items: flex-end; justify-content: center; z-index: 5; }
-  .sheet { width: 100%; max-width: 560px; max-height: 92%; overflow: auto; background: #121a1f; border-radius: 24px 24px 0 0; padding: 10px 20px max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 18px; animation: up 0.22s ease-out; }
+  .sheet { width: 100%; max-width: 560px; max-height: 92%; overflow: auto; overscroll-behavior: contain; background: var(--card); border-radius: 24px 24px 0 0; padding: 0 20px max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 18px; animation: up 0.22s ease-out; }
   @keyframes up { from { transform: translateY(40px); opacity: 0; } }
-  .grab { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: #3a4852; }
-  .group { border-radius: 16px; background: var(--card); display: flex; flex-direction: column; }
+  .sheethead { position: sticky; top: 0; z-index: 1; background: var(--card); padding: 18px 0 6px; display: flex; justify-content: space-between; align-items: center; }
+  .group { border-radius: 16px; background: #202c35; display: flex; flex-direction: column; }
   .group > * { padding: 14px 16px; }
-  .group > * + * { border-top: 1px solid var(--line); }
+  .group > * + * { border-top: 1px solid #2c3a44; }
   .group a { color: var(--text); text-decoration: none; display: flex; justify-content: space-between; }
   .group a::after { content: '\203A'; color: #6b7a84; }
   .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .switch input { appearance: none; -webkit-appearance: none; width: 50px; height: 30px; border-radius: 15px; background: #3a4852; position: relative; flex: none; margin: 0; transition: background 0.15s; }
+  .switch input { appearance: none; -webkit-appearance: none; width: 50px; height: 30px; border-radius: 15px; background: #6b7a84; position: relative; flex: none; margin: 0; transition: background 0.15s; }
   .switch input::after { content: ''; position: absolute; left: 2px; top: 2px; width: 26px; height: 26px; border-radius: 13px; background: #fff; transition: left 0.15s; }
   .switch input:checked { background: var(--amber); }
   .switch input:checked::after { left: 22px; }
   input[type=range] { width: 100%; accent-color: var(--amber); }
   .between { display: flex; justify-content: space-between; }
-  .hint { font-size: 13px; color: var(--faint); }
-  #intro .sheet { max-width: 480px; border-radius: 24px; margin: 0 12px max(12px, env(safe-area-inset-bottom)); }
+  .hint { font-size: 13px; color: var(--muted); }
+  #intro .sheet { max-width: 480px; border-radius: 24px; margin: 0 12px max(12px, env(safe-area-inset-bottom)); padding-top: 14px; }
+  .introNav { display: flex; gap: 10px; }
+  .introNav .secondary { width: 34%; height: 58px; background: #202c35; }
   .dots { display: flex; gap: 6px; }
   .dots span { width: 22px; height: 6px; border-radius: 3px; background: var(--line); }
   .dots span.now { background: var(--amber); }
   .dots span.done { background: #4e5c66; }
-  .art { height: 170px; border-radius: 20px; background: var(--card); display: grid; place-items: center; }
-  .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  .steps li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--card); color: var(--muted); font-size: 15px; }
-  .steps li .n { width: 26px; height: 26px; flex: none; border-radius: 13px; background: var(--line); display: grid; place-items: center; font-weight: 600; font-size: 13px; }
-  .steps li.now { background: #1f2b34; color: var(--text); font-weight: 600; outline: 1px solid var(--amber); }
-  .steps li.now .n { background: var(--amber); color: var(--amber-ink); }
-  .steps li.done .n { color: var(--glacier); }
+  .art { height: 190px; border-radius: 20px; background: #202c35; display: grid; place-items: center; }
   /* while running: a small bar to stop (seen with the phone out of the viewer) */
   #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px max(12px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-bottom)); pointer-events: none; }
-  #live { font: 500 11px -apple-system, system-ui, sans-serif; color: var(--muted); background: rgba(13, 19, 22, 0.6); opacity: 0.8; max-width: 70%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 5px 10px; border-radius: 999px; font-variant-numeric: tabular-nums; }
-  #stop { pointer-events: auto; height: 36px; padding: 0 16px; border-radius: 18px; background: rgba(13, 19, 22, 0.8); color: var(--text); font-weight: 600; font-size: 14px; border: 1px solid #3a4852; }
+  #live { font: 500 13px -apple-system, system-ui, sans-serif; color: var(--soft); background: rgba(13, 19, 22, 0.7); padding: 6px 12px !important; max-width: 70%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 5px 10px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+  #stop { pointer-events: auto; min-height: 44px; padding: 0 16px; border-radius: 18px; background: rgba(13, 19, 22, 0.8); color: var(--text); font-weight: 600; font-size: 14px; border: 1px solid #3a4852; }
   /* the stick, on a plain screen (?mono=1) */
   #stick { position: fixed; left: max(24px, env(safe-area-inset-left)); bottom: 70px; width: 120px; height: 120px; border-radius: 50%; background: rgba(13, 19, 22, 0.55); border: 2px solid rgba(232, 237, 240, 0.3); touch-action: none; }
   #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(245, 165, 36, 0.85); pointer-events: none; }
@@ -126,10 +134,6 @@
       </button>
     </div>
 
-    <div id="out" hidden>
-      <div class="row"><b>Report from this run</b><button id="copy">Copy report</button></div>
-      <textarea id="txt" readonly aria-label="Report"></textarea>
-    </div>
 
     <div>
       <h1 id="whereTo">Where to?</h1>
@@ -144,9 +148,14 @@
       <span class="chip on" id="lensChip">Cardboard lenses</span>
     </div>
 
+    <div id="out" hidden>
+      <div class="row"><div><b>Last run</b><span class="sum" id="outSum"></span></div><button id="copy">Copy report</button></div>
+      <details><summary>Show details</summary><textarea id="txt" readonly aria-label="Report"></textarea></details>
+    </div>
+
     <div id="problem" role="alert" hidden>
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f08466" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>
-      <div><b id="problemTitle"></b><p id="msg"></p><div class="acts" id="problemActs"></div></div>
+      <div><b id="problemTitle"></b><p id="problemBody" hidden></p><p id="msg"></p><details id="problemMore" hidden><summary>How to turn it on</summary><p id="problemSteps"></p></details><div class="acts" id="problemActs"></div></div>
     </div>
 
     <div class="grow"></div>
@@ -159,9 +168,8 @@
 </main>
 
 <div id="settings" class="shade" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
-    <div class="grab"></div>
-    <div class="between" style="align-items: center"><h2 id="setTitle">Settings</h2><button class="secondary" id="closeSettings" style="width: auto; height: 36px; padding: 0 16px; border-radius: 18px; font-size: 15px">Done</button></div>
+  <div class="sheet" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="sheethead"><h2 id="setTitle">Settings</h2><button class="secondary" id="closeSettings" style="width: auto; min-height: 44px; height: 44px; padding: 0 18px; border-radius: 22px; font-size: 15px; background: #202c35">Done</button></div>
     <div style="display: flex; flex-direction: column; gap: 8px">
       <div class="label">Viewer</div>
       <div class="group">
@@ -169,6 +177,7 @@
         <label style="display: flex; flex-direction: column; gap: 6px"><span class="between"><span>Picture size</span><output id="lensSizeO" style="color: var(--muted); font-variant-numeric: tabular-nums">100%</output></span>
           <input type="range" id="lensSize" min="80" max="125" step="1" value="100" /><span class="between hint"><span>Smaller</span><span>Bigger</span></span></label>
       </div>
+      <div class="group"><label class="switch"><span>Show speed in the viewer<small>Pictures a second, for phone reports.</small></span><input type="checkbox" id="showSpeed" /></label></div>
       <div class="hint" style="padding-left: 4px">Made for the 2015 Cardboard. If the edges look doubled, make the picture smaller.</div>
     </div>
     <div style="display: flex; flex-direction: column; gap: 8px" id="ctlBox">
@@ -195,12 +204,11 @@
 </div>
 
 <div id="intro" class="shade" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="introTitle" aria-describedby="introText">
-    <div class="between" style="align-items: center"><div class="dots" id="introDots" role="img" aria-label="Step 1 of 3"><span></span><span></span><span></span></div><button id="introSkip" style="background: none; color: var(--muted); padding: 8px 2px; font-size: 15px">Skip</button></div>
+  <div class="sheet" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="introTitle" aria-describedby="introText">
+    <div class="between" style="align-items: center"><div class="dots" id="introDots" role="img" aria-label="Step 1 of 3"><span></span><span></span><span></span></div><button id="introSkip" style="background: none; color: var(--muted); padding: 12px 8px; min-height: 44px; font-size: 15px">Skip</button></div>
     <div class="art" id="introArt"></div>
-    <div><h2 id="introTitle"></h2><p class="lede" id="introText" style="font-size: 16px"></p></div>
-    <ol class="steps" id="introSteps"></ol>
-    <button class="primary" id="introNext">Next</button>
+    <div><h2 id="introTitle"></h2><p class="lede" id="introText"></p></div>
+    <div class="introNav"><button class="secondary" id="introBack" hidden>Back</button><button class="primary" id="introNext">Next</button></div>
   </div>
 </div>
 
