@@ -1,4 +1,4 @@
-// Send to a computer (0.6.5): the phone's side of the link (src/link.js). Optional. With a code from the computer's
+// Send to a computer (0.6.6): the phone's side of the link (src/link.js). Optional. With a code from the computer's
 // page (pc.html), the phone sends what its sensors and the viewer see, as it happens: the head's turn, the GPS, the
 // compass, the barometer (in the app), the hand finder, picks and the pictures-a-second figures. The computer shows
 // them live and can record them to a file on that computer. The computer can send back too (a note now; later, a
@@ -32,7 +32,7 @@ export function streamOnNote(f) { onNote = f; }
 
 function show(text, s) { state = s; statusText = text;
   const st = $('linkState'); if (st) st.textContent = text;
-  const chip = $('linkChip'); if (chip) { chip.hidden = s === 'idle'; chip.className = 'chip ' + s; chip.textContent = s === 'on' ? 'Sending to computer' + (code ? ' ' + code : '') : s === 'off' ? 'Computer link: a problem' : 'Looking for computer'; }
+  const chip = $('linkChip'); if (chip) { chip.hidden = s === 'idle'; chip.className = 'status ' + (s === 'off' ? 'wait' : s); (chip.querySelector('span') || chip).textContent = s === 'on' ? 'Sending to computer' + (code ? ' ' + code : '') : s === 'off' ? 'Computer link: a problem' : 'Looking for computer'; }
   const b = $('linkGo'); if (b) b.textContent = link ? 'Stop sending' : 'Link'; }
 
 export function streamStart(c) {

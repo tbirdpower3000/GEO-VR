@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.6.5';
+const VERSION = '0.6.6';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -240,7 +240,7 @@ function voiceHeard(text) { heard = text.trim(); const c = voiceCommand(heard); 
 import { appLabel, baroStart, baroStop, baroLine } from './barometer.js';
 import { inApp as inAppUI } from './barometer.js'; /* (the start page's words differ in the app: its own Settings entry) */
 import { declination } from './wmm.js';
-import { streamPut, streamLine, streamOnNote } from './stream.js'; /* (0.6.5: send to a computer, optional) */
+import { streamPut, streamLine, streamOnNote } from './stream.js'; /* (0.6.6: send to a computer, optional) */
 streamOnNote((text) => { if (running) $('live').textContent = 'From the computer: ' + text; });
 function stop() {
   running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn);

@@ -1,4 +1,4 @@
-// The computer's page (pc.html, 0.6.5): shows what the GEO-VR phone sends, live; records it to a file on this
+// The computer's page (pc.html, 0.6.6): shows what the GEO-VR phone sends, live; records it to a file on this
 // computer; plays a recording back; sends a note to the phone. The link itself is src/link.js.
 // The recording is JSON Lines (one reading a line, docs/STREAM.md), the same readings the phone sends, so a recording
 // can be played back here or fed to the simulated wearer. Positions are shown only as metres from the first fix.
@@ -44,7 +44,7 @@ $('note').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('sendNot
 // ---------- recording ----------
 let rec = null;
 $('rec').onclick = () => {
-  if (!rec) { rec = { lines: [JSON.stringify({ k: 'file', format: 'geo-vr-stream', v: 1, made: new Date().toISOString(), by: 'GEO-VR pc.html 0.6.5' })], bytes: 0, t0: Date.now() };
+  if (!rec) { rec = { lines: [JSON.stringify({ k: 'file', format: 'geo-vr-stream', v: 1, made: new Date().toISOString(), by: 'GEO-VR pc.html 0.6.6' })], bytes: 0, t0: Date.now() };
     $('rec').textContent = 'Stop and save'; $('recChip').hidden = false; $('recChip').className = 'chip rec'; log('Recording.'); recTick(); return; }
   const blob = new Blob([rec.lines.join('\n') + '\n'], { type: 'application/x-ndjson' }); const a = document.createElement('a');
   const name = 'geo-vr-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.jsonl'; a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -112,14 +112,14 @@ const me = new THREE.Group(); scene.add(me);
 const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 1.5, 20), new THREE.MeshStandardMaterial({ color: 0x2e3b44, roughness: 0.8 })); body.position.y = 0.75; me.add(body);
 const headG = new THREE.Group(); headG.position.y = 1.65; me.add(headG);
 const headM = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.16), new THREE.MeshStandardMaterial({ color: 0xe8edf0, roughness: 0.5 })); headG.add(headM);
-const look = new THREE.Mesh(new THREE.ConeGeometry(0.5, 3.2, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0x6cc4e6, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+const look = new THREE.Mesh(new THREE.ConeGeometry(0.5, 3.2, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xe8edf0, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
 look.rotation.x = Math.PI / 2; look.position.z = -1.7; headG.add(look);
-const ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64), new THREE.MeshBasicMaterial({ color: 0xf5a524, transparent: true, opacity: 0.5, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; me.add(ring);
-// the path walked: a flat amber ribbon, 0.6 m wide, along the GPS fixes
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64), new THREE.MeshBasicMaterial({ color: 0x5cb8e0, transparent: true, opacity: 0.5, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; me.add(ring);
+// the path walked: a flat blue ribbon, 0.6 m wide, along the GPS fixes
 const MAXP = 20000, trailPos = new Float32Array(MAXP * 2 * 3), trailIdx = new Uint32Array((MAXP - 1) * 6), trailGeo = new THREE.BufferGeometry();
 for (let i = 0; i < MAXP - 1; i++) trailIdx.set([2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2], i * 6);
 trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3)); trailGeo.setIndex(new THREE.BufferAttribute(trailIdx, 1)); trailGeo.setDrawRange(0, 0);
-const trail = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ color: 0xf5a524, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })); trail.frustumCulled = false; scene.add(trail);
+const trail = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ color: 0x5cb8e0, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })); trail.frustumCulled = false; scene.add(trail);
 function trailSet() { const n = Math.min(S.path.length, MAXP), P = (k) => S.path[S.path.length - n + k];
   for (let i = 0; i < n; i++) { const a = P(Math.max(0, i - 1)), b = P(Math.min(n - 1, i + 1)); let dx = b[0] - a[0], dz = -(b[1] - a[1]); const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     const p = P(i), x = p[0], z = -p[1]; trailPos.set([x - dz * 0.3, 0.03, z + dx * 0.3, x + dz * 0.3, 0.03, z - dx * 0.3], i * 6); }
@@ -157,7 +157,7 @@ setInterval(() => {
   $('tBaro').textContent = b ? f0(b.rise, 2) + ' m' : '-'; $('tBaroMore').textContent = b ? f0(b.kPa, 2) + ' kPa' : 'in the iPhone app only';
   $('tHand').textContent = hand ? (hand.looks ? Math.round((100 * hand.found) / hand.looks) + '%' : '0%') : '-'; $('tHandMore').textContent = hand ? 'seen; ' + hand.pinches + ' pinches' : '-';
   $('tRtt').textContent = S.rtt != null ? Math.round(S.rtt) + ' ms' : '-'; $('tRate').textContent = S.rate + ' readings a second';
-  chart($('cFps'), [[S.fps, '#6cc4e6', 1], [S.worst, '#f08466', 0.1]], 0, 70); chart($('cHeight'), [[S.gpsH, '#f5a524', 1], [S.baroH, '#6cc4e6', 1]]);
+  chart($('cFps'), [[S.fps, '#6cc4e6', 1], [S.worst, '#f08466', 0.1]], 0, 70); chart($('cHeight'), [[S.gpsH, '#e8edf0', 1], [S.baroH, '#6cc4e6', 1]]);
 }, 250);
 setInterval(() => { S.rate = S.rateN; S.rateN = 0; }, 1000);
 function chart(c, series, lo, hi) {

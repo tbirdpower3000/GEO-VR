@@ -8,11 +8,11 @@
 <meta name="theme-color" content="#0d1316" />
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
 <style>
-  /* The computer's page (0.6.5), in the app's look: basalt ground, slate cards, one amber button, glacier for live. */
+  /* The computer's page (0.6.6), in the app's look: basalt ground, slate cards, one glacier-blue button, green for live. */
   @font-face { font-family: 'Space Grotesk'; font-weight: 600; font-display: swap; src: url(assets/fonts/space-grotesk-latin-600-normal.woff2) format('woff2'); }
   @font-face { font-family: 'Space Grotesk'; font-weight: 700; font-display: swap; src: url(assets/fonts/space-grotesk-latin-700-normal.woff2) format('woff2'); }
   :root { --ground: #0d1316; --raised: #131b20; --card: #18222a; --line: #24313a; --text: #e8edf0; --soft: #c9d3d9; --muted: #a7b4bd; --faint: #8695a0;
-    --amber: #f5a524; --amber-ink: #1a1200; --glacier: #6cc4e6; --ember: #f08466; --head: 'Space Grotesk', system-ui, sans-serif; }
+    --amber: #5cb8e0; --amber-ink: #04121a; --glacier: #6cc4e6; --ember: #f08466; --head: 'Space Grotesk', system-ui, sans-serif; }
   * { box-sizing: border-box; }
   html, body { margin: 0; min-height: 100%; background: var(--ground); color: var(--text); font: 15px/1.5 system-ui, 'Segoe UI', -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
   button { font: inherit; color: inherit; border: 0; cursor: pointer; }
@@ -24,7 +24,7 @@
   .brand small { font: 500 14px system-ui, sans-serif; color: var(--muted); margin-left: 6px; }
   .chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--raised); color: var(--soft); font-size: 13px; }
   .chip::before { content: ''; width: 8px; height: 8px; border-radius: 4px; background: var(--faint); }
-  .chip.on::before { background: var(--glacier); } .chip.off::before { background: var(--ember); } .chip.wait::before { animation: pulse 1.2s ease-in-out infinite; }
+  .chip.on::before { background: #4fd08a; } .chip.off::before { background: var(--ember); } .chip.wait::before { animation: pulse 1.2s ease-in-out infinite; }
   .chip.rec::before { background: var(--ember); animation: pulse 1s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.3; } }
   main { display: grid; grid-template-columns: 330px 1fr; gap: 18px; padding: 18px 22px 26px; max-width: 1500px; margin: 0 auto; }
@@ -110,7 +110,7 @@
     </div>
     <div class="charts">
       <div class="chart"><div class="k"><span><i style="background: #6cc4e6"></i>pictures a second</span><span><i style="background: #f08466"></i>worst gap (ms, ÷10)</span></div><canvas id="cFps"></canvas></div>
-      <div class="chart"><div class="k"><span><i style="background: #f5a524"></i>GPS height (m)</span><span><i style="background: #6cc4e6"></i>barometer height (m)</span></div><canvas id="cHeight"></canvas></div>
+      <div class="chart"><div class="k"><span><i style="background: #e8edf0"></i>GPS height (m)</span><span><i style="background: #6cc4e6"></i>barometer height (m)</span></div><canvas id="cHeight"></canvas></div>
     </div>
     <div class="card" id="reportBox" hidden><div class="label">The phone's last report</div><pre id="report"></pre></div>
     <div id="log" aria-label="What happened" role="log"></div>
