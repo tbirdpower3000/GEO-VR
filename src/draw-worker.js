@@ -11,6 +11,8 @@ import { makeLooks } from './looks.js';
 const looks = makeLooks(THREE); /* (0.7.1: the looks, src/looks.js) */
 import { fitPlane, strikeDip, dipWords } from './dip.js';
 import { makeGridLod } from './lod.js';
+import { makeStanding } from './standing.js';
+let standing = null, peakCredit = false, peakCreditShown = false; /* (0.9.1: the compass band, peak names and ring labels, src/standing.js) */
 
 const D = Math.PI / 180;
 const raf = typeof self.requestAnimationFrame === 'function' ? (f) => self.requestAnimationFrame(f) : (f) => setTimeout(() => f(performance.now()), 16);
@@ -107,7 +109,8 @@ async function loadSite(k, keep) {
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k2 = j * M + i; pos[k2 * 3] = (i / (M - 1) - 0.5) * size; pos[k2 * 3 + 1] = tBaseY[k2] = heights[k2]; pos[k2 * 3 + 2] = (j / (M - 1) - 0.5) * size; }
   terrain.geometry.attributes.position.needsUpdate = true; terrain.geometry.computeBoundingSphere(); lodStep(true);
   buildMs = performance.now() - t0; if (k !== 'here') self.postMessage({ saveSite: k });
-  quakesClear(); if (frame) { const nw = frameLatLon(-size / 2, -size / 2), se = frameLatLon(size / 2, size / 2); self.postMessage({ quakeArea: { key: k, n: nw.lat, w: nw.lon, s: se.lat, e: se.lon } }); }
+  quakesClear(); if (frame) { const nw = frameLatLon(-size / 2, -size / 2), se = frameLatLon(size / 2, size / 2); self.postMessage({ quakeArea: { key: k, n: nw.lat, w: nw.lon, s: se.lat, e: se.lon } }); self.postMessage({ peakArea: { key: k, n: nw.lat, w: nw.lon, s: se.lat, e: se.lon } }); }
+  if (standing) standing.setSummits(standing.summits(heights, M, size, base)); /* (the ground's own high points until names come, if they do) */
   if (k === 'here') { standHere(); hint('Where you are', northKnown ? 'Lined up with north by the compass. Walk, and you move in it.' : 'No compass yet: north may be off. Walk, and you move in it.'); }
   else { following = false; setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there. Look down at your feet for other places.'); }
   creditNow(true);
@@ -132,7 +135,7 @@ async function restylePatch(p) { const sig = layerSig(), r = await tileJob({ ...
 async function restyle() { const my = ++restyling;
   try { if (siteKey) await loadSite(siteKey, true); for (const p of patches.slice()) { if (my !== restyling) return; await restylePatch(p); } creditNow(false); if (!anyLayer()) hint('Map layers', 'Back to the plain relief.'); }
   catch (e) { hint('Map layers', e.message); } }
-async function buildPatch(x, z) {
+async function buildPatch(x, z, quiet) {
   if (!frame || building) return; building = true; const t0 = performance.now(); note('building detail');
   try {
     const ll = frameLatLon(x, z), m = mercator(ll.lat, ll.lon, DETAIL_Z), x0 = Math.floor(m.x) - 1, y0 = Math.floor(m.y) - 1;
@@ -166,12 +169,21 @@ async function buildPatch(x, z) {
     coarseHeights(); quakeLayout(); if (mode === 'stand') setMode('stand', spot.x, spot.z);
     patchMs = performance.now() - t0; patchesBuilt++; patchErr = ''; patchSrc[src]++; patchLast = src; patchWhy = why;
     const km = Math.round(psize / 100) / 10, model = Math.round((psize / (PM - 1)) * 10) / 10, pic = Math.round((psize / N) * 10) / 10, secs = (patchMs / 1000).toFixed(1);
-    hint('Detail built', src === '3DEP' ? 'US lidar (3DEP): ' + km + ' km across, heights every ' + pic + ' m in the picture, ' + model + ' m in the model, in ' + secs + ' s'
+    if (quiet) hint('Sharper ground round you', src === '3DEP' ? 'US lidar heights, every ' + pic + ' m, ' + km + ' km across' : 'Heights every ' + model + ' m, ' + km + ' km across');
+    else hint('Detail built', src === '3DEP' ? 'US lidar (3DEP): ' + km + ' km across, heights every ' + pic + ' m in the picture, ' + model + ' m in the model, in ' + secs + ' s'
       : 'Standard detail' + (tilesOnly ? ' (US lidar switched off)' : why ? ' (US lidar not reachable here: ' + why + ')' : '') + ': ' + km + ' km across, one height every ' + model + ' m, in ' + secs + ' s'); creditNow(true);
     if (pp.sig !== layerSig() && patches.includes(pp)) restylePatch(pp).catch(() => {}); /* (a layer was switched while it was being built) */
-  } catch (e) { patchErr = e.message; hint('No detail', e.message); }
+  } catch (e) { patchErr = e.message; if (quiet) autoNext = performance.now() + 30000; /* (no signal: tried again in 30 s, without a word) */ else hint('No detail', e.message); }
   building = false;
 }
+// (0.9.1) detail by itself: standing at full size with no detail patch round you (you are in none, or near its edge), one
+// is built where you stand, at most every 4 s, without a pinch, so the ground at your feet is sharp when you arrive and
+// stays sharp as you walk. ?autodetail=0 leaves it to the pinch (the checks).
+let autoOn = true, autoNext = 0, autoBuilt = 0;
+function autoDetail(now) {
+  if (!autoOn || mode !== 'stand' || building || !frame || fadeAct || now < autoNext) return;
+  if (patches.some((p) => spot.x > p.x0 + p.size * 0.2 && spot.x < p.x0 + p.size * 0.8 && spot.z > p.z0 + p.size * 0.2 && spot.z < p.z0 + p.size * 0.8)) return;
+  autoNext = now + 4000; autoBuilt++; buildPatch(spot.x, spot.z, true); }
 
 // the height of the ground (metres above the lowest point) at x, z in the terrain's own metres; NaN off the edge
 function hAt(x, z) { if (!heights) return NaN;
@@ -213,7 +225,7 @@ function setMode(m, x, z) {
   if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * TABLE_EX, s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; /* (0.6.5: the fog is never taken away, only pushed out of reach: taking it away and back made every move between the table and full size rebuild the terrain's graphics-chip program, a 455 ms stall on the phone) */ scene.background.set(0x1b2430); }
   else if (m === 'model') { tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x1b2430); }
   else if (m === 'scan') { tableTop.visible = false; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x05080c); }
-  else { spot = { x, z }; const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; fog.near = 4000; fog.far = 40000; scene.background.set(0x9cc0e0); }
+  else { if (peakCredit && !peakCreditShown) { peakCreditShown = true; hintLater = ['Peak names', 'OpenStreetMap contributors (ODbL)']; } spot = { x, z }; looks.sunTurn(northYaw); looks.ringsAt(x, z); const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; fog.near = 4000; fog.far = 40000; scene.background.set(0x9cc0e0); }
   if (quakeEx !== (m === 'table' ? TABLE_EX : 1)) quakeLayout();
   if (was !== m) lodStep(true);
   world.updateMatrixWorld(true); setCam(); if (m === 'scan') looks.dome.visible = false; else looks.setMode(m === 'stand' ? 'stand' : 'table', cam.far, scene.background); /* (0.7.1: the look's sky, air and background; a scan keeps its dark room) */
@@ -824,7 +836,7 @@ function build() {
   menu.visible = false; scene.add(menu);
   scanMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }); scanG.visible = false; scene.add(scanG);
   fade = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); fade.renderOrder = 50; fade.position.z = -0.33; /* (inside both near planes: 0.05 m on the table, 0.3 m at full size) */ fade.visible = false; cam.add(fade);
-  makeHand(); lensBuild(); makeQuakes();
+  makeHand(); lensBuild(); makeQuakes(); standing = makeStanding(THREE, { scene, world, hAt });
 }
 
 // where the head is, from ARKit (see arBase above)
@@ -876,10 +888,10 @@ function draw(now) {
   if (listenMesh) listenMesh.visible = performance.now() < listenUntil;
   if (wxNext && ready && !fadeAct) { showWeather(wxNext); wxNext = null; } if (wxMesh) wxMesh.visible = performance.now() < wxUntil && !menuOn;
   padCardStep(performance.now()); placeHand(performance.now()); fadeStep(now);
-  if (mode === 'stand') lodStep(false); looks.follow(cam); renderer.info.reset(); if (lens.on) lensRender(); else plainRender(); chipCount();
+  if (mode === 'stand') { lodStep(false); autoDetail(performance.now()); } standing.update(cam, now, mode === 'stand' && !menuOn && ready, northYaw, spot); looks.follow(cam); renderer.info.reset(); if (lens.on) lensRender(); else plainRender(); chipCount();
   drawMs.push(performance.now() - t0); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now; eyesPace(pictures, late, now);
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), lod: { on: lodOn, tris: lodTris, full: (terrain ? (M - 1) * (M - 1) * 2 : 0) + patches.length * (PM - 1) * (PM - 1) * 2 }, eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed }, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: pinchRock }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, padCard: { on: !!(padMesh && padMesh.visible), shown: padShown }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), standing: standing ? standing.counts() : null, lod: { on: lodOn, tris: lodTris, full: (terrain ? (M - 1) * (M - 1) * 2 : 0) + patches.length * (PM - 1) * (PM - 1) * 2 }, eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed }, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { auto: autoOn, autoBuilt, built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: pinchRock }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, padCard: { on: !!(padMesh && padMesh.visible), shown: padShown }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -887,7 +899,7 @@ function draw(now) {
 self.onmessage = async (e) => { const m = e.data;
   try {
     if (m.layers && !ready) layerOn = { ...m.layers }; /* (before the first place is made, so it is draped from the start) */
-    if (m.canvas) { mono = !!m.mono; tilesOnly = m.detail === 'tiles'; lodOn = m.lod !== '0'; /* (0.9.0: ?lod=0 draws every point everywhere, to compare) */ if (mono) lens.on = false; W = m.w; H = m.h; dpr = m.dpr || 1; SITES = m.sites || {}; Object.assign(lens, m.lens || {});
+    if (m.canvas) { mono = !!m.mono; tilesOnly = m.detail === 'tiles'; lodOn = m.lod !== '0'; autoOn = m.autoDetail !== false; /* (0.9.0: ?lod=0 draws every point everywhere, to compare) */ if (mono) lens.on = false; W = m.w; H = m.h; dpr = m.dpr || 1; SITES = m.sites || {}; Object.assign(lens, m.lens || {});
       renderer = new THREE.WebGPURenderer({ canvas: m.canvas, antialias: false, forceWebGL: !!m.webgl, trackTimestamp: !!m.gputime }); gpuTime = !!m.gputime; eyes.fixed = m.eyes === 'full' || +m.eyes > 0; if (+m.eyes > 0) eyes.scale = Math.max(0.5, Math.min(1, +m.eyes)); /* (?eyes=0.7: held at that size, to measure) */ /* (0.8.7: ?gputime=1 times each picture on the graphics chip, where the browser allows) */
       renderer.onDeviceLost = (info) => self.postMessage({ error: 'The graphics chip was lost: ' + ((info && info.message) || '') });
       await renderer.init(); backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
@@ -926,6 +938,8 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.padCard) padWant = m.padCard; /* (0.8.4) */
     if (m.layers) { quakesOn = m.layers.quakes !== false; if (quakeGroup) quakeGroup.visible = quakesOn; if (!quakesOn) aimedQuake = null; }
     if (m.quakes) quakesSet(m.quakes);
+    if (m.peaks && m.peaks.key === siteKey && m.peaks.list && m.peaks.list.length && !peakCredit) peakCredit = true;
+    if (m.peaks && m.peaks.key === siteKey && frame && standing && m.peaks.list && m.peaks.list.length) standing.setPeaks(m.peaks.list, (lat, lon) => { const t = mercator(lat, lon, frame.z); return { x: ((t.x - frame.x0) / 3 - 0.5) * frame.size, z: ((t.y - frame.y0) / 3 - 0.5) * frame.size }; }); /* (0.9.1: named peaks, src/peaks.js on the page) */
     if (m.quakeLook != null) { const q = quakes[m.quakeLook]; if (q) { world.updateMatrixWorld(true); qv.set(q.x, m.quakeAt === 'focus' ? q.fy : q.gy, q.z).applyMatrix4(world.matrixWorld).sub(rayO.setFromMatrixPosition(cam.matrixWorld)); const l = qv.length();
       self.postMessage({ quakeLook: [Math.atan2(-qv.x, -qv.z) / D, Math.asin(qv.y / l) / D] }); } } /* (for the checks: which way to look to see one) */
     if (m.look) { looks.apply(m.look); if (scene) looks.setMode(looks.mode, cam.far, scene.background); }
@@ -947,7 +961,7 @@ let wantGo = false, pendingSite = null, mono = false, northFrom = '';
 async function warm() {
   const was = [menu.visible, marker.visible, fade.visible, fade.material.opacity, hintMesh ? hintMesh.visible : false];
   const dummy = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, -2, 0.1, -1, -2, 0, -0.9, -2]), 3)).setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3)), scanMat); scanG.add(dummy); const scanWas = scanG.visible; scanG.visible = true;
-  menu.visible = true; marker.visible = true; handJoints.visible = handBones.visible = true; fade.visible = true; fade.material.opacity = 0.01; if (hintMesh) hintMesh.visible = true; makeListen(); if (listenMesh) { listenMesh.position.set(cam.position.x, cam.position.y - 0.3, cam.position.z - 1.3); listenMesh.visible = true; } /* (0.8.1: the listening sign too) */
+  const bandWas = standing.band.visible; standing.band.visible = true; menu.visible = true; marker.visible = true; handJoints.visible = handBones.visible = true; fade.visible = true; fade.material.opacity = 0.01; if (hintMesh) hintMesh.visible = true; makeListen(); if (listenMesh) { listenMesh.position.set(cam.position.x, cam.position.y - 0.3, cam.position.z - 1.3); listenMesh.visible = true; } /* (0.8.1: the listening sign too) */
   const qn = [qRings.count, qLines.geometry.drawRange.count]; qRings.count = qDots.count = 1; qLines.geometry.setDrawRange(0, 2); qMark.visible = true; /* (the earthquake marks too, drawn once now, not the first time some come in) */
   if (!qRings.instanceColor) { qRings.setColorAt(0, qc.set(0xf5a524)); qDots.setColorAt(0, qc); }
   try { if (renderer.compileAsync) await renderer.compileAsync(scene, cam); } catch (e) {}
@@ -955,5 +969,5 @@ async function warm() {
   if (lens.on) lensRender(); else plainRender();
   qRings.count = qDots.count = qn[0]; qLines.geometry.setDrawRange(0, qn[1]); qMark.visible = false;
   for (const p of panels) { p.userData.draw(true); } if (lens.on) lensRender(); for (const p of panels) { p.userData.draw(false); p.userData.lit = false; }
-  [menu.visible, marker.visible, fade.visible, fade.material.opacity] = was; scanG.remove(dummy); dummy.geometry.dispose(); scanG.visible = scanWas; handJoints.visible = handBones.visible = false; if (hintMesh) hintMesh.visible = was[4]; if (listenMesh) listenMesh.visible = false;
+  [menu.visible, marker.visible, fade.visible, fade.material.opacity] = was; standing.band.visible = bandWas; scanG.remove(dummy); dummy.geometry.dispose(); scanG.visible = scanWas; handJoints.visible = handBones.visible = false; if (hintMesh) hintMesh.visible = was[4]; if (listenMesh) listenMesh.visible = false;
 }

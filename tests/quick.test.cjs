@@ -30,7 +30,7 @@ server.listen(0, async () => {
   await p.addInitScript(() => { try { localStorage.setItem('geoControlWith', 'hands'); } catch (e) {} }); /* (hands chosen outright, not only through ?fakehand=1) */
   const errs = []; p.on('pageerror', (e) => errs.push(e.message)); await nws(p, 'down');
   try {
-    await p.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&fakehand=1');
+    await p.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&fakehand=1');
     await p.waitForFunction(() => window.geoVR && window.geoVR.last(), null, { timeout: 30000 });
     await p.evaluate(() => window.geoVR.look(-10, -32)); await p.waitForTimeout(1500);
     let s = await p.evaluate(() => window.geoVR.last());
@@ -98,7 +98,7 @@ server.listen(0, async () => {
     if (process.env.THREE_DIR) await p2.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
     let tiles = 0; await p2.route(/elevation-tiles-prod\/terrarium\/12\//, (rt) => { tiles++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' } }); });
     await p2.addInitScript(() => { try { localStorage.setItem('geoSite', 'here'); } catch (e) {} }); await nws(p2, 'alert');
-    await p2.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&geo=46.2,-122.2,9000');
+    await p2.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&geo=46.2,-122.2,9000');
     await p2.waitForFunction(() => window.geoVR && window.geoVR.last() && /Where you are/.test(window.geoVR.last().site), null, { timeout: 30000 });
     await p2.waitForTimeout(1200); s = await p2.evaluate(() => window.geoVR.last());
     ok(tiles === 9, 'nine elevation tiles are fetched round the GPS position (' + tiles + ')');
@@ -169,7 +169,7 @@ server.listen(0, async () => {
             return { w, h, d: b64(d), imageW: 1920, imageH: 1440, fx, fy: fx, cx, cy, transform: [1, 0, 0, 0, 0, cP, sP, 0, 0, -sP, cP, 0, q[0], q[1], q[2], 1] }; }
           throw new Error('no such method: ' + m); } };
     });
-    await pa.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&fakehand=1&groundany=1');
+    await pa.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&fakehand=1&groundany=1');
     await pa.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().ar, null, { timeout: 30000 });
     await pa.waitForFunction(() => window.geoVR.last().mode === 'standing at full size', null, { timeout: 8000 }).catch(() => {});
     s = await pa.evaluate(() => window.geoVR.last());
@@ -241,7 +241,7 @@ server.listen(0, async () => {
     // location refused: the page says how to allow it
     const p3 = await b.newPage({ viewport: { width: 844, height: 390 } });
     await p3.addInitScript(() => { try { localStorage.setItem('geoSite', 'here'); } catch (e) {} navigator.geolocation.watchPosition = (ok, bad) => { setTimeout(() => bad({ code: 1, message: 'User denied Geolocation' }), 30); return 7; }; navigator.geolocation.clearWatch = () => {}; });
-    await p3.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1');
+    await p3.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1');
     await p3.waitForFunction(() => /Website Settings/.test(document.getElementById('msg').textContent), null, { timeout: 15000 }).catch(() => {});
     ok(/Website Settings/.test(await p3.evaluate(() => document.getElementById('msg').textContent)), 'location refused: the page says how to allow it');
     const look = await p3.evaluate(() => ({ cards: document.querySelectorAll('#places .place').length, title: document.getElementById('problemTitle').textContent, acts: document.querySelectorAll('#problemActs button').length }));
@@ -250,7 +250,7 @@ server.listen(0, async () => {
     const p4 = await b.newPage({ viewport: { width: 844, height: 390 } }); p4.on('pageerror', (e) => errs.push(e.message));
     if (process.env.THREE_DIR) await p4.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
     await p4.addInitScript(() => { window.__pad = { id: 'Xbox Wireless Controller (test)', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), vibrationActuator: { playEffect: (t, o) => { (window.__rumbles = window.__rumbles || []).push([t, o.strongMagnitude, o.weakMagnitude]); return Promise.resolve('complete'); } } }; navigator.getGamepads = () => [window.__pad]; try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoControls', JSON.stringify({ rest: true, restGround: false, tilt: true, voice: false, touch: true })); } catch (e) {} });
-    await nws(p4, 'outside'); await p4.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&mono=1');
+    await nws(p4, 'outside'); await p4.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1');
     await p4.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
     // waits are for the state, not a fixed time: GitHub's machines draw only about 10 pictures a second
     const until = (f, ms) => p4.waitForFunction(f, null, { timeout: ms || 10000 }).catch(() => {});
@@ -330,7 +330,7 @@ server.listen(0, async () => {
     await p5.route(/macrostrat\.org\/api\//, (rt) => { rockAsks++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'macrostrat-unit.json'), contentType: 'application/json', headers: cors }); });
     await p5.route(/elevation-tiles-prod\/terrarium\/15\//, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: cors }));
     await p5.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoLayers', JSON.stringify({ geology: true, quakes: true })); } catch (e) {} });
-    await p5.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&mono=1');
+    await p5.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1');
     await p5.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
     await p5.evaluate(() => window.geoVR.look(0, -32)); await p5.waitForTimeout(1500); s = await p5.evaluate(() => window.geoVR.last());
     ok(s.geology && s.geology.on && s.geology.tiles.asked >= 36 && s.geology.tiles.got === s.geology.tiles.asked && gtiles === s.geology.tiles.asked, 'geology on: the place is draped with map tiles (' + JSON.stringify(s.geology && s.geology.tiles) + ', ' + gtiles + ' fetched)');
@@ -359,6 +359,25 @@ server.listen(0, async () => {
     const rep5 = await p5.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Geology: on, \d+ of \d+ map tiles drawn; [1-9]\d* rocks named/.test(rep5) && /Detail on demand[^\n]*\n(Quakes:[^\n]*\n)?Geology:/.test(rep5), 'the report has the Geology line after the Detail line (' + (/Geology: [^\n]*/.exec(rep5) || [''])[0] + ')');
     ok(errs.length === 0, 'nothing threw with the geology layer' + (errs.length ? ': ' + errs.join('; ') : ''));
+    // (0.9.1) the standing view: photos on by default (nothing saved), detail built by itself on arrival, the compass band,
+    // the bundled peak names, and the report's line
+    { const pa = await b.newPage({ viewport: { width: 844, height: 390 } }); pa.on('pageerror', (e) => errs.push(e.message));
+      if (process.env.THREE_DIR) await pa.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+      await pa.route(/basemap\.nationalmap\.gov\//, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'photo-tile.jpg'), contentType: 'image/jpeg', headers: cors }));
+      await pa.route(/elevation\.nationalmap\.gov\/arcgis/, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', '3dep-tile.tif'), contentType: 'image/tiff', headers: cors }));
+      await pa.route(/overpass-api\.de\//, (rt) => rt.abort()); await nws(pa, 'down');
+      await pa.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.removeItem('geoLayers'); localStorage.setItem('geoControlWith', 'pad'); } catch (e) {} });
+      await pa.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&mono=1');
+      await pa.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
+      await pa.evaluate(() => window.geoVR.look(0, -36)); await pa.waitForTimeout(1200); await pa.evaluate(() => window.geoVR.tap());
+      await pa.waitForFunction(() => { const l = window.geoVR.last(); return l.mode === 'standing at full size' && l.detail.built >= 1; }, null, { timeout: 25000 }).catch(() => {});
+      await pa.evaluate(() => window.geoVR.look(0, -2)); await pa.waitForTimeout(2500); s = await pa.evaluate(() => window.geoVR.last());
+      ok(s.imagery && s.imagery.on && s.imagery.tiles.got > 0, 'aerial photos are on by default when nothing is saved (' + JSON.stringify(s.imagery && s.imagery.tiles) + ')');
+      ok(s.mode === 'standing at full size' && s.detail.autoBuilt >= 1 && s.detail.built >= 1 && !s.detail.err, 'standing, detail is built by itself where you arrive (' + s.detail.autoBuilt + ' by itself, ' + s.detail.built + ' built)');
+      ok(s.standing && s.standing.named >= 5 && s.standing.shown >= 1, 'the bundled place\'s peaks are named, and some are in sight (' + JSON.stringify(s.standing) + ')');
+      const repSt = await pa.evaluate(() => window.geoVR.report());
+      ok(/Standing view: compass band and distance rings; \d+ peak names \(bundled with the app\), \d+ in sight/.test(repSt) && /of them by themselves on arrival/.test(repSt), 'the report has the Standing view line and counts detail built by itself (' + (/Standing view: [^\n]*/.exec(repSt) || [''])[0] + ')');
+      await pa.close(); }
     // (0.7.6) the aerial photo layer, with a made-up photo tile (tests/fixtures/photo-tile.jpg; make-photo.py makes it)
     const pPh = await b.newPage({ viewport: { width: 844, height: 390 } }); pPh.on('pageerror', (e) => errs.push(e.message));
     if (process.env.THREE_DIR) await pPh.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
@@ -367,7 +386,7 @@ server.listen(0, async () => {
     await pPh.route(/tiles\.macrostrat\.org\//, (rt) => { gt6++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'geology-tile.png'), contentType: 'image/png', headers: cors }); });
     await pPh.route(/elevation-tiles-prod\/terrarium\/15\//, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: cors }));
     await pPh.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoLayers', JSON.stringify({ imagery: true, quakes: true })); } catch (e) {} });
-    await pPh.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&mono=1');
+    await pPh.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1');
     await pPh.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
     await pPh.evaluate(() => window.geoVR.look(0, -32)); await pPh.waitForTimeout(1500); s = await pPh.evaluate(() => window.geoVR.last());
     ok(s.imagery && s.imagery.on && s.imagery.tiles.asked >= 36 && s.imagery.tiles.got === s.imagery.tiles.asked && ptiles === s.imagery.tiles.asked && badOrder === 0 && !s.geology.on, 'aerial photos on: the place is draped with photo tiles (' + JSON.stringify(s.imagery && s.imagery.tiles) + ', ' + ptiles + ' fetched, zoom/row/column order)');
@@ -395,7 +414,7 @@ server.listen(0, async () => {
     const ctx5 = await b.newContext({ viewport: { width: 844, height: 390 } }), pQ = await ctx5.newPage(); pQ.on('pageerror', (e) => errs.push(e.message));
     if (process.env.THREE_DIR) await ctx5.route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
     await routeQuakes(pQ); await pQ.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); } catch (e) {} });
-    await pQ.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1');
+    await pQ.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1');
     await pQ.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().quakes && window.geoVR.last().quakes.n > 0, null, { timeout: 30000 }).catch(() => {});
     s = await pQ.evaluate(() => window.geoVR.last());
     const qd = await pQ.evaluate(() => window.geoVR.quakes());
@@ -417,7 +436,7 @@ server.listen(0, async () => {
     // no signal: the saved copy is shown, with its age
     const p6 = await ctx5.newPage(); p6.on('pageerror', (e) => errs.push(e.message));
     await p6.route(/earthquake\.usgs\.gov/, (rt) => rt.abort()); await p6.addInitScript(() => { try { localStorage.setItem('geoLayers', JSON.stringify({ quakes: true })); } catch (e) {} });
-    await p6.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1');
+    await p6.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1');
     await p6.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().quakes && window.geoVR.last().quakes.n > 0, null, { timeout: 30000 }).catch(() => {});
     const rep6 = await p6.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Quakes: 3 in the place[^\n]*from the saved copy/.test(rep6), 'with no signal the saved earthquakes are shown (' + ((/Quakes: [^\n]*/.exec(rep6) || [''])[0]).slice(-60) + ')');
@@ -498,7 +517,7 @@ server.listen(0, async () => {
     await p7.evaluate(() => { localStorage.setItem('geoSite', 'here'); }); await p7.goto(base); await p7.waitForSelector('#openSettings'); await p7.click('#openSettings'); await p7.waitForSelector('#offWarn:not([hidden])');
     ok(/needs your location first/.test(await p7.textContent('#offWarn')), 'Where I am with no fix says it needs your location first');
     const p9 = await cx.newPage(); p9.on('pageerror', (e) => errs.push(e.message)); await p9.addInitScript(() => { try { localStorage.setItem('geoIntro', '1'); } catch (e) {} Object.defineProperty(window, 'caches', { value: undefined }); });
-    await p9.goto('http://localhost:' + port + '/index.html?nosw=1&webgl=1&mono=1'); await p9.click('#openSettings'); await p9.waitForSelector('#offOld:not([hidden])');
+    await p9.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&webgl=1&mono=1'); await p9.click('#openSettings'); await p9.waitForSelector('#offOld:not([hidden])');
     ok(/newer browser/.test(await p9.textContent('#offOld')) && await p9.evaluate(() => document.getElementById('offMain').hidden), 'a browser with no Cache Storage is told offline saving needs a newer one');
     ok(errs.length === 0, 'nothing threw with offline packs' + (errs.length ? ': ' + errs.join('; ') : ''));
     // (0.7.9) send to a computer: the phone and pc.html in two tabs, linked by a code (notes swapped between the tabs, not a relay)
