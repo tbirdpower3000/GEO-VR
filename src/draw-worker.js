@@ -119,6 +119,18 @@ async function loadSite(k, keep) {
 // ground laid over the place. Under a patch the coarse ground is let down out of sight. Up to three patches are kept.
 const PM = 257, DETAIL_Z = 15, SINK = 400; let patchIdx = null, patchUv = null, patches = [], pinchBuilds = false, building = false, patchMs = 0, patchesBuilt = 0, patchErr = '', tilesOnly = false, patchSrc = { '3DEP': 0, tiles: 0 }, patchWhy = '', patchLast = '';
 function clearPatches() { for (const p of patches) { world.remove(p.mesh); p.mesh.geometry.dispose(); p.tex.dispose(); p.mesh.material.dispose(); } patches = []; }
+// (0.8.18, memory) a patch's picture is sent to the graphics chip at once, and the page's own copy of it (up to 9 MB a
+// patch with photos on) is let go: three.js reads it again only if the picture is marked changed, and a patch's picture
+// never is (a layer switch makes a new one). The place's own picture keeps its copy: it is refilled for each place.
+function gpuOnly(tex) { try { renderer.initTexture(tex); const im = tex.image; tex.image = { width: im.width, height: im.height, data: null }; } catch (e) {} return tex; }
+// (0.8.18) what is held, worked out from the sizes (a guess at the bytes, not read from the phone): the map pictures (with
+// their smaller copies for distance, a third more), the shapes, the LiDAR scan and the eyes' pictures, in MB
+function memNow() { const MB = 1048576, pic = (t) => (t && t.image ? t.image.width * t.image.height * 4 * 4 / 3 : 0), grid = (m) => m * m * 20 + (m - 1) * (m - 1) * 24;
+  let eyes = 0; for (const e of (lens.eyes || [])) if (e.rt) eyes += e.rt.width * e.rt.height * (4 + 4) * Math.max(1, e.rt.samples || 0) + (e.rt.samples ? e.rt.width * e.rt.height * 4 : 0);
+  const inf = renderer && renderer.info && renderer.info.memory;
+  return { map: Math.round((pic(terrainTex) + patches.reduce((a, p) => a + pic(p.tex), 0)) / MB), shapes: Math.round((grid(M) + patches.length * grid(PM)) / MB), scan: Math.round((scanPts * 24 + scanTris * 12) / MB * 10) / 10,
+    eyes: Math.round(eyes / MB), pictures: inf ? inf.textures : 0, geometries: inf ? inf.geometries : 0, patches: patches.length }; }
+setInterval(() => { if (renderer) self.postMessage({ mem: memNow() }); }, 1000); /* (0.8.18: the Memory figures, once a second, as a message of their own) */
 function coarseHeights() { if (!terrain) return; const pos = terrain.geometry.attributes.position.array;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k2 = j * M + i, x = (i / (M - 1) - 0.5) * size, z = (j / (M - 1) - 0.5) * size, edge = (size / (M - 1)) * 1.01;
     const under = patches.some((p) => x > p.x0 + edge && x < p.x0 + p.size - edge && z > p.z0 + edge && z < p.z0 + p.size - edge); pos[k2 * 3 + 1] = heights[k2] - (under ? SINK : 0); }
@@ -126,7 +138,7 @@ function coarseHeights() { if (!terrain) return; const pos = terrain.geometry.at
 // a patch's picture again, after a layer was switched (its heights and place stay)
 async function restylePatch(p) { const sig = layerSig(), r = await tileJob({ ...p.job, drape: drapeOf(p.fr, DETAIL_Z + 1) }); drapeCount(r); if (!patches.includes(p)) return; p.sig = sig;
   const t2 = new THREE.DataTexture(r.img, r.N, r.N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) t2[k2] = terrainTex[k2]; t2.needsUpdate = true;
-  p.mesh.material.map = t2; p.mesh.material.needsUpdate = true; p.tex.dispose(); p.tex = t2; }
+  gpuOnly(t2); p.mesh.material.map = t2; p.mesh.material.needsUpdate = true; p.tex.dispose(); p.tex = t2; }
 // the layers changed: the place's picture, then each patch's, one after another (so the tile thread is never flooded)
 async function restyle() { const my = ++restyling;
   try { if (siteKey) await loadSite(siteKey, true); for (const p of patches.slice()) { if (my !== restyling) return; await restylePatch(p); } creditNow(false); if (!anyLayer()) hint('Map layers', 'Back to the plain relief.'); }
@@ -157,7 +169,7 @@ async function buildPatch(x, z) {
     const geo2 = new THREE.BufferGeometry(), pos = new Float32Array(PM * PM * 3);
     for (let j = 0; j < PM; j++) for (let i = 0; i < PM; i++) { const k2 = j * PM + i; pos[k2 * 3] = pxs + (i / (PM - 1)) * psize; pos[k2 * 3 + 1] = ph[k2]; pos[k2 * 3 + 2] = pzs + (j / (PM - 1)) * psize; }
     geo2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo2.setAttribute('uv', patchUv.clone()); geo2.setIndex(patchIdx.clone()); /* (copies: a patch's buffers are freed with it) */ geo2.computeBoundingSphere();
-    const tex = new THREE.DataTexture(r.img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) tex[k2] = terrainTex[k2]; tex.needsUpdate = true;
+    const tex = new THREE.DataTexture(r.img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) tex[k2] = terrainTex[k2]; tex.needsUpdate = true; gpuOnly(tex);
     const mesh = new THREE.Mesh(geo2, looks.terrainMaterial(tex)); mesh.frustumCulled = false;
     try { if (renderer.compileAsync) await renderer.compileAsync(mesh, cam, scene); } catch (e) {} /* (its graphics-chip program made before it is shown, not in the middle of a picture) */
     world.add(mesh);
