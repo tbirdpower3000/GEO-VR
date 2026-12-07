@@ -32,3 +32,6 @@ Decided along the way:
   the nine zoom-15 elevation tiles round that spot (about 2.5 to 3.5 km across, one height every 5 m or so in the
   tiles, built as a grid every 10 to 14 m) and lays them over the place; the coarse ground under it is let down out of
   sight. Up to three patches are kept. Measured by: time from the pinch to the finished patch, in the report.
+- Step 4: phone reports are logged in REPORTS.md, a row for each. A demo film for showing people on a screen is made by
+  `node scripts/demo-video.cjs` (one picture, `?mono=1`, a made-up head, in a desktop browser: what the viewer shows, not
+  how it feels in one). The high, flat ground no longer shows as snow: grey-white only above 2700 m.

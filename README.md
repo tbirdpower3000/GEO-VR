@@ -27,6 +27,9 @@ real north by the compass. Walk, and you move in it.
 **Step 3 (version 0.4.0)** builds detail on demand: at your feet, pick "Pinch: moves you" to turn it to "Pinch: builds
 detail". Then look at an area and pinch, and finer elevation for that patch is fetched and built in place.
 
+To show it on a screen without a viewer, add `?mono=1` to the address for one picture, and drag to look round.
+`node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
+
 At full size the ground close by is soft: the elevation tiles have one point every 40 metres or so, and every 10 to 14
 metres inside a detail patch.
 
