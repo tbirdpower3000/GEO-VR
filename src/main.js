@@ -19,7 +19,7 @@ const CTL = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoC
 const CTL_IDS = { rest: 'cRest', restGround: 'cRestGround', tilt: 'cTilt', voice: 'cVoice', touch: 'cTouch', pad: 'cPad' };
 for (const [k, id] of Object.entries(CTL_IDS)) { $(id).checked = CTL[k]; $(id).onchange = () => { CTL[k] = $(id).checked; try { localStorage.setItem('geoControls', JSON.stringify(CTL)); } catch (e) {} if (worker) worker.postMessage({ ctl: { ...CTL } }); }; }
 
-// (0.7.3) the map layers, each switched on or off in Settings and kept for next time (one saved object, geoLayers,
+// (0.7.4) the map layers, each switched on or off in Settings and kept for next time (one saved object, geoLayers,
 // shared with the other layers); the view's thread is told at once
 const LAYERS = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} return { ...v, quakes: v.quakes !== false }; })();
 $('lQuakes').checked = LAYERS.quakes;
@@ -197,7 +197,7 @@ function drawStart() {
   scanStartW(); /* (in the iPhone app: the LiDAR scan's thread) */
 }
 
-// (0.7.3) the earthquakes in the place in view (src/quakes.js): asked for when a place is built, again every 10 minutes
+// (0.7.4) the earthquakes in the place in view (src/quakes.js): asked for when a place is built, again every 10 minutes
 // while the viewer runs, and handed to the view's thread to draw. With no signal, the saved copy is shown.
 let quakeArea = null, quakeLast = null, quakeBusy = false, quakeIv = 0;
 async function quakesAsk() { if (!LAYERS.quakes || !quakeArea || quakeBusy) return; const a = quakeArea; quakeBusy = true;

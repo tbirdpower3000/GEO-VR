@@ -238,7 +238,7 @@ function settle(dt) {
 let fog = null;
 function setCam() { const close = mode !== 'stand', near = close ? 0.05 : 0.3, far = close ? 60 : 3 * size; if (cam.near !== near || cam.far !== far) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); lens.key = ''; } }
 
-// ---------- (0.7.3) earthquakes ----------
+// ---------- (0.7.4) earthquakes ----------
 // The page asks USGS for the earthquakes inside the place (src/quakes.js) and sends them here. Each is drawn where it
 // started: a ring on the ground above it (the epicentre), a dot at its true depth below (the focus, or hypocentre), and
 // a line between them. The dots and lines are drawn through the ground, as if it were glass. Size goes with magnitude

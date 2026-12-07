@@ -66,7 +66,7 @@ covers the US only. The report gets a Weather line with only the number and kind
 the reading is (no station, no area name, no position). Checked in a desktop browser only, with the weather service made
 up by the check.
 
-**Version 0.7.3** adds an earthquake layer, switched on or off under Settings, Map layers. The earthquakes of the
+**Version 0.7.4** adds an earthquake layer, switched on or off under Settings, Map layers. The earthquakes of the
 last 30 days inside the place in view, magnitude 1.5 and up, come from the US Geological Survey's earthquake catalogue
 (public domain, free, no key). Each is drawn where it started: a ring on the ground above it (the epicentre), a dot at
 its true depth below (the focus), seen through the ground, and a line between them. Size goes with magnitude; colour
