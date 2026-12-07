@@ -82,7 +82,7 @@ function colourise(hN, N, cell) {
     for (let q = 1; q < S.length; q++) if (t <= S[q][0]) { const a = S[q - 1], b = S[q], f = (t - a[0]) / (b[0] - a[0]); return [0, 1, 2].map((n) => a[1][n] + (b[1][n] - a[1][n]) * f); } return S[S.length - 1][1]; };
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k2 = j * N + i, hx = hN[j * N + Math.min(N - 1, i + 1)] - hN[j * N + Math.max(0, i - 1)], hz = hN[Math.min(N - 1, j + 1) * N + i] - hN[Math.max(0, j - 1) * N + i];
     const nx = -hx / (2 * cell), nz = -hz / (2 * cell), nl = Math.hypot(nx, 1, nz), lit = Math.max(0, (nx * sun[0] + sun[1] + nz * sun[2]) / nl), sh = 0.38 + 0.75 * lit;
-    const col = band((hN[k2] - lo) / Math.max(1, hi - lo)); img[k2 * 4] = Math.min(255, col[0] * sh); img[k2 * 4 + 1] = Math.min(255, col[1] * sh); img[k2 * 4 + 2] = Math.min(255, col[2] * sh); img[k2 * 4 + 3] = 255; }
+    const col = band(Math.min((hN[k2] - lo) / Math.max(1, hi - lo), hN[k2] > 2700 ? 1 : 0.8)); /* (grey-white only above 2700 m: the Grand Canyon's high rim is not snow) */ img[k2 * 4] = Math.min(255, col[0] * sh); img[k2 * 4 + 1] = Math.min(255, col[1] * sh); img[k2 * 4 + 2] = Math.min(255, col[2] * sh); img[k2 * 4 + 3] = 255; }
   return img;
 }
 
@@ -316,6 +316,7 @@ function lensRender() {
   renderer.setRenderTarget(null); renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); renderer.render(lensScene, lensCam);
 }
 function plainRender() { // each eye's plain view, side by side, when the lens fitting is switched off
+  if (mono) { if (cam.aspect !== W / H) { cam.aspect = W / H; cam.fov = 70; cam.updateProjectionMatrix(); } renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); renderer.render(scene, cam); return; } /* (?mono=1: one picture, for showing on a screen) */
   cam.updateMatrixWorld(); stereo.update(cam); renderer.setScissorTest(true);
   [[stereo.cameraL, 0], [stereo.cameraR, W / 2]].forEach(([c, x]) => { renderer.setScissor(x, 0, W / 2, H); renderer.setViewport(x, 0, W / 2, H); renderer.render(scene, c); });
   renderer.setScissorTest(false);
@@ -367,7 +368,7 @@ function draw(now) {
 
 self.onmessage = async (e) => { const m = e.data;
   try {
-    if (m.canvas) { W = m.w; H = m.h; dpr = m.dpr || 1; SITES = m.sites || {}; Object.assign(lens, m.lens || {});
+    if (m.canvas) { mono = !!m.mono; if (mono) lens.on = false; W = m.w; H = m.h; dpr = m.dpr || 1; SITES = m.sites || {}; Object.assign(lens, m.lens || {});
       renderer = new THREE.WebGPURenderer({ canvas: m.canvas, antialias: false, forceWebGL: !!m.webgl });
       renderer.onDeviceLost = (info) => self.postMessage({ error: 'The graphics chip was lost: ' + ((info && info.message) || '') });
       await renderer.init(); backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
@@ -382,14 +383,14 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.north != null) { northTarget = m.north; northAcc = m.northAcc; if (!northKnown) { northKnown = true; } }
     if (m.cam) { if (m.cam.w && m.cam.h) picAspect = Math.min(m.cam.w, m.cam.h) / Math.max(m.cam.w, m.cam.h); if (m.cam.across) camAcross = m.cam.across; }
     if (m.size && m.size.rot != null) rot = m.size.rot;
-    if (m.lens) { Object.assign(lens, m.lens); lens.key = ''; }
+    if (m.lens) { Object.assign(lens, m.lens); if (mono) lens.on = false; lens.key = ''; }
     if (m.head) head.fromArray(m.head);
     if (m.tap) pick();
     if (m.stop) going = false;
     if (m.handPort) m.handPort.onmessage = (ev) => { const h = ev.data; if (h.hand) { handSeen = performance.now(); pinch = !!h.pinch; handPtsIn = h.hand; } else pinch = false; };
   } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
 };
-let wantGo = false, pendingSite = null;
+let wantGo = false, pendingSite = null, mono = false;
 // Before Start, everything that can show is drawn once, out of sight of the person (the start page covers the screen):
 // the places at your feet, the words ahead, the marker and the blink. Their graphics-chip programs are made now, not
 // the first time each shows (on the phone, 7 Dec 2026, one picture came 399 ms late).
