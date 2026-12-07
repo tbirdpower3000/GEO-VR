@@ -1,101 +1,152 @@
-// The start page's look and feel (0.5.0, reviewed 0.5.1): the place cards, the settings sheet, the three first-run steps, and the box
-// that says what went wrong and what to do. src/main.js still owns the work; this file only watches what it writes
-// (the hidden place list, the message, the hand finder's note) and shows it, so the two can change apart.
+// The start page's look and feel (0.6.5): the places (one large picture for the chosen one), a sheet with each place's
+// facts, the settings list, the three first-run steps, the dock with Start, and the banner that says what went wrong
+// and what to do. src/main.js still owns the work; this file only watches what it writes (the hidden place list, the
+// message, the hand finder's note, the report) and shows it, so the two can change apart.
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const AUTO = Q.get('auto') === '1';
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
-const svg = (body, size = 40, stroke = '#6cc4e6') => '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="' + stroke + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
 const inApp = !!(window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'ios');
-const GPS_ICON = svg('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/>');
+// one icon set, Lucide (ISC licence), drawn at a 1.75 stroke
+const ICON = {
+  locate: 'M12 2v3M12 19v3M2 12h3M19 12h3M12 5a7 7 0 1 0 0 14a7 7 0 0 0 0-14ZM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5Z',
+  chev: 'm9 18 6-6-6-6', check: 'M5 12.5l4.5 4.5L19 7.5',
+  ruler: 'M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6-2.6a2.4 2.4 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2',
+  low: 'M19 21H5M12 3v14M6 11l6 6 6-6', high: 'M5 3h14M12 21V7M18 13l-6-6-6 6', mountain: 'm8 3 4 8 5-5 5 15H2L8 3Z',
+  timer: 'M10 2h4M12 14l3-3M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z', gauge: 'm12 14 4-4M3.3 19a10 10 0 1 1 17.4 0',
+};
+const icon = (name, size = 20, cls = '') => '<svg class="i ' + cls + '" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" aria-hidden="true"' + (name === 'check' ? ' style="stroke-width: 2.5"' : '') + '><path d="' + ICON[name] + '"/></svg>';
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const txt = (tag, cls, t) => { const e = el(tag, cls); e.textContent = t; return e; };
+const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
-// ---------- the place cards, made from the hidden list main.js fills ----------
+// ---------- the places: the chosen one large, Where I am, then the rest ----------
 let SITES = {};
 fetch('demo/sites/sites.json').then((r) => r.json()).then((s) => { SITES = s; cards(); }).catch(() => {});
+const nameOf = (k) => { const s = SITES[k], o = [...$('site').options].find((x) => x.value === k), [n, r] = ((s && s.name) || (o && o.textContent) || k).split(','); return { name: n.trim(), region: r ? r.trim() : '' }; };
+const pick = (k) => { const sel = $('site'); if (sel.value !== k) { sel.value = k; sel.dispatchEvent(new Event('change')); } clearProblem(); cards(); };
+// (0.6.5) each place is a tile as on VR Portal's home: its relief picture as the sign, its name beneath, in its own colour
+const HUE = { 'st-helens': 18, 'grand-canyon': 6, yosemite: 140, here: 198 };
 function cards() {
   const sel = $('site'), box = $('places'); if (!sel.options.length) return;
+  const v = sel.value, keys = [...sel.options].map((o) => o.value);
   box.textContent = '';
-  for (const o of sel.options) {
-    const s = SITES[o.value], b = document.createElement('button'); b.className = 'place'; b.type = 'button'; b.dataset.key = o.value;
-    const pic = document.createElement('span'); pic.className = 'pic';
-    const t = document.createElement('span'); t.className = 'txt'; const name = document.createElement('b'), sub = document.createElement('small');
-    if (o.value === 'here') { pic.classList.add('gps'); pic.innerHTML = GPS_ICON; name.textContent = 'Where I am'; sub.textContent = 'Uses your location'; }
-    else { pic.style.backgroundImage = 'url(assets/places/' + encodeURIComponent(o.value) + '.jpg)'; const [n, r] = (s ? s.name : o.textContent).split(','); name.textContent = n.trim();
-      sub.textContent = (r ? r.trim() : '') + (s && s.sizeM ? (r ? ' · ' : '') + Math.round(s.sizeM / 1000) + ' km' : ''); }
-    t.append(name, sub); b.append(pic, t);
-    b.onclick = () => { sel.value = o.value; sel.dispatchEvent(new Event('change')); mark(); clearProblem(); };
-    box.appendChild(b);
+  { const bk = v === 'here' ? keys.find((x) => x !== 'here') : v; if (bk) $('backdrop').style.backgroundImage = 'url(assets/places/' + encodeURIComponent(bk) + '.jpg)'; } /* (the glass shows the chosen place through it) */
+  for (const k of keys) {
+    const n = k === 'here' ? { name: 'Where I am' } : nameOf(k), b = el('button', 'place vt'); b.type = 'button'; b.dataset.key = k; b.style.setProperty('--h', HUE[k] != null ? HUE[k] : 200);
+    b.setAttribute('aria-pressed', k === v ? 'true' : 'false'); b.innerHTML = '<span class="tick" aria-hidden="true">' + icon('check', 14) + '</span>';
+    const plate = el('span', 'plate'); if (k === 'here') plate.innerHTML = icon('locate', 30); else { plate.classList.add('pic'); plate.style.backgroundImage = 'url(assets/places/' + encodeURIComponent(k) + '.jpg)'; }
+    b.append(plate, txt('span', 'name', n.name));
+    if (k !== 'here') b.setAttribute('aria-label', n.name + (k === v ? ', selected' : '') + '. Show its facts');
+    b.onclick = () => { pick(k); if (k !== 'here') detail(k); }; box.appendChild(b);
   }
-  mark();
+  // the chosen place in one line under the tiles
+  const s = SITES[v]; let line = $('chosen'); if (!line) { line = el('p', 'fn'); line.id = 'chosen'; box.after(line); }
+  line.textContent = v === 'here' ? 'Where I am: the ground around you, from the GPS when you start.' : nameOf(v).name + (s ? ' · ' + Math.round(s.sizeM / 1000) + ' km across · ' + fmt(s.max - s.min) + ' m relief' : '');
 }
-function mark() { const v = $('site').value; for (const b of $('places').children) b.setAttribute('aria-pressed', b.dataset.key === v ? 'true' : 'false'); }
 new MutationObserver(cards).observe($('site'), { childList: true });
-// (while the list loads: four quiet cards in place of a blank space)
-if (!$('site').options.length) for (let i = 0; i < 4; i++) { const g = document.createElement('div'); g.className = 'place ghost'; g.setAttribute('aria-hidden', 'true'); $('places').appendChild(g); }
+// (while the list loads: the shapes of what is coming, with a slow shine across them)
+if (!$('site').options.length) { $('places').append(el('div', 'place ghost'), el('div', 'place ghost'), el('div', 'place ghost'), el('div', 'place ghost')); [...$('places').children].forEach((g) => g.setAttribute('aria-hidden', 'true')); }
 
-// ---------- the problem box: main.js writes its message into #msg; this gives it a title and a way on ----------
+// ---------- a place's facts, in a sheet ----------
+function detail(k) {
+  const s = SITES[k]; if (!s) return; const n = nameOf(k);
+  $('dPic').style.backgroundImage = 'url(assets/places/' + encodeURIComponent(k) + '.jpg)'; $('dPic').setAttribute('aria-label', 'Relief picture of ' + n.name);
+  $('dTitle').textContent = n.name; $('dRegion').textContent = n.region;
+  const facts = [['ruler', 'Size', (s.sizeM / 1000).toFixed(1) + ' km across'], ['low', 'Lowest point', fmt(s.min) + ' m'], ['high', 'Highest point', fmt(s.max) + ' m'], ['mountain', 'Relief', fmt(s.max - s.min) + ' m']];
+  $('dStats').innerHTML = facts.map(([i, l, v]) => '<div>' + icon(i) + '<dt>' + l + '</dt><dd>' + v + '</dd></div>').join('');
+  sheet('detail', true);
+}
+$('closeDetail').onclick = () => sheet('detail', false);
+$('dGo').onclick = () => { sheet('detail', false, true); $('go').click(); }; /* (in the same tap, so the phone still lets Start ask for motion and the camera) */
+
+// ---------- the problem banner: main.js writes its message into #msg; this gives it a title, one line, and a way on ----------
 function clearProblem() { if ($('msg').textContent) $('msg').textContent = ''; }
+const firstPlace = () => [...$('site').options].find((o) => o.value !== 'here');
 function onMsg() {
-  const m = $('msg').textContent.trim(), box = $('problem'), acts = $('problemActs'); box.hidden = !m; acts.textContent = ''; if (!/^Finding where you are/.test(m)) startReady();
-  $('problemBody').hidden = true; $('problemMore').hidden = true; $('msg').classList.remove('folded'); if (!m) return;
-  let title = 'Something needs a look', pickPlace = false;
-  if (/^Finding where you are|^Starting ARKit/.test(m)) title = 'One moment';
-  else if (/^ARKit did not start/.test(m)) title = 'ARKit did not start';
-  else if (/scan|note was not saved/i.test(m)) title = 'Saved scans';
-  else if (/Website Settings|tap GEO-VR, then Location/.test(m)) { title = 'Location is off'; pickPlace = true; $('problemBody').textContent = 'GEO-VR needs your location for Where I am.'; $('problemBody').hidden = false;
-    $('msg').classList.add('folded'); $('problemSteps').textContent = m; $('problemMore').hidden = false; $('problemMore').open = false; } /* (the steps fold away behind "How to turn it on") */
-  else if (/GPS gave no position/.test(m)) { title = 'No GPS position yet'; pickPlace = true; }
-  else if (/motion sensor/i.test(m)) title = 'Motion is needed';
-  else if (/places has not loaded|places could not load/.test(m)) title = 'The places did not load';
-  else if (/OffscreenCanvas/.test(m)) title = 'This browser is too old';
-  else if (/view stopped|lost|device/i.test(m)) title = 'The view stopped';
-  $('problemTitle').textContent = title; requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
-  box.querySelector('svg').style.display = title === 'One moment' ? 'none' : '';
-  const act = (label, fn, go) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (go) b.className = 'go'; b.onclick = fn; acts.appendChild(b); };
+  const m = $('msg').textContent.trim(), box = $('problem'), acts = $('problemActs'); acts.textContent = '';
+  const finding = /^Finding where you are/.test(m); status(); if (!finding) startReady();
+  box.hidden = !m || finding; $('problemBody').hidden = true; $('problemMore').hidden = true; $('msg').classList.remove('folded'); if (!m || finding) return;
+  let title = 'Something needs a look', body = '', steps = '', more = 'How to turn it on', usePlace = false;
+  const act = (label, fn, filled) => { const b = el('button', filled ? 'btn2' : 'link'); b.type = 'button'; b.textContent = label; b.onclick = fn; acts.appendChild(b); };
+  if (/^Starting ARKit/.test(m)) { title = 'One moment'; body = 'Starting ARKit.'; }
+  else if (/^ARKit did not start/.test(m)) { title = 'ARKit did not start'; body = 'Using the motion sensor and the web camera instead.'; steps = m; more = 'What happened'; }
+  else if (/scan|note was not saved/i.test(m)) { title = 'Saved scans'; body = m; }
+  else if (/Website Settings|tap GEO-VR, then Location/.test(m)) { title = 'Location is off'; body = 'Where I am needs your location.'; steps = m; usePlace = true; }
+  else if (/GPS gave no position/.test(m)) { title = 'No GPS position yet'; body = 'Step outside or wait a moment.'; usePlace = true; }
+  else if (/motion sensor/i.test(m)) { title = 'Motion is off'; body = 'The view follows your head with the motion sensor.'; steps = m; more = 'What to do'; }
+  else if (/places has not loaded|places could not load/.test(m)) { title = 'Places did not load'; body = 'Check the connection.'; }
+  else if (/OffscreenCanvas/.test(m)) { title = 'This browser is too old'; body = 'GEO-VR needs iOS 17 or later, or a current Chrome.'; }
+  else if (/view stopped|lost|device/i.test(m)) { title = 'The view stopped'; body = 'The phone ended the 3D view. Your place is still selected.'; }
+  $('problemTitle').textContent = title;
+  if (body) { $('problemBody').textContent = body; $('problemBody').hidden = false; $('msg').classList.add('folded'); }
+  if (steps) { $('problemSteps').textContent = steps; $('problemMore').querySelector('summary').textContent = more; $('problemMore').hidden = false; $('problemMore').open = false; }
   if (/tap GEO-VR, then Location/.test(m) && inApp) act('Open Settings', () => { location.href = 'app-settings:'; }, true); /* (iOS's own link to this app's page in Settings) */
-  if (pickPlace) { const first = [...$('site').options].find((o) => o.value !== 'here');
-    if (first) act('Pick ' + first.textContent.split(',')[0] + ' instead', () => { $('site').value = first.value; $('site').dispatchEvent(new Event('change')); mark(); clearProblem(); }, false); }
-  if (/places has not loaded|places could not load|view stopped/.test(m)) act('Try again', () => location.reload(), true);
+  const f = firstPlace(); if (usePlace && f) act('Use ' + nameOf(f.value).name, () => pick(f.value), !acts.children.length);
+  if (/GPS gave no position|motion sensor|view stopped/i.test(m)) act(/motion/i.test(m) ? 'Allow motion' : /view stopped/.test(m) ? 'Start again' : 'Try again', () => $('go').click(), !acts.children.length);
+  if (/places has not loaded|places could not load/.test(m)) act('Try again', () => location.reload(), true);
 }
 new MutationObserver(onMsg).observe($('msg'), { childList: true, characterData: true, subtree: true });
 
-// ---------- the chips: hand pinch and lenses ----------
-function onHand() { const c = $('handNote'), t = c.textContent; c.className = 'chip ' + (/ready/i.test(t) && !/Getting/.test(t) ? 'on' : /^Getting/.test(t) ? 'wait' : 'idle'); } /* (pinch off is a normal state, not a fault: grey, not ember) */
-new MutationObserver(onHand).observe($('handNote'), { childList: true, characterData: true, subtree: true });
-function onLens() { const on = $('lensOn').checked; $('lensChip').className = 'chip ' + (on ? 'on' : 'idle'); $('lensChip').textContent = on ? 'Cardboard lenses' : 'Lenses off'; }
-$('lensOn').addEventListener('change', onLens); setTimeout(onLens, 0);
+// ---------- the dock's status line: hand pinch and lenses, or that it is finding you ----------
+function status() {
+  const st = $('status'), t = $('handNote').textContent, finding = /^Finding where you are/.test($('msg').textContent);
+  st.className = 'status ' + (finding ? 'find' : /ready/i.test(t) && !/Getting/.test(t) ? 'on' : /^Getting/.test(t) ? 'wait' : 'idle'); /* (pinch off is a normal state, not a fault: grey, not ember) */
+  let f = $('findNote'); if (!f) { f = txt('span', '', 'Finding where you are'); f.id = 'findNote'; st.appendChild(f); }
+  f.hidden = !finding; st.children[1].hidden = finding;
+  const short = st.classList.contains('on') || st.classList.contains('wait'); $('lensSep').hidden = $('lensChip').hidden = !short; /* (a long note about the hand stands alone, so it is not cut short) */
+}
+new MutationObserver(status).observe($('handNote'), { childList: true, characterData: true, subtree: true });
+function onLens() { const on = $('lensOn').checked; $('lensChip').textContent = on ? 'Cardboard lenses' : 'Lenses off'; }
+$('lensOn').addEventListener('change', onLens); setTimeout(() => { onLens(); status(); }, 0);
+// (the page keeps clear of the dock, whatever is in it)
+new ResizeObserver(() => document.documentElement.style.setProperty('--dockH', ($('dock').offsetHeight + 20) + 'px')).observe($('dock'));
+// (the top bar turns to frosted glass once the page scrolls)
+$('panel').addEventListener('scroll', () => $('topbar').classList.toggle('scrolled', $('panel').scrollTop > 8), { passive: true });
 
-// ---------- the settings sheet ----------
+// ---------- sheets ----------
 // a sheet is a dialog: focus goes into it, stays in it, Escape closes it, and focus goes back where it was
 let opener = null, openSheet = null;
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
-const sheet = (id, on) => { const el = $(id); if (on === !el.hidden) return; el.hidden = !on; $('panel').inert = on;
-  if (on) { opener = document.activeElement; openSheet = el; el.querySelector('.sheet').focus({ preventScroll: true }); } /* (the sheet itself takes focus, so no button looks pressed when it opens) */
-  else { openSheet = null; if (opener && opener.focus) opener.focus({ preventScroll: true }); opener = null; } };
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, summary, [tabindex]:not([tabindex="-1"])';
+function sheet(id, on, quick) {
+  const e = $(id); if (on === !e.hidden && !e.classList.contains('leaving')) return;
+  if (on) { e.classList.remove('leaving'); e.hidden = false; $('panel').inert = true; opener = document.activeElement; openSheet = e; e.querySelector('.sheet').focus({ preventScroll: true }); return; } /* (the sheet itself takes focus, so no button looks pressed when it opens) */
+  openSheet = null; $('panel').inert = false;
+  const done = () => { e.hidden = true; e.classList.remove('leaving'); };
+  if (quick) done(); else { e.classList.add('leaving'); setTimeout(() => { if (e.classList.contains('leaving')) done(); }, 240); }
+  const back = opener && opener.isConnected ? opener : $('places').querySelector('[aria-pressed="true"]'); if (back && back.focus) back.focus({ preventScroll: true }); opener = null;
+}
 document.addEventListener('keydown', (e) => { if (!openSheet) return;
   if (e.key === 'Escape') { e.preventDefault(); if (openSheet.id === 'intro') introDone(); else sheet(openSheet.id, false); return; }
   if (e.key === 'Tab') { const f = [...openSheet.querySelectorAll(FOCUSABLE)].filter((x) => x.offsetParent !== null); if (!f.length) return;
     const first = f[0], last = f[f.length - 1]; if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } } });
+for (const id of ['settings', 'detail']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) sheet(id, false); });
+// (a sheet can be pulled down to close: past 120 px, or a quick flick)
+for (const id of ['settings', 'detail']) { const sh = $(id).querySelector('.sheet'); let y0 = null, t0 = 0, dy = 0;
+  sh.addEventListener('touchstart', (e) => { y0 = sh.scrollTop <= 0 ? e.touches[0].clientY : null; t0 = performance.now(); dy = 0; }, { passive: true });
+  sh.addEventListener('touchmove', (e) => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transform = dy ? 'translateY(' + dy + 'px)' : ''; sh.style.transition = 'none'; }, { passive: true });
+  sh.addEventListener('touchend', () => { if (y0 == null) return; const flick = dy > 40 && dy / (performance.now() - t0) > 0.6; sh.style.transition = 'transform 0.35s cubic-bezier(.32,.72,0,1)'; sh.style.transform = '';
+    if (dy > 120 || flick) sheet(id, false); y0 = null; }); }
 $('openSettings').onclick = () => { $('ver2').textContent = $('ver').textContent.replace(/^Version /, ''); sheet('settings', true); };
 $('closeSettings').onclick = () => sheet('settings', false);
-$('settings').addEventListener('click', (e) => { if (e.target === $('settings')) sheet('settings', false); });
-$('introAgain').onclick = (e) => { e.preventDefault(); sheet('settings', false); intro(0); };
+$('introAgain').onclick = (e) => { e.preventDefault(); sheet('settings', false, true); intro(0); };
+// (the slider's filled part)
+const fillPct = () => { const r = $('lensSize'); r.style.setProperty('--fillPct', ((r.value - r.min) / (r.max - r.min)) * 100 + '%'); };
+$('lensSize').addEventListener('input', fillPct); setTimeout(fillPct, 0);
 
 // ---------- the first-run steps: three short ones, shown once ----------
-const VIEWER_ART = '<svg width="220" height="140" viewBox="0 0 280 190" aria-hidden="true"><path d="M40 80 h200 a16 16 0 0 1 16 16 v62 a16 16 0 0 1 -16 16 h-60 l-16 -22 h-48 l-16 22 h-60 a16 16 0 0 1 -16 -16 v-62 a16 16 0 0 1 16 -16 z" fill="#3a2f22" stroke="#8c6a3e" stroke-width="2"/><rect x="62" y="24" width="156" height="64" rx="10" fill="#0d1316" stroke="#c9d3d9" stroke-width="2.5"/><rect x="70" y="31" width="68" height="50" rx="4" fill="#2b3a33"/><rect x="142" y="31" width="68" height="50" rx="4" fill="#2b3a33"/><path d="M76 70 l14 -16 l10 8 l14 -18 l18 26 z" fill="#b0926a"/><path d="M148 70 l14 -16 l10 8 l14 -18 l18 26 z" fill="#b0926a"/><path d="M140 6 v12 m-6 -6 l6 6 l6 -6" stroke="#f5a524" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-// (all three drawn the same way: flat shapes on slate, one amber accent)
-const ASK_ART = '<svg width="220" height="150" viewBox="0 0 280 190" aria-hidden="true"><rect x="96" y="14" width="88" height="164" rx="16" fill="#0d1316" stroke="#c9d3d9" stroke-width="2.5"/><rect x="126" y="24" width="28" height="6" rx="3" fill="#2c3a44"/>'
-  + [52, 92, 132].map((y, i) => '<rect x="106" y="' + y + '" width="68" height="30" rx="8" fill="#18222a"/><circle cx="121" cy="' + (y + 15) + '" r="7" fill="none" stroke="#6cc4e6" stroke-width="2"/><rect x="134" y="' + (y + 11) + '" width="30" height="8" rx="4" fill="#4e5c66"/>').join('')
-  + '<circle cx="196" cy="58" r="16" fill="#f5a524"/><path d="M188 58l6 6 10-11" stroke="#1a1200" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const PINCH_ART = '<svg width="220" height="150" viewBox="0 0 280 190" aria-hidden="true"><path d="M30 150 C 70 110, 100 120, 130 96 S 200 60, 250 110 L 250 170 L 30 170 Z" fill="#3a2f22"/><path d="M30 150 C 70 110, 100 120, 130 96 S 200 60, 250 110" fill="none" stroke="#b0926a" stroke-width="2.5"/>'
-  + '<circle cx="140" cy="62" r="17" fill="none" stroke="#e8edf0" stroke-width="3.5"/><circle cx="140" cy="62" r="3" fill="#e8edf0"/><path d="M140 79 v14" stroke="#f5a524" stroke-width="2" stroke-dasharray="3 4"/><ellipse cx="140" cy="98" rx="12" ry="4" fill="none" stroke="#f5a524" stroke-width="2.5"/>'
-  + '<path d="M200 150 c -6 -14 -2 -30 8 -36 l 8 -4 c 6 -3 12 2 10 8 l -6 12 M 210 112 l -14 -18 c -3 -4 2 -9 6 -6 l 18 16" fill="none" stroke="#6cc4e6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="198" cy="92" r="4" fill="#f5a524"/></svg>';
+const VIEWER_ART = '<svg width="220" height="150" viewBox="0 0 280 190" aria-hidden="true"><path d="M40 80 h200 a16 16 0 0 1 16 16 v62 a16 16 0 0 1 -16 16 h-60 l-16 -22 h-48 l-16 22 h-60 a16 16 0 0 1 -16 -16 v-62 a16 16 0 0 1 16 -16 z" fill="#2a3842" stroke="#5d6b75" stroke-width="2"/><rect x="62" y="24" width="156" height="64" rx="10" fill="#0d1316" stroke="#c9d3d9" stroke-width="2.5"/><rect x="70" y="31" width="68" height="50" rx="4" fill="#2b3a33"/><rect x="142" y="31" width="68" height="50" rx="4" fill="#2b3a33"/><path d="M76 70 l14 -16 l10 8 l14 -18 l18 26 z" fill="#b0926a"/><path d="M148 70 l14 -16 l10 8 l14 -18 l18 26 z" fill="#b0926a"/><path d="M140 6 v12 m-6 -6 l6 6 l6 -6" stroke="#5cb8e0" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// (all three drawn the same way: flat shapes on slate, one blue accent)
+const ASK_ART = '<svg width="220" height="160" viewBox="0 0 280 190" aria-hidden="true"><rect x="96" y="14" width="88" height="164" rx="16" fill="#0d1316" stroke="#c9d3d9" stroke-width="2.5"/><rect x="126" y="24" width="28" height="6" rx="3" fill="#2c3a44"/>'
+  + [52, 92, 132].map((y) => '<rect x="106" y="' + y + '" width="68" height="30" rx="8" fill="#18222a"/><circle cx="121" cy="' + (y + 15) + '" r="7" fill="none" stroke="#a7b4bd" stroke-width="2"/><rect x="134" y="' + (y + 11) + '" width="30" height="8" rx="4" fill="#4e5c66"/>').join('')
+  + '<circle cx="196" cy="58" r="16" fill="#5cb8e0"/><path d="M188 58l6 6 10-11" stroke="#04141c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const PINCH_ART = '<svg width="220" height="160" viewBox="0 0 280 190" aria-hidden="true"><path d="M30 150 C 70 110, 100 120, 130 96 S 200 60, 250 110 L 250 170 L 30 170 Z" fill="#3a2f22"/><path d="M30 150 C 70 110, 100 120, 130 96 S 200 60, 250 110" fill="none" stroke="#b0926a" stroke-width="2.5"/>'
+  + '<circle cx="140" cy="62" r="17" fill="none" stroke="#e8edf0" stroke-width="3.5"/><circle cx="140" cy="62" r="3" fill="#e8edf0"/><path d="M140 79 v14" stroke="#5cb8e0" stroke-width="2" stroke-dasharray="3 4"/><ellipse cx="140" cy="98" rx="12" ry="4" fill="none" stroke="#5cb8e0" stroke-width="2.5"/>'
+  + '<path d="M200 150 c -6 -14 -2 -30 8 -36 l 8 -4 c 6 -3 12 2 10 8 l -6 12 M 210 112 l -14 -18 c -3 -4 2 -9 6 -6 l 18 16" fill="none" stroke="#c9d3d9" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="198" cy="92" r="4" fill="#5cb8e0"/></svg>';
 const STEPS = [
-  { short: 'Allow motion, camera and location', title: 'The phone will ask to use three things', text: 'Motion, so the view follows your head. The camera, so it sees your hand. Location, for Where I am. Choose Allow for each.',
-    art: ASK_ART },
-  { short: 'Slide it into the viewer', title: 'Slide it into the viewer', text: 'Screen towards your eyes. The picture turns itself the right way up.', art: VIEWER_ART },
-  { short: 'Look at a spot and pinch', title: 'Look, then pinch', text: 'Put the ring on a spot and pinch to stand there, or press the viewer\'s button. Look down at your feet for the places.',
-    art: PINCH_ART },
+  { title: 'Allow three things', text: 'Motion, so the view follows your head. Camera, so it sees your hand. Location, for Where I am.', art: ASK_ART },
+  { title: 'Slide the phone into the viewer', text: 'Screen towards your eyes. The picture turns itself the right way up.', art: VIEWER_ART },
+  { title: 'Look, then pinch', text: 'Put the ring on a spot and pinch to stand there, or press the viewer\'s button. Look down for places and tools.', art: PINCH_ART },
 ];
 let step = 0;
 function intro(n) {
@@ -103,7 +154,7 @@ function intro(n) {
   $('introTitle').textContent = s.title; $('introDots').setAttribute('aria-label', 'Step ' + (n + 1) + ' of ' + STEPS.length); $('introText').textContent = s.text; $('introArt').innerHTML = s.art;
   [...$('introDots').children].forEach((d, i) => { d.className = i === n ? 'now' : i < n ? 'done' : ''; });
   $('introBack').hidden = n === 0;
-  $('introNext').textContent = n === STEPS.length - 1 ? 'Got it' : 'Next';
+  $('introNext').textContent = n === STEPS.length - 1 ? 'Done' : 'Continue';
 }
 function introDone() { sheet('intro', false); store.set('geoIntro', '1'); }
 $('introNext').onclick = () => (step < STEPS.length - 1 ? intro(step + 1) : introDone());
@@ -112,9 +163,13 @@ $('introBack').onclick = () => { if (step > 0) intro(step - 1); };
 $('howTo').onclick = () => intro(0);
 if (!AUTO && !store.get('geoIntro')) intro(0);
 
-// ---------- after a run: one line, with the full report folded away ----------
+// ---------- after a run: the place, how long, how smooth; the full report folded away ----------
 new MutationObserver(() => { if ($('out').hidden) return; const t = $('txt').value, secs = (t.match(/, (\d+) s\n/) || [])[1], fps = (t.match(/Pictures a second: ([\d.]+)/) || [])[1];
-  $('outSum').textContent = (secs ? secs + ' s' : '') + (fps ? ', ' + fps + ' pictures a second' : ''); startReady(); }).observe($('out'), { attributes: true, attributeFilter: ['hidden'] });
+  $('outPlace').textContent = $('site').value === 'here' ? 'Where I am' : nameOf($('site').value).name;
+  $('outSum').textContent = [secs ? secs + ' s' : '', fps ? Math.round(fps) + ' pictures a second' : ''].filter(Boolean).join(' · ');
+  const st = [[ICON.timer, 'Time', secs ? secs + ' s' : ''], [ICON.gauge, 'Speed', fps ? Math.round(fps) + ' /s' : '']].filter((x) => x[2]);
+  $('outStats').innerHTML = st.map(([d, l, v]) => '<div><svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg><dt>' + l + '</dt><dd>' + v + '</dd></div>').join(''); $('outStats').hidden = !st.length;
+  startReady(); }).observe($('out'), { attributes: true, attributeFilter: ['hidden'] });
 
 // ---------- Start: says it is starting, and cannot be pressed twice ----------
 let startTimer = 0;

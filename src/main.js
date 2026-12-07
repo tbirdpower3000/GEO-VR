@@ -130,16 +130,16 @@ async function showScans() {
   if (!scansHere() || !(ar.avail && ar.avail.lidar)) return; let list = [];
   try { list = await listScans(); } catch (e) { $('scanList').textContent = 'The saved scans could not be read: ' + ((e && e.message) || e); $('scans').hidden = false; return; }
   $('scans').hidden = false; const box = $('scanList'); box.className = ''; box.textContent = '';
-  if (!list.length) { box.className = 'hint'; box.textContent = 'None yet. In the viewer, look down at your feet and pick Scan with LiDAR; a pinch ends the scan and keeps it here.'; return; }
+  if (!list.length) { box.className = 'fn'; box.textContent = 'None yet. In the viewer, look down at your feet and pick Scan with LiDAR; a pinch ends the scan and keeps it here.'; return; }
   for (const f of list) {
-    const d = document.createElement('div'); d.className = 'scan'; d.dataset.name = f.name;
+    const d = document.createElement('div'); d.className = 'scan glass'; d.dataset.name = f.name;
     const h = document.createElement('div'); h.className = 'scanHead';
     const when = new Date(f.time), sz = f.size ? f.size.map((v) => v.toFixed(1)).join(' x ') + ' m' : '', g = f.gps;
     h.textContent = when.toLocaleString() + (sz ? ' · ' + sz : '') + (f.points ? ' · ' + f.points + ' points' : '') + (g ? ' · ' + g.lat.toFixed(5) + ', ' + g.lon.toFixed(5) + ' (to ' + Math.round(g.acc) + ' m)' : ' · no GPS position');
     const ms = f.measures || [], dipsEl = document.createElement('div'); dipsEl.className = 'hint dips'; dipsEl.textContent = ms.map((x) => x.words + (x.rough ? ' (rough)' : '')).join(' · '); dipsEl.hidden = !ms.length; /* (strike and dip, step 2) */
     const note = document.createElement('textarea'); note.className = 'note'; note.placeholder = 'A note: what it is, the rock, the layer...'; note.value = f.note || '';
     note.onchange = () => setNote(f, note.value).catch((e) => { $('msg').textContent = 'The note was not saved: ' + e.message; });
-    const bt = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; };
+    const bt = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; b.className = 'btn2' + (cls ? ' ' + cls : ''); b.onclick = fn; return b; };
     const acts = document.createElement('div'); acts.className = 'acts';
     acts.append(bt('View on the table', () => { viewName = f.name; start(); }), bt('Share', () => shareScan(f.name).catch((e) => { $('msg').textContent = e.message; })),
       bt('Delete', () => { if (confirm('Delete this scan for good?')) removeScan(f.name).then(showScans).catch((e) => { $('msg').textContent = e.message; }); }, 'del'));
