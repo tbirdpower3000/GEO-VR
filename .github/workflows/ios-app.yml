@@ -12,8 +12,10 @@ on:
     paths: ['app/**', 'src/**', 'wasm/**', 'demo/**', 'index.html', '.github/workflows/ios-app.yml']
   workflow_dispatch:
 
+# Read only by default: the build (which runs npm and the page copy, also for pull requests) cannot change the
+# repository. Only the release job below, which runs on main alone, may write, and it runs no npm or build step.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ios-app-${{ github.ref }}
@@ -73,15 +75,26 @@ jobs:
           path: app/GEO-VR.ipa
           retention-days: 30
 
-      - name: Put it on the iphone-app release (main only)
-        if: github.ref == 'refs/heads/main'
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GEO-VR-ipa
+      - name: Put it on the iphone-app release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           NOTE="Unsigned iPhone app, built from main at ${GITHUB_SHA::7}. Install it with Sideloadly or AltStore and a free Apple ID: see app/README.md."
           if gh release view iphone-app >/dev/null 2>&1; then
-            gh release upload iphone-app app/GEO-VR.ipa --clobber
+            gh release upload iphone-app GEO-VR.ipa --clobber
             gh release edit iphone-app --notes "$NOTE"
           else
-            gh release create iphone-app app/GEO-VR.ipa --prerelease --title "GEO-VR iPhone app" --notes "$NOTE"
+            gh release create iphone-app GEO-VR.ipa --prerelease --title "GEO-VR iPhone app" --notes "$NOTE"
           fi

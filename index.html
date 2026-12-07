@@ -347,6 +347,7 @@
       <div><b id="problemTitle"></b><p id="problemBody" hidden></p><p id="msg"></p><details id="problemMore" hidden><summary>How to turn it on</summary><p id="problemSteps"></p></details><div class="acts" id="problemActs"></div></div>
     </div>
     <div class="status wait" id="status" role="status" aria-live="polite"><i class="dot"></i><span><span id="handNote">Getting hand pinch ready</span><span id="lensSep"> · </span><span id="lensChip">Cardboard lenses</span></span></div>
+    <div class="status wait" id="linkChip" hidden role="status" aria-live="polite"><i class="dot"></i><span>Looking for computer</span></div>
     <button class="primary" id="go">
       <svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="3"/><circle cx="8" cy="12.5" r="2"/><circle cx="16" cy="12.5" r="2"/></svg>
       <span>Start in the viewer</span>
@@ -414,11 +415,20 @@
       <details class="more2 glassrow"><summary class="item"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01"/></svg></span><span class="body"><span>What each one does</span><svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="transition: transform 0.2s"><path d="m9 18 6-6-6-6"/></svg></span></summary>
         <div class="cmds"><p>Rest to pick: hold the ring on a panel for 1 second. Rest on ground: hold for 1.5 seconds to go there. Tilt to turn: tip your head to turn the model.</p><p>Hand moves: a short pinch picks as the fingers open; pinch, hold and move turns the table side to side and zooms it up and down; an open hand held still goes back to the table.</p><p>Voice: "go there", "zoom in", "zoom out", "turn left", "show table", "more detail", "where am I", or a place's name.</p><p>Xbox controller over Bluetooth: left stick walks, right stick turns, A picks, B back to the table, X detail, Y where I am, triggers zoom.</p><p>Touch, on a plain screen: a stick to walk, two fingers to zoom and turn. On a computer: drag to look, click or Space to pick, arrows or W A S D to walk, + and - to zoom, Q and E to turn.</p></div></details>
     </div>
+    <div class="sect" id="linkBox">
+      <div class="label">Send to a computer</div>
+      <div class="glassrow">
+        <label class="item" for="linkCode"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM8 20h8M12 16v4"/></svg></span><span class="body"><span>Computer's code<small id="linkState" role="status" aria-live="polite">Not linked</small></span></span></label>
+        <div style="display: flex; gap: 8px; padding: 0 16px 14px"><input id="linkCode" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC234" aria-label="The computer's code" style="flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid var(--sep-strong); background: rgba(0, 0, 0, 0.25); color: var(--t1); font: 600 19px var(--head, inherit); letter-spacing: 4px; text-transform: uppercase; padding: 0 12px" /><button class="btn2" id="linkGo">Link</button></div>
+      </div>
+      <div class="note">Optional. Open pc.html on the computer (Computer page, below), type its code here, and the computer shows your head, position and figures live and can record them. Same Wi-Fi; it goes straight to your computer, scrambled. GEO-VR works the same without it.</div>
+    </div>
     <div class="sect">
       <div class="label">About</div>
       <div class="tiles three">
         <a class="vt" style="--h: 198" href="#" id="introAgain"><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg></span><span class="name">First steps</span></a>
         <a class="vt" style="--h: 25" href="demo/"><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg></span><span class="name">Terrain demo</span></a>
+        <a class="vt" style="--h: 160" href="pc.html"><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM8 20h8M12 16v4"/></svg></span><span class="name">Computer page</span></a>
         <a class="vt" style="--h: 215" href="https://github.com/tbirdpower3000/GEO-VR"><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></span><span class="name">Source</span></a>
       </div>
       <div class="note">Version <span id="ver2" class="num"></span></div>

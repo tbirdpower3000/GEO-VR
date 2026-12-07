@@ -36,7 +36,8 @@ async function finish(geo) {
     vs = { groundOffMap: Math.round(m0 * 100) / 100, bumps: b, note: 'rock? and plant? are guesses from shape and colour' };
     if (toDraw) toDraw.postMessage({ features: b.map((f) => { const x = f.at[0] + mesh.centre[0], y = f.at[1] + mesh.centre[1], z = f.at[2] + mesh.centre[2]; return { ...f, at: [c * x + s * z, y, -s * x + c * z] }; }) }); }
   try { mesh = await decimate(mesh); } catch (e) { mesh.why = 'not simplified: ' + ((e && e.message) || e); }
-  const info = scanInfo(mesh, geo); if (mesh.why) info.simplified = mesh.why; if (vs) info.vsMap = vs; const glb = toGlb(mesh, info);
+  const info = scanInfo(mesh, geo); if (mesh.why) info.simplified = mesh.why; if (vs) info.vsMap = vs;
+  const { gps, ...shared } = info; const glb = toGlb(mesh, shared); /* (the .glb is what Share sends: the GPS position stays in the .json beside it, on the phone) */
   self.postMessage({ file: { info, glb } }, [glb.buffer]);
 }
 // (LiDAR step 3) the LiDAR's distances (ARKit's depth map, 256 by 192) made into points round you, as offsets from the
