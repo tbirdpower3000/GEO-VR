@@ -2,6 +2,11 @@
 // picture in the tile thread. To add another (an aerial photo, say) add one more entry here: its address, the closest
 // zoom its tiles go to, how it is laid on ('over' = on top, 'multiply' = darkens) and how strongly, and its credit.
 export const LAYERS = {
+  // (0.9.0) photos come first so geology can be laid over them. mode 'photo' = drawn solid, then the relief's shading is
+  // laid on lightly (shade) so the hills still read. ArcGIS tile addresses go zoom/row/column. maxZ 16 is a guess that has
+  // not been checked against the service; it is only a setting.
+  imagery: { name: 'Aerial photos', url: (z, x, y) => 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/' + z + '/' + y + '/' + x, maxZ: 16, mode: 'photo', alpha: 1, shade: 0.35,
+    credit: 'Photos: USDA, USGS The National Map' },
   // maxZ 14 is a guess that has not been checked against Macrostrat's own tiles; it is only a setting
   geology: { name: 'Geology', url: (z, x, y) => 'https://tiles.macrostrat.org/carto/' + z + '/' + x + '/' + y + '.png', maxZ: 14, mode: 'over', alpha: 0.6,
     credit: 'Geology: Macrostrat (CC BY 4.0) and the maps it draws on' },
@@ -22,6 +27,6 @@ export function drapePlan(L, frame, zWant) {
 }
 // the drape a job carries, for every layer that is on: [{ tiles, S, mode, alpha }]
 export function drapeFor(on, frame, zWant) {
-  const out = []; for (const [id, L] of Object.entries(LAYERS)) if (on[id]) { const p = drapePlan(L, frame, zWant); out.push({ id, tiles: p.tiles, S: p.S, mode: L.mode, alpha: L.alpha }); }
+  const out = []; for (const [id, L] of Object.entries(LAYERS)) if (on[id]) { const p = drapePlan(L, frame, zWant); out.push({ id, tiles: p.tiles, S: p.S, mode: L.mode, alpha: L.alpha, shade: L.shade || 0 }); }
   return out;
 }

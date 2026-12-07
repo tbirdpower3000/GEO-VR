@@ -152,6 +152,29 @@ server.listen(0, async () => {
     const rep5 = await p5.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Geology: on, \d+ of \d+ map tiles drawn; [1-9]\d* rocks named/.test(rep5) && /Detail on demand[^\n]*\nGeology:/.test(rep5), 'the report has the Geology line after the Detail line (' + (/Geology: [^\n]*/.exec(rep5) || [''])[0] + ')');
     ok(errs.length === 0, 'nothing threw with the geology layer' + (errs.length ? ': ' + errs.join('; ') : ''));
+    // (0.9.0) the aerial photo layer, with a made-up photo tile (tests/fixtures/photo-tile.jpg; make-photo.py makes it)
+    const p6 = await b.newPage({ viewport: { width: 844, height: 390 } }); p6.on('pageerror', (e) => errs.push(e.message));
+    if (process.env.THREE_DIR) await p6.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    let ptiles = 0, gt6 = 0, badOrder = 0;
+    await p6.route(/basemap\.nationalmap\.gov\//, (rt) => { ptiles++; if (!/\/tile\/\d+\/\d+\/\d+$/.test(rt.request().url())) badOrder++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'photo-tile.jpg'), contentType: 'image/jpeg', headers: cors }); });
+    await p6.route(/tiles\.macrostrat\.org\//, (rt) => { gt6++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'geology-tile.png'), contentType: 'image/png', headers: cors }); });
+    await p6.route(/elevation-tiles-prod\/terrarium\/15\//, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: cors }));
+    await p6.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoLayers', JSON.stringify({ imagery: true, quakes: true })); } catch (e) {} });
+    await p6.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&mono=1');
+    await p6.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
+    await p6.evaluate(() => window.geoVR.look(0, -32)); await p6.waitForTimeout(1500); s = await p6.evaluate(() => window.geoVR.last());
+    ok(s.imagery && s.imagery.on && s.imagery.tiles.asked >= 36 && s.imagery.tiles.got === s.imagery.tiles.asked && ptiles === s.imagery.tiles.asked && badOrder === 0 && !s.geology.on, 'aerial photos on: the place is draped with photo tiles (' + JSON.stringify(s.imagery && s.imagery.tiles) + ', ' + ptiles + ' fetched, zoom/row/column order)');
+    const pb = s.imagery.tiles.asked; await p6.evaluate(() => { window.geoVR.send({ pinchBuilds: true }); window.geoVR.look(0, -40); }); await p6.waitForTimeout(900); await p6.evaluate(() => window.geoVR.tap());
+    await p6.waitForFunction(() => window.geoVR.last().detail.built >= 1 || window.geoVR.last().detail.err, null, { timeout: 15000 }); await p6.waitForTimeout(1200); s = await p6.evaluate(() => window.geoVR.last());
+    ok(s.detail.built >= 1 && s.imagery.tiles.asked > pb && s.imagery.tiles.got === s.imagery.tiles.asked, 'a detail patch with photos on is draped too (' + (s.imagery.tiles.asked - pb) + ' more photo tiles, ' + s.imagery.tiles.got + ' of ' + s.imagery.tiles.asked + ' drawn)');
+    const sw6 = await p6.evaluate(() => { const el = document.querySelector('#layerBox #layImagery'); if (!el) return null; const on = el.parentElement.querySelector('small').textContent; el.click(); return { on, off: el.parentElement.querySelector('small').textContent, saved: JSON.parse(localStorage.getItem('geoLayers')) }; });
+    ok(sw6 && /USDA, USGS The National Map/.test(sw6.on) && /US only/.test(sw6.off) && sw6.saved.imagery === false && sw6.saved.quakes === true, 'the photos switch is in the Map layers box, shows the credit when on and keeps other keys (' + JSON.stringify(sw6 && sw6.saved) + ')');
+    await p6.waitForTimeout(1500); s = await p6.evaluate(() => window.geoVR.last()); ok(s.imagery && !s.imagery.on, 'switching photos off turns the layer off');
+    const a6 = s.imagery.tiles.asked; await p6.evaluate(() => { document.querySelector('#layerBox #layImagery').click(); document.querySelector('#layerBox #layGeology').click(); }); await p6.waitForTimeout(4500); s = await p6.evaluate(() => window.geoVR.last());
+    ok(s.imagery.on && s.geology.on && s.imagery.tiles.asked > a6 && s.imagery.tiles.got === s.imagery.tiles.asked && s.geology.tiles.asked > 0 && s.geology.tiles.got === s.geology.tiles.asked && gt6 === s.geology.tiles.asked, 'photos and geology on together both drape (photos ' + s.imagery.tiles.got + ' of ' + s.imagery.tiles.asked + ', geology ' + s.geology.tiles.got + ' of ' + s.geology.tiles.asked + ')');
+    const rep6 = await p6.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/Photos: on, \d+ of \d+ photo tiles drawn/.test(rep6) && /\nGeology: [^\n]*\nPhotos:/.test(rep6), 'the report has the Photos line after the Geology line (' + (/Photos: [^\n]*/.exec(rep6) || [''])[0] + ')');
+    ok(errs.length === 0, 'nothing threw with the photo layer' + (errs.length ? ': ' + errs.join('; ') : ''));
   } catch (e) { ok(false, 'the check ran to its end: ' + e.message); }
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 });
