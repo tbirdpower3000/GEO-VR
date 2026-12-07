@@ -296,6 +296,8 @@ server.listen(0, async () => {
     await p4.evaluate(() => window.geoVR.look(0, -70)); await p4.waitForTimeout(500); await p4.evaluate(() => window.geoVR.look(0, -51)); await p4.waitForTimeout(2600); /* (0.5.1: the panels are in rows of three, the first 51 degrees down) */
     s = await p4.evaluate(() => window.geoVR.last());
     ok(s.pickedBy.rest >= 1 && s.pickedBy.rest <= 2, 'resting the ring on a panel picks it, once (' + s.pickedBy.rest + ')');
+    // (0.8.10) every pick, by any means, is seen: the ring pulses (Safari cannot rumble a controller)
+    ok(s.picks >= 1 && s.pulses >= s.picks, 'every pick shows a pulse of the ring (' + s.pulses + ' pulses for ' + s.picks + ' picks)');
     // a tile download that never answers: rest still picks panels while it waits, and it gives up after 10 s
     await p4.route(/elevation-tiles-prod\/terrarium\/15\//, () => {}); await p4.route(/3DEPElevation\/ImageServer\/exportImage/, (rt) => rt.abort()); /* (no lidar here, so the hanging standard tiles are what it waits for) */ const rest0 = s.pickedBy.rest;
     await p4.evaluate(() => { window.geoVR.send({ pinchBuilds: true }); window.geoVR.look(0, -40); }); await p4.waitForTimeout(600); await p4.evaluate(() => window.geoVR.tap()); await p4.waitForTimeout(400);
