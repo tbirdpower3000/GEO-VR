@@ -180,6 +180,12 @@
       <div class="group"><label class="switch"><span>Show speed in the viewer<small>Pictures a second, for phone reports.</small></span><input type="checkbox" id="showSpeed" /></label></div>
       <div class="hint" style="padding-left: 4px">Made for the 2015 Cardboard. If the edges look doubled, make the picture smaller.</div>
     </div>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div class="label">Map layers</div>
+      <div class="group" id="layerBox">
+        <label class="switch"><span>Earthquakes<small>The last 30 days from USGS, magnitude 1.5 and up: a ring where each one is on the map, a dot at its true depth. Rest or pinch on one for its size, time and depth.</small></span><input type="checkbox" id="lQuakes" checked /></label>
+      </div>
+    </div>
     <div style="display: flex; flex-direction: column; gap: 8px" id="ctlBox">
       <div class="label">Ways to pick and move</div>
       <div class="group">

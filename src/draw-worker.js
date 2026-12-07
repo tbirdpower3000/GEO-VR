@@ -82,6 +82,7 @@ async function loadSite(k) {
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k2 = j * M + i; pos[k2 * 3] = (i / (M - 1) - 0.5) * size; pos[k2 * 3 + 1] = heights[k2]; pos[k2 * 3 + 2] = (j / (M - 1) - 0.5) * size; }
   terrain.geometry.attributes.position.needsUpdate = true; terrain.geometry.computeBoundingSphere();
   buildMs = performance.now() - t0; if (k !== 'here') self.postMessage({ saveSite: k });
+  quakesClear(); if (frame) { const nw = frameLatLon(-size / 2, -size / 2), se = frameLatLon(size / 2, size / 2); self.postMessage({ quakeArea: { key: k, n: nw.lat, w: nw.lon, s: se.lat, e: se.lon } }); }
   if (k === 'here') { standHere(); hint('Where you are', northKnown ? 'Lined up with north by the compass. Walk, and you move in it.' : 'No compass yet: north may be off. Walk, and you move in it.'); }
   else { following = false; setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there. Look down at your feet for other places.'); }
 }
@@ -116,7 +117,7 @@ async function buildPatch(x, z) {
     try { if (renderer.compileAsync) await renderer.compileAsync(mesh, cam, scene); } catch (e) {} /* (its graphics-chip program made before it is shown, not in the middle of a picture) */
     world.add(mesh);
     patches.push({ mesh, tex, x0: pxs, z0: pzs, size: psize, h: ph }); if (patches.length > 3) { const o = patches.shift(); world.remove(o.mesh); o.mesh.geometry.dispose(); o.tex.dispose(); o.mesh.material.dispose(); }
-    coarseHeights(); if (mode === 'stand') setMode('stand', spot.x, spot.z);
+    coarseHeights(); quakeLayout(); if (mode === 'stand') setMode('stand', spot.x, spot.z);
     patchMs = performance.now() - t0; patchesBuilt++; patchErr = '';
     hint('Detail built', Math.round(psize / 100) / 10 + ' km across, one height every ' + Math.round((psize / (PM - 1)) * 10) / 10 + ' m, in ' + (patchMs / 1000).toFixed(1) + ' s');
   } catch (e) { patchErr = e.message; hint('No detail', e.message); }
@@ -146,6 +147,7 @@ function setMode(m, x, z) {
   mode = m; world.rotation.y = northYaw + (m === 'table' ? tv.yaw : 0);
   if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * TABLE_EX, s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = null; scene.background.set(0x1b2430); }
   else { spot = { x, z }; const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; scene.background.set(0x9cc0e0); }
+  if (quakeEx !== (m === 'table' ? TABLE_EX : 1)) quakeLayout();
   world.updateMatrixWorld(true); setCam();
 }
 // Your height: on the ground, unless you are following the GPS and it says you are well above the ground (a tower, a
@@ -183,6 +185,59 @@ function settle(dt) {
 }
 let fog = null;
 function setCam() { const near = mode === 'table' ? 0.05 : 0.3, far = mode === 'table' ? 60 : 3 * size; if (cam.near !== near || cam.far !== far) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); lens.key = ''; } }
+
+// ---------- (0.6.3) earthquakes ----------
+// The page asks USGS for the earthquakes inside the place (src/quakes.js) and sends them here. Each is drawn where it
+// started: a ring on the ground above it (the epicentre), a dot at its true depth below (the focus, or hypocentre), and
+// a line between them. The dots and lines are drawn through the ground, as if it were glass. Size goes with magnitude
+// (each step of one magnitude about 1.6 times wider); colour with age: ember for the past day, amber for the past
+// week, grey before that. On the table the heights are drawn 1.5 times, and so are the depths. Rest the ring on one, or
+// pinch, for its magnitude, time and depth (and USGS's aftershock forecast, for the large ones).
+const QMAX = 300, QCOL = [[86400e3, 0xf08466], [7 * 86400e3, 0xf5a524], [Infinity, 0x8695a0]];
+let quakes = [], quakeGroup = null, qRings = null, qDots = null, qLines = null, qMark = null, quakeEx = 0, quakesOn = true, aimedQuake = null, quakePicks = 0, quakeKey = '';
+const qm = new THREE.Matrix4(), qq = new THREE.Quaternion(), qs = new THREE.Vector3(), qp = new THREE.Vector3(), qc = new THREE.Color(), FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+function makeQuakes() {
+  quakeGroup = new THREE.Group(); world.add(quakeGroup);
+  qRings = new THREE.InstancedMesh(new THREE.RingGeometry(0.72, 1, 32), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, fog: false }), QMAX);
+  qDots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, fog: false }), QMAX);
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(QMAX * 6), 3)); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(QMAX * 6), 3));
+  qLines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false, fog: false }));
+  qMark = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshBasicMaterial({ color: 0xe8edf0, wireframe: true, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, fog: false }));
+  qRings.renderOrder = 14; qLines.renderOrder = 15; qDots.renderOrder = 16; qMark.renderOrder = 17; /* (under the panels at your feet, 20) */
+  for (const o of [qRings, qDots, qLines, qMark]) { o.frustumCulled = false; quakeGroup.add(o); }
+  qRings.count = qDots.count = 0; qLines.geometry.setDrawRange(0, 0); qMark.visible = false;
+}
+function quakesClear() { quakes = []; quakeKey = ''; aimedQuake = null; if (qRings) quakeLayout(); }
+function quakesSet(m) { if (m.key !== siteKey || !frame) return; quakeKey = m.key; const now = Date.now();
+  quakes = (m.list || []).map((q) => { const t = mercator(q.lat, q.lon, frame.z), x = ((t.x - frame.x0) / 3 - 0.5) * frame.size, z = ((t.y - frame.y0) / 3 - 0.5) * frame.size;
+    return { ...q, x, z, r: Math.min(size * 0.05, size * 0.006 * 1.6 ** (q.mag - 1.5)), col: QCOL.find(([age]) => now - q.t < age)[1] }; })
+    .filter((q) => Math.abs(q.x) <= size / 2 && Math.abs(q.z) <= size / 2).slice(0, QMAX);
+  quakeLayout(); }
+// (again when the ground changes under them: a detail patch, or the table's heights drawn 1.5 times)
+function quakeLayout() { if (!qRings) return; quakeEx = mode === 'table' ? TABLE_EX : 1; const lp2 = qLines.geometry.attributes.position.array, lc = qLines.geometry.attributes.color.array; let n = 0;
+  for (const q of quakes) { const g = hAt(q.x, q.z); if (Number.isNaN(g)) { q.hide = true; continue; } q.hide = false;
+    q.gy = g + q.r * 0.12; q.fy = -q.depth * 1000 - base; /* (heights here are metres above the place's lowest point, base; the depth is below sea level) */
+    qm.compose(qp.set(q.x, q.gy, q.z), FLAT, qs.set(q.r, q.r, q.r / quakeEx)); qRings.setMatrixAt(n, qm);
+    qm.compose(qp.set(q.x, q.fy, q.z), qq.identity(), qs.set(q.r * 0.55, (q.r * 0.55) / quakeEx, q.r * 0.55)); qDots.setMatrixAt(n, qm);
+    qc.set(q.col); qRings.setColorAt(n, qc); qDots.setColorAt(n, qc);
+    lp2.set([q.x, q.gy, q.z, q.x, q.fy, q.z], n * 6); lc.set([qc.r, qc.g, qc.b, qc.r, qc.g, qc.b], n * 6); n++; }
+  qRings.count = qDots.count = n; qLines.geometry.setDrawRange(0, n * 2);
+  qRings.instanceMatrix.needsUpdate = qDots.instanceMatrix.needsUpdate = true; if (qRings.instanceColor) qRings.instanceColor.needsUpdate = qDots.instanceColor.needsUpdate = true;
+  qLines.geometry.attributes.position.needsUpdate = qLines.geometry.attributes.color.needsUpdate = true; }
+// the quake the ring is on: its focus near the line of sight (within its size, or within about 0.7 degrees when far off), or
+// the ground under the ring inside its epicentre's ring; the nearest such
+const qv = new THREE.Vector3();
+function quakeHit() { if (!quakesOn || !quakes.length || !heights) return null; inv.copy(world.matrixWorld).invert(); lo3.copy(rayO).applyMatrix4(inv); ld3.copy(rayO).add(rayD).applyMatrix4(inv).sub(lo3).normalize();
+  let best = null, bs = 1;
+  for (const q of quakes) { if (q.hide) continue;
+    for (const y of [q.fy, q.gy]) { qv.set(q.x - lo3.x, y - lo3.y, q.z - lo3.z); const t = qv.dot(ld3); if (t <= 0) continue; const d = qv.addScaledVector(ld3, -t).length(), lim = Math.max(q.r * 1.1, t * 0.012), sc = d / lim; if (sc < bs) { bs = sc; best = q; } } }
+  return best; }
+const qAgo = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 90 ? m + ' minutes ago' : m < 48 * 60 ? Math.round(m / 60) + ' hours ago' : Math.round(m / 1440) + ' days ago'; };
+function showQuake(q) { quakePicks++; const d = new Date(q.t);
+  let more = ''; const wk = q.oaf && (q.oaf.find((w) => /week/.test(w.label)) || q.oaf[0]);
+  if (wk) { const pc = (m) => { const b = wk.bins.find((x) => x.mag === m); return b ? 'magnitude ' + m + ' or more ' + (b.p < 0.01 ? 'under 1%' : Math.round(b.p * 100) + '%') : null; };
+    more = '. Aftershocks in the next ' + (wk.label || 'week') + ' (USGS forecast): ' + [pc(3), pc(5)].filter(Boolean).join(', '); }
+  hint('Magnitude ' + q.mag.toFixed(1) + ' earthquake', qAgo(q.t) + ' (' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '), ' + (q.depth < 1 ? 'less than 1' : Math.round(q.depth)) + ' km deep' + more); }
 
 // ---------- what you look at ----------
 // The ring in the middle of the view; where its line meets the ground, a marker. The line is followed through the
@@ -290,6 +345,7 @@ const pickedBy = { tap: 0, pinch: 0, rest: 0, voice: 0, pad: 0 };
 function pick(by) {
   if (!ready || fadeAct) return; picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
   if (aimedPanel) { aimedPanel.userData.act(); return; }
+  if (aimedQuake) { showQuake(aimedQuake); return; } /* (a pick on an earthquake says what it was; it does not move you) */
   if (!aimed) { missed++; return; } const x = aimed.x, z = aimed.z;
   if (pinchBuilds) { if (!building) { hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(x, z); } return; }
   moves++;
@@ -308,7 +364,7 @@ const rightV = new THREE.Vector3();
 function controls(now) {
   const dt = lastCtl ? Math.min(0.1, (now - lastCtl) / 1000) : 0; lastCtl = now;
   // rest to pick: the same target, with the head held within 2 degrees, for long enough
-  const key = aimedPanel ? aimedPanel : aimed && ctl.restGround ? 'ground' : null, need = aimedPanel ? 1000 : 1500;
+  const key = aimedPanel ? aimedPanel : aimedQuake ? aimedQuake : aimed && ctl.restGround ? 'ground' : null, need = aimedPanel || aimedQuake ? 1000 : 1500;
   // (after any pick it waits until the head has moved 4 degrees, so one long look picks only once)
   if (!restArm && rayD.angleTo(restDir) > 4 * D) restArm = true;
   if (!ctl.rest || !key || fadeAct || (building && key === 'ground')) { restKey = null; restT = 0; } /* (while detail builds, panels still pick) */
@@ -425,7 +481,7 @@ function build() {
   marker = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0xf5a524, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false })); marker.rotation.x = -Math.PI / 2; marker.renderOrder = 25; marker.visible = false; scene.add(marker);
   menu.visible = false; scene.add(menu);
   fade = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); fade.renderOrder = 50; fade.position.z = -0.33; /* (inside both near planes: 0.05 m on the table, 0.3 m at full size) */ fade.visible = false; cam.add(fade);
-  makeHand(); lensBuild();
+  makeHand(); lensBuild(); makeQuakes();
 }
 
 // ---------- each picture ----------
@@ -447,7 +503,8 @@ function draw(now) {
   if (!menuOn && pitch < -50) { menuOn = true; note('showing the places at your feet'); fwdH.set(0, 0, -1).applyQuaternion(head); menuYaw = Math.atan2(-fwdH.x, -fwdH.z) / D; /* (from the last reading, not the guess ahead: a fast nod down must not swing the menu round) */ placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
   menu.visible = menuOn && ready;
   aimedPanel = panelHit(); for (const p of panels) { const lit = p === aimedPanel; if (p.userData.lit !== lit) { p.userData.lit = lit; p.userData.draw(lit); } }
-  aimed = aimedPanel ? null : groundHit();
+  aimed = aimedPanel ? null : groundHit(); aimedQuake = aimedPanel ? null : quakeHit();
+  if (aimedQuake) { qMark.position.set(aimedQuake.x, aimedQuake.fy, aimedQuake.z); qMark.scale.set(aimedQuake.r * 0.9, (aimedQuake.r * 0.9) / quakeEx, aimedQuake.r * 0.9); qMark.visible = true; } else qMark.visible = false;
   if (aimed) { lp.set(aimed.x, aimed.y, aimed.z).applyMatrix4(world.matrixWorld); marker.position.copy(lp); const dist = lp.distanceTo(rayO); marker.scale.setScalar(Math.max(0.004, dist * 0.018)); marker.visible = true; } else marker.visible = false;
   // the hand: a pinch, or the viewer's button, picks
   if (pinch && !wasPinch) pick('pinch'); wasPinch = pinch;
@@ -458,7 +515,7 @@ function draw(now) {
   if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: mode === 'table' ? 'on the table' : 'standing at full size', site: site ? site.name : '', siteKey, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: mode === 'table' ? 'on the table' : 'standing at full size', site: site ? site.name : '', siteKey, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -489,6 +546,10 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.head) { head.fromArray(m.head); if (core && m.t) core.head_push(m.t, m.head[0], m.head[1], m.head[2], m.head[3]); }
     if (m.tap) pick(m.by || 'tap');
     if (m.ctl) Object.assign(ctl, m.ctl);
+    if (m.layers) { quakesOn = m.layers.quakes !== false; if (quakeGroup) quakeGroup.visible = quakesOn; if (!quakesOn) aimedQuake = null; }
+    if (m.quakes) quakesSet(m.quakes);
+    if (m.quakeLook != null) { const q = quakes[m.quakeLook]; if (q) { world.updateMatrixWorld(true); qv.set(q.x, m.quakeAt === 'focus' ? q.fy : q.gy, q.z).applyMatrix4(world.matrixWorld).sub(rayO.setFromMatrixPosition(cam.matrixWorld)); const l = qv.length();
+      self.postMessage({ quakeLook: [Math.atan2(-qv.x, -qv.z) / D, Math.asin(qv.y / l) / D] }); } } /* (for the checks: which way to look to see one) */
     if (m.cmd) command(m.cmd, m.arg);
     if (m.walk) walkIn = m.walk;
     if (m.zoomBy) zoomTable(m.zoomBy);
@@ -504,8 +565,11 @@ let wantGo = false, pendingSite = null, mono = false;
 async function warm() {
   const was = [menu.visible, marker.visible, fade.visible, fade.material.opacity, hintMesh ? hintMesh.visible : false];
   menu.visible = true; marker.visible = true; handJoints.visible = handBones.visible = true; fade.visible = true; fade.material.opacity = 0.01; if (hintMesh) hintMesh.visible = true;
+  const qn = [qRings.count, qLines.geometry.drawRange.count]; qRings.count = qDots.count = 1; qLines.geometry.setDrawRange(0, 2); qMark.visible = true; /* (the earthquake marks too, drawn once now, not the first time some come in) */
+  if (!qRings.instanceColor) { qRings.setColorAt(0, qc.set(0xf5a524)); qDots.setColorAt(0, qc); }
   try { if (renderer.compileAsync) await renderer.compileAsync(scene, cam); } catch (e) {}
   if (lens.on) lensRender(); else plainRender();
+  qRings.count = qDots.count = qn[0]; qLines.geometry.setDrawRange(0, qn[1]); qMark.visible = false;
   for (const p of panels) { p.userData.draw(true); } if (lens.on) lensRender(); for (const p of panels) { p.userData.draw(false); p.userData.lit = false; }
   [menu.visible, marker.visible, fade.visible, fade.material.opacity] = was; handJoints.visible = handBones.visible = false; if (hintMesh) hintMesh.visible = was[4];
 }
