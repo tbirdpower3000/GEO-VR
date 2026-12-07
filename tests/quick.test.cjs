@@ -144,7 +144,7 @@ server.listen(0, async () => {
     // (0.7.0) the iPhone app with ARKit, faked: a head looking 30 degrees down that sways and steps, a hand 40 cm ahead
     // that pinches every other second, and a LiDAR scan of one box. The page must take all three from ARKit, never ask
     // for the web camera, and still draw. (It shows the page's side only: the native part is built on GitHub's Mac.)
-    const pa = await b.newPage({ viewport: { width: 844, height: 390 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GEO-VR-app/3' }); /* (the app's native part, number 3: ARKit, the scan files, heat and battery) */ pa.on('pageerror', (e) => errs.push(e.message)); if (process.env.DBG) { pa.on('console', (c) => console.log('console:', c.text())); pa.on('worker', (w) => w.on('console', (c) => console.log('worker:', c.text()))); }
+    const pa = await b.newPage({ viewport: { width: 844, height: 390 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GEO-VR-app/4' }); /* (the app's native part, number 4: ARKit, the scan files, heat and battery, the page-closed note, scan pieces as bytes) */ pa.on('pageerror', (e) => errs.push(e.message)); if (process.env.DBG) { pa.on('console', (c) => console.log('console:', c.text())); pa.on('worker', (w) => w.on('console', (c) => console.log('worker:', c.text()))); }
     if (process.env.THREE_DIR) await pa.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
     if (process.env.MESHOPT_DIR) await pa.route(/cdn\.jsdelivr\.net\/npm\/meshoptimizer@1\.3\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.MESHOPT_DIR, rt.request().url().split('meshoptimizer@1.3.0/')[1]), contentType: 'text/javascript' }));
     await pa.addInitScript(() => {
@@ -156,10 +156,11 @@ server.listen(0, async () => {
       window.Capacitor = { getPlatform: () => 'ios', addListener: (pl, ev, cb) => { L[ev] = cb; return { remove() { delete L[ev]; } }; },
         nativePromise: async (pl, m, o) => {
           if (pl === 'Altimeter') return m === 'start' ? { available: false } : {};
+          if (pl === 'DeviceState' && m === 'lastClose') return { closed: true, count: 1, at: Date.now() - 60000, state: 'in view', thermal: 'fair' }; /* (app 4: iOS closed the page once before this start) */
           if (pl === 'DeviceState') { window.__dev = (window.__dev || 0) + 1; return { thermal: window.__dev > 3 ? 'serious' : 'nominal', battery: 0.84 - window.__dev * 0.001, charging: 'unplugged', lowPower: false }; }
           if (pl === 'ScanFiles') { if (m === 'save') { files[o.name] = o.data; return { name: o.name }; } if (m === 'list') return { files: Object.keys(files).map((name, i) => ({ name, bytes: files[name].length, time: 1e12 + i })) };
             if (m === 'read') { if (!(o.name in files)) throw new Error('no file'); return { data: files[o.name] }; } if (m === 'remove') { delete files[o.name]; return {}; } return {}; }
-          if (m === 'available') return { supported: true, lidar: true, depth: true };
+          if (m === 'available') return { supported: true, lidar: true, depth: true, bytes: 'data:,GEOSCAN1' }; /* (app 4: the scan's bytes road, here a data: address) */
           if (m === 'start') { t0 = performance.now(); let n = 0; clearInterval(iv); iv = setInterval(() => { const t = (performance.now() - t0) / 1000, p = [0.15 * Math.sin(t), 0.02 * Math.sin(2 * t), -0.05 * Math.min(t, 4)];
             if (L.pose) L.pose({ q: [Math.sin(P / 2), 0, 0, Math.cos(P / 2)], p, t, s: t < 0.5 ? 'starting' : 'normal', w: Date.now() });
             if (++n % 2 === 0 && L.hand) { const pinch = Math.floor(t) % 2 === 1, c = [p[0] + 0.4 * fwd[0], p[1] + 0.4 * fwd[1], p[2] + 0.4 * fwd[2]], j = [];
@@ -171,6 +172,9 @@ server.listen(0, async () => {
           if (m === 'scanRead') { if (sent) return { pieces: [], removed: [], pending: 0 }; sent = true;
             const v = new Float32Array(24), c = new Uint8Array(32); for (let i = 0; i < 8; i++) { v[i * 3] = (i & 1 ? 0.25 : -0.25); v[i * 3 + 1] = (i & 2 ? 0 : -0.5); v[i * 3 + 2] = -1.5 + (i & 4 ? 0.25 : -0.25); if (i < 4) { c[i * 4] = 180; c[i * 4 + 1] = 120; c[i * 4 + 2] = 90; c[i * 4 + 3] = 255; } }
             const idx = new Uint32Array([0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]);
+            window.__scanBinary = !!o.binary;
+            if (o.binary) { const all = new Uint8Array(96 + 32 + 144); all.set(new Uint8Array(v.buffer), 0); all.set(c, 96); all.set(new Uint8Array(idx.buffer), 128); /* (app 4: points, colours, triangles in one block) */
+              return { pieces: [{ id: 'box', n: 8, t: 12, at: 0 }], blob: 'data:application/octet-stream;base64,' + b64(all), removed: [], pending: 0 }; }
             return { pieces: [{ id: 'box', n: 8, v: b64(v), c: b64(c), i: b64(idx) }], removed: [], pending: 0 }; }
           if (m === 'scanStop') return {};
           if (m === 'depth') { const w = 256, h = 192, fx = 1400, cx = 960, cy = 720, H = window.__groundH || 2.2, sP = Math.sin(P), cP = Math.cos(P), d = new Float32Array(w * h), q = window.__lastP || [0, 0, 0];
@@ -207,6 +211,8 @@ server.listen(0, async () => {
     ok(s.pictures > 0 && Math.hypot(s.ar.x, s.ar.z) > 0.005, 'ARKit: pictures are drawn and the view moves with the head (' + s.pictures + ' a second, ' + Math.round(Math.hypot(s.ar.x, s.ar.z) * 100) + ' cm from the last move)');
     const repA = await pa.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/^Heat \(app\): nominal \d+ s, serious \d+ s; changed 1 times$/m.test(repA) && /^Battery \(app\): 8\d% at Start, 8\d% at Stop, not charging$/m.test(repA) && /To look at: [^\n]*heat \(app\): nominal/.test(repA), 'app 3: the report has the phone\'s heat and battery, and a hot phone is named in the summary (' + (/^Heat \(app\): [^\n]*/m.exec(repA) || ['none'])[0] + ')');
+    ok(await pa.evaluate(() => window.__scanBinary) && /Scan \(app\): [^\n]*sent as bytes: 1 block, 0\.00 MB/.test(repA), 'app 4: the scan\'s pieces come as bytes after the test fetch, and the report says so (' + (/sent as [^;\n]*/.exec(repA) || ['none'])[0] + ')');
+    ok(/^Page \(app\): closed by iOS 1 time before this start/m.test(repA) && /To look at: [^\n]*page \(app\): iOS closed it/.test(repA) && (await pa.evaluate(() => /iOS closed GEO-VR's page at/.test((document.getElementById('pageClosed') || {}).textContent || ''))), 'app 4: a page closed by iOS is noted on the start page, in the report and in its summary');
     ok(/Head: ARKit/.test(repA) && /Tracking \(app\): ARKit, \d+(\.\d)? poses a second/.test(repA) && /Hand \(app\).*[1-9]\d* pinches/.test(repA) && /Scan \(app\): 1 mesh piece, 8 points/.test(repA) && !/^Hand: /m.test(repA), 'ARKit: the report has the tracking, the hand and the scan');
     // Scan a rock: the scan was kept as a .glb with its .json, it is listed on the start page, and View puts it on the table
     const saved = await pa.evaluate(() => Object.keys(window.__files));
@@ -602,7 +608,7 @@ server.listen(0, async () => {
     await pr.close();
     // Scan a rock with photos (Apple's Object Capture, app number 3), faked: the app answers with a textured .glb (two
     // triangles and a red picture) in its Scans folder; the page writes the .json and shows the rock with its picture
-    const po = await b.newPage({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GEO-VR-app/3' }); po.on('pageerror', (e) => errs.push('rock.html photo: ' + e.message));
+    const po = await b.newPage({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GEO-VR-app/4' }); po.on('pageerror', (e) => errs.push('rock.html photo: ' + e.message));
     if (process.env.THREE_DIR) await po.route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
     await po.addInitScript(() => { const files = window.__files = {}; const L = {};
       const b64 = (u) => { let s = ''; for (const x of u) s += String.fromCharCode(x); return btoa(s); };

@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.8.20';
+const VERSION = '0.8.21';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -140,15 +140,19 @@ function groundStart() { clearInterval(groundTimer); groundTimer = 0; if (!arMod
 function groundLine(g) {
   return 'Ground (app): the LiDAR lined up with the map ' + g.runs + ' times (' + g.ms.toFixed(1) + ' ms each)' + (g.loaded ? '' : ', the fitting part did not load') + '; height from it ' + g.height + ', sideways too ' + g.side + ', held (far off the map: a roof or a bridge) ' + g.held + (g.few ? ', too few points ' + g.few : '') +
     '; eyes now ' + (g.dy >= 0 ? '+' : '') + g.dy.toFixed(2) + ' m from the 1.6 m guess' + (g.side ? ', moved ' + g.off.toFixed(1) + ' m from the GPS spot' : '') + (ar.groundErr ? '; last failure: ' + ar.groundErr : ''); }
+let scanAgain = []; /* (app 4: pieces whose block of bytes did not come, asked for again) */
 async function scanPass(final) {
-  if (scanBusy && !final) return; scanBusy = true;
-  try { const r = await arScanRead(); /* (passed on as it came: src/scan-worker.js unpacks it, off this thread) */
-    if (scanW && ((r.pieces || []).length || (r.removed || []).length || final)) scanW.postMessage({ read: { pieces: r.pieces || [], removed: r.removed || [], done: !!final, yaw: yaw0 || 0, geo: lastGeo } }); }
-  catch (e) { ar.scan.err = (e && e.message) || String(e); if (worker) worker.postMessage({ scanErr: ar.scan.err }); }
+  if (scanBusy && !final) return;
+  if (!final && !ar.scan.route && performance.now() - ar.scan.t0 < 3000) return; /* (the scan's thread is still checking whether bytes can come: wait for it, at most 3 s) */
+  scanBusy = true;
+  const again = scanAgain.splice(0); /* (the last read is always text: nothing comes after it to ask again) */
+  try { const r = await arScanRead(!final && ar.scan.route === 'binary', again); /* (passed on as it came: src/scan-worker.js unpacks it, off this thread) */
+    if (scanW && ((r.pieces || []).length || (r.removed || []).length || final)) scanW.postMessage({ read: { pieces: r.pieces || [], blob: r.blob || null, removed: r.removed || [], done: !!final, yaw: yaw0 || 0, geo: lastGeo } }); }
+  catch (e) { scanAgain.push(...again); ar.scan.err = (e && e.message) || String(e); if (worker) worker.postMessage({ scanErr: ar.scan.err }); }
   scanBusy = false;
 }
 async function scanCmd(what) {
-  if (what === 'start') { if (scanW) scanW.postMessage({ start: true }); try { await arScanStart(); clearInterval(scanTimer); scanTimer = setInterval(() => scanPass(false), 500); } catch (e) { ar.scan.err = (e && e.message) || String(e); worker.postMessage({ scanErr: ar.scan.err }); } }
+  if (what === 'start') { scanAgain = []; if (scanW) scanW.postMessage({ start: true, probe: (ar.avail && ar.avail.bytes) || '' }); try { await arScanStart(); clearInterval(scanTimer); scanTimer = setInterval(() => scanPass(false), 500); } catch (e) { ar.scan.err = (e && e.message) || String(e); worker.postMessage({ scanErr: ar.scan.err }); } }
   if (what === 'stop') { clearInterval(scanTimer); scanTimer = 0; while (scanBusy) await new Promise((r) => setTimeout(r, 30)); await scanPass(true); await arScanStop(); } /* (the scan worker then sends the finished file, below) */
 }
 // the scan's own thread (the app only): it tells the view the pieces directly, and the page the counts and the file
@@ -161,6 +165,8 @@ function scanStartW() {
   const ch = new MessageChannel(); scanW.postMessage({ port: ch.port1 }, [ch.port1]); worker.postMessage({ scanPort: ch.port2 }, [ch.port2]);
   scanW.onmessage = (e) => { const m = e.data;
     if (m.stats) Object.assign(ar.scan, m.stats);
+    if (m.route) { ar.scan.route = m.route; ar.scan.routeWhy = m.why || ''; } /* (app 4: bytes or text, as the test fetch found) */
+    if (m.again) { scanAgain.push(...m.again); ar.scan.again += m.again.length; ar.scan.route = 'text'; ar.scan.routeWhy = m.why; } /* (a block did not come: those pieces again, and text from now on) */
     if (m.error) { ar.scan.err = m.error; if (worker) worker.postMessage({ scanErr: m.error }); }
     // Scan a rock: kept on the phone as a true-size 3D file, with the GPS position and the time
     if (m.file) saveScan(m.file.info, m.file.glb).then((i) => { scanName = i.name; if (worker) worker.postMessage({ scanSaved: i.name }); }).catch((er) => worker && worker.postMessage({ scanSaveErr: (er && er.message) || String(er) })); };

@@ -56,8 +56,29 @@ export function devStart() {
   read(); devIv = setInterval(read, 1000);
 }
 export function devStop() { clearInterval(devIv); devIv = 0; }
+// (app 4) iOS closes the page's process when the phone runs short of memory, and the app then opens the page again from
+// the start; the page itself is told nothing. The app's native part writes a note when that happens (PageWatch in
+// app/ios/App/App/CapacitorView.swift), and it is read here once, at the page's start: the start page says so, and
+// the report counts it.
+export const pageClose = { asked: false, note: null };
+const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+if (inApp && appNative >= 4) cap.nativePromise('DeviceState', 'lastClose', {}).then((r) => { pageClose.asked = true;
+  if (!r || !r.closed) return; pageClose.note = r;
+  const p = document.createElement('p'); p.id = 'pageClosed';
+  p.textContent = 'iOS closed GEO-VR\'s page at ' + clock(r.at) + ' while it was ' + (r.state || 'in view') + ', most likely because the phone ran short of memory, and it started again here.' + (r.thermal === 'serious' || r.thermal === 'critical' ? ' The phone was hot then.' : '') + ' The report counts it.';
+  p.style.cssText = 'background:#24160f;color:#f08466;padding:10px 12px;border-radius:8px;font-weight:600';
+  const at = document.getElementById('panel') || document.body; at.insertBefore(p, at.firstChild); }).catch(() => {});
+function pageLine() {
+  if (!inApp || appNative < 4) return [];
+  const r = pageClose.note; if (!pageClose.asked) return ['Page (app): not known whether iOS closed it (the app did not answer)'];
+  if (!r) return ['Page (app): not closed by iOS before this start'];
+  return ['Page (app): closed by iOS ' + r.count + (r.count === 1 ? ' time' : ' times') + ' before this start (the last at ' + clock(r.at) + ', ' + r.state + ', heat ' + r.thermal + '); last trouble: iOS closed it, most likely short of memory'];
+}
 export function devLines() {
   if (!inApp) return [];
+  return devLines0().concat(pageLine());
+}
+function devLines0() {
   if (!dev.on) return ['Heat and battery (app): not read (app ' + appNative + '; app 3 or later reads them)'];
   const order = ['nominal', 'fair', 'serious', 'critical', 'unknown'], h = order.filter((k) => dev.heat[k]).map((k) => k + ' ' + dev.heat[k] + ' s');
   return ['Heat (app): ' + (h.length ? h.join(', ') + (dev.changes ? '; changed ' + dev.changes + ' times' : '') : 'no readings' + (dev.err ? ' (' + dev.err + ')' : '')),

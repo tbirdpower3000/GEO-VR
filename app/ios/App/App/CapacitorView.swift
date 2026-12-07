@@ -25,6 +25,8 @@ import ImageIO
 //    what is round you, coloured from the camera. The page's side is src/arkit.js.
 //  - ScanFilesPlugin: keeps saved scans (3D files) in the app's own folder, which the Files app shows under
 //    On My iPhone, GEO-VR, Scans; and hands one to the share sheet (AirDrop, Mail, Save to Files).
+//  - (native part 4) PageWatch: a note when iOS closes the page, read by the page at its next start; ScanBlobs: the
+//    LiDAR scan's pieces handed to the page as bytes (geoscan://) rather than as text.
 // The native part's number is GEO-VR-app/N in app/capacitor.config.json: raise it, and APP_NEEDS in src/barometer.js,
 // when the page starts to use something new from here.
 
@@ -37,7 +39,18 @@ public struct CapacitorView: UIViewControllerRepresentable {
 }
 
 class GeoViewController: CAPBridgeViewController {
+    private var pageWatch: PageWatch? // (native part 4) held here: a web view keeps its navigation delegate weakly
+
+    // (native part 4) the web view is made with the scan's binary road (geoscan://, see ScanBlobs below)
+    override func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
+        let c = super.webViewConfiguration(for: instanceConfiguration)
+        c.setURLSchemeHandler(ScanBlobs.shared, forURLScheme: ScanBlobs.scheme)
+        return c
+    }
+
     override func capacitorDidLoad() {
+        // (native part 4) a note when iOS closes the page (see PageWatch); Capacitor's own handling still runs after it
+        if let wv = webView { let w = PageWatch(wv.navigationDelegate); pageWatch = w; wv.navigationDelegate = w }
         bridge?.registerPluginInstance(AltimeterPlugin())
         bridge?.registerPluginInstance(ARTrackingPlugin())
         bridge?.registerPluginInstance(ScanFilesPlugin())
@@ -287,7 +300,9 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
     private static var depthOK: Bool { ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) }
 
     @objc func available(_ call: CAPPluginCall) {
-        call.resolve(["supported": ARWorldTrackingConfiguration.isSupported, "lidar": Self.lidar, "depth": Self.depthOK])
+        // (native part 4) bytes: where the page checks that it can fetch the scan's pieces as bytes (ScanBlobs)
+        call.resolve(["supported": ARWorldTrackingConfiguration.isSupported, "lidar": Self.lidar, "depth": Self.depthOK,
+                      "bytes": ScanBlobs.scheme + "://probe"])
     }
 
     // Starts the tracking. Answers once the first picture is in (the first time, after iOS's camera question), or
@@ -322,6 +337,7 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
             self.session?.pause()
             self.scanning = false; self.dirty = []; self.removed = []
             self.packQ.async { self.snaps = [] }
+            ScanBlobs.shared.clear()
             call.resolve()
         }
     }
@@ -458,6 +474,7 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
             guard Self.lidar, let s = self.session, let c = self.config else { call.reject(Self.lidar ? "ARKit is not running." : "This phone has no LiDAR."); return }
             c.sceneReconstruction = .mesh
             self.dirty = []; self.removed = []; self.lastSnap = 0
+            ScanBlobs.shared.clear() // (a block an earlier scan left behind is of no use now)
             self.packQ.async { self.snaps = [] }
             self.scanning = true
             s.run(c) // (no reset: the tracking carries on where it was)
@@ -479,9 +496,16 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
     // The mesh pieces that changed since the last ask, at most about `budget` points at a time (the rest come next
     // time): each with its points in ARKit's world (base64 of 32-bit floats, x y z), a colour for each (base64 of
     // r g b a bytes; a = 0 where no picture saw it) and its triangles (base64 of 32-bit whole numbers).
+    // (native part 4) With binary true the pieces come as one block of bytes instead, fetched by the page from
+    // geoscan://blob/TOKEN (ScanBlobs): about a third smaller than text, and no text to make or unpick on either side.
+    // Each piece is then { id, n, t, at }: n points, t triangles, starting `at` bytes into the block (its points, then
+    // its colours, then its triangles). `again` is a list of piece ids the page asks for once more (a block it could
+    // not fetch): they are counted as changed, so they come in a later read.
     @objc func scanRead(_ call: CAPPluginCall) {
-        let budget = call.getInt("budget", 60000)
+        let budget = call.getInt("budget", 60000), binary = call.getBool("binary", false)
+        let again = (call.getArray("again", String.self) ?? []).compactMap { UUID(uuidString: $0) }
         q.async {
+            for u in again where !self.removed.contains(u) { self.dirty.insert(u) }
             guard let frame = self.session?.currentFrame else { call.resolve(["pieces": [Any](), "removed": [Any](), "pending": 0]); return }
             // on q, only a plain copy of each changed piece (its points already in ARKit's world)
             var raws = [RawPiece](); var used = 0
@@ -496,6 +520,20 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
             let pending = self.dirty.count
             // the colouring and packing, on packQ
             self.packQ.async {
+                if binary {
+                    var blob = Data(), pieces = [[String: Any]]()
+                    for r in raws {
+                        let col = self.colours(r)
+                        pieces.append(["id": r.id, "n": r.pos.count / 3, "t": r.idx.count / 3, "at": blob.count])
+                        r.pos.withUnsafeBytes { blob.append(contentsOf: $0) }
+                        col.withUnsafeBytes { blob.append(contentsOf: $0) }
+                        r.idx.withUnsafeBytes { blob.append(contentsOf: $0) }
+                    }
+                    var out: [String: Any] = ["pieces": pieces, "removed": gone, "pending": pending, "bytes": blob.count]
+                    if !raws.isEmpty { out["blob"] = ScanBlobs.shared.put(blob) }
+                    call.resolve(out)
+                    return
+                }
                 let pieces = raws.map { self.pack($0) }
                 call.resolve(["pieces": pieces, "removed": gone, "pending": pending])
             }
@@ -524,12 +562,17 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
     }
 
     // (on packQ) a colour for each point, and everything packed as text for the page
-    private func pack(_ r: RawPiece) -> [String: Any] {
+    private func colours(_ r: RawPiece) -> [UInt8] {
         let n = r.pos.count / 3
         var col = [UInt8](repeating: 0, count: n * 4)
         for i in 0..<n {
             if let c = colour(SIMD4<Float>(r.pos[i * 3], r.pos[i * 3 + 1], r.pos[i * 3 + 2], 1)) { col[i * 4] = c.0; col[i * 4 + 1] = c.1; col[i * 4 + 2] = c.2; col[i * 4 + 3] = 255 }
         }
+        return col
+    }
+
+    private func pack(_ r: RawPiece) -> [String: Any] {
+        let n = r.pos.count / 3, col = colours(r)
         let b64 = { (p: UnsafeRawBufferPointer) in Data(p).base64EncodedString() }
         return ["id": r.id, "n": n, "v": r.pos.withUnsafeBytes(b64), "c": col.withUnsafeBytes(b64), "i": r.idx.withUnsafeBytes(b64)]
     }
@@ -1040,7 +1083,13 @@ enum GlbFromUsdz {
 public class DeviceStatePlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "DeviceStatePlugin"
     public let jsName = "DeviceState"
-    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "read", returnType: CAPPluginReturnPromise)]
+    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "read", returnType: CAPPluginReturnPromise),
+                                                   CAPPluginMethod(name: "lastClose", returnType: CAPPluginReturnPromise)]
+
+    // (native part 4) whether iOS closed the page since the page last asked (PageWatch's note), and then forgets it
+    @objc func lastClose(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(PageWatch.take()) }
+    }
 
     @objc func read(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
@@ -1065,4 +1114,101 @@ public class DeviceStatePlugin: CAPPlugin, CAPBridgedPlugin {
                           "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled])
         }
     }
+}
+
+// (native part 4) A note when iOS closes the page. iOS runs the web page in a process of its own, and closes it when
+// the phone runs short of memory (or the page uses too much); Capacitor then opens the page again from the start, and
+// the page itself is told nothing. So this sits in front of Capacitor's own navigation handler, writes down the time,
+// whether the app was in view, and the phone's heat, and passes everything on. The page reads the note at its next
+// start (DeviceState.lastClose), says so on the start page and counts it in the report.
+final class PageWatch: NSObject, WKNavigationDelegate {
+    private weak var inner: WKNavigationDelegate?
+    static let key = "geoPageClosed"
+
+    init(_ inner: WKNavigationDelegate?) { self.inner = inner }
+
+    // everything this class does not answer itself goes straight to Capacitor's handler
+    override func responds(to s: Selector!) -> Bool { super.responds(to: s) || (inner?.responds(to: s) ?? false) }
+    override func forwardingTarget(for s: Selector!) -> Any? { (inner?.responds(to: s) ?? false) ? inner : nil }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        let d = UserDefaults.standard
+        var note = d.dictionary(forKey: Self.key) ?? [:]
+        var state = "in view"
+        switch UIApplication.shared.applicationState {
+        case .background: state = "in the background"
+        case .inactive: state = "half away (a call, Control Centre)"
+        default: break
+        }
+        var heat = "unknown"
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: heat = "nominal"
+        case .fair: heat = "fair"
+        case .serious: heat = "serious"
+        case .critical: heat = "critical"
+        @unknown default: break
+        }
+        note["count"] = ((note["count"] as? Int) ?? 0) + 1
+        note["at"] = Date().timeIntervalSince1970 * 1000
+        note["state"] = state
+        note["thermal"] = heat
+        d.set(note, forKey: Self.key)
+        inner?.webViewWebContentProcessDidTerminate?(webView)
+    }
+
+    // { closed, count, at (ms since 1970), state, thermal }, and the note is forgotten
+    static func take() -> [String: Any] {
+        let d = UserDefaults.standard
+        guard var note = d.dictionary(forKey: key), (note["count"] as? Int ?? 0) > 0 else { return ["closed": false, "count": 0] }
+        d.removeObject(forKey: key)
+        note["closed"] = true
+        return note
+    }
+}
+
+// (native part 4) The LiDAR scan's pieces as bytes. A plugin's answer reaches the page as text, so bytes would have to
+// be written out as base64 (a third bigger, and slow to make and to unpick). Instead each read's bytes are kept here
+// under a one-time name, and the page fetches them from geoscan://blob/NAME as plain bytes. A block is forgotten as
+// soon as it is sent, and at most 64 MB are kept (the oldest go first) so nothing piles up if the page stops asking.
+// geoscan://probe answers "GEOSCAN1", so the page can check at a scan's start that this road works on this phone,
+// and keeps to text if it does not.
+final class ScanBlobs: NSObject, WKURLSchemeHandler {
+    static let shared = ScanBlobs()
+    static let scheme = "geoscan"
+    private let lock = NSLock()
+    private var blobs: [(String, Data)] = []
+    private var bytes = 0
+    private let cap = 64 << 20
+
+    func put(_ d: Data) -> String {
+        let name = UUID().uuidString
+        lock.lock(); defer { lock.unlock() }
+        blobs.append((name, d)); bytes += d.count
+        while bytes > cap, blobs.count > 1 { bytes -= blobs.removeFirst().1.count }
+        return Self.scheme + "://blob/" + name
+    }
+
+    private func take(_ name: String) -> Data? {
+        lock.lock(); defer { lock.unlock() }
+        guard let i = blobs.firstIndex(where: { $0.0 == name }) else { return nil }
+        let d = blobs.remove(at: i).1; bytes -= d.count
+        return d
+    }
+
+    func clear() { lock.lock(); blobs = []; bytes = 0; lock.unlock() }
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url else { return }
+        var body: Data? = nil
+        if url.host == "probe" { body = Data("GEOSCAN1".utf8) }
+        else if url.host == "blob" { body = take(url.lastPathComponent) }
+        let head = ["Access-Control-Allow-Origin": "*", "Cache-Control": "no-store",
+                    "Content-Type": "application/octet-stream", "Content-Length": String(body?.count ?? 0)]
+        let res = HTTPURLResponse(url: url, statusCode: body == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: head)!
+        task.didReceive(res)
+        task.didReceive(body ?? Data())
+        task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }

@@ -10,7 +10,7 @@ const call = (m, o) => cap.nativePromise('ARTracking', m, o || {});
 
 export const ar = { avail: null, on: false, why: '', poses: 0, secs: 0, states: {}, path: 0, jumps: 0, prev: null, t0: 0, lag: [],
   hand: { looks: 0, found: 0, ms: [], pinches: 0, lidar: 0, d: [], pinch: false },
-  scan: { on: false, pieces: 0, points: 0, tris: 0, coloured: 0, ms: 0, t0: 0, err: '', dips: [] } };
+  scan: { on: false, pieces: 0, points: 0, tris: 0, coloured: 0, ms: 0, t0: 0, err: '', dips: [], route: '', routeWhy: '', again: 0, blobs: 0, blobBytes: 0, blobMs: [], textBytes: 0 } };
 
 // what this phone can do: null on the site, else { supported, lidar, depth }
 export async function arAvailable() {
@@ -25,7 +25,7 @@ export async function arStart(onPose, onHand, onTrouble, hands = true) { /* (0.8
   arStop(true);
   Object.assign(ar, { on: false, why: '', poses: 0, secs: 0, states: {}, path: 0, jumps: 0, prev: null, t0: performance.now(), lag: [] });
   Object.assign(ar.hand, { looks: 0, found: 0, ms: [], pinches: 0, lidar: 0, d: [], pinch: false });
-  Object.assign(ar.scan, { on: false, pieces: 0, points: 0, tris: 0, coloured: 0, ms: 0, t0: 0, err: '', dips: [] });
+  Object.assign(ar.scan, { on: false, pieces: 0, points: 0, tris: 0, coloured: 0, ms: 0, t0: 0, err: '', dips: [], route: '', routeWhy: '', again: 0, blobs: 0, blobBytes: 0, blobMs: [], textBytes: 0 });
   subs = [
     cap.addListener('ARTracking', 'pose', (d) => { if (!d || !d.q) return; ar.poses++; if (d.w && ar.poses % 6 === 0) ar.lag.push(Date.now() - d.w); /* (how long the bridge took, 10 a second) */ ar.states[d.s] = (ar.states[d.s] || 0) + 1;
       if (ar.prev) { const step = Math.hypot(d.p[0] - ar.prev[0], d.p[1] - ar.prev[1], d.p[2] - ar.prev[2]); if (step > 0.3) ar.jumps++; else ar.path += step; } ar.prev = d.p; onPose(d); }),
@@ -54,14 +54,22 @@ export function arPinch(j) {
 }
 
 // ---------- the LiDAR scan ----------
-// (the pieces come as text, and are unpacked in a thread of their own, src/scan-worker.js, which also counts them)
-export async function arScanStart() { Object.assign(ar.scan, { on: true, t0: performance.now(), err: '' }); await call('scanStart'); }
-export async function arScanRead() { return call('scanRead', { budget: 60000 }); }
+// (the pieces are unpacked in a thread of their own, src/scan-worker.js, which also counts them. They come as text, or
+// with app 4 as bytes: the read then names a block the scan's thread fetches from geoscan://, see ScanBlobs in the
+// Swift part. ar.avail.bytes is the address that checks that road; the scan's thread tries it at each scan's start.)
+export async function arScanStart() { Object.assign(ar.scan, { on: true, t0: performance.now(), err: '', route: '', routeWhy: '' }); await call('scanStart'); }
+export async function arScanRead(binary, again) { return call('scanRead', { budget: 60000, binary: !!binary, again: again || [] }); }
 // (step 3) the LiDAR's distances now: { w, h, d (base64 Float32), imageW, imageH, fx, fy, cx, cy, transform (16, by columns) }
 export async function arDepth() { return call('depth'); }
 export async function arScanStop() { ar.scan.on = false; ar.scan.ms = performance.now() - ar.scan.t0; await call('scanStop').catch(() => {}); }
 
 // ---------- the report ----------
+// how the scan's pieces reached the page: as bytes (app 4) or as text, and how much
+const mb = (b) => (b / 1048576).toFixed(b < 1048576 ? 2 : 1) + ' MB';
+function scanRoute(s) {
+  if (s.blobs) return '; sent as bytes: ' + s.blobs + (s.blobs === 1 ? ' block, ' : ' blocks, ') + mb(s.blobBytes) + ', each fetched in ' + Math.round(med(s.blobMs)) + ' ms (middle value)' + (s.textBytes ? '; as text ' + mb(s.textBytes) : '') + (s.again ? '; ' + s.again + ' pieces asked for again after a failed fetch' + (s.routeWhy ? ' (' + s.routeWhy + ')' : '') : '');
+  return s.textBytes ? '; sent as text, ' + mb(s.textBytes) + (s.routeWhy ? ' (bytes not used: ' + s.routeWhy + ')' : '') : '';
+}
 const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
 export function arLines() {
   if (!inApp || !ar.avail) return [];
@@ -73,7 +81,7 @@ export function arLines() {
     'Tracking (app): ARKit, ' + (ar.poses / secs).toFixed(1) + ' poses a second; ' + states + '; moved ' + ar.path.toFixed(1) + ' m in all' + (ar.lag.length ? '; each reached the page ' + Math.round(med(ar.lag)) + ' ms after ARKit sent it (middle value; worst ' + Math.round(Math.max(...ar.lag)) + ' ms)' : '') + (ar.jumps ? '; ' + ar.jumps + ' jumps over 30 cm (left out)' : '') + (ar.why ? '; last trouble: ' + ar.why : ''),
     'Hand (app): Apple\'s hand finder on ARKit\'s camera; ' + (h.looks ? 'found in ' + Math.round((100 * h.found) / h.looks) + '% of ' + h.looks + ' looks, ' + med(h.ms).toFixed(1) + ' ms a look, ' + h.pinches + ' pinches' + (h.found ? '; distance from the LiDAR in ' + Math.round((100 * h.lidar) / h.found) + '%' + (h.d.length ? ' (middle ' + Math.round(med(h.d) * 100) + ' cm)' : '') : '') : 'no looks'),
   ];
-  const s = ar.scan; if (s.pieces || s.err) out.push('Scan (app): ' + (s.pieces ? s.pieces + (s.pieces === 1 ? ' mesh piece, ' : ' mesh pieces, ') + s.points + ' points, ' + s.tris + ' triangles, ' + Math.round((100 * s.coloured) / Math.max(1, s.points)) + '% coloured from the camera, over ' + (s.ms / 1000).toFixed(1) + ' s' : 'none') + (s.err ? '; last failure: ' + s.err : ''));
+  const s = ar.scan; if (s.pieces || s.err) out.push('Scan (app): ' + (s.pieces ? s.pieces + (s.pieces === 1 ? ' mesh piece, ' : ' mesh pieces, ') + s.points + ' points, ' + s.tris + ' triangles, ' + Math.round((100 * s.coloured) / Math.max(1, s.points)) + '% coloured from the camera, over ' + (s.ms / 1000).toFixed(1) + ' s' : 'none') + (s.err ? '; last failure: ' + s.err : '') + scanRoute(s));
   if (s.dips.length) out.push('Strike and dip (app): ' + s.dips.length + ' measured; ' + s.dips.slice(-3).map((d) => d.words + ', ' + d.points + ' points, ' + d.offFlatMm + ' mm off flat' + (d.rough ? ', rough' : '')).join('; '));
   return out;
 }

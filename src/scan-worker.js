@@ -25,7 +25,8 @@ function forView(id, pos, col, idx, yaw) {
   return { id, pos: out, col: rgb, idx: idx.slice() };
 }
 const send = (msg, ps) => { if (toDraw) toDraw.postMessage(msg, ps.flatMap((p) => [p.pos.buffer, p.col.buffer, p.idx.buffer].concat(p.col2 ? [p.col2.buffer] : []))); };
-function stats() { const s = { pieces: live.size, points: 0, tris: 0, coloured: 0 }; for (const v of live.values()) { s.points += v.n; s.tris += v.t; s.coloured += v.c; } self.postMessage({ stats: s }); }
+const sent = { blobs: 0, blobBytes: 0, blobMs: [], textBytes: 0 }; /* (how the pieces came: as bytes or as text) */
+function stats() { const s = { pieces: live.size, points: 0, tris: 0, coloured: 0, ...sent, blobMs: sent.blobMs.slice(-50) }; for (const v of live.values()) { s.points += v.n; s.tris += v.t; s.coloured += v.c; } self.postMessage({ stats: s }); }
 
 // the finished scan, simplified (step 4) and made into a .glb for the page to save
 async function finish(geo) {
@@ -63,9 +64,30 @@ async function groundFit(f) {
 self.onmessage = (e) => { const m = e.data;
   try {
     if (m.port) { toDraw = m.port; toDraw.onmessage = (ev) => { if (ev.data.mapRef !== undefined) { mapRef = ev.data.mapRef; sample = []; med = 0; } if (ev.data.groundFit) groundFit(ev.data.groundFit).catch((er) => toDraw.postMessage({ groundDone: { error: (er && er.message) || String(er) } })); }; }
-    if (m.start) { rawClear(); live.clear(); stats(); }
-    if (m.read) { const r = m.read;
-      const ps = (r.pieces || []).map((p) => ({ id: p.id, pos: unb64(p.v, Float32Array), col: unb64(p.c, Uint8Array), idx: unb64(p.i, Uint32Array) }));
+    if (m.start) { rawClear(); live.clear(); Object.assign(sent, { blobs: 0, blobBytes: 0, blobMs: [], textBytes: 0 }); stats(); if (m.probe) probe(m.probe); else self.postMessage({ route: 'text', why: 'this app sends text only (app 3 or older)' }); }
+    if (m.read) { const r = m.read; reads = reads.then(() => onRead(r)).catch((er) => self.postMessage({ error: (er && er.message) || String(er) })); }
+    if (m.ground) { const p = depthPoints(m.ground, m.ground.yaw || 0); if (toDraw) toDraw.postMessage({ groundPts: p }, [p.buffer]); }
+    if (m.model) { const g = fromGlb(m.model.glb), v = forView('saved', g.pos, g.col, g.idx, 0); let features = null; if (g.dif) { v.col2 = diffColours(g.dif, 0); features = bumps(g.pos, g.col, g.dif, 0); } send({ scanPieces: [v], model: m.model.name, north: 0, features }, [v]); }
+  } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
+};
+// (app 4) the pieces as bytes. At a scan's start the app's test address is fetched: if it answers, the page asks for
+// bytes; if not (iOS may not let a page from the site fetch the app's own geoscan:// address), it keeps to text.
+async function probe(url) {
+  try { const r = await fetch(url, { cache: 'no-store' }), t = r.ok ? await r.text() : ''; self.postMessage(t === 'GEOSCAN1' ? { route: 'binary' } : { route: 'text', why: 'the test fetch answered ' + (r.ok ? 'wrongly' : r.status) }); }
+  catch (e) { self.postMessage({ route: 'text', why: 'the test fetch failed: ' + ((e && e.message) || e) }); }
+}
+// reads are handled one after another (a block's fetch can take a moment, and a later read must not pass it)
+let reads = Promise.resolve();
+async function onRead(r) {
+  let ps = [];
+  if (r.blob) { const t0 = performance.now(); let buf = null;
+    try { const res = await fetch(r.blob, { cache: 'no-store' }); if (!res.ok) throw new Error('answered ' + res.status); buf = await res.arrayBuffer(); }
+    catch (e) { self.postMessage({ again: (r.pieces || []).map((p) => p.id), why: 'a block did not come: ' + ((e && e.message) || e) }); }
+    if (buf) { sent.blobs++; sent.blobBytes += buf.byteLength; sent.blobMs.push(performance.now() - t0);
+      ps = (r.pieces || []).map((p) => { const a = p.at, b = a + p.n * 12, c = b + p.n * 4; /* (copies, so a piece kept for the file does not hold the whole block) */
+        return { id: p.id, pos: new Float32Array(buf.slice(a, b)), col: new Uint8Array(buf.slice(b, c)), idx: new Uint32Array(buf.slice(c, c + p.t * 12)) }; }); } }
+  else { ps = (r.pieces || []).map((p) => { sent.textBytes += (p.v || '').length + (p.c || '').length + (p.i || '').length; return { id: p.id, pos: unb64(p.v, Float32Array), col: unb64(p.c, Uint8Array), idx: unb64(p.i, Uint32Array) }; }); }
+  {
       for (const id of r.removed || []) live.delete(id); lastYaw = r.yaw || 0;
       for (const p of ps) { let c = 0; for (let i = 3; i < p.col.length; i += 4) if (p.col[i]) c++; live.set(p.id, { n: p.pos.length / 3, t: p.idx.length / 3, c }); }
       const views = ps.map((p) => forView(p.id, p.pos, p.col, p.idx, r.yaw || 0));
@@ -74,8 +96,5 @@ self.onmessage = (e) => { const m = e.data;
         med = median(sample); for (let k = 0; k < ps.length; k++) views[k].col2 = diffColours(ps[k].dif, med); }
       rawKeep(ps, r.removed);
       send({ scanPieces: views, removed: r.removed || [], done: !!r.done, north: -(r.yaw || 0) }, views); stats();
-      if (r.done) finish(r.geo); }
-    if (m.ground) { const p = depthPoints(m.ground, m.ground.yaw || 0); if (toDraw) toDraw.postMessage({ groundPts: p }, [p.buffer]); }
-    if (m.model) { const g = fromGlb(m.model.glb), v = forView('saved', g.pos, g.col, g.idx, 0); let features = null; if (g.dif) { v.col2 = diffColours(g.dif, 0); features = bumps(g.pos, g.col, g.dif, 0); } send({ scanPieces: [v], model: m.model.name, north: 0, features }, [v]); }
-  } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
-};
+      if (r.done) await finish(r.geo); }
+}
