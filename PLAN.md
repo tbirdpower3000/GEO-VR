@@ -192,6 +192,14 @@ Decided along the way:
   finer ground, then fuses LiDAR, then an optional native helper). Measured by: on the phone, linked to the computer
   on home Wi-Fi, the report's pictures a second and late share against an unlinked run, and the Computer link line
   (readings sent, dropped, round trip).
+- 0.8.1, a wake word for the voice (the owner asked, 7 Dec 2026): commands run only after "Geo" (changed in Settings,
+  blank for none), in the same breath ("Geo, zoom in") or within 6 seconds, while a blue "Listening" sign shows a little
+  below the ring. The phone's own speech recogniser still does the hearing, now with words as they come so the sign
+  shows early; the wake word is matched in what it writes (with the spellings "Gio", "Jio", "G O" for Geo). A keyword
+  spotter on the phone (a small wasm model) would keep sound off Apple's servers, but the ready-made ones need a
+  developer account key or an unproven Safari port, so it waits; native iPhone speech waits for the app builds.
+  Measured by: how often "Geo" is heard when said (the report's "heard N times" against the times said), commands
+  run by talk that did not start with Geo (should be none), and pictures a second and worst gap with Voice on.
 - 0.10.0, offline map packs (the owner asked, 7 Dec 2026): Settings has an Offline section. For the place chosen on the start
   page it saves the place's terrain, the ticked layers (photos, geology; the ones on in Settings to begin with) at the zoom
   the viewer uses, and "detail round the middle": zoom-15 elevation tiles over a square of 1, 3 or 5 km (round you for Where

@@ -367,7 +367,7 @@ function placeHand(now) {
 // They show when you look more than 50 degrees down, laid out round the way you were facing then, 1.1 m off.
 let pinchRock = false, panels = [], menuOn = false, menuYaw = 0;
 // (0.6.5) one icon set with the page (Lucide shapes on a 24 grid), drawn with Path2D, which works in a worker
-const PICON = { locate: 'M12 2v3M12 19v3M2 12h3M19 12h3M12 5a7 7 0 1 0 0 14a7 7 0 0 0 0-14ZM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5Z',
+const PICON = { mic: 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3', locate: 'M12 2v3M12 19v3M2 12h3M19 12h3M12 5a7 7 0 1 0 0 14a7 7 0 0 0 0-14ZM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5Z',
   back: 'M10 6l-6 6 6 6M4 12h16', move: 'M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10ZM12 8.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5Z',
   layers: 'M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5', scan: 'M12 2 3 7v10l9 5 9-5V7l-9-5ZM3 7l9 5 9-5M12 12v10', mountain: 'M3 19l6-11 4 6 2.5-3.5L21 19Z', check: 'M5 12.5l4.5 4.5L19 7.5', sun: 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8ZM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4', info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01' };
 function drawIcon(g, name, cx, cy, size, color, width = 1.75) { g.save(); g.translate(cx - size / 2, cy - size / 2); g.scale(size / 24, size / 24); g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = color; g.stroke(new Path2D(PICON[name])); g.restore(); }
@@ -435,6 +435,14 @@ function panelHit() { if (!menuOn) return null; r3.set(rayO, rayD); let best = n
   return best; }
 
 // a line of words that floats ahead for a few seconds
+// (0.8.1) the wake word was heard: a blue "Listening" sign a little below the ring, where you look, until a command
+// comes or 6 seconds pass. Drawn once and moved, so showing it costs no new picture.
+let listenMesh = null, listenUntil = 0;
+function makeListen() { if (listenMesh || !scene) return; listenMesh = textPanel(['Listening', 'Say a command'], 0.46, 0.13, { icon: 'mic', big: 44, small: 30 }); listenMesh.userData.draw('picked'); listenMesh.renderOrder = 21; listenMesh.visible = false; scene.add(listenMesh); }
+function listenCue(on, ms) { if (!on) { listenUntil = 0; return; } makeListen(); if (!listenMesh) return;
+  fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-40, Math.min(5, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D - 9)) * D;
+  listenMesh.position.set(cam.position.x - Math.sin(hy) * Math.cos(hp) * 1.3, cam.position.y + Math.sin(hp) * 1.3, cam.position.z - Math.cos(hy) * Math.cos(hp) * 1.3); listenMesh.rotation.set(hp, hy, 0, 'YXZ');
+  listenUntil = performance.now() + (ms || 6000); }
 let hintMesh = null, hintUntil = 0;
 function hint(title, line) { if (hintMesh) { scene.remove(hintMesh); hintMesh.material.map.dispose(); hintMesh.material.dispose(); hintMesh.geometry.dispose(); }
   hintMesh = textPanel([title, line], 0.7, 0.16, { big: 44, small: 32, bg: 'rgba(13,19,22,0.86)', wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-25, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 8)) * D;
@@ -770,12 +778,13 @@ function draw(now) {
   ring.material.color.set(moves2.dragging ? 0xf5c84a : pinch ? 0x4fd08a : performance.now() - handSeen < 400 ? 0x5cb8e0 : 0xe8edf0); /* (chalk; glacier blue while a hand is seen; green on a pinch; gold while a pinch drags the table) */
   if (hintLater && performance.now() > hintUntil && !menuOn) { const h = hintLater; hintLater = null; hint(h[0], h[1]); } /* (the credit, once, after the place's own words) */
   if (hintMesh) hintMesh.visible = performance.now() < hintUntil && !menuOn;
+  if (listenMesh) listenMesh.visible = performance.now() < listenUntil;
   if (wxNext && ready && !fadeAct) { showWeather(wxNext); wxNext = null; } if (wxMesh) wxMesh.visible = performance.now() < wxUntil && !menuOn;
   placeHand(performance.now()); fadeStep(now);
   looks.follow(cam); if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: pinchRock }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: pinchRock }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -824,6 +833,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.quakeLook != null) { const q = quakes[m.quakeLook]; if (q) { world.updateMatrixWorld(true); qv.set(q.x, m.quakeAt === 'focus' ? q.fy : q.gy, q.z).applyMatrix4(world.matrixWorld).sub(rayO.setFromMatrixPosition(cam.matrixWorld)); const l = qv.length();
       self.postMessage({ quakeLook: [Math.atan2(-qv.x, -qv.z) / D, Math.asin(qv.y / l) / D] }); } } /* (for the checks: which way to look to see one) */
     if (m.look) { looks.apply(m.look); if (scene) looks.setMode(looks.mode, cam.far, scene.background); }
+    if (m.listen) listenCue(m.listen.on, m.listen.ms);
     if (m.cmd) command(m.cmd, m.arg, m.by);
     if (m.walk) walkIn = m.walk;
     if (m.weather) wxNext = m.weather;
@@ -840,7 +850,7 @@ let wantGo = false, pendingSite = null, mono = false, northFrom = '';
 async function warm() {
   const was = [menu.visible, marker.visible, fade.visible, fade.material.opacity, hintMesh ? hintMesh.visible : false];
   const dummy = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, -2, 0.1, -1, -2, 0, -0.9, -2]), 3)).setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3)), scanMat); scanG.add(dummy); const scanWas = scanG.visible; scanG.visible = true;
-  menu.visible = true; marker.visible = true; handJoints.visible = handBones.visible = true; fade.visible = true; fade.material.opacity = 0.01; if (hintMesh) hintMesh.visible = true;
+  menu.visible = true; marker.visible = true; handJoints.visible = handBones.visible = true; fade.visible = true; fade.material.opacity = 0.01; if (hintMesh) hintMesh.visible = true; makeListen(); if (listenMesh) { listenMesh.position.set(cam.position.x, cam.position.y - 0.3, cam.position.z - 1.3); listenMesh.visible = true; } /* (0.8.1: the listening sign too) */
   const qn = [qRings.count, qLines.geometry.drawRange.count]; qRings.count = qDots.count = 1; qLines.geometry.setDrawRange(0, 2); qMark.visible = true; /* (the earthquake marks too, drawn once now, not the first time some come in) */
   if (!qRings.instanceColor) { qRings.setColorAt(0, qc.set(0xf5a524)); qDots.setColorAt(0, qc); }
   try { if (renderer.compileAsync) await renderer.compileAsync(scene, cam); } catch (e) {}
@@ -848,5 +858,5 @@ async function warm() {
   if (lens.on) lensRender(); else plainRender();
   qRings.count = qDots.count = qn[0]; qLines.geometry.setDrawRange(0, qn[1]); qMark.visible = false;
   for (const p of panels) { p.userData.draw(true); } if (lens.on) lensRender(); for (const p of panels) { p.userData.draw(false); p.userData.lit = false; }
-  [menu.visible, marker.visible, fade.visible, fade.material.opacity] = was; scanG.remove(dummy); dummy.geometry.dispose(); scanG.visible = scanWas; handJoints.visible = handBones.visible = false; if (hintMesh) hintMesh.visible = was[4];
+  [menu.visible, marker.visible, fade.visible, fade.material.opacity] = was; scanG.remove(dummy); dummy.geometry.dispose(); scanG.visible = scanWas; handJoints.visible = handBones.visible = false; if (hintMesh) hintMesh.visible = was[4]; if (listenMesh) listenMesh.visible = false;
 }
