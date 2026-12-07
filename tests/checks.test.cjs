@@ -1,6 +1,7 @@
 // The demo's checks, run headless: every scripted scenario of the simulated wearer, scored against its pass mark.
 // Needs Playwright (npm i playwright). Run from the repository folder:  node tests/checks.test.cjs
 // THREE_DIR=path/to/three/package serves three.js from disk when jsDelivr cannot be reached.
+// ONLY=walk5,walk30 runs just those scenarios (ids: stand, walk5, walk30, ipstand, ipwalk); GitHub runs them side by side.
 // Exits with 1 when a check fails that is not on the KNOWN list below. The KNOWN ones are open findings of the
 // simulation (the compass fix does not hold while walking, and height with a poor signal); take a line off the list
 // once it passes, so that it can never quietly fail again.
@@ -18,7 +19,9 @@ server.listen(0, async () => {
   await p.route('https://fonts.**', (r) => r.abort());
   // the software WebGPU in headless Chromium loses its device, so the checks draw with WebGL 2
   await p.goto(`http://localhost:${server.address().port}/?nosw=1#webgl`); await p.waitForTimeout(6000);
-  const t0 = Date.now(), rows = await p.evaluate(() => window.__geo.runChecks());
+  const only = process.env.ONLY ? process.env.ONLY.split(',').map((x) => x.trim()).filter(Boolean) : undefined;
+  const t0 = Date.now(), rows = await p.evaluate((o) => window.__geo.runChecks(o), only);
+  if (only && !rows.length) { console.log('ONLY named no known scenario: ' + only.join(',')); process.exit(1); }
   for (const r of rows) console.log(`${r.pass ? 'PASS' : known(r) ? 'KNOWN FAIL' : 'FAIL'}  ${r.scenario} | ${r.meas}: ${r.result} (mark ${r.mark})`);
   console.log(`${rows.filter((r) => r.pass).length} of ${rows.length} passed in ${Math.round((Date.now() - t0) / 1000)} s`);
   await b.close(); server.close(); process.exit(rows.every((r) => r.pass || known(r)) ? 0 : 1);
