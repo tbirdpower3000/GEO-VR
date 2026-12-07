@@ -175,3 +175,7 @@ Decided along the way:
   fingers open; pinch, hold and move turns and zooms the table; an open hand held still 0.6 s goes back; a hand lost
   under 0.25 s keeps the pinch (src/gestures.js). Measured by: the report's Hand moves line (picks, drags, backs,
   pinches kept) and whether the owner finds turning and zooming by hand easier than tilt or voice.
+- 0.7.8, after a security scan (7 Dec 2026): a shared scan's .glb no longer carries the GPS position (it stays in the
+  .json on the phone); the location prompt's words say what is really sent (a rough area to the map services, the exact
+  position only to a computer you link); recordings and scans can no longer be committed by accident (.gitignore); the
+  iPhone build runs read-only, with a separate release step on main the only part that may write; Playwright pinned.
