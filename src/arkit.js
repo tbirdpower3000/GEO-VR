@@ -21,7 +21,7 @@ export async function arAvailable() {
 
 let subs = [];
 // Starts ARKit. onPose gets { q, p, t, s } about 60 times a second, onHand { j, c, d, lidar, ms } up to 30.
-export async function arStart(onPose, onHand, onTrouble) {
+export async function arStart(onPose, onHand, onTrouble, hands = true) { /* (0.8.1: hands false with the controller: the app's own switch, already in its Swift part) */
   arStop(true);
   Object.assign(ar, { on: false, why: '', poses: 0, secs: 0, states: {}, path: 0, jumps: 0, prev: null, t0: performance.now(), lag: [] });
   Object.assign(ar.hand, { looks: 0, found: 0, ms: [], pinches: 0, lidar: 0, d: [], pinch: false });
@@ -33,7 +33,7 @@ export async function arStart(onPose, onHand, onTrouble) {
       if (d.j) { ar.hand.found++; if (d.lidar) { ar.hand.lidar++; ar.hand.d.push(d.d); } } onHand(d); }),
     cap.addListener('ARTracking', 'trouble', (d) => { ar.why = (d && d.error) || 'trouble'; if (onTrouble) onTrouble(ar.why); }),
   ];
-  try { const r = await call('start', { hands: true }); ar.on = true; return r; }
+  try { const r = await call('start', { hands: !!hands }); ar.on = true; return r; }
   catch (e) { ar.why = (e && e.message) || String(e); arStop(true); throw e; }
 }
 
