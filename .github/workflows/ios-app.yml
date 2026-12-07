@@ -1,0 +1,86 @@
+# Builds GEO-VR's iPhone app (app/) on one of GitHub's Mac machines, so no Mac of our own is needed.
+# The app is built unsigned. Sideloadly or AltStore on a Windows PC signs it with a free Apple ID when it is put on the
+# phone (see app/README.md). Every build keeps the .ipa for 30 days under the run's Artifacts; a build of main also
+# replaces the file on the "iphone-app" release, the one place to download it from.
+name: iPhone app
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['app/**', 'src/**', 'wasm/**', 'demo/**', 'index.html', '.github/workflows/ios-app.yml']
+  pull_request:
+    paths: ['app/**', 'src/**', 'wasm/**', 'demo/**', 'index.html', '.github/workflows/ios-app.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Show the Mac's tools
+        run: |
+          sw_vers
+          xcodebuild -version
+
+      - name: Copy the web page into the app
+        working-directory: app
+        run: |
+          npm ci
+          npm run sync
+
+      - name: Build the app (unsigned)
+        working-directory: app/ios/App
+        run: |
+          VERSION=$(grep -o "VERSION = '[0-9.]*'" ../../../src/main.js | grep -o "[0-9.]*[0-9]")
+          xcodebuild -list -project App.xcodeproj
+          xcodebuild build \
+            -project App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath ../../build \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            > ../../build.log 2>&1 || { grep -E "error:" ../../build.log | head -40; tail -40 ../../build.log; exit 1; }
+          grep -E "warning:.*CapacitorView" ../../build.log || true
+          tail -3 ../../build.log
+
+      - name: Pack the .ipa
+        working-directory: app
+        run: |
+          APP=build/Build/Products/Release-iphoneos/App.app
+          test -f "$APP/public/index.html"            # the web page is inside
+          plutil -p "$APP/Info.plist" | grep -E "NSLocationWhenInUseUsageDescription|NSCameraUsageDescription|NSMotionUsageDescription|CFBundleShortVersionString"
+          rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/
+          zip -qry GEO-VR.ipa Payload
+          ls -l GEO-VR.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GEO-VR-ipa
+          path: app/GEO-VR.ipa
+          retention-days: 30
+
+      - name: Put it on the iphone-app release (main only)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTE="Unsigned iPhone app, built from main at ${GITHUB_SHA::7}. Install it with Sideloadly or AltStore and a free Apple ID: see app/README.md."
+          if gh release view iphone-app >/dev/null 2>&1; then
+            gh release upload iphone-app app/GEO-VR.ipa --clobber
+            gh release edit iphone-app --notes "$NOTE"
+          else
+            gh release create iphone-app app/GEO-VR.ipa --prerelease --title "GEO-VR iPhone app" --notes "$NOTE"
+          fi

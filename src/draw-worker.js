@@ -34,31 +34,29 @@ function hereXZ(lat, lon) { const m = mercator(lat, lon, here.z); return { x: ((
 let frame = null;
 function frameLatLon(x, z) { const n = 2 ** frame.z, mx = frame.x0 + (x / frame.size + 0.5) * 3, my = frame.y0 + (z / frame.size + 0.5) * 3;
   return { lat: Math.atan(Math.sinh(Math.PI * (1 - (2 * my) / n))) / D, lon: (mx / n) * 360 - 180 }; }
-async function hereTiles() {
+// the tiles round the GPS position, and the place they make
+function hereJob() {
   if (!geo) throw new Error('No GPS position yet'); const z = 12, m = mercator(geo.lat, geo.lon, z), x0 = Math.floor(m.x) - 1, y0 = Math.floor(m.y) - 1;
-  const c = new OffscreenCanvas(768, 768), g = c.getContext('2d', { willReadFrequently: true });
-  await Promise.all([0, 1, 2].flatMap((j) => [0, 1, 2].map(async (i) => { const r = await fetch(TILES + z + '/' + (x0 + i) + '/' + (y0 + j) + '.png'); if (!r.ok) throw new Error('An elevation tile could not load (' + r.status + ')'); g.drawImage(await createImageBitmap(await r.blob()), i * 256, j * 256); })));
   const tileM = (40075016.686 * Math.cos(geo.lat * D)) / 2 ** z;
   here = { z, x0, y0, size: 3 * tileM, lat: geo.lat, lon: geo.lon };
-  return { c, s: { name: 'Where you are, ' + geo.lat.toFixed(4) + ', ' + geo.lon.toFixed(4), sizeM: 3 * tileM } };
+  return { s: { name: 'Where you are' /* (never the position itself: the report is pasted where others read it) */, sizeM: 3 * tileM }, tiles: [0, 1, 2].flatMap((j) => [0, 1, 2].map((i) => [TILES + z + '/' + (x0 + i) + '/' + (y0 + j) + '.png', i, j])) };
 }
+// the tile thread (src/tile-worker.js): each job answered by its number
+const tileW = new Worker(new URL('./tile-worker.js', import.meta.url), { type: 'module' }); let tileN = 0; const tileWait = new Map();
+tileW.onmessage = (e) => { const w = tileWait.get(e.data.id); if (!w) return; tileWait.delete(e.data.id); if (e.data.error) w[1](new Error(e.data.error)); else w[0](e.data); };
+function tileJob(job) { return new Promise((ok, bad) => { const id = ++tileN; tileWait.set(id, [ok, bad]); tileW.postMessage({ id, job });
+  /* (a backstop: the tile thread gives up on each tile after 10 s; this gives up on the whole job after 30 s, so "building" can never stay on) */
+  setTimeout(() => { if (tileWait.has(id)) { tileWait.delete(id); bad(new Error('No signal: ' + (job.what || 'the tiles').toLowerCase() + ' did not come in 30 s')); } }, 30000); }); }
 async function loadSite(k) {
-  const t0 = performance.now(); let s = SITES[k], c, N; note('changing place');
-  if (k === 'here') { const h = await hereTiles(); c = h.c; s = h.s; N = 768; }
-  else { if (!s) return; const r = await fetch(new URL('../demo/sites/' + k + '.png', import.meta.url)); if (!r.ok) throw new Error('The terrain tile could not load (' + r.status + ')');
-    const bmp = await createImageBitmap(await r.blob()); N = bmp.width; c = new OffscreenCanvas(N, N); c.getContext('2d', { willReadFrequently: true }).drawImage(bmp, 0, 0); }
-  const g = c.getContext('2d', { willReadFrequently: true }), px = g.getImageData(0, 0, N, N).data;
-  const hN = new Float32Array(N * N); let lo = 1e9, hi = -1e9;
-  for (let i = 0; i < N * N; i++) { const h = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768; hN[i] = h; if (h < lo) lo = h; if (h > hi) hi = h; }
-  siteKey = k; site = s; size = s.sizeM; base = lo; loHi = { lo, hi }; clearPatches();
+  const t0 = performance.now(); let s = SITES[k], tiles; note('changing place');
+  if (k === 'here') { const h = hereJob(); s = h.s; tiles = h.tiles; }
+  else { if (!s) return; tiles = [[new URL('../demo/sites/' + k + '.png', import.meta.url).href, 0, 0]]; }
+  const r = await tileJob({ tiles, n: k === 'here' ? 3 : 1, M, sizeM: s.sizeM, what: 'The terrain' }); note('placing the new place');
+  const N = r.N, img = r.img, lo = r.lo, hi = r.hi;
+  siteKey = k; site = s; size = s.sizeM; gpsF = null; gpsAt = null; base = lo; loHi = { lo, hi }; clearPatches(); Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 });
   if (k === 'here') frame = { z: here.z, x0: here.x0, y0: here.y0, size };
   else { const t = /^(\d+)\/(\d+)-\d+\/(\d+)-\d+$/.exec(s.tiles || ''); frame = t ? { z: +t[1], x0: +t[2], y0: +t[3], size } : null; }
-  // the grid's heights, in metres above the lowest point
-  heights = new Float32Array(M * M); const st = (N - 1) / (M - 1);
-  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const fx = i * st, fz = j * st, x0 = Math.min(N - 2, fx | 0), z0 = Math.min(N - 2, fz | 0), u = fx - x0, v = fz - z0;
-    heights[j * M + i] = hN[z0 * N + x0] * (1 - u) * (1 - v) + hN[z0 * N + x0 + 1] * u * (1 - v) + hN[(z0 + 1) * N + x0] * (1 - u) * v + hN[(z0 + 1) * N + x0 + 1] * u * v - base; }
-  // the colours: height bands, shaded by the slope's turn to a sun in the north-west, 40 degrees up
-  const img = colourise(hN, N, size / N);
+  heights = r.grid; /* (the grid's heights, in metres above the lowest point) */
   // the mesh: made once, its heights and colours replaced for each place
   if (!terrain) {
     const g2 = new THREE.BufferGeometry(), pos = new Float32Array(M * M * 3), uvs = new Float32Array(M * M * 2), idx = new Uint32Array((M - 1) * (M - 1) * 6);
@@ -76,21 +74,12 @@ async function loadSite(k) {
   if (k === 'here') { standHere(); hint('Where you are', northKnown ? 'Lined up with north by the compass. Walk, and you move in it.' : 'No compass yet: north may be off. Walk, and you move in it.'); }
   else { following = false; setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there. Look down at your feet for other places.'); }
 }
-function colourise(hN, N, cell) {
-  const img = new Uint8Array(N * N * 4), sun = [-0.54, 0.64, -0.54], lo = loHi.lo, hi = loHi.hi;
-  const band = (t) => { const S = [[0, [70, 104, 62]], [0.3, [118, 128, 76]], [0.55, [140, 116, 88]], [0.8, [150, 146, 140]], [0.93, [236, 238, 242]], [1, [255, 255, 255]]]; t = Math.max(0, Math.min(1, t));
-    for (let q = 1; q < S.length; q++) if (t <= S[q][0]) { const a = S[q - 1], b = S[q], f = (t - a[0]) / (b[0] - a[0]); return [0, 1, 2].map((n) => a[1][n] + (b[1][n] - a[1][n]) * f); } return S[S.length - 1][1]; };
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k2 = j * N + i, hx = hN[j * N + Math.min(N - 1, i + 1)] - hN[j * N + Math.max(0, i - 1)], hz = hN[Math.min(N - 1, j + 1) * N + i] - hN[Math.max(0, j - 1) * N + i];
-    const nx = -hx / (2 * cell), nz = -hz / (2 * cell), nl = Math.hypot(nx, 1, nz), lit = Math.max(0, (nx * sun[0] + sun[1] + nz * sun[2]) / nl), sh = 0.38 + 0.75 * lit;
-    const col = band((hN[k2] - lo) / Math.max(1, hi - lo)); img[k2 * 4] = Math.min(255, col[0] * sh); img[k2 * 4 + 1] = Math.min(255, col[1] * sh); img[k2 * 4 + 2] = Math.min(255, col[2] * sh); img[k2 * 4 + 3] = 255; }
-  return img;
-}
 
 // ---------- (step 3) detail on demand ----------
 // Look at an area and pinch (with Pinch: builds detail chosen at your feet): the nine elevation tiles at zoom 15 round
 // it are fetched (each about 1.2 km across at the equator, one height every 5 m or so) and built into a patch of finer
 // ground laid over the place. Under a patch the coarse ground is let down out of sight. Up to three patches are kept.
-const PM = 257, DETAIL_Z = 15, SINK = 400; let patches = [], pinchBuilds = false, building = false, patchMs = 0, patchesBuilt = 0, patchErr = '';
+const PM = 257, DETAIL_Z = 15, SINK = 400; let patchIdx = null, patchUv = null, patches = [], pinchBuilds = false, building = false, patchMs = 0, patchesBuilt = 0, patchErr = '';
 function clearPatches() { for (const p of patches) { world.remove(p.mesh); p.mesh.geometry.dispose(); p.tex.dispose(); p.mesh.material.dispose(); } patches = []; }
 function coarseHeights() { if (!terrain) return; const pos = terrain.geometry.attributes.position.array;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k2 = j * M + i, x = (i / (M - 1) - 0.5) * size, z = (j / (M - 1) - 0.5) * size, edge = (size / (M - 1)) * 1.01;
@@ -99,21 +88,22 @@ function coarseHeights() { if (!terrain) return; const pos = terrain.geometry.at
 async function buildPatch(x, z) {
   if (!frame || building) return; building = true; const t0 = performance.now(); note('building detail');
   try {
-    const ll = frameLatLon(x, z), m = mercator(ll.lat, ll.lon, DETAIL_Z), x0 = Math.floor(m.x) - 1, y0 = Math.floor(m.y) - 1, N = 768;
-    const c = new OffscreenCanvas(N, N), g = c.getContext('2d', { willReadFrequently: true });
-    await Promise.all([0, 1, 2].flatMap((j) => [0, 1, 2].map(async (i) => { const r = await fetch(TILES + DETAIL_Z + '/' + (x0 + i) + '/' + (y0 + j) + '.png'); if (!r.ok) throw new Error('A detail tile could not load (' + r.status + ')'); g.drawImage(await createImageBitmap(await r.blob()), i * 256, j * 256); })));
-    const px = g.getImageData(0, 0, N, N).data, hN = new Float32Array(N * N); for (let q = 0; q < N * N; q++) hN[q] = px[q * 4] * 256 + px[q * 4 + 1] + px[q * 4 + 2] / 256 - 32768;
+    const ll = frameLatLon(x, z), m = mercator(ll.lat, ll.lon, DETAIL_Z), x0 = Math.floor(m.x) - 1, y0 = Math.floor(m.y) - 1;
     // where the patch lies in the place's own metres: the zoom-15 corner in zoom-12 tiles, by the same straight sum
     const sc = 2 ** (DETAIL_Z - frame.z), pxs = ((x0 / sc - frame.x0) / 3 - 0.5) * frame.size, pzs = ((y0 / sc - frame.y0) / 3 - 0.5) * frame.size, psize = ((3 / sc) / 3) * frame.size;
-    const ph = new Float32Array(PM * PM), st = (N - 1) / (PM - 1);
-    for (let j = 0; j < PM; j++) for (let i = 0; i < PM; i++) { const fx = i * st, fz = j * st, a = Math.min(N - 2, fx | 0), b = Math.min(N - 2, fz | 0), u = fx - a, v = fz - b;
-      ph[j * PM + i] = hN[b * N + a] * (1 - u) * (1 - v) + hN[b * N + a + 1] * u * (1 - v) + hN[(b + 1) * N + a] * (1 - u) * v + hN[(b + 1) * N + a + 1] * u * v - base; }
-    const geo2 = new THREE.BufferGeometry(), pos = new Float32Array(PM * PM * 3), uvs = new Float32Array(PM * PM * 2), idx = new Uint32Array((PM - 1) * (PM - 1) * 6); let n = 0;
-    for (let j = 0; j < PM - 1; j++) for (let i = 0; i < PM - 1; i++) { const a = j * PM + i, b = a + 1, c2 = a + PM, d = c2 + 1; idx.set([a, c2, b, b, c2, d], n); n += 6; }
-    for (let j = 0; j < PM; j++) for (let i = 0; i < PM; i++) { const k2 = j * PM + i; pos[k2 * 3] = pxs + (i / (PM - 1)) * psize; pos[k2 * 3 + 1] = ph[k2]; pos[k2 * 3 + 2] = pzs + (j / (PM - 1)) * psize; uvs[k2 * 2] = i / (PM - 1); uvs[k2 * 2 + 1] = j / (PM - 1); }
-    geo2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo2.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); geo2.setIndex(new THREE.BufferAttribute(idx, 1)); geo2.computeBoundingSphere();
-    const tex = new THREE.DataTexture(colourise(hN, N, psize / N), N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) tex[k2] = terrainTex[k2]; tex.needsUpdate = true;
-    const mesh = new THREE.Mesh(geo2, new THREE.MeshBasicNodeMaterial({ map: tex })); mesh.frustumCulled = false; world.add(mesh);
+    const r = await tileJob({ tiles: [0, 1, 2].flatMap((j) => [0, 1, 2].map((i) => [TILES + DETAIL_Z + '/' + (x0 + i) + '/' + (y0 + j) + '.png', i, j])), n: 3, M: PM, sizeM: psize, base, loHi, what: 'A detail tile' });
+    note('placing the detail'); const N = r.N, ph = r.grid;
+    if (!patchIdx) { const idx = new Uint32Array((PM - 1) * (PM - 1) * 6), uvs = new Float32Array(PM * PM * 2); let n = 0; /* (the patch grid's triangles and picture places, made once for all patches) */
+      for (let j = 0; j < PM - 1; j++) for (let i = 0; i < PM - 1; i++) { const a = j * PM + i, b = a + 1, c2 = a + PM, d = c2 + 1; idx.set([a, c2, b, b, c2, d], n); n += 6; }
+      for (let j = 0; j < PM; j++) for (let i = 0; i < PM; i++) { uvs[(j * PM + i) * 2] = i / (PM - 1); uvs[(j * PM + i) * 2 + 1] = j / (PM - 1); }
+      patchIdx = new THREE.BufferAttribute(idx, 1); patchUv = new THREE.BufferAttribute(uvs, 2); }
+    const geo2 = new THREE.BufferGeometry(), pos = new Float32Array(PM * PM * 3);
+    for (let j = 0; j < PM; j++) for (let i = 0; i < PM; i++) { const k2 = j * PM + i; pos[k2 * 3] = pxs + (i / (PM - 1)) * psize; pos[k2 * 3 + 1] = ph[k2]; pos[k2 * 3 + 2] = pzs + (j / (PM - 1)) * psize; }
+    geo2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo2.setAttribute('uv', patchUv.clone()); geo2.setIndex(patchIdx.clone()); /* (copies: a patch's buffers are freed with it) */ geo2.computeBoundingSphere();
+    const tex = new THREE.DataTexture(r.img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) tex[k2] = terrainTex[k2]; tex.needsUpdate = true;
+    const mesh = new THREE.Mesh(geo2, new THREE.MeshBasicNodeMaterial({ map: tex })); mesh.frustumCulled = false;
+    try { if (renderer.compileAsync) await renderer.compileAsync(mesh, cam, scene); } catch (e) {} /* (its graphics-chip program made before it is shown, not in the middle of a picture) */
+    world.add(mesh);
     patches.push({ mesh, tex, x0: pxs, z0: pzs, size: psize, h: ph }); if (patches.length > 3) { const o = patches.shift(); world.remove(o.mesh); o.mesh.geometry.dispose(); o.tex.dispose(); o.mesh.material.dispose(); }
     coarseHeights(); if (mode === 'stand') setMode('stand', spot.x, spot.z);
     patchMs = performance.now() - t0; patchesBuilt++; patchErr = '';
@@ -126,8 +116,11 @@ async function buildPatch(x, z) {
 function hAt(x, z) { if (!heights) return NaN;
   for (let q = patches.length - 1; q >= 0; q--) { const p = patches[q], fx = ((x - p.x0) / p.size) * (PM - 1), fz = ((z - p.z0) / p.size) * (PM - 1);
     if (fx >= 0 && fz >= 0 && fx <= PM - 1 && fz <= PM - 1) { const i = Math.min(PM - 2, fx | 0), j = Math.min(PM - 2, fz | 0), u = fx - i, v = fz - j, G = p.h;
-      return G[j * PM + i] * (1 - u) * (1 - v) + G[j * PM + i + 1] * u * (1 - v) + G[(j + 1) * PM + i] * (1 - u) * v + G[(j + 1) * PM + i + 1] * u * v; } }
-  const fx = (x / size + 0.5) * (M - 1), fz = (z / size + 0.5) * (M - 1); if (fx < 0 || fz < 0 || fx > M - 1 || fz > M - 1) return NaN;
+      const hp = G[j * PM + i] * (1 - u) * (1 - v) + G[j * PM + i + 1] * u * (1 - v) + G[(j + 1) * PM + i] * (1 - u) * v + G[(j + 1) * PM + i + 1] * u * v;
+      /* (in the outer 6% of a patch, its height is blended into the coarse ground's, so walking off its edge is a slope, not a step) */
+      const w = Math.min(1, Math.min(fx, fz, PM - 1 - fx, PM - 1 - fz) / (0.06 * (PM - 1))); if (w >= 1) return hp; const hc = coarseAt(x, z); return Number.isNaN(hc) ? hp : hp * w + hc * (1 - w); } }
+  return coarseAt(x, z); }
+function coarseAt(x, z) { const fx = (x / size + 0.5) * (M - 1), fz = (z / size + 0.5) * (M - 1); if (fx < 0 || fz < 0 || fx > M - 1 || fz > M - 1) return NaN;
   const i = Math.min(M - 2, fx | 0), j = Math.min(M - 2, fz | 0), u = fx - i, v = fz - j, G = heights;
   return G[j * M + i] * (1 - u) * (1 - v) + G[j * M + i + 1] * u * (1 - v) + G[(j + 1) * M + i] * (1 - u) * v + G[(j + 1) * M + i + 1] * u * v; }
 
@@ -135,26 +128,46 @@ function hAt(x, z) { if (!heights) return NaN;
 // The terrain is turned so its north lies where the compass says north is (step 2), slowly, so the ground does not swing.
 let northYaw = 0, northTarget = 0, northKnown = false, northAcc = -1;
 const UP = new THREE.Vector3(0, 1, 0), wp = new THREE.Vector3();
+// (easier controls) the table's own turn, zoom and middle: turned by tilting the head, a voice or two fingers; zoomed in
+// on the spot under the ring; tv.cx, tv.cz is the place's spot at the table's middle
+const tv = { yaw: 0, zoom: 1, cx: 0, cz: 0 }, TABLE_AT = new THREE.Vector3(0, -0.62, -1.15);
 function setMode(m, x, z) {
-  mode = m; world.rotation.y = northYaw;
-  if (m === 'table') { const s = TABLE_W / size; world.scale.set(s, s * TABLE_EX, s); world.position.set(0, -0.62, -1.15); tableTop.visible = true; scene.fog = null; scene.background.set(0x1b2430); }
+  mode = m; world.rotation.y = northYaw + (m === 'table' ? tv.yaw : 0);
+  if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * TABLE_EX, s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = null; scene.background.set(0x1b2430); }
   else { spot = { x, z }; const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; scene.background.set(0x9cc0e0); }
   world.updateMatrixWorld(true); setCam();
 }
 // Your height: on the ground, unless you are following the GPS and it says you are well above the ground (a tower, a
 // bridge, a plane), by more than its own error. The phone's barometer would say it better, but Safari does not let a
 // web page read it (checked 7 Dec 2026); an app wrapped round this page could.
-let gpsAbove = null; /* (how far above the ground the GPS puts you, in metres, for the report) */
-function standY(g) { if (!(following && geo && geo.alt != null && siteKey === 'here')) return g;
-  gpsAbove = geo.alt - (g + base); return gpsAbove > Math.max(3, geo.altAcc || 99) ? g + gpsAbove : g; }
-function standHere() { if (!here || !geo) return; const p = hereXZ(geo.lat, geo.lon); following = true; setMode('stand', p.x, p.z); makePanels(); }
+// (after the review, 7 Dec 2026) The lift is switched on only 2 m past the GPS's error and off only below it, so a
+// height near its error does not flicker you up and down; and the lift itself is eased at 1 m a second.
+let gpsAbove = null, liftOn = false, lift = 0, liftTarget = 0; /* (gpsAbove: how far above the ground the GPS puts you, in metres, for the report) */
+function standY(g) { if (!(following && geo && geo.alt != null && siteKey === 'here')) { liftTarget = 0; return g + lift; }
+  gpsAbove = geo.alt - (g + base); const err = Math.max(3, geo.altAcc || 99);
+  if (!liftOn && gpsAbove > err + 2) liftOn = true; else if (liftOn && gpsAbove < err) liftOn = false;
+  liftTarget = liftOn ? gpsAbove : 0; return g + lift; }
+function standHere() { if (!here || !geo) return; const p = hereXZ(geo.lat, geo.lon); following = true; gpsF = null; gpsFilter(); gpsAt = gpsF ? { x: gpsF.x, z: gpsF.z } : p; setMode('stand', gpsAt.x, gpsAt.z); standY(hAt(gpsAt.x, gpsAt.z)); lift = liftTarget; setMode('stand', gpsAt.x, gpsAt.z); makePanels(); }
+// (after the review) The GPS, steadied: each fix is weighed by its own error against the running estimate (a small
+// Kalman filter, its doubt growing faster when the GPS says you are walking), and your spot moves only when that
+// estimate has left a circle round where you stand, of about half the GPS's error (at least 3 m). Standing still,
+// a GPS that wanders by 8 m leaves you where you are.
+let gpsF = null, gpsAt = null, gpsLastT = 0;
+function gpsFilter() { if (!here || !geo) return; const p = hereXZ(geo.lat, geo.lon), a = Math.max(3, geo.acc || 10), t = geo.t || performance.now();
+  if (!gpsF) { gpsF = { x: p.x, z: p.z, v: a * a }; gpsLastT = t; return; }
+  const dt = Math.max(0, Math.min(30, (t - gpsLastT) / 1000)); gpsLastT = t; const sp = geo.speed > 0.4 ? geo.speed : 0.3;
+  gpsF.v += sp * sp * dt * dt + 0.5 * dt; const k = gpsF.v / (gpsF.v + a * a); gpsF.x += (p.x - gpsF.x) * k; gpsF.z += (p.z - gpsF.z) * k; gpsF.v *= 1 - k;
+  const r = Math.max(3, 0.5 * a); if (!gpsAt || Math.hypot(gpsF.x - gpsAt.x, gpsF.z - gpsAt.z) > r || geo.speed > 0.7) gpsAt = { x: gpsF.x, z: gpsF.z }; }
 // each picture: north eased toward the compass's, and, while following, your spot eased toward the GPS's
 function settle(dt) {
   let d = northTarget - northYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-  const step = Math.min(Math.abs(d), (Math.abs(d) > 20 * D ? 90 : 3) * D * dt); /* (a big first turn quickly, while you look; small ones at 3 degrees a second) */
-  let moved = false; if (step > 1e-5) { northYaw += Math.sign(d) * step; moved = true; }
-  if (following && here && geo && mode === 'stand' && siteKey === 'here') { const p = hereXZ(geo.lat, geo.lon), dx = p.x - spot.x, dz = p.z - spot.z, dist = Math.hypot(dx, dz);
+  let moved = false;
+  // (after the review) a big turn (over 20 degrees) while you stand in the world is made inside a blink, not as a spin round you; on the table it turns quickly; small ones at 3 degrees a second
+  if (Math.abs(d) > 20 * D && mode === 'stand') { if (!fadeAct) { note('turning to north'); blink(() => { northYaw = northTarget; setMode('stand', spot.x, spot.z); }); } }
+  else { const step = Math.min(Math.abs(d), (Math.abs(d) > 20 * D ? 90 : 3) * D * dt); if (step > 1e-5) { northYaw += Math.sign(d) * step; moved = true; } }
+  if (following && here && gpsAt && mode === 'stand' && siteKey === 'here') { const dx = gpsAt.x - spot.x, dz = gpsAt.z - spot.z, dist = Math.hypot(dx, dz);
     if (dist > 0.05) { const k = Math.min(1, dt * 1.5); spot.x += dx * k; spot.z += dz * k; moved = true; } }
+  if (Math.abs(liftTarget - lift) > 0.01) { lift += Math.sign(liftTarget - lift) * Math.min(Math.abs(liftTarget - lift), 1 * dt); moved = moved || mode === 'stand'; }
   if (moved) { if (mode === 'stand') setMode('stand', spot.x, spot.z); else setMode('table'); }
 }
 let fog = null;
@@ -163,7 +176,7 @@ function setCam() { const near = mode === 'table' ? 0.05 : 0.3, far = mode === '
 // ---------- what you look at ----------
 // The ring in the middle of the view; where its line meets the ground, a marker. The line is followed through the
 // terrain's grid in steps, then narrowed down, so no triangle by triangle search is needed (fast enough for each picture).
-let ring = null, marker = null, aimed = null, aimedPanel = null;
+let ringFill = null, ring = null, marker = null, aimed = null, aimedPanel = null;
 const rayO = new THREE.Vector3(), rayD = new THREE.Vector3(), inv = new THREE.Matrix4(), lo3 = new THREE.Vector3(), ld3 = new THREE.Vector3();
 function groundHit() {
   if (!heights) return null; inv.copy(world.matrixWorld).invert();
@@ -247,8 +260,9 @@ function fadeStep(now) { if (!fadeAct && fade.material.opacity === 0) return; co
   if (fadeAct && e >= half) { const a = fadeAct; fadeAct = null; fadeT = now; note('moving'); try { a(); } catch (er) { self.postMessage({ error: er.message }); } fade.material.opacity = 1; return; }
   fade.material.opacity = fadeAct ? Math.min(1, e / half) : Math.max(0, 1 - e / half); fade.visible = fade.material.opacity > 0; }
 
-function pick() {
-  if (!ready || fadeAct) return; picks++; note('a pick');
+const pickedBy = { tap: 0, pinch: 0, rest: 0, voice: 0, pad: 0 };
+function pick(by) {
+  if (!ready || fadeAct) return; picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
   if (aimedPanel) { aimedPanel.userData.act(); return; }
   if (!aimed) { missed++; return; } const x = aimed.x, z = aimed.z;
   if (pinchBuilds) { if (!building) { hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(x, z); } return; }
@@ -256,6 +270,53 @@ function pick() {
   if (mode === 'table') blink(() => { following = false; setMode('stand', x, z); makePanels(); hint(site.name.split(',')[0], 'Pinch on the ground to walk there. Look at your feet for the table.'); });
   else blink(() => { if (following) { following = false; makePanels(); } setMode('stand', x, z); });
 }
+
+// ---------- (easier controls, 7 Dec 2026) ----------
+// Ways to pick and move besides the pinch and the viewer's button, each switched on or off on the start page, so the
+// owner can try them side by side:
+// - rest: hold the ring still on a panel for 1 s, or (if chosen) on the ground for 1.5 s; the ring fills as it runs
+// - tilt: on the table, tip your head to one side to turn the model that way
+// - voice, joystick and two fingers: worked out on the page, sent here as commands, walks, zooms and turns
+const ctl = { rest: true, restGround: false, tilt: false }; let restArm = true, restT = 0, restKey = null, restDir = new THREE.Vector3(), restAim = new THREE.Vector3(), walkIn = null;
+const rightV = new THREE.Vector3();
+function controls(now) {
+  const dt = lastCtl ? Math.min(0.1, (now - lastCtl) / 1000) : 0; lastCtl = now;
+  // rest to pick: the same target, with the head held within 2 degrees, for long enough
+  const key = aimedPanel ? aimedPanel : aimed && ctl.restGround ? 'ground' : null, need = aimedPanel ? 1000 : 1500;
+  // (after any pick it waits until the head has moved 4 degrees, so one long look picks only once)
+  if (!restArm && rayD.angleTo(restDir) > 4 * D) restArm = true;
+  if (!ctl.rest || !key || fadeAct || (building && key === 'ground')) { restKey = null; restT = 0; } /* (while detail builds, panels still pick) */
+  else if (restArm && (key !== restKey || rayD.angleTo(restAim) > 2 * D)) { restKey = key; restT = now; restAim.copy(rayD); }
+  const f = restKey && restArm ? Math.min(1, (now - restT) / need) : 0; ringFill.scale.setScalar(Math.max(0.001, f));
+  if (f >= 1) { restKey = null; pick('rest'); }
+  // tilt: the head's roll, past 10 degrees, turns the table at up to 60 degrees a second
+  if (ctl.tilt && mode === 'table' && !menuOn) { rightV.set(1, 0, 0).applyQuaternion(cam.quaternion); const roll = Math.asin(Math.max(-1, Math.min(1, rightV.y))) / D;
+    if (Math.abs(roll) > 10) { tv.yaw += Math.sign(roll) * Math.min(60, (Math.abs(roll) - 10) * 3) * D * dt; setMode('table'); } }
+  // the joystick: at full size you walk the way you face, up to 40 m a second; on the table it slides the model
+  if (walkIn && (walkIn.x || walkIn.y) && !fadeAct) { const yaw = Math.atan2(-rayD.x, -rayD.z), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    if (mode === 'stand') { const v = 40 * dt, wx = (fx * walkIn.y + rx * walkIn.x) * v, wz = (fz * walkIn.y + rz * walkIn.x) * v; wp.set(wx, 0, wz).applyAxisAngle(UP, -northYaw);
+      const nx = spot.x + wp.x, nz = spot.z + wp.z; if (!Number.isNaN(hAt(nx, nz))) { if (following) { following = false; makePanels(); } setMode('stand', nx, nz); } }
+    else { const v = (0.4 * dt) / ((TABLE_W / size) * tv.zoom); wp.set(-(fx * walkIn.y + rx * walkIn.x) * v, 0, -(fz * walkIn.y + rz * walkIn.x) * v).applyAxisAngle(UP, -world.rotation.y);
+      tv.cx = Math.max(-size / 2, Math.min(size / 2, tv.cx - wp.x)); tv.cz = Math.max(-size / 2, Math.min(size / 2, tv.cz - wp.z)); setMode('table'); } }
+}
+let lastCtl = 0;
+// zoom the table in or out, keeping the spot under the ring (or the middle) where it is
+function zoomTable(f) { if (mode !== 'table') return; const z2 = Math.max(0.5, Math.min(8, tv.zoom * f)); if (z2 === tv.zoom) return;
+  if (aimed && f > 1) { tv.cx += (aimed.x - tv.cx) * (1 - tv.zoom / z2); tv.cz += (aimed.z - tv.cz) * (1 - tv.zoom / z2); }
+  if (z2 <= 1) { tv.cx *= z2 < tv.zoom ? 0.5 : 1; tv.cz *= z2 < tv.zoom ? 0.5 : 1; }
+  tv.zoom = z2; setMode('table'); }
+// a spoken command, as the page heard it
+function command(c, arg) { note('a spoken command'); voiceCmds++;
+  if (c === 'go') return pick('voice');
+  if (c === 'zoomIn') return zoomTable(1.6); if (c === 'zoomOut') return zoomTable(1 / 1.6);
+  if (c === 'turnLeft' || c === 'turnRight') { tv.yaw += (c === 'turnLeft' ? 1 : -1) * 30 * D; if (mode === 'table') setMode('table'); return; }
+  if (c === 'table') { if (mode !== 'table') blink(() => { setMode('table'); makePanels(); }); return; }
+  if (c === 'reset') { Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); if (mode === 'table') setMode('table'); return; }
+  if (c === 'detail') { if (aimed) { hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(aimed.x, aimed.z); } return; }
+  if (c === 'here') { if (geo) blink(() => loadSite('here').catch((e) => hint('Where you are', e.message))); return; }
+  if (c === 'site' && SITES[arg] && arg !== siteKey) blink(() => loadSite(arg).catch((e) => self.postMessage({ error: e.message })));
+}
+let voiceCmds = 0;
 
 // ---------- fitting each eye's picture to the viewer's lenses (VR Portal's own, VR-Portal-WebGpu src/draw-worker.js) ----------
 // For the Google Cardboard of 2015, with the figures from Google's viewer profile: lenses 63.9 mm apart, 39.3 mm from
@@ -316,6 +377,7 @@ function lensRender() {
   renderer.setRenderTarget(null); renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); renderer.render(lensScene, lensCam);
 }
 function plainRender() { // each eye's plain view, side by side, when the lens fitting is switched off
+  if (mono) { if (cam.aspect !== W / H) { cam.aspect = W / H; cam.fov = 70; cam.updateProjectionMatrix(); } renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); renderer.render(scene, cam); return; } /* (?mono=1: one picture, for showing on a screen) */
   cam.updateMatrixWorld(); stereo.update(cam); renderer.setScissorTest(true);
   [[stereo.cameraL, 0], [stereo.cameraR, W / 2]].forEach(([c, x]) => { renderer.setScissor(x, 0, W / 2, H); renderer.setViewport(x, 0, W / 2, H); renderer.render(scene, c); });
   renderer.setScissorTest(false);
@@ -331,7 +393,7 @@ function build() {
   tableTop = new THREE.Group(); scene.add(tableTop);
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.04, 64), new THREE.MeshBasicMaterial({ color: 0x3a2f26 })); top.position.set(0, -0.66, -1.15); tableTop.add(top);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshBasicMaterial({ color: 0x232c38 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -EYE_H; tableTop.add(floor);
-  ring = new THREE.Mesh(new THREE.RingGeometry(0.010, 0.014, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, fog: false })); ring.renderOrder = 30; ring.position.z = -1.25; cam.add(ring);
+  ring = new THREE.Mesh(new THREE.RingGeometry(0.010, 0.014, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, fog: false })); ringFill = new THREE.Mesh(new THREE.CircleGeometry(0.0095, 32), new THREE.MeshBasicMaterial({ color: 0xffd88a, depthTest: false, transparent: true, opacity: 0.85, fog: false })); ringFill.renderOrder = 31; ringFill.scale.setScalar(0.001); ring.renderOrder = 30; ring.position.z = -1.25; cam.add(ring); ring.add(ringFill);
   marker = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffd88a, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false })); marker.rotation.x = -Math.PI / 2; marker.renderOrder = 25; marker.visible = false; scene.add(marker);
   menu.visible = false; scene.add(menu);
   fade = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); fade.renderOrder = 50; fade.position.z = -0.33; /* (inside both near planes: 0.05 m on the table, 0.3 m at full size) */ fade.visible = false; cam.add(fade);
@@ -339,10 +401,16 @@ function build() {
 }
 
 // ---------- each picture ----------
+// (after the review) the three worst gaps of the run, each with its time since Start, what the view had just started,
+// and whether the page's own thread stopped too (its tick, every 200 ms, came late): if both stopped, it was the
+// phone (the notice shade, heat, a call), not the view.
+let gaps = [], runT0 = 0; const ticks = []; /* (ticks: [page time, gap before it] for the last 20 s) */
+function pageStalled(t1, gap) { const t0 = t1 - gap; return ticks.some(([t, g]) => g > Math.max(400, gap * 0.6) && t > t0 && t - g < t1); }
 let prevNow = 0, worstWhy = '', last = 0, pictures = 0, late = 0, worst = 0, drawMs = [], sinceReport = 0, pinch = false, wasPinch = false, handSeen = 0;
 function draw(now) {
   if (!going) return; raf(draw);
-  if (last) { const gap = now - last; pictures++; if (gap > 25) late++; if (gap > worst) { worst = gap; worstWhy = gap > 100 ? (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started') : ''; } } last = now;
+  if (last) { const gap = now - last; pictures++; if (gap > 25) late++; if (gap > worst) { worst = gap; worstWhy = gap > 100 ? (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started') : ''; }
+    if (gap > 100 && performance.now() - runT0 > 2000) { gaps.push({ ms: Math.round(gap), at: Math.round((performance.now() - runT0) / 1000), why: worstWhy || (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started'), end: Date.now(), page: null }); gaps.sort((a, b) => b.ms - a.ms); gaps.length = Math.min(gaps.length, 3); } } last = now;
   const t0 = performance.now(); settle(last ? Math.min(0.1, (now - prevNow) / 1000) : 0); prevNow = now;
   cam.quaternion.copy(head); cam.updateMatrixWorld();
   // what the ring is on
@@ -354,20 +422,22 @@ function draw(now) {
   aimed = aimedPanel ? null : groundHit();
   if (aimed) { lp.set(aimed.x, aimed.y, aimed.z).applyMatrix4(world.matrixWorld); marker.position.copy(lp); const dist = lp.distanceTo(rayO); marker.scale.setScalar(Math.max(0.004, dist * 0.018)); marker.visible = true; } else marker.visible = false;
   // the hand: a pinch, or the viewer's button, picks
-  if (pinch && !wasPinch) pick(); wasPinch = pinch;
+  if (pinch && !wasPinch) pick('pinch'); wasPinch = pinch;
+  controls(now);
   ring.material.color.set(pinch ? 0x7fe08a : performance.now() - handSeen < 400 ? 0xffd88a : 0xffffff);
   if (hintMesh) hintMesh.visible = performance.now() < hintUntil && !menuOn;
   placeHand(performance.now()); fadeStep(now);
   if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: mode === 'table' ? 'on the table' : 'standing at full size', site: site ? site.name : '', buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: mode === 'table' ? 'on the table' : 'standing at full size', site: site ? site.name : '', siteKey, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
+  for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
 
 self.onmessage = async (e) => { const m = e.data;
   try {
-    if (m.canvas) { W = m.w; H = m.h; dpr = m.dpr || 1; SITES = m.sites || {}; Object.assign(lens, m.lens || {});
+    if (m.canvas) { mono = !!m.mono; if (mono) lens.on = false; W = m.w; H = m.h; dpr = m.dpr || 1; SITES = m.sites || {}; Object.assign(lens, m.lens || {});
       renderer = new THREE.WebGPURenderer({ canvas: m.canvas, antialias: false, forceWebGL: !!m.webgl });
       renderer.onDeviceLost = (info) => self.postMessage({ error: 'The graphics chip was lost: ' + ((info && info.message) || '') });
       await renderer.init(); backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
@@ -375,21 +445,29 @@ self.onmessage = async (e) => { const m = e.data;
       await loadSite(m.site); await warm(); ready = true; if (pendingSite && pendingSite !== siteKey) { const k = pendingSite; pendingSite = null; await loadSite(k); } if (wantGo) { going = true; last = 0; raf(draw); } }
     if (m.site && !m.canvas) { if (!ready) pendingSite = m.site; else if (m.site !== siteKey) await loadSite(m.site); }
     if (m.go) { if (m.size) { W = m.size.w; H = m.size.h; if (renderer) { renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; } }
-      if (ready) { if (!going) { going = true; last = 0; raf(draw); } } else wantGo = true; }
+      if (ready) { if (!going) { going = true; last = 0; raf(draw); } } else wantGo = true; gaps = []; runT0 = performance.now(); }
     if (m.size && !m.go && renderer) { W = m.size.w; H = m.size.h; renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; }
+    if (m.hidden) note('the page was out of sight (another app, a notice or the lock screen)');
+    if (m.away) note(m.away);
+    if (m.tick) { ticks.push([m.tick, m.tickGap || 0]); while (ticks.length && m.tick - ticks[0][0] > 20000) ticks.shift(); }
     if (m.pinchBuilds != null) { pinchBuilds = !!m.pinchBuilds; if (ready) makePanels(); }
-    if (m.geo) { const first = !geo; geo = m.geo; if (first && ready) makePanels(); }
+    if (m.geo) { const first = !geo; geo = m.geo; gpsFilter(); if (first && ready) makePanels(); }
     if (m.north != null) { northTarget = m.north; northAcc = m.northAcc; if (!northKnown) { northKnown = true; } }
     if (m.cam) { if (m.cam.w && m.cam.h) picAspect = Math.min(m.cam.w, m.cam.h) / Math.max(m.cam.w, m.cam.h); if (m.cam.across) camAcross = m.cam.across; }
     if (m.size && m.size.rot != null) rot = m.size.rot;
-    if (m.lens) { Object.assign(lens, m.lens); lens.key = ''; }
+    if (m.lens) { Object.assign(lens, m.lens); if (mono) lens.on = false; lens.key = ''; }
     if (m.head) head.fromArray(m.head);
-    if (m.tap) pick();
+    if (m.tap) pick(m.by || 'tap');
+    if (m.ctl) Object.assign(ctl, m.ctl);
+    if (m.cmd) command(m.cmd, m.arg);
+    if (m.walk) walkIn = m.walk;
+    if (m.zoomBy) zoomTable(m.zoomBy);
+    if (m.turnBy) { tv.yaw += m.turnBy; if (mode === 'table') setMode('table'); }
     if (m.stop) going = false;
     if (m.handPort) m.handPort.onmessage = (ev) => { const h = ev.data; if (h.hand) { handSeen = performance.now(); pinch = !!h.pinch; handPtsIn = h.hand; } else pinch = false; };
   } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
 };
-let wantGo = false, pendingSite = null;
+let wantGo = false, pendingSite = null, mono = false;
 // Before Start, everything that can show is drawn once, out of sight of the person (the start page covers the screen):
 // the places at your feet, the words ahead, the marker and the blink. Their graphics-chip programs are made now, not
 // the first time each shows (on the phone, 7 Dec 2026, one picture came 399 ms late).

@@ -32,3 +32,24 @@ Decided along the way:
   the nine zoom-15 elevation tiles round that spot (about 2.5 to 3.5 km across, one height every 5 m or so in the
   tiles, built as a grid every 10 to 14 m) and lays them over the place; the coarse ground under it is let down out of
   sight. Up to three patches are kept. Measured by: time from the pinch to the finished patch, in the report.
+- Step 4: phone reports are logged in REPORTS.md, a row for each. A demo film for showing people on a screen is made by
+  `node scripts/demo-video.cjs` (one picture, `?mono=1`, a made-up head, in a desktop browser: what the viewer shows, not
+  how it feels in one). The high, flat ground no longer shows as snow: grey-white only above 2700 m.
+- 0.4.3, after the first Where I am report (7 Dec 2026: 55.1 pictures a second, 7% late, one gap of 5 s): the tiles are
+  now fetched, read and coloured in a thread of their own (src/tile-worker.js), and a patch's graphics-chip program is
+  made before it shows, so the view's thread does not wait for either. The 5 s gap was put down to nothing the view
+  had started; a gap while the page is out of sight (another app, a notice, the lock screen) is now named as that.
+- 0.5.0, easier controls (the owner asked, 7 Dec 2026, for easier ways to use the maps, to try side by side): rest to
+  pick with a filling ring (panels 1 s; the ground 1.5 s if chosen; once per look), head tilt turns the table, voice
+  commands (the browser's own speech recogniser), and on a plain screen a stick, two-finger zoom and turn, and keys.
+  The table model can now be zoomed (0.5x to 8x, round the spot under the ring), turned and slid. Measured by: picks by
+  each way, in the report, and which the owner finds easiest in the viewer.
+- 0.6.0, after a code review (7 Dec 2026) and the owner's ask for an Xbox controller: the position is never written
+  into the report or the bar; north is made true (WMM2025 in src/wmm.js; WebKit passes Core Location's magneticHeading
+  as webkitCompassHeading); the GPS is steadied (each fix weighed by its error; you move only when the estimate leaves
+  a circle of about half the error); the GPS lift switches with a 2 m margin and eases at 1 m a second; a patch's
+  edge blends into the coarse ground; tile downloads give up after 10 s; rest still picks panels while detail builds;
+  the GPS stops at Stop; a big north correction happens in a blink; tile pixels are read with no colour change; the
+  report keeps the three worst gaps and whether the page's thread stopped too (a tick from the page five times a
+  second), and names lost focus. Still to check on the phone: north outdoors against a landmark, with the phone level
+  and looking down (the review asks whether heading plus alpha holds with the phone on its side).

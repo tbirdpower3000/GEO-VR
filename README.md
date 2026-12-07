@@ -27,6 +27,27 @@ real north by the compass. Walk, and you move in it.
 **Step 3 (version 0.4.0)** builds detail on demand: at your feet, pick "Pinch: moves you" to turn it to "Pinch: builds
 detail". Then look at an area and pinch, and finer elevation for that patch is fetched and built in place.
 
+**Easier controls (version 0.5.0)**, each switched on or off under "Easier ways to pick and move" on the start page:
+rest the ring on a menu panel for a second to pick it (and, if chosen, on the ground for 1.5 seconds to go there); tip
+your head to one side to turn the table model; spoken commands ("go there", "zoom in", "zoom out", "turn left", "turn right",
+"show table", "reset view", "more detail", "where am I", or a place's name); and, on a plain screen (`?mono=1`), a stick to walk or
+slide the model and two fingers to zoom and turn it. On a computer: drag to look, click or Space to pick, arrow keys or
+W A S D to walk, + and - to zoom, Q and E to turn. The report says which were on and what each pick came from. These
+have been checked in a desktop browser only, with a made-up head and with spoken words typed in by the check.
+
+**Version 0.6.0** adds a game controller (an Xbox one paired with the phone over Bluetooth): left stick walks, right
+stick turns the model, A picks, B goes back to the table, X builds detail, Y goes to Where I am, the triggers zoom, the
+D-pad steps through the places and turns, Menu stops. It also takes in a review's first fixes: the report and the live
+bar never hold your position; the compass is corrected from magnetic to true north with the World Magnetic Model
+(Safari's compass heading is magnetic); standing still, a wandering GPS no longer slides you, and the GPS height and
+the edge of a detail patch no longer make you jump; a tile download gives up after 10 seconds with "No signal"; a
+north correction over 20 degrees happens inside a blink; spoken commands need two words ("go there", "zoom in"); and
+the report lists the three worst gaps and whether the whole page stopped during each. Checked in a desktop browser,
+with a made-up controller; not yet on a phone.
+
+To show it on a screen without a viewer, add `?mono=1` to the address for one picture, and drag to look round.
+`node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
+
 At full size the ground close by is soft: the elevation tiles have one point every 40 metres or so, and every 10 to 14
 metres inside a detail patch.
 
@@ -37,6 +58,12 @@ drawn with three.js (WebGPU, with WebGL 2 where WebGPU is missing). Open `demo/i
 python3 -m http.server 8000
 # then visit http://localhost:8000/ for the headset, or http://localhost:8000/demo/ for the demo
 ```
+
+## The iPhone app
+
+`app/` wraps the same page in a small iPhone app, built by GitHub in the cloud and put on the phone from a Windows PC
+with Sideloadly and a free Apple ID. The app can read the phone's barometer, which Safari cannot. See
+[app/README.md](app/README.md). It has not yet been tried on a phone.
 
 ## Related work
 
