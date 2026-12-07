@@ -48,7 +48,7 @@ with a made-up controller; not yet on a phone.
 **Version 0.6.1** turns on VR Portal's head prediction (its Rust part, already shipped here for the hand): each picture
 is drawn for where your head will be 25 ms on, when it reaches the screen. Add `?nopredict=1` to compare without it.
 
-**Version 0.6.5** adds looks, chosen at your feet ("Look: ...", pick for the next) or with the L key: **Clear day**
+**Version 0.6.6** adds looks, chosen at your feet (the "Look" panel: each pick, the next) or with the L key: **Clear day**
 (the first look: a daylight sky, blue haze that thickens with distance, smoothed edges, a fine grain on the ground near
 you), **Dusk** (VR Portal's Sky colours round the table and over the land, with sharp stars, the land in cool moonlight),
 **Survey lines** (Clear day with height lines every 100 m, heavier every 500 m) and **Plain** (as before). Every look

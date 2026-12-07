@@ -78,10 +78,28 @@ Decided along the way:
   terrain's graphics-chip program. Now the fog stays and is only pushed out of reach on the table. On the cloud
   desktop the moves' gaps (130 to 200 ms each) went, and the slowest picture after a move fell from 45 to 17 ms. A
   move's own work, if over 30 ms, is now named in the report's gaps.
-- 0.6.5, the looks (the owner asked, 7 Dec 2026, to bring VR Portal's styles across and improve the picture):
+- 0.6.5, glass and blue (the owner, 7 Dec 2026: "more professional", then "I don't like that yellow", "gradients and
+  shading", "a liquid glass look"): a second design pass, written as a spec against Apple's guidelines and map apps,
+  with a before-and-after mockup first. The action colour is glacier blue (the owner picked it from four) in place of
+  amber, in the page, the viewer, the hand, the ring and the icon's summit. The start page is "Places": the chosen
+  place as a large picture with its size and relief, Where I am as a row, the rest two across, and the last run as a
+  card. Tapping a place opens a sheet with its size, lowest and highest point and relief (from sites.json). Start, the
+  hand and lens status and any problem sit in a floating glass dock that never scrolls away. Settings is an
+  iPhone-style list with an icon on each row, the full controls folded behind one row. One icon set (Lucide, ISC
+  licence). Glass: the chosen place's picture, blurred, lies under the page; cards, sheets, the dock and buttons are
+  frosted over it, lit along the top edge and shaded below; none of it is drawn while the viewer runs. Sheets rise on a
+  spring and can be pulled down to close; loading shows the shapes to come; reduced motion gets fades only. The app's
+  icon and splash were redrawn but reach the phone only with a reinstall (iPhone builds are on hold). Not yet tried on
+  the phone. Then ("make the ui like the tiles in the vr portal") places and settings became tiles drawn as VR
+  Portal's Glass style draws its home tiles: tinted glass, lit rim, sheen, the tile's colour pooling at its foot, and
+  its sign on a raised plate with a bevel and gloss; a chosen place or a setting that is on gets a blue outline and a
+  tick. In the viewer the panels became glass too, with an icon each, a blue outline when aimed at, a blue flash on a
+  pick, and a tick on the place you are at.
+- 0.6.6, the looks (the owner asked, 7 Dec 2026, to bring VR Portal's styles across and improve the picture):
   src/looks.js holds one terrain shader and one sky shader, set by numbers per look (Plain, Clear day, Dusk, Survey
   lines), so no new graphics-chip program is built on a change; both ways of smoothing edges are drawn once before
-  Start. The fog is now the terrain shader's own (0.6.4's fight with three.js's fog program no longer arises) (real air's 1 - e^-d/L, or Plain's straight line from 4 to 40 km).
+  Start. The fog is now the terrain shader's own (real air's 1 - e^-d/L, or Plain's straight line
+  from 4 to 40 km), and scene.fog is never set, so 0.6.4's aim (no program rebuilt on a move) holds.
   Dusk's sky is VR Portal's Sky colours, painted by the same code; its stars are drawn by the shader instead (painted
   into a 1024-wide picture they spread to soft blobs), and the land is greyed and cooled to moonlight (the owner asked
   for a better dark look). Edge smoothing is 4 samples a pixel on each eye's picture;
