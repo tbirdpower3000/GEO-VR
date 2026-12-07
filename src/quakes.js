@@ -25,7 +25,7 @@ async function ask(url, ms) {
 }
 
 function saved() { try { return JSON.parse(localStorage.getItem(KEEP) || '{}') || {}; } catch (e) { return {}; } }
-function keep(key, q) { try { const all = saved(); all[key] = q; const keys = Object.keys(all); if (keys.length > 12) delete all[keys[0]]; localStorage.setItem(KEEP, JSON.stringify(all)); } catch (e) {} }
+function keep(key, q) { try { const all = saved(); delete all[key]; all[key] = q; const keys = Object.keys(all); if (keys.length > 12) delete all[keys[0]]; localStorage.setItem(KEEP, JSON.stringify(all)); } catch (e) {} }
 
 // The aftershock forecast for one large earthquake: from its page in the catalogue, the "oaf" product's forecast.json.
 // Kept short: for each time ahead (day, week, month, year) the chance of at least one shock of magnitude 3, 5 and 7.

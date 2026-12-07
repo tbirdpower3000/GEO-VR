@@ -179,3 +179,11 @@ Decided along the way:
   .json on the phone); the location prompt's words say what is really sent (a rough area to the map services, the exact
   position only to a computer you link); recordings and scans can no longer be committed by accident (.gitignore); the
   iPhone build runs read-only, with a separate release step on main the only part that may write; Playwright pinned.
+- 0.7.9, memory (7 Dec 2026): each detail patch's picture is sent to the graphics chip at once and the page's own copy
+  is let go (up to 9 MB a patch with photos on); the tile thread's drawing surfaces are made 0 by 0 as soon as their
+  pixels are read (Safari counts all surfaces against a limit of its own); the saved weather keeps the last 12 spots,
+  as the earthquakes do. The report has a Memory line: the map pictures, shapes, LiDAR scan and eye pictures, worked out
+  from their sizes (not read from the phone), and the most held at once. In a desktop browser (Playwright's Chromium,
+  WebGL, photos and geology on) three detail patches took about 58 MB less of the page's memory, in two runs each way;
+  no growth over nine patches, six place changes and four layer switches, before or after. Measured by: the Memory line
+  and whether the app is ever closed by iOS (a reload back to the start page) after many patches or a long scan.

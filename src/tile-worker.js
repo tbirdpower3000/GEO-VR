@@ -31,7 +31,7 @@ async function tileHeights(job) {
     catch (e) { clearTimeout(tm); if (e && e.name === 'AbortError') throw new Error('No signal: ' + (job.what || 'a tile').toLowerCase() + ' did not come in 10 s'); throw e; } }));
   const T = bmps[0][0].width, N = T * job.n, c = new OffscreenCanvas(N, N), g = c.getContext('2d', { willReadFrequently: true });
   for (const [b, i, j] of bmps) { g.drawImage(b, i * T, j * T); b.close(); }
-  const px = g.getImageData(0, 0, N, N).data, hN = new Float32Array(N * N); let lo = 1e9, hi = -1e9;
+  const px = g.getImageData(0, 0, N, N).data, hN = new Float32Array(N * N); let lo = 1e9, hi = -1e9; free(c);
   for (let q = 0; q < N * N; q++) { const h = px[q * 4] * 256 + px[q * 4 + 1] + px[q * 4 + 2] / 256 - 32768; hN[q] = h; if (h < lo) lo = h; if (h > hi) hi = h; }
   return { hN, N, lo, hi };
 }
@@ -71,8 +71,14 @@ async function drape(layers, relief, N, shade) {
     for (const t of got) if (t) { const dx = t[1] * k, dy = t[2] * k, dw = t[3] * k + 0.5, dh = t[4] * k + 0.5; g.drawImage(t[0], dx, dy, dw, dh); t[0].close(); stats.got++; by.got++;
       if (L.mode === 'photo' && sc && L.shade) { g.globalAlpha = L.shade; g.globalCompositeOperation = 'multiply'; g.drawImage(sc, dx * kn, dy * kn, dw * kn, dh * kn, dx, dy, dw, dh); g.globalAlpha = L.alpha; g.globalCompositeOperation = 'source-over'; } } } /* (+0.5: no hairline between tiles) */
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; stats.ms = performance.now() - t0;
-  return { S, img: new Uint8Array(g.getImageData(0, 0, S, S).data.buffer), stats };
+  const img = new Uint8Array(g.getImageData(0, 0, S, S).data.buffer); free(c); free(rc); free(sc);
+  return { S, img, stats };
 }
+
+// (0.7.9, memory) a drawing surface is let go as soon as its pixels are read, by making it 0 by 0. Safari keeps a
+// surface's memory until it is collected, and counts all surfaces against one limit of its own; a place with photos
+// on uses three of up to 2048 by 2048 (16 MB each).
+function free(c) { if (c) { c.width = 0; c.height = 0; } }
 
 // (0.6.1, after the review) the same colours as before, about six times faster: the height bands are looked up in a
 // table of 1024 steps made once a place, not worked out for each point, and the shading's length is a square root,
