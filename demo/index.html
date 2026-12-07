@@ -88,13 +88,16 @@ a{color:var(--on)}
       <input id="gps" type="range" min="0" max="30" step="1" value="5">
       <label for="drift">Compass drift <span id="driftV" class="num"></span></label>
       <input id="drift" type="range" min="0" max="10" step="0.5" value="1">
+      <label class="check"><input type="checkbox" id="snapOn" checked> Alignment snap (fit each scan to the cloud ground)</label>
       <label for="reach">Depth sensor reach <span id="reachV" class="num"></span></label>
       <input id="reach" type="range" min="10" max="300" step="10" value="120">
       <div class="stats" style="margin-top:8px">
         <div class="stat"><b id="wT">0:00</b><span>time walked</span></div>
         <div class="stat"><b id="wD">0 m</b><span>distance</span></div>
-        <div class="stat"><b id="wE">0.0 m</b><span>position error now</span></div>
-        <div class="stat"><b id="wH">0.0°</b><span>heading error now</span></div>
+        <div class="stat"><b id="wE">0.0 m</b><span>satellite position error</span></div>
+        <div class="stat"><b id="wH">0.0°</b><span>compass error</span></div>
+        <div class="stat"><b id="wE2">–</b><span>position error after snap</span></div>
+        <div class="stat"><b id="wH2">–</b><span>heading error after snap</span></div>
         <div class="stat"><b id="wHit">0</b><span>real changes found</span></div>
         <div class="stat"><b id="wMiss">0</b><span>false changes</span></div>
       </div>
@@ -120,7 +123,7 @@ a{color:var(--on)}
       <label class="check"><input type="checkbox" id="chg" checked> Changed ground</label>
       <label for="ex">Height exaggeration <span id="exV" class="num"></span></label>
       <input id="ex" type="range" min="1" max="3" step="0.25" value="1.5">
-      <div class="key"><span><i style="background:var(--warn)"></i>higher than cloud</span><span><i style="background:var(--cool)"></i>lower than cloud</span></div>
+      <div class="key"><span><i style="background:var(--warn)"></i>higher than cloud</span><span><i style="background:var(--cool)"></i>lower than cloud</span><span><i style="background:#d9480f;border-radius:50%"></i>where satellite says</span><span><i style="background:#2b8a3e;border-radius:50%"></i>after snap</span></div>
     </div>
     <div class="stats">
       <div class="stat"><b id="sPts">0</b><span>scan points</span></div>
@@ -153,6 +156,7 @@ a{color:var(--on)}
       <li>The "real world" it scans is the cloud terrain plus two planted changes the cloud does not know about: a raised mound (40 m) to the north and a dug pit (30 m) to the north-east, each about 800 m from the starting point. Sweep or scan toward them to find them.</li>
       <li>Readings carry noise that grows with distance.</li>
       <li>The wearer walks at 1.4 m/s from the start to the mound, the pit and back, glancing around as people do (head turns of up to 150° a second, an occasional look behind). Its depth sensor is cast from where its head truly is, but the readings are placed where the headset believes it is: satellite position with a drifting error, and a compass that drifts. That is how bad sensors turn into false "changes".</li>
+      <li>The alignment snap slides and turns each depth scan, up to 40 m and 8 degrees from its last estimate, until it best fits the cloud ground, then moves its estimate halfway there. The green ball is where it puts the wearer; the orange ball is where the satellite says. It needs slopes to work: on flat ground it cannot tell where it is sideways.</li>
       <li>The depth sensor's reach defaults to 120 m so its readings register on this map's 40 m cells; a real headset's depth sensor reaches a few metres to a few tens of metres. The person is drawn larger than life when the view is far away.</li>
     </ul>
   </div>
@@ -176,7 +180,7 @@ function rays(G,p,cols,rows,fovH,fovV,noise){const hd=p.heading*Math.PI/180,ey=p
  return pts.slice(0,n)}
 /* the planted changes go where the starting scanner can see them: the seen ground nearest 800 m, facing north and facing 60 degrees */
 function plant(sx,sz){T=H.slice();changes=[];
- for(const [hd,d,r] of [[0,40,320],[60,-30,260]]){const pts=rays(H,{x:sx,z:sz,heading:hd,range:1500},24,16,40*Math.PI/180,30*Math.PI/180,false);let best=null,bd=1e9;for(let q=0;q<pts.length;q+=3){const e=Math.abs(Math.hypot(pts[q]-sx,pts[q+2]-sz)-800);if(e<bd){bd=e;best=[pts[q],pts[q+2]]}}
+ for(const [hd,d,r] of [[0,40,320],[60,-30,260]]){const pts=rays(H,{x:sx,z:sz,heading:hd,range:1500},24,16,40*Math.PI/180,30*Math.PI/180,false);let best=null,bd=1e9;for(let q=0;q<pts.length;q+=3){const dd=Math.hypot(pts[q]-sx,pts[q+2]-sz),e=Math.abs(dd-800);if(dd>=600&&e<bd){bd=e;best=[pts[q],pts[q+2]]}}
   changes.push(best?{x:best[0],z:best[1],r,d}:{x:sx+800*Math.sin(hd*Math.PI/180),z:sz-800*Math.cos(hd*Math.PI/180),r,d})}
  for(const c of changes)for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=(i/(N-1)-.5)*size,z=(j/(N-1)-.5)*size,q=Math.hypot(x-c.x,z-c.z)/c.r;if(q<1)T[j*N+i]+=c.d*(q<.6?1:.5+.5*Math.cos((q-.6)/.4*Math.PI))}}
 function fusedAt(k){return W[k]>0?(H[k]/SC/SC+S[k])/(1/SC/SC+W[k]):H[k]}
@@ -197,10 +201,41 @@ function hAtF(x,z){let fx=(x/size+.5)*(N-1),fz=(z/size+.5)*(N-1);const i=Math.mi
 function scan(p){const t0=performance.now(),pts=rays(T,p,96,48,70*Math.PI/180,34*Math.PI/180,true);const t1=performance.now();return {...fuse(pts,p.x,p.z),pts,scanMs:t1-t0}}
 /* the simulated wearer: rays cast from where the head truly is, then placed where the headset believes it is */
 function wscan(m){const t0=performance.now(),tp=m.truth,rp=m.told;
+ /* the eye height comes from the fine truth ground here (the page only has a coarser copy) */
+ const gy=hAt(T,tp.x,tp.z);tp.y=gy+tp.h;rp.y=gy+tp.h+rp.dh;
  const raw=rays(T,{x:tp.x,z:tp.z,eyeY:tp.y,heading:tp.yaw,top:tp.pitch+25,range:m.range,near:.3,nz0:.01,nz1:.01},64,40,70*Math.PI/180,50*Math.PI/180,true);
- const da=(rp.yaw-tp.yaw)*Math.PI/180,ca=Math.cos(da),sa=Math.sin(da),pts=new Float32Array(raw.length);
- for(let q=0;q<raw.length;q+=3){const ox=raw[q]-tp.x,oy=raw[q+1]-tp.y,oz=raw[q+2]-tp.z;pts[q]=rp.x+ox*ca-oz*sa;pts[q+1]=rp.y+oy;pts[q+2]=rp.z+ox*sa+oz*ca}
- const t1=performance.now();return {...fuse(pts,rp.x,rp.z),pts,scanMs:t1-t0}}
+ /* what the headset knows: each reading as an offset from its eye, turned by the compass it believes */
+ const da=(rp.yaw-tp.yaw)*Math.PI/180,ca=Math.cos(da),sa=Math.sin(da),n=raw.length/3,off=new Float32Array(raw.length);
+ for(let q=0;q<raw.length;q+=3){const ox=raw[q]-tp.x,oy=raw[q+1]-tp.y,oz=raw[q+2]-tp.z;off[q]=ox*ca-oz*sa;off[q+1]=oy;off[q+2]=ox*sa+oz*ca}
+ const t1=performance.now();let est=m.prior||{dx:0,dz:0,dy:0,dyaw:0},snapMs=0,fit=null;
+ if(m.snap&&n>=60){fit=snap(off,rp,est,m.sig||5,{dx:tp.x-rp.x,dz:tp.z-rp.z,dyaw:tp.yaw-rp.yaw});est=fit.est;snapMs=fit.ms}
+ const cy=Math.cos(est.dyaw*Math.PI/180),sy=Math.sin(est.dyaw*Math.PI/180),ex=rp.x+est.dx,ez=rp.z+est.dz,ey=rp.y+est.dy,pts=new Float32Array(raw.length);
+ for(let q=0;q<raw.length;q+=3){const ox=off[q],oz=off[q+2];pts[q]=ex+ox*cy-oz*sy;pts[q+1]=ey+off[q+1];pts[q+2]=ez+ox*sy+oz*cy}
+ return {...fuse(pts,ex,ez),pts,scanMs:t1-t0,snapMs,est,fitOk:fit?fit.ok:false,dbg:fit?fit.dbg:null}}
+/* the alignment snap: slide and turn the scan until it best fits the cloud ground (heights trimmed so a new mound or pit cannot pull it), coarse then fine, around the last estimate; the result is blended in by half, smooth before sharp */
+function snap(off,rp,prior,sig,tru){const t0=performance.now(),n=off.length/3;
+ /* far readings carry the shape of the land; near ones mostly say "a slope": keep every far one, thin the near ones */
+ const idx=[];for(let q=0;q<n;q++){const d=Math.hypot(off[q*3],off[q*3+2]);if(d>30||q%6===0)idx.push(q)}
+ const K=Math.min(400,idx.length),st=idx.length/K,sub=new Float32Array(K*3),sd=new Float32Array(K);
+ for(let k=0;k<K;k++){const q=idx[Math.floor(k*st)]*3;sub[k*3]=off[q];sub[k*3+1]=off[q+1];sub[k*3+2]=off[q+2];const d=Math.hypot(off[q],off[q+2]);sd[k]=1/Math.pow(1+.01*d,2)}
+ const r=new Float32Array(K),rs=new Float32Array(K),sg=Math.max(1,sig),sv=1.5*sg,sy=10;
+ /* the score: how badly the scan sits on the cloud ground (each reading weighed by its own noise, capped so a new mound or pit cannot pull it), plus how far the answer strays from what the satellite and compass say; the height offset is the median, so a change under part of the view does not move it */
+ function cost(dx,dz,dyaw){const c=Math.cos(dyaw*Math.PI/180),s2=Math.sin(dyaw*Math.PI/180);let m=0;
+  for(let k=0;k<K;k++){const ox=sub[k*3],oz=sub[k*3+2],x=rp.x+dx+ox*c-oz*s2,z=rp.z+dz+ox*s2+oz*c,g=hAt(H,x,z);r[k]=isNaN(g)?NaN:rp.y+sub[k*3+1]-g;if(!isNaN(r[k]))rs[m++]=r[k]}
+  if(m<K*.5)return [1e9,0];const med=rs.subarray(0,m).sort()[m>>1];let e=0;for(let k=0;k<K;k++)if(!isNaN(r[k])){const d=r[k]-med;e+=Math.min(d*d*sd[k],9)}
+  return [e+(dx*dx+dz*dz)/(sg*sg)+dyaw*dyaw/(sy*sy)+med*med/(sv*sv),-med]}
+ const [c0,dy0]=cost(prior.dx,prior.dz,prior.dyaw);
+ /* standing on ground that is far higher or lower than the cloud says: that is a change underfoot, not a bad satellite height, so hold the last estimate */
+ if(Math.abs(dy0)>3*sv)return {est:prior,ok:false,dbg:{c0,bc:c0,ct:0,best:prior,tru},ms:performance.now()-t0};
+ let best={dx:prior.dx,dz:prior.dz,dyaw:prior.dyaw,dy:dy0},bc=c0;
+ const R0=Math.min(40,Math.max(8,Math.ceil(sg*3/8)*8));
+ for(const [ya,ys,xa,xs] of [[8,2,R0,R0/5],[2,1,R0/5,R0/20]]){const b0={...best};
+  for(let a=-ya;a<=ya;a+=ys)for(let i=-xa;i<=xa+1e-9;i+=xs)for(let j=-xa;j<=xa+1e-9;j+=xs){const [c,dy]=cost(b0.dx+i,b0.dz+j,b0.dyaw+a);if(c<bc){bc=c;best={dx:b0.dx+i,dz:b0.dz+j,dyaw:b0.dyaw+a,dy}}}}
+ /* move only on clear evidence, and then only a third of the way: smooth before sharp */
+ /* tru (the true correction) feeds only the test readout below, never the answer */
+ const ok=bc<c0-4,f=ok?1/3:0,ct=cost(tru.dx,tru.dz,tru.dyaw)[0],dbg={c0,bc,ct,best,tru};
+ const est={dx:prior.dx+(best.dx-prior.dx)*f,dz:prior.dz+(best.dz-prior.dz)*f,dyaw:prior.dyaw+(best.dyaw-prior.dyaw)*f,dy:prior.dy+(best.dy-prior.dy)*.5};
+ return {est,ok,dbg,ms:performance.now()-t0}}
 function fuse(pts,ox,oz){const t1=performance.now(),n=pts.length;
  const sum=new Float32Array(N*N),cnt=new Uint16Array(N*N);
  for(let q=0;q<n;q+=3){const x=pts[q],y=pts[q+1],z=pts[q+2],i=Math.round((x/size+.5)*(N-1)),j=Math.round((z/size+.5)*(N-1));if(i<0||j<0||i>=N||j>=N)continue;const dist=Math.hypot(x-ox,z-oz),s=.5+.002*dist,w=1/(s*s),k=j*N+i;S[k]+=y*w;W[k]+=w;sum[k]+=y;cnt[k]++}
@@ -224,7 +259,7 @@ onmessage=async e=>{const m=e.data;try{
 {
 const $=id=>document.getElementById(id);
 const msg=$('msg');
-const STAGES=[['fetch','Fetch','cloud tiles'],['decode','Decode','PNG to heights'],['align','Align','fixed anchor here: not timed'],['scan','Scan','sensor rays'],['fuse','Fuse','weights, changes'],['mesh','Mesh','ground and colour'],['draw','Draw','CPU per picture']];
+const STAGES=[['fetch','Fetch','cloud tiles'],['decode','Decode','PNG to heights'],['align','Align','snap to cloud ground'],['scan','Scan','sensor rays'],['fuse','Fuse','weights, changes'],['mesh','Mesh','ground and colour'],['draw','Draw','CPU per picture']];
 $('stages').innerHTML=STAGES.map(([k,t,s])=>`<div class="stage" id="st-${k}"><h3>${t}</h3><div class="num" id="t-${k}">–</div><p>${s}</p></div>`).join('');
 const setT=(k,ms)=>{$('t-'+k).textContent=ms<10?ms.toFixed(1)+' ms':Math.round(ms)+' ms';const el=$('st-'+k);el.classList.add('lit');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('lit'),700)};
 let THREE,OrbitControls;
@@ -268,7 +303,7 @@ wk.onmessage=e=>{const d=e.data;busy=false;
   if(d.tm){truthH=d.tm;changes=d.changes||[];if(!Wr.on)resetWalk()}
   applyGround(d);if(d.cleared){dotN=0;for(let i=0;i<CAP;i++)dot.setMatrixAt(i,zero);dot.instanceMatrix.needsUpdate=true;stats({measured:0,changed:0,max:0},0)}
   if(!d.keep){frame();msg.hidden=true;$('badge').hidden=false;$('hint').hidden=false;$('badge').textContent=(gpu?'WebGPU':'WebGL 2 (WebGPU not available here)')+' · '+Math.round(size/100)/10+' km across'}}
- if(d.type==='scanned'){Wr.hit=d.hit;Wr.miss=d.miss;setT('fuse',d.fuseMs);setT('scan',d.scanMs);applyGround(d);addPoints(d.pts,d.wear?.2:1);stats(d,d.pts.length/3)}
+ if(d.type==='scanned'){Wr.hit=d.hit;Wr.miss=d.miss;if(d.est){Wr.est=d.est;Wr.dbg=d.dbg;Wr.snapMs=d.snapMs;if(d.snapMs)setT('align',d.snapMs)}setT('fuse',d.fuseMs);setT('scan',d.scanMs);applyGround(d);addPoints(d.pts,d.wear?.2:1);stats(d,d.pts.length/3)}
  next()};
 let totalPts=0;function stats(d,n){totalPts=n?totalPts+n:0;$('sPts').textContent=totalPts.toLocaleString();$('sCells').textContent=d.measured.toLocaleString();$('sChg').textContent=d.changed.toLocaleString();$('sChg').title=d.up!==undefined?d.up+' higher, '+d.dn+' lower':'';$('sMax').textContent=(d.max>0?'+':'')+Math.round(d.max)+' m'}
 function send(m){queue.push(m);next()}
@@ -311,18 +346,19 @@ const visor=new THREE.Mesh(new THREE.BoxGeometry(.22,.09,.12),new THREE.MeshBasi
 const gaze=new THREE.Mesh(new THREE.ConeGeometry(.35,1.2,4,1,true),new THREE.MeshBasicMaterial({color:0xffb703,transparent:true,opacity:.45,side:THREE.DoubleSide}));gaze.rotation.x=Math.PI/2;gaze.position.z=-.75;headG.add(gaze);
 headG.rotation.order='YXZ';
 const ghost=new THREE.Mesh(new THREE.SphereGeometry(.35,12,8),new THREE.MeshBasicMaterial({color:0xd9480f,transparent:true,opacity:.6}));
+const ghost2=new THREE.Mesh(new THREE.SphereGeometry(.35,12,8),new THREE.MeshBasicMaterial({color:0x2b8a3e,transparent:true,opacity:.75}));
 const TR=6000,trailG=new THREE.BufferGeometry();trailG.setAttribute('position',new THREE.BufferAttribute(new Float32Array(TR*3),3));trailG.setDrawRange(0,0);
 const trail=new THREE.Line(trailG,new THREE.LineBasicMaterial({color:0xffffff}));trail.frustumCulled=false;
-for(const o of [av,ghost,trail])o.traverse(c=>c.layers.set(L1));av.visible=ghost.visible=trail.visible=false;scene.add(av,ghost,trail);cam.layers.enable(L1);
+for(const o of [av,ghost,ghost2,trail])o.traverse(c=>c.layers.set(L1));av.visible=ghost.visible=ghost2.visible=trail.visible=false;scene.add(av,ghost,ghost2,trail);cam.layers.enable(L1);
 const fpCam=new THREE.PerspectiveCamera(70,16/10,.3,30000);fpCam.rotation.order='YXZ';
 /* the wearer's view: a second small canvas with a renderer of its own (simplest way to draw a picture-in-picture the same on WebGPU and WebGL) */
 const fpR=new THREE.WebGPURenderer({antialias:true,forceWebGL:location.hash==='#webgl'});fpR.setPixelRatio(Math.min(2,devicePixelRatio));fpR.setClearColor(0x9cc3e6,1);
 let fpReady=false;fpR.init().then(()=>{fpReady=true}).catch(()=>{});
 const fpC=fpR.domElement;fpC.className='fp';fpC.hidden=true;fpC.setAttribute('aria-label',"The wearer's view");view.append(fpC);
 let seedW=11;const rw=()=>{seedW=(seedW*16807)%2147483647;return seedW/2147483647},gw=()=>Math.sqrt(-2*Math.log(rw()+1e-12))*Math.cos(2*Math.PI*rw());
-const Wr={on:false,started:false,t:0,dist:0,x:0,z:0,leg:0,route:[],walkYaw:0,off:0,offT:0,nextLook:0,pitch:-12,bx:0,bz:0,by:0,gx:0,gz:0,drift:0,nextFix:0,nextScan:0,trailN:0,hit:0,miss:0,skipped:0};
+const Wr={est:{dx:0,dz:0,dy:0,dyaw:0},snapMs:0,on:false,started:false,t:0,dist:0,x:0,z:0,leg:0,route:[],walkYaw:0,off:0,offT:0,nextLook:0,pitch:-12,bx:0,bz:0,by:0,gx:0,gz:0,drift:0,nextFix:0,nextScan:0,trailN:0,hit:0,miss:0,skipped:0};
 const ang=a=>((a%360)+540)%360-180;
-function resetWalk(){Object.assign(Wr,{on:false,t:0,dist:0,x:0,z:0,leg:0,off:0,offT:0,nextLook:0,pitch:-12,bx:0,bz:0,by:0,gx:0,gz:0,drift:0,nextFix:0,nextScan:0,trailN:0,skipped:0});seedW=11;
+function resetWalk(){Object.assign(Wr,{est:{dx:0,dz:0,dy:0,dyaw:0},on:false,t:0,dist:0,x:0,z:0,leg:0,off:0,offT:0,nextLook:0,pitch:-12,bx:0,bz:0,by:0,gx:0,gz:0,drift:0,nextFix:0,nextScan:0,trailN:0,skipped:0});seedW=11;
  Wr.route=changes.length?[[changes[0].x,changes[0].z],[changes[1].x,changes[1].z],[0,0]]:[[0,-800],[400,-600],[0,0]];trailG.setDrawRange(0,0);$('walk').textContent='Start walk';wStats()}
 function wStep(dt){const sig=+$('gps').value,rate=+$('drift').value;Wr.t+=dt;
  const tg=Wr.route[Wr.leg];if(tg){const dx=tg[0]-Wr.x,dz=tg[1]-Wr.z,d=Math.hypot(dx,dz),stp=Math.min(d,1.4*dt);if(d<1){Wr.leg++}else{Wr.x+=dx/d*stp;Wr.z+=dz/d*stp;Wr.dist+=stp;const want=Math.atan2(dx,-dz)*180/Math.PI;Wr.walkYaw+=Math.max(-90*dt,Math.min(90*dt,ang(want-Wr.walkYaw)))}}else{Wr.on=false;$('walk').textContent='Walk again'}
@@ -331,17 +367,17 @@ function wStep(dt){const sig=+$('gps').value,rate=+$('drift').value;Wr.t+=dt;
  if(Wr.t>=Wr.nextFix){const a=.95,k=Math.sqrt(1-a*a);Wr.bx=Wr.bx*a+gw()*sig*k;Wr.bz=Wr.bz*a+gw()*sig*k;Wr.by=Wr.by*a+gw()*sig*1.5*k;Wr.gx=Wr.bx+gw()*sig*.2;Wr.gz=Wr.bz+gw()*sig*.2;Wr.nextFix=Wr.t+1}
  Wr.drift+=rate/60*dt}
 function wPose(){const g=tAt(Wr.x,Wr.z),bob=.03*Math.sin(2*Math.PI*1.9*Wr.t),yaw=Wr.walkYaw+Wr.off;
- return {truth:{x:Wr.x,z:Wr.z,y:g+eyeH+bob,yaw,pitch:Wr.pitch},told:{x:Wr.x+Wr.gx,z:Wr.z+Wr.gz,y:g+eyeH+bob+Wr.by,yaw:yaw+Wr.drift}}}
+ return {truth:{x:Wr.x,z:Wr.z,y:g+eyeH+bob,h:eyeH+bob,yaw,pitch:Wr.pitch},told:{x:Wr.x+Wr.gx,z:Wr.z+Wr.gz,y:g+eyeH+bob+Wr.by,dh:Wr.by,yaw:yaw+Wr.drift}}}
 function wDraw(){const P2=wPose(),tp=P2.truth,rp=P2.told,camD=cam.position.distanceTo(controls.target),sc=Math.max(1,camD/40),gy=Math.max(tp.y,hAt(tp.x,tp.z)+eyeH);
  av.visible=ghost.visible=trail.visible=Wr.started;av.position.set(tp.x,(gy-eyeH-base)*ex,tp.z);av.rotation.y=-Wr.walkYaw*Math.PI/180;av.scale.setScalar(sc);
  headG.rotation.y=-Wr.off*Math.PI/180;headG.rotation.x=Wr.pitch*Math.PI/180;headG.position.y=eyeH;
- ghost.position.set(rp.x,(rp.y-base)*ex,rp.z);ghost.scale.setScalar(sc);
+ ghost.position.set(rp.x,(rp.y-base)*ex,rp.z);ghost.scale.setScalar(sc);ghost2.visible=Wr.started&&$('snapOn').checked;ghost2.position.set(rp.x+Wr.est.dx,(rp.y+Wr.est.dy-base)*ex,rp.z+Wr.est.dz);ghost2.scale.setScalar(sc);
  fpCam.position.set(tp.x,(gy-base)*ex+eyeH*(1-ex),tp.z);fpCam.rotation.set(tp.pitch*Math.PI/180,-tp.yaw*Math.PI/180,0);}
-function wStats(){const m=Math.floor(Wr.t/60),sx=Math.floor(Wr.t%60);$('wT').textContent=m+':'+String(sx).padStart(2,'0');$('wD').textContent=Math.round(Wr.dist)+' m';$('wE').textContent=Math.hypot(Wr.gx,Wr.gz).toFixed(1)+' m';$('wH').textContent=Wr.drift.toFixed(1)+'°';$('wHit').textContent=Wr.hit;$('wMiss').textContent=Wr.miss}
+function wStats(){const m=Math.floor(Wr.t/60),sx=Math.floor(Wr.t%60);$('wT').textContent=m+':'+String(sx).padStart(2,'0');$('wD').textContent=Math.round(Wr.dist)+' m';$('wE').textContent=Math.hypot(Wr.gx,Wr.gz).toFixed(1)+' m';$('wH').textContent=Wr.drift.toFixed(1)+'°';const on=$('snapOn').checked;Wr.err2=Math.hypot(Wr.gx+Wr.est.dx,Wr.gz+Wr.est.dz);Wr.head2=Wr.drift+Wr.est.dyaw;$('wE2').textContent=on?Wr.err2.toFixed(1)+' m':'off';$('wH2').textContent=on?Wr.head2.toFixed(1)+'°':'off';$('wHit').textContent=Wr.hit;$('wMiss').textContent=Wr.miss}
 let lastT=performance.now(),lastStat=0;
 function wTick(now){const real=Math.min(.1,(now-lastT)/1000);lastT=now;if(!Wr.on)return;let dt=real*+$('spd').value;
  while(dt>0){const h=Math.min(.05,dt);wStep(h);dt-=h;
-  if(Wr.t>=Wr.nextScan){Wr.nextScan=Wr.t+.5;if(busy||queue.length)Wr.skipped++;else{const P2=wPose();send({type:'wscan',truth:P2.truth,told:P2.told,range:+$('reach').value,...opts()})}}
+  if(Wr.t>=Wr.nextScan){Wr.nextScan=Wr.t+.5;if(busy||queue.length)Wr.skipped++;else{const P2=wPose();send({type:'wscan',truth:P2.truth,told:P2.told,range:+$('reach').value,snap:$('snapOn').checked,prior:Wr.est,sig:+$('gps').value,...opts()})}}
   if(Wr.trailN<TR&&Math.floor(Wr.t*2)!==Math.floor((Wr.t-h)*2)){const a=trailG.attributes.position;a.setXYZ(Wr.trailN++,Wr.x,(tAt(Wr.x,Wr.z)+.3-base)*ex,Wr.z);a.needsUpdate=true;trailG.setDrawRange(0,Wr.trailN)}}
  if(now-lastStat>250){wStats();lastStat=now}}
 function upW(){$('spdV').textContent=$('spd').value+'×';$('gpsV').textContent=$('gps').value+' m';$('driftV').textContent=$('drift').value+'° a minute';$('reachV').textContent=$('reach').value+' m'}
@@ -359,7 +395,7 @@ renderer.setAnimationLoop(()=>{const t=performance.now();wTick(t);wDraw();contro
  if(Wr.started&&fpReady){const dv=dot.visible,mv=mast.visible;dot.visible=mast.visible=false;fpR.render(scene,fpCam);dot.visible=dv;mast.visible=mv}fpC.hidden=$('inset').hidden=!Wr.started;if(t-last>1000){setT('draw',acc/nf);acc=0;nf=0;last=t}});
 upd();
 const first=Object.keys(sites)[0];if(first)loadSite(first).catch(e=>{msg.hidden=false;msg.textContent=e.message});
-window.__geo={P,Wr,stats:()=>({pts:$('sPts').textContent,chg:$('sChg').textContent+' ('+$('sChg').title+')',max:$('sMax').textContent,gpu})};
+window.__geo={P,Wr,snap:v=>{$('snapOn').checked=v},stats:()=>({pts:$('sPts').textContent,chg:$('sChg').textContent+' ('+$('sChg').title+')',max:$('sMax').textContent,gpu})};
 }
 </script>
 </body>
