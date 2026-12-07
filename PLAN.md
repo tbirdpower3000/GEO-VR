@@ -78,6 +78,23 @@ Decided along the way:
   terrain's graphics-chip program. Now the fog stays and is only pushed out of reach on the table. On the cloud
   desktop the moves' gaps (130 to 200 ms each) went, and the slowest picture after a move fell from 45 to 17 ms. A
   move's own work, if over 30 ms, is now named in the report's gaps.
+- 0.6.5, glass and blue (the owner, 7 Dec 2026: "more professional", then "I don't like that yellow", "gradients and
+  shading", "a liquid glass look"): a second design pass, written as a spec against Apple's guidelines and map apps,
+  with a before-and-after mockup first. The action colour is glacier blue (the owner picked it from four) in place of
+  amber, in the page, the viewer, the hand, the ring and the icon's summit. The start page is "Places": the chosen
+  place as a large picture with its size and relief, Where I am as a row, the rest two across, and the last run as a
+  card. Tapping a place opens a sheet with its size, lowest and highest point and relief (from sites.json). Start, the
+  hand and lens status and any problem sit in a floating glass dock that never scrolls away. Settings is an
+  iPhone-style list with an icon on each row, the full controls folded behind one row. One icon set (Lucide, ISC
+  licence). Glass: the chosen place's picture, blurred, lies under the page; cards, sheets, the dock and buttons are
+  frosted over it, lit along the top edge and shaded below; none of it is drawn while the viewer runs. Sheets rise on a
+  spring and can be pulled down to close; loading shows the shapes to come; reduced motion gets fades only. The app's
+  icon and splash were redrawn but reach the phone only with a reinstall (iPhone builds are on hold). Not yet tried on
+  the phone. Then ("make the ui like the tiles in the vr portal") places and settings became tiles drawn as VR
+  Portal's Glass style draws its home tiles: tinted glass, lit rim, sheen, the tile's colour pooling at its foot, and
+  its sign on a raised plate with a bevel and gloss; a chosen place or a setting that is on gets a blue outline and a
+  tick. In the viewer the panels became glass too, with an icon each, a blue outline when aimed at, a blue flash on a
+  pick, and a tick on the place you are at.
 - 0.8.0, geology layer (the owner asked, 7 Dec 2026, to go ahead on the planned open data): Settings has a Map layers
   section; Geology draws Macrostrat's rock map over the ground, on the place (one map zoom finer than its relief) and on
   each detail patch, all fetched and drawn in the tile thread (src/layers.js lists the layers, so an aerial photo is one
@@ -97,3 +114,20 @@ Decided along the way:
   a Photos line after the Geology line; the credit shows in the Settings row and once as a hint. Unverified: the host was
   unreachable from the cloud, so the finest zoom (16 is a guess, a setting in the entry), CORS and coverage are unchecked,
   and the checks use a made-up photo tile. Not tried on a phone.
+- 0.10.0, offline map packs (the owner asked, 7 Dec 2026): Settings has an Offline section. For the place chosen on the start
+  page it saves the place's terrain, the ticked layers (photos, geology; the ones on in Settings to begin with) at the zoom
+  the viewer uses, and "detail round the middle": zoom-15 elevation tiles over a square of 1, 3 or 5 km (round you for Where
+  I am), with each ticked layer at the detail zoom over the same square, so a detail patch built anywhere in the square
+  works with no signal. The size is estimated first ("about N MB"); saving runs 6 tiles at a time on the start page, never
+  in the viewer, retries a failed tile once and counts it, and can be stopped (taking back what that run added). Saved
+  places are listed with size, date and any tiles that did not save, each with Delete. A service worker (sw.js, scope the
+  page's folder) serves saved tiles even with signal, never adds tiles it merely sees, keeps the page and the pinned
+  three.js and hand finder for opening with no signal after one visit (the page's own files network first, so updates still
+  arrive), and counts tiles from saved packs and from the network for the report's Offline line. Not in the iPhone app
+  (it carries its own copy of the page) and not with ?nosw=1. The list of packs is in the phone's own storage; no place or
+  position goes into the repository or the report. Unverified: whether Safari sends the view's background threads' requests
+  through the service worker (Chromium does for dedicated workers); how much storage an iPhone gives a site and whether
+  Safari clears it for a site not used for a while unless it is added to the Home Screen (the page asks for lasting storage
+  once, the answer is not shown); the hand finder works offline only after it has run once with signal; the tile hosts'
+  terms for bulk saving of imagery. The checks use made-up tiles, cut the network by routes and check the cache's contents
+  and the page's own report. Not tried on a phone.
