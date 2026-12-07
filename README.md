@@ -24,7 +24,11 @@ a background thread of its own, as there.
 finds you, the elevation around you is fetched, and you stand at your own spot at full size, with its north turned to
 real north by the compass. Walk, and you move in it.
 
-At full size the ground close by is soft: the elevation tiles have one point every 40 metres or so.
+**Step 3 (version 0.4.0)** builds detail on demand: at your feet, pick "Pinch: moves you" to turn it to "Pinch: builds
+detail". Then look at an area and pinch, and finer elevation for that patch is fetched and built in place.
+
+At full size the ground close by is soft: the elevation tiles have one point every 40 metres or so, and every 10 to 14
+metres inside a detail patch.
 
 `demo/` is the first browser terrain demo: real elevation tiles turned into a 3D model in a background thread,
 drawn with three.js (WebGPU, with WebGL 2 where WebGPU is missing). Open `demo/index.html` over HTTP:
