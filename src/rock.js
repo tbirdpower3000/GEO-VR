@@ -8,9 +8,10 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.module.js';
 import { inApp } from './barometer.js';
 import { arAvailable, arStart, arStop, arDepth, ar } from './arkit.js';
-import { saveScan, shareScan, scansHere, readScan, fromGlb } from './scans.js';
+import { saveScan, saveInfo, shareScan, scansHere, readScan, fromGlb } from './scans.js';
+import { measure } from './rock-fuse.js';
 const $ = (id) => document.getElementById(id), Q = new URLSearchParams(location.search), cap = window.Capacitor;
-const st = window.rockScan = { mode: 'idle', fake: false, frames: 0, used: 0, dist: 0, shapes: 0, saved: '', why: '', size: 'small', loopFps: 0, facts: null };
+const st = window.rockScan = { textured: false, mode: 'idle', fake: false, frames: 0, used: 0, dist: 0, shapes: 0, saved: '', why: '', size: 'small', loopFps: 0, facts: null };
 
 // ---------- the turning model ----------
 const view = $('model'), renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio)); view.prepend(renderer.domElement);
@@ -21,7 +22,7 @@ const turn = new THREE.Group(); scene.add(turn);
 const plate = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({ color: 0x202c35 })); plate.rotation.x = -Math.PI / 2; turn.add(plate);
 let rock = null, radius = 0.1, yaw = 0, pitch = 0.45, zoom = 1, dragging = null, lastT = performance.now();
 const LIN = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-function setShape(pos, col, idx, centre) {
+function setShape(pos, col, idx, centre, uv, image) {
   const g = new THREE.BufferGeometry(), p = new Float32Array(pos.length), c = new Float32Array(pos.length), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < pos.length; i++) { const k = i % 3; if (pos[i] < lo[k]) lo[k] = pos[i]; if (pos[i] > hi[k]) hi[k] = pos[i]; }
   centre = [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]; /* (turned round its own middle, standing on the plate) */
@@ -29,7 +30,11 @@ function setShape(pos, col, idx, centre) {
   for (let i = 0, n = pos.length / 3; i < n; i++) { if (col[i * 4 + 3]) { c[i * 3] = LIN(col[i * 4]); c[i * 3 + 1] = LIN(col[i * 4 + 1]); c[i * 3 + 2] = LIN(col[i * 4 + 2]); } else { c[i * 3] = 0.09; c[i * 3 + 1] = 0.11; c[i * 3 + 2] = 0.14; } }
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals(); g.computeBoundingSphere();
   if (rock) { rock.geometry.dispose(); turn.remove(rock); }
-  rock = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide })); turn.add(rock);
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: !(uv && image), roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+  if (uv && image) { /* (a photo scan: Apple's picture wrapped on it) */
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    createImageBitmap(new Blob([image.bytes], { type: image.type })).then((bm) => { const t = new THREE.Texture(bm); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; mat.map = t; mat.needsUpdate = true; st.textured = true; }).catch((e) => say('The rock\'s picture could not be shown: ' + ((e && e.message) || e))); }
+  rock = new THREE.Mesh(g, mat); turn.add(rock);
   const bs = g.boundingSphere; radius = Math.max(0.03, bs.radius); plate.scale.setScalar(radius * 1.25); plate.position.y = -0.0005; turn.position.y = -bs.center.y; st.shapes++;
 }
 function frameCamera() { const half = Math.min(Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.min(1, camera.aspect)), (camera.fov * Math.PI) / 360), d = (radius / Math.sin(half)) * 1.1 / zoom; camera.position.set(0, Math.sin(pitch) * d, Math.cos(pitch) * d); camera.lookAt(0, 0, 0); }
@@ -96,7 +101,7 @@ async function start() {
   if (!lastFrame) { say('Waiting for the first picture.'); return; }
   const r = await ask({ start: { depth: lastFrame.depth, size: st.size } }, 'started');
   if (!r.started) { say(r.why); return; }
-  st.mode = 'scanning'; st.used = 0; $('go').textContent = 'Finish'; $('go').classList.add('stop'); $('sizes').hidden = true; $('intro').hidden = true;
+  st.mode = 'scanning'; st.used = 0; $('photoRow').hidden = true; $('go').textContent = 'Finish'; $('go').classList.add('stop'); $('sizes').hidden = true; $('intro').hidden = true;
   say('Scanning: a box ' + (st.size === 'large' ? '70' : '26') + ' cm across round where you aimed, in ' + r.started.cubeMm + ' mm cubes. The table is ' + Math.round((r.started.at[1] - r.started.table) * 100) + ' cm below the top of the rock.');
   if (!geoP) geoP = st.fake ? Promise.resolve(null) : geoOnce();
 }
@@ -114,12 +119,36 @@ async function finish() {
 }
 function showFacts(info) { const s = info.size || [0, 0, 0], cm = (v) => (v * 100).toFixed(1);
   $('facts').hidden = false;
-  $('facts').textContent = cm(s[0]) + ' x ' + cm(s[2]) + ' cm across, ' + cm(s[1]) + ' cm tall' + (info.volumeCm3 ? '; about ' + info.volumeCm3 + ' cm³' : '') + (info.seenShare != null ? '; ' + Math.round(info.seenShare * 100) + '% of it seen by the camera' : '') + (info.place ? '; ' + info.place : info.gps ? '; GPS ' + info.gps.lat.toFixed(4) + ', ' + info.gps.lon.toFixed(4) : '') + '.'; }
+  $('facts').textContent = cm(s[0]) + ' x ' + cm(s[2]) + ' cm across, ' + cm(s[1]) + ' cm tall' + (info.volumeCm3 ? '; about ' + info.volumeCm3 + ' cm³' : '') + (info.seenShare != null ? '; ' + Math.round(info.seenShare * 100) + '% of it seen by the camera' : '') + (info.method ? '; ' + info.method.split(':')[0] : '') + (info.place ? '; ' + info.place : info.gps ? '; GPS ' + info.gps.lat.toFixed(4) + ', ' + info.gps.lon.toFixed(4) : '') + '.'; }
 
 $('go').onclick = () => { if (st.mode === 'aiming') start(); else if (st.mode === 'scanning') finish(); else if (st.mode === 'idle' && st.fake) { st.mode = 'aiming'; $('cam').hidden = false; $('go').textContent = 'Start'; loop(); } };
 for (const k of ['small', 'large']) $(k).onclick = () => { st.size = k; $('small').setAttribute('aria-pressed', k === 'small'); $('large').setAttribute('aria-pressed', k === 'large'); };
 $('back').onclick = $('done').onclick = () => { arStop(); location.href = 'index.html'; };
 $('again').onclick = () => location.reload();
+
+// ---------- a photo scan: Apple's Object Capture (the app's native part, number 3) ----------
+// Apple's own guided capture screen takes over; when it has built the rock, the app keeps it as .usdz and .glb in the
+// Scans folder and the page writes the .json beside them, then shows it turning here.
+const stamp = (d) => d.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
+async function photoScan() {
+  st.mode = 'photo'; while (looping) await new Promise((r) => setTimeout(r, 30)); arStop();
+  $('cam').hidden = true; $('go').disabled = true; $('sizes').hidden = true; $('photoRow').hidden = true; $('intro').hidden = true;
+  say('Apple\'s capture screen is open. Building the rock takes a few minutes after the photos; keep the app open.');
+  const name = 'rock-photo-' + stamp(new Date()), gp = geoOnce();
+  try {
+    const r = await call('ObjectCapture', 'capture', { name }), geo = await gp, g = fromGlb(await readScan(name)), q = measure(g);
+    const info = { name, time: new Date().toISOString(), kind: 'rock', method: 'Apple Object Capture: ' + r.photos + ' photos, built on the phone (reduced detail, the finest on an iPhone)', points: r.points, triangles: r.triangles,
+      size: (r.size || q.size).map((v) => Math.round(v * 1000) / 1000), volumeCm3: Math.round(q.volume * 1e6), textured: !!r.textured, usdz: r.usdz, units: 'metres; y up; centred, standing on y = 0', gps: geo, note: '', ...(geo ? {} : { place: 'indoors (no GPS position)' }) };
+    await saveInfo(info); st.facts = info; st.saved = name; st.mode = 'done';
+    setShape(g.pos, g.col, g.idx, [0, 0, 0], g.uv, g.image); showFacts(info);
+    $('go').hidden = true; $('after').hidden = false; $('modelNote').textContent = 'Drag to turn it; pinch to zoom.';
+    say('Kept on this phone with your other scans (Files app: On My iPhone, GEO-VR, Scans, ' + name + '.glb and .usdz).');
+  } catch (e) { const why = (e && e.message) || String(e);
+    say(why === 'cancelled' ? 'Photo scan cancelled.' : 'The photo scan did not finish: ' + why); st.mode = 'idle'; $('go').disabled = false; $('sizes').hidden = false; beginAR(); showPhoto(); }
+}
+let photoOK = false;
+function showPhoto() { $('photoRow').hidden = !photoOK; $('photoIntro').hidden = !photoOK; }
+$('photoGo').onclick = photoScan;
 $('share').onclick = () => st.saved && shareScan(st.saved).catch((e) => say(e.message));
 
 async function beginAR() {
@@ -130,11 +159,13 @@ async function beginAR() {
 (async () => {
   if (Q.get('view')) { /* a saved scan, turning */
     $('sizes').hidden = true; $('go').hidden = true; $('done').parentElement.hidden = false; $('again').hidden = true;
-    try { const name = Q.get('view'), g = fromGlb(await readScan(name)); setShape(g.pos, g.col, g.idx, [0, 0, 0]); st.saved = name; st.mode = 'viewing'; showFacts(g.extras || {}); $('modelNote').textContent = 'Drag to turn it; pinch to zoom.'; }
+    try { const name = Q.get('view'), g = fromGlb(await readScan(name)); setShape(g.pos, g.col, g.idx, [0, 0, 0], g.uv, g.image); st.saved = name; st.mode = 'viewing'; showFacts(g.extras || {}); $('modelNote').textContent = 'Drag to turn it; pinch to zoom.'; }
     catch (e) { say('That scan could not be read: ' + ((e && e.message) || e)); } return; }
   const a = inApp ? await arAvailable() : null;
   $('intro').hidden = false;
-  if (a && a.supported && a.lidar && !Q.has('fake')) { beginAR(); return; }
+  if (a && a.supported && a.lidar && !Q.has('fake')) {
+    try { const oc = await call('ObjectCapture', 'available'); photoOK = !!(oc.capture && oc.build); } catch (e) { photoOK = false; } /* (an app without it, before number 3, says no such plugin) */
+    showPhoto(); beginAR(); return; }
   st.fake = true; $('go').disabled = false; $('go').textContent = 'Try it with a made-up rock';
   say(inApp ? (a && a.supported ? 'This phone has no LiDAR, which Scan a rock needs (iPhone 12 Pro or a newer Pro).' : 'ARKit is not available here.') + ' You can still try it with a made-up rock.'
     : 'Scanning needs the GEO-VR iPhone app on an iPhone with LiDAR (12 Pro or a newer Pro). Here you can try it with a made-up rock.');

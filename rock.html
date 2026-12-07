@@ -47,7 +47,7 @@
 <body>
 <div id="app">
   <header><button class="round" id="back" aria-label="Back to the start page">‹ GEO-VR</button><h1>Scan a rock</h1></header>
-  <p id="intro" hidden>Put the rock on a table with some pattern on it (a magazine or a wood grain helps the phone keep its place). Hold the phone in your hand, <b>20 to 40 cm</b> from the rock, aim the ring at it and press Start. Then walk slowly all the way round it, and once more from higher up. The right bumper on a controller starts and finishes too.</p>
+  <p id="intro" hidden>Put the rock on a table with some pattern on it (a magazine or a wood grain helps the phone keep its place). Hold the phone in your hand, <b>20 to 40 cm</b> from the rock, aim the ring at it and press Start. Then walk slowly all the way round it, and once more from higher up. The right bumper on a controller starts and finishes too. <span id="photoIntro" hidden>For finer detail, Photo scan uses Apple's own guided capture: it takes photos as you walk round, then builds a textured rock on the phone in a few minutes.</span></p>
   <div id="panes">
     <div class="pane" id="cam" hidden><img id="camImg" alt="" /><div id="ring"></div><div id="hint">Aim the ring at the rock.</div></div>
     <div class="pane" id="model"><div id="modelNote"></div></div>
@@ -59,6 +59,7 @@
       <button class="chip" id="large" aria-pressed="false">Bigger rock</button>
     </div>
     <button id="go" disabled>Start</button>
+    <div class="row" id="photoRow" hidden><button id="photoGo">Photo scan: finer detail (Apple)</button></div>
     <div class="row" id="after" hidden><button id="again">Scan another</button><button id="share">Share</button><button id="done">Done</button></div>
     <p id="msg" role="status"></p>
   </div>
