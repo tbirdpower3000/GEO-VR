@@ -73,10 +73,15 @@ Decided along the way:
   words larger (54 and 38 pixels on a 512 one), the floating line wraps instead of squeezing and sits where you look,
   the ring is thicker, the hand is glacier blue and flashes amber on a pinch, and the speed figures show only when
   Settings asks. Not yet tried on the phone.
-- 0.6.3, the looks (the owner asked, 7 Dec 2026, to bring VR Portal's styles across and improve the picture):
+- 0.6.4, after the first report from the iPhone app (0.6.0, 7 Dec 2026: 60.7 pictures a second, 0% late, one gap of
+  455 ms while moving): the fog was taken away on the table and put back at full size, and each change rebuilt the
+  terrain's graphics-chip program. Now the fog stays and is only pushed out of reach on the table. On the cloud
+  desktop the moves' gaps (130 to 200 ms each) went, and the slowest picture after a move fell from 45 to 17 ms. A
+  move's own work, if over 30 ms, is now named in the report's gaps.
+- 0.6.5, the looks (the owner asked, 7 Dec 2026, to bring VR Portal's styles across and improve the picture):
   src/looks.js holds one terrain shader and one sky shader, set by numbers per look (Plain, Clear day, Dusk, Survey
   lines), so no new graphics-chip program is built on a change; both ways of smoothing edges are drawn once before
-  Start. The fog is now the terrain shader's own (real air's 1 - e^-d/L, or Plain's straight line from 4 to 40 km).
+  Start. The fog is now the terrain shader's own (0.6.4's fight with three.js's fog program no longer arises) (real air's 1 - e^-d/L, or Plain's straight line from 4 to 40 km).
   Dusk's sky is VR Portal's Sky colours, painted by the same code; its stars are drawn by the shader instead (painted
   into a 1024-wide picture they spread to soft blobs), and the land is greyed and cooled to moonlight (the owner asked
   for a better dark look). Edge smoothing is 4 samples a pixel on each eye's picture;
