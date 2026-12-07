@@ -14,7 +14,7 @@ $('ver').textContent = 'Version ' + VERSION;
 // does not own (another layer added by another change) are kept as they are. The view thread is told at start and on each change.
 const LAYERS = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; })();
 const LAYER_IDS = { geology: 'layGeology' };
-function layerLines() { for (const [k, id] of Object.entries(LAYER_IDS)) { const sm = $(id) && $(id).parentElement.querySelector('small'); if (sm) { if (!sm.dataset.was) sm.dataset.was = sm.textContent; sm.textContent = LAYERS[k] ? layerDefs[k].credit : sm.dataset.was; } } }
+function layerLines() { const n = $('layerNote'); if (!n) return; if (!n.dataset.was) n.dataset.was = n.textContent; const cr = Object.keys(LAYER_IDS).filter((k) => LAYERS[k]).map((k) => layerDefs[k].credit); n.textContent = n.dataset.was + (cr.length ? ' ' + cr.join('. ') + '.' : ''); } /* (the credits of the layers that are on, under the switches) */
 for (const [k, id] of Object.entries(LAYER_IDS)) { $(id).checked = !!LAYERS[k]; $(id).onchange = () => { LAYERS[k] = $(id).checked; let all = {}; try { all = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} all[k] = LAYERS[k]; try { localStorage.setItem('geoLayers', JSON.stringify(all)); } catch (e) {} layerLines(); if (worker) worker.postMessage({ layers: { ...LAYERS } }); }; }
 
 // (0.5.0) the easier ways to pick and move, each switched on or off on the start page and kept for next time
