@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="assets/icon-180.png" />
 <style>
   /* The look (0.6.5): a field instrument, drawn to one set of tokens. Basalt ground so the terrain is the colour on
-     screen, slate cards, one amber action a screen, glacier blue for what is live, ember for what needs you. Headings
+     screen, slate cards, one blue action a screen, glacier blue for what is live, ember for what needs you. Headings
      in Space Grotesk (in assets/fonts, so the app has it offline), the rest in the phone's own font. Icons are Lucide
      (ISC licence), drawn inline at a 1.75 stroke. */
   @font-face { font-family: 'Space Grotesk'; font-weight: 600; font-display: swap; src: url(assets/fonts/space-grotesk-latin-600-normal.woff2) format('woff2'); }
   @font-face { font-family: 'Space Grotesk'; font-weight: 700; font-display: swap; src: url(assets/fonts/space-grotesk-latin-700-normal.woff2) format('woff2'); }
   :root {
     --s0: #0d1316; --s1: #131b20; --s2: #18222a; --s3: #202c35; --fill: #2a3842;
-    --t1: #e8edf0; --t2: #a7b4bd; --t3: #8695a0; --t4: #5d6b75; --soft: #c9d3d9;
+    --t1: #e8edf0; --t2: #a7b4bd; --t3: #a3b0ba; --t4: #7d8b95; --soft: #c9d3d9;
     --sep: #24313a; --sep-strong: #2c3a44;
     --accent: #5cb8e0; --accent-press: #4aa3cb; --on-accent: #04141c; --accent-tint: rgba(92, 184, 224, 0.14);
     --info: #6cc4e6; --positive: #4fd08a; --warning: #f08466; --critical: #ff5d55; --warning-bg: #24160f; --warning-line: #5a3426;
@@ -187,9 +187,9 @@
   :root { --glass: linear-gradient(160deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04) 55%, rgba(255, 255, 255, 0.07));
     --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.10), inset 0 -1px 0 rgba(0, 0, 0, 0.25);
     --glass-blur: blur(28px) saturate(180%); --glass-shade: 0 10px 30px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.25); }
-  .backdrop { position: fixed; inset: -12%; z-index: 0; background: var(--s0) center / cover no-repeat; filter: blur(44px) saturate(140%) brightness(0.55); transform: scale(1.1); transition: background-image 0.4s var(--ease); pointer-events: none; }
+  .backdrop { position: fixed; inset: -12%; z-index: 0; background: var(--s0) center / cover no-repeat; filter: blur(44px) saturate(55%) brightness(0.42); transform: scale(1.1); transition: background-image 0.4s var(--ease); pointer-events: none; }
   .screen::before { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
-    background: radial-gradient(120% 60% at 10% 0%, rgba(92, 184, 224, 0.20), transparent 60%), radial-gradient(90% 50% at 100% 100%, rgba(79, 208, 138, 0.08), transparent 60%), linear-gradient(rgba(13, 19, 22, 0.25), rgba(13, 19, 22, 0.70)); }
+    background: radial-gradient(120% 60% at 10% 0%, rgba(92, 184, 224, 0.20), transparent 60%), radial-gradient(90% 50% at 100% 100%, rgba(79, 208, 138, 0.08), transparent 60%), linear-gradient(rgba(13, 19, 22, 0.50), rgba(13, 19, 22, 0.86)); }
   .topbar, .wrap, .dock { position: relative; z-index: 1; } .topbar { position: sticky; } .dock { position: fixed; z-index: 2; }
   .glass, #out .card, .round, .btn2 { background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge), var(--glass-shade); }
   .stats > div { background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
@@ -239,13 +239,13 @@
     -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
     box-shadow: inset 0 -12px 14px -10px rgba(0, 0, 0, 0.35), 0 3px 5px rgba(0, 0, 0, 0.55), 0 7px 20px rgba(0, 0, 0, 0.5);
     transition: transform 0.35s var(--spring-pop), box-shadow 0.2s var(--ease); }
-  .vt::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 2px; pointer-events: none; z-index: 2;
-    background: linear-gradient(rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.28) 50%, rgba(255, 255, 255, 0.16));
+  .vt::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none; z-index: 2;
+    background: linear-gradient(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0.08));
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); } /* (the lit rim) */
   .vt::after { content: ''; position: absolute; left: 22px; right: 22px; top: 3px; height: 2px; border-radius: 1px; pointer-events: none; z-index: 2;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55) 30%, rgba(255, 255, 255, 0.55) 70%, transparent); } /* (the bright line along the top) */
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35) 30%, rgba(255, 255, 255, 0.35) 70%, transparent); } /* (the bright line along the top) */
   button.vt:active, label.vt:active { transform: scale(0.96); transition: transform 0.1s var(--ease); }
-  .vt .name { font-weight: 700; font-size: 17px; line-height: 21px; letter-spacing: -0.2px; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55); max-width: 100%; }
+  .vt .name { font-family: var(--head); font-weight: 600; font-size: 17px; line-height: 21px; letter-spacing: -0.2px; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55); max-width: 100%; }
   .vt .state { font-size: 12px; line-height: 14px; font-weight: 600; letter-spacing: 0; color: var(--t2); margin-top: -8px; }
   /* the sign: a plate with a thickness, lit from above-left, a bevel and a gloss, the sign in white with its own shadow */
   .plate { --s: 64px; position: relative; flex: none; width: var(--s); height: var(--s); border-radius: 30%; display: grid; place-items: center; color: #fff;
@@ -256,19 +256,36 @@
   .plate.pic { background-size: cover; background-position: center; }
   .plate.pic::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px hsl(var(--h) 60% 62% / 0.9); } /* (a picture plate keeps a rim in the tile's colour) */
   /* chosen, or switched on: a blue outline round the tile, and a tick on it */
-  .vt[aria-pressed="true"], .vt:has(input:checked) { box-shadow: 0 0 0 3px var(--accent), 0 0 24px rgba(92, 184, 224, 0.45), inset 0 -12px 14px -10px rgba(0, 0, 0, 0.35), 0 7px 20px rgba(0, 0, 0, 0.5); }
+  .vt[aria-pressed="true"]::before, .vt:has(input:checked)::before { background: var(--accent); padding: 2.5px; }
+  .vt[aria-pressed="true"]::after, .vt:has(input:checked)::after { display: none; }
+  .vt[aria-pressed="true"], .vt:has(input:checked) { box-shadow: 0 0 24px rgba(92, 184, 224, 0.45), inset 0 -12px 14px -10px rgba(0, 0, 0, 0.35), 0 7px 20px rgba(0, 0, 0, 0.5); }
   .vt .tick { position: absolute; right: 10px; top: 10px; z-index: 3; width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(#8fd3f0, #449fca); color: var(--on-accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 2px 6px rgba(0, 0, 0, 0.4); animation: pop 0.35s var(--spring-pop); }
   .vt:not([aria-pressed="true"]):not(:has(input:checked)) .tick { display: none; }
   /* settings tiles: smaller, three across; off is the same tile with its sign greyed */
   .tiles.three .vt { aspect-ratio: 1 / 1.08; gap: 10px; padding: 12px 6px 10px; border-radius: 20px; }
   .tiles.three .vt::after { left: 18px; right: 18px; }
   .tiles.three .plate { --s: 48px; }
-  .tiles.three .name { font-size: 14px; line-height: 17px; font-weight: 650; }
+  .tiles.three .name { font-size: 13px; line-height: 16px; font-weight: 600; }
   .tiles.three .vt .tick { right: 7px; top: 7px; width: 20px; height: 20px; }
-  .vt.switch:not(:has(input:checked)) .plate { filter: saturate(0.15) brightness(0.8); }
+  .vt.switch:not(:has(input:checked)) { --h: 205; }
+  .vt.switch:not(:has(input:checked)) .plate { filter: saturate(0) brightness(0.62); opacity: 0.75; }
+  .vt.switch:not(:has(input:checked)) .name { color: var(--t2); }
   .vt.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 4; border-radius: inherit; }
   .vt.switch input::after { display: none; }
   .vt:has(input:focus-visible) { outline: 2px solid var(--info); outline-offset: 3px; }
+  #places .vt { aspect-ratio: 1 / 1.08; }
+  #places .plate { --s: 92px; border-radius: 26%; }
+  #chosen { color: var(--soft); }
+  .wrap { min-height: calc(100% - 60px); }
+  .foot { margin-top: auto; }
+  .tiles.three.pair { grid-template-columns: 1fr 1fr; }
+  .tiles.three.pair .vt { aspect-ratio: 1 / 0.7; }
+  .sect { gap: 10px; }
+  .sheet .label { padding: 0 4px; }
+  .dock { border-radius: 39px; }
+  #problem { border-radius: 27px; }
+  .stats > div { border-radius: 16px; }
+  .round { background: linear-gradient(160deg, rgba(40, 54, 64, 0.62), rgba(13, 19, 22, 0.55)); }
   .glassrow { border-radius: 20px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge), var(--glass-shade); }
   /* accessibility: a visible focus ring for keyboards, and only quiet fades for those who ask for less motion */
   :focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
@@ -327,7 +344,7 @@
     <div class="dpic" id="dPic" role="img"></div>
     <div><h2 class="t1" id="dTitle"></h2><p class="sub" id="dRegion"></p></div>
     <dl class="stats" id="dStats"></dl>
-    <p class="fn" style="color: var(--t3)">Opens as a model on a table. Look at a spot and pinch to stand there at full size.</p>
+    <p class="fn">Opens as a model on a table. Look at a spot and pinch to stand there at full size.</p>
     <button class="primary" id="dGo">
       <svg class="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="3"/><circle cx="8" cy="12.5" r="2"/><circle cx="16" cy="12.5" r="2"/></svg>
       <span>Start in the viewer</span>
@@ -340,7 +357,7 @@
     <div class="sheethead"><h2 class="t2" id="setTitle">Settings</h2><button class="textbtn" id="closeSettings">Done</button></div>
     <div class="sect">
       <div class="label">Viewer</div>
-      <div class="tiles three">
+      <div class="tiles three pair">
         <label class="vt switch" style="--h: 262"><input type="checkbox" id="lensOn" checked aria-label="Fit to Cardboard lenses" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/></svg></span><span class="name">Lenses</span></label>
         <label class="vt switch" style="--h: 330"><input type="checkbox" id="showSpeed" aria-label="Show speed: pictures a second, for reports" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 4-4M3.3 19a10 10 0 1 1 17.4 0"/></svg></span><span class="name">Show speed</span></label>
       </div>
