@@ -2,7 +2,8 @@
 // chunk is drawn with every point, every 2nd or every 4th, by how far it is from your eyes: a chunk is drawn coarser only
 // once its triangles would still be under about 1.4 degrees across (STEP_AT below), so ridgelines keep their shape. Where
 // a finer chunk meets a coarser one, the finer one's edge points are laid on the coarser edge's straight line, so there
-// is never a crack to see the sky through. On the table, and with ?lod=0, every chunk keeps every point.
+// is never a crack to see the sky through. On the table, and with ?lod=0, every chunk keeps every point (0.9.6: on the
+// table on a hot phone, minL 1: every 2nd point, but never in a chunk kept whole).
 // The heights used to pick and to stand on (hAt in src/draw-worker.js) are never touched: only what is drawn.
 //   const lod = makeGridLod(M, C);
 //   lod.update({ ex, ez, x0, z0, cell, maxL, full, keep(ci, cj), hide(ci, cj) }) -> true when the chunks' steps changed
@@ -18,13 +19,14 @@ export function makeGridLod(M, C) {
       for (let cj = 0; cj < n; cj++) for (let ci = 0; ci < n; ci++) { const k = cj * n + ci;
         let L = 0;
         if (o.hide && o.hide(ci, cj)) L = -1;
-        else if (!o.full && !(o.keep && o.keep(ci, cj))) {
+        else if (!(o.keep && o.keep(ci, cj))) if (o.full) L = Math.min(o.minL || 0, o.maxL); else {
           // the distance across the ground from the eye to the nearest edge of the chunk, in cells
           const cx = o.x0 + (ci + 0.5) * C * o.cell, cz = o.z0 + (cj + 0.5) * C * o.cell, half = (C * o.cell) / 2;
           const d = Math.hypot(Math.max(0, Math.abs(o.ex - cx) - half), Math.max(0, Math.abs(o.ez - cz) - half)) / o.cell;
           // a little either way of each step is left alone, so walking along a boundary does not flick it back and forth
           const was = level[k], up = (l) => STEP_AT * 2 ** (l - 1); L = 0;
           while (L < o.maxL && d > up(L + 1) * (was > L ? 0.9 : 1.1)) L++;
+          L = Math.max(L, Math.min(o.minL || 0, o.maxL));
         }
         want[k] = L; if (L !== level[k]) changed = true; }
       if (changed || api.tris === 0) level.set(want);

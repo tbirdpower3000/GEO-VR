@@ -107,7 +107,7 @@ not yet on a phone.
 could not read before. As the map is a large download, standard detail is shown within about 1.5 s of the pinch, and
 the lidar map sharpens it when it arrives. This is downloaded map data, not the phone's own LiDAR. Checked in a desktop
 browser with test files; not yet on a phone.
-**Version 0.9.5** moves field notes off the right bumper, since a right bumper may not work on every controller.
+**Version 0.9.7** moves field notes off the right bumper, since a right bumper may not work on every controller.
 A note is now dropped with the **Share** button (the upload arrow on newer Xbox controllers), or with **Y**: Safari,
 on the iPhone too, does not read the Share button at all, so there Y is the one that works. Hold either for a voice
 memo. **Where I am**, which was on Y, is now a press of the left stick, and is still a panel in the menu. Nothing needs
