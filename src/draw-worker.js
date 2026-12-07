@@ -1127,7 +1127,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.site && !m.canvas) { if (!ready) pendingSite = m.site; else if (m.site !== siteKey) await loadSite(m.site); }
     if (m.go) { if (m.size) { W = m.size.w; H = m.size.h; if (renderer && cam) { /* (0.8.19: cam too: a Start that comes while WebGPU is still starting, before the scene is built, threw here and the view never began) */ renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; } }
       if (ready) { if (!going) { going = true; last = 0; raf(draw); } } else wantGo = true; gaps = []; runT0 = performance.now();
-      /* (0.9.3) each run's report counts its own eased seconds; a smaller size kept from the run before (a phone still hot) is said */
+      /* (0.9.5) each run's report counts its own eased seconds; a smaller size kept from the run before (a phone still hot) is said */
       eyes.eased = 0; eyes.steps = 0; eyes.low = eyes.from = eyes.scale; }
     if (m.size && !m.go && renderer && cam) { W = m.size.w; H = m.size.h; renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; }
     if (m.hidden) note('the page was out of sight (another app, a notice or the lock screen)');
@@ -1154,7 +1154,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.headReset && core) core.head_reset(); /* (straight ahead set afresh: the earlier readings forgotten) */
     if (m.predict != null) predictOn = !!m.predict;
     if (m.head) { head.fromArray(m.head);
-      /* (0.9.3) a jump in the head's direction faster than a head turns (800 degrees a second: ARKit setting itself again, say)
+      /* (0.9.5) a jump in the head's direction faster than a head turns (800 degrees a second: ARKit setting itself again, say)
          is not guessed ahead across: Brian's 0.9.2 report showed 1483, and a guess across a jump overshoots by 25 to 33 degrees
          for a few pictures. The guess starts again from the new direction. */
       if (core && m.t) { if (headPrevT && m.t > headPrevT && headPrev.angleTo(head) / D / ((m.t - headPrevT) / 1000) > 800) { core.head_reset(); headJumps++; }
