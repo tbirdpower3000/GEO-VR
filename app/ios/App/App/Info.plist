@@ -26,6 +26,10 @@
 	<string>GEO-VR uses your location to place the terrain around where you stand. It is not stored or sent anywhere.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>GEO-VR uses the motion sensor to turn the view with your head, and the barometer to measure how your height changes.</string>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>UIStatusBarHidden</key>
 	<true/>
 	<key>LSRequiresIPhoneOS</key>

@@ -15,6 +15,8 @@ import CoreImage
 //  - ARTrackingPlugin: Apple's ARKit world tracking (camera plus motion sensors) for the head's turn and its position in
 //    metres, Apple's hand finder (Vision) on ARKit's own camera pictures, and on phones with LiDAR a scanned mesh of
 //    what is round you, coloured from the camera. The page's side is src/arkit.js.
+//  - ScanFilesPlugin: keeps saved scans (3D files) in the app's own folder, which the Files app shows under
+//    On My iPhone, GEO-VR, Scans; and hands one to the share sheet (AirDrop, Mail, Save to Files).
 
 public struct CapacitorView: UIViewControllerRepresentable {
     public func makeUIViewController(context: Context) -> CAPBridgeViewController {
@@ -28,6 +30,7 @@ class GeoViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(AltimeterPlugin())
         bridge?.registerPluginInstance(ARTrackingPlugin())
+        bridge?.registerPluginInstance(ScanFilesPlugin())
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -496,6 +499,91 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
             let small = img.transformed(by: CGAffineTransform(scaleX: s, y: s))
             guard let jpg = self.ci.jpegRepresentation(of: small, colorSpace: CGColorSpaceCreateDeviceRGB(), options: [:]) else { call.reject("The picture could not be made."); return }
             call.resolve(["jpeg": jpg.base64EncodedString(), "w": Int(small.extent.width), "h": Int(small.extent.height)])
+        }
+    }
+}
+
+// ---------- saved scans ----------
+// Files go in Documents/Scans. Info.plist's UIFileSharingEnabled and LSSupportsOpeningDocumentsInPlace make that folder
+// show in the Files app (and in iTunes or the Apple Devices app on a PC). Names are kept to letters, digits, - _ and .
+@objc(ScanFilesPlugin)
+public class ScanFilesPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "ScanFilesPlugin"
+    public let jsName = "ScanFiles"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "list", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "read", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise)
+    ]
+
+    private func folder() throws -> URL {
+        let docs = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let dir = docs.appendingPathComponent("Scans", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func file(_ call: CAPPluginCall) throws -> URL {
+        guard let name = call.getString("name"), !name.isEmpty, name.count <= 120,
+              name.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil, !name.hasPrefix(".") else {
+            throw NSError(domain: "ScanFiles", code: 1, userInfo: [NSLocalizedDescriptionKey: "That file name is not allowed."])
+        }
+        return try folder().appendingPathComponent(name)
+    }
+
+    // name, data (base64): written whole, replacing a file of that name
+    @objc func save(_ call: CAPPluginCall) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let url = try self.file(call)
+                guard let b64 = call.getString("data"), let data = Data(base64Encoded: b64) else { call.reject("No data to save."); return }
+                try data.write(to: url, options: .atomic)
+                call.resolve(["name": url.lastPathComponent, "bytes": data.count])
+            } catch { call.reject(error.localizedDescription) }
+        }
+    }
+
+    // every file, newest first: name, bytes, time (milliseconds since 1970)
+    @objc func list(_ call: CAPPluginCall) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let urls = try FileManager.default.contentsOfDirectory(at: try self.folder(), includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])
+                var out = [[String: Any]]()
+                for u in urls {
+                    let v = try u.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+                    out.append(["name": u.lastPathComponent, "bytes": v.fileSize ?? 0, "time": (v.contentModificationDate ?? Date()).timeIntervalSince1970 * 1000])
+                }
+                out.sort { ($0["time"] as? Double ?? 0) > ($1["time"] as? Double ?? 0) }
+                call.resolve(["files": out])
+            } catch { call.reject(error.localizedDescription) }
+        }
+    }
+
+    @objc func read(_ call: CAPPluginCall) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            do { call.resolve(["data": try Data(contentsOf: try self.file(call)).base64EncodedString()]) } catch { call.reject(error.localizedDescription) }
+        }
+    }
+
+    @objc func remove(_ call: CAPPluginCall) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            do { try FileManager.default.removeItem(at: try self.file(call)); call.resolve() } catch { call.reject(error.localizedDescription) }
+        }
+    }
+
+    // the share sheet for one file: AirDrop to a Mac or PC app, Mail, Save to Files, and so on
+    @objc func share(_ call: CAPPluginCall) {
+        let url: URL
+        do { url = try file(call) } catch { call.reject(error.localizedDescription); return }
+        DispatchQueue.main.async {
+            guard let vc = self.bridge?.viewController else { call.reject("No screen to show the share sheet on."); return }
+            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = vc.view
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: vc.view.bounds.midX, y: vc.view.bounds.midY, width: 0, height: 0)
+            sheet.completionWithItemsHandler = { _, done, _, _ in call.resolve(["shared": done]) }
+            vc.present(sheet, animated: true)
         }
     }
 }
