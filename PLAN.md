@@ -220,3 +220,14 @@ Decided along the way:
   once, the answer is not shown); the hand finder works offline only after it has run once with signal; the tile hosts'
   terms for bulk saving of imagery. The checks use made-up tiles, cut the network by routes and check the cache's contents
   and the page's own report. Not tried on a phone.
+- 0.8.4, the controller first (the owner asked, 7 Dec 2026: "the option between a controller or hand control", then
+  "focus on the controller now"): a Control with choice, Controller by default or Hands, kept between visits. With the
+  controller the hand thread is not started, the camera is not opened, and ARKit is asked for no hand (its Swift part
+  already had the switch), so the phone does less. A button card in the viewer (12 s at Start, View button to show or
+  hide), rumble on picks where the browser offers it (Chrome does; Safari is not known), and a Control with line in the
+  report. Settings shows the hand moves switch only with Hands. Measured by: on the phone with the controller, the
+  report's pictures a second and late share against a run with Hands, and whether the card and the rumble are there.
+- 0.8.5, offline fixes after a code review: the site's folder address (as people open it) opens with no connection; a
+  full phone stops a save, takes back what it added and says there is no room; the app, if it has no tile storage, says
+  saving works in Safari; one page load takes all its files from one source (network or saved copy), never a mix.
+  Measured by: opening the site from the Home Screen in airplane mode after one visit, and the report's Offline line.

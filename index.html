@@ -297,6 +297,17 @@
   .wrap { min-height: calc(100% - 60px); }
   .foot { margin-top: auto; }
   .tiles.three.pair { grid-template-columns: 1fr 1fr; }
+  /* (0.8.4) Control with: two wide tiles, the sign beside the words, so they fit in the dock above Start */
+  .tiles.cw { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tiles.cw .vt { aspect-ratio: auto; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 12px 12px; border-radius: 20px; text-align: left; cursor: pointer; font: inherit; border: 0; }
+  .tiles.cw .plate { --s: 40px; }
+  .tiles.cw .cwt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .tiles.cw .state { margin-top: 0; }
+  .tiles.cw .vt .tick { right: 7px; top: 7px; width: 18px; height: 18px; }
+  .tiles.cw .vt[aria-pressed="false"] .plate { filter: saturate(0) brightness(0.62); opacity: 0.75; }
+  .tiles.cw .vt[aria-pressed="false"] .tick { display: none; }
+  .dock .label.cwl { padding: 0 4px; margin-bottom: -2px; }
+  body[data-cw="pad"] label.vt:has(#cHand) { display: none; } /* (hand moves only matter with hands) */
   .tiles.three.pair .vt { aspect-ratio: 1 / 0.7; }
   .sect { gap: 10px; }
   .sheet .label { padding: 0 4px; }
@@ -366,6 +377,8 @@
       <svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3ZM12 9v4M12 17h.01"/></svg>
       <div><b id="problemTitle"></b><p id="problemBody" hidden></p><p id="msg"></p><details id="problemMore" hidden><summary>How to turn it on</summary><p id="problemSteps"></p></details><div class="acts" id="problemActs"></div></div>
     </div>
+    <div class="label cwl">Control with</div>
+    <div class="tiles cw" role="group" aria-label="Control with"><button class="vt" type="button" data-cw="pad" style="--h: 225" aria-pressed="true"><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01M17.3 5H6.7a4 4 0 0 0-4 3.6L2 15a3 3 0 0 0 5.3 1.9L9 15h6l1.7 1.9A3 3 0 0 0 22 15l-.7-6.4a4 4 0 0 0-4-3.6Z"/></svg></span><span class="cwt"><span class="name">Controller</span><span class="state">A picks, B goes back</span></span></button><button class="vt" type="button" data-cw="hands" style="--h: 40" aria-pressed="false"><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 8 8h2a6 6 0 0 0 6-6v-4a2 2 0 0 0-4 0"/></svg></span><span class="cwt"><span class="name">Hands</span><span class="state">Pinch picks, camera on</span></span></button></div>
     <div class="status wait" id="status" role="status" aria-live="polite"><i class="dot"></i><span><span id="handNote">Getting hand pinch ready</span><span id="lensSep"> · </span><span id="lensChip">Cardboard lenses</span></span></div>
     <p class="fn" id="homeTip" hidden>For the whole screen in the viewer: tap Share, then Add to Home Screen, and open GEO-VR from its icon. In Safari, its bars take part of the screen, so each eye's picture is shorter.</p>
     <div class="status wait" id="linkChip" hidden role="status" aria-live="polite"><i class="dot"></i><span>Looking for computer</span></div>
@@ -427,7 +440,7 @@
     </div>
     <div class="sect" id="offBox">
       <div class="label">Offline</div>
-      <div class="glassrow" id="offOld" hidden><div class="offpad"><span class="note" style="padding: 0">Saving maps for offline needs a newer browser than this one.</span></div></div>
+      <div class="glassrow" id="offOld" hidden><div class="offpad"><span class="note" style="padding: 0" id="offOldText">Saving maps for offline needs a newer browser than this one.</span></div></div>
       <div id="offMain" style="display: flex; flex-direction: column; gap: 10px">
         <div class="glassrow">
           <div class="item"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12ZM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/></svg></span><span class="body"><span><span id="offPlace"></span><small id="offLine"></small></span></span></div>
@@ -453,7 +466,10 @@
       <div class="note">ARKit: your head, where you move and your hand, from the camera.<span id="arLidar"></span></div>
     </div>
     <div class="sect" id="ctlBox">
-      <div class="label">Pick and move</div>
+      <div class="label">Control with</div>
+      <div class="tiles cw" role="group" aria-label="Control with"><button class="vt" type="button" data-cw="pad" style="--h: 225" aria-pressed="true"><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01M17.3 5H6.7a4 4 0 0 0-4 3.6L2 15a3 3 0 0 0 5.3 1.9L9 15h6l1.7 1.9A3 3 0 0 0 22 15l-.7-6.4a4 4 0 0 0-4-3.6Z"/></svg></span><span class="cwt"><span class="name">Controller</span><span class="state">A picks, B goes back</span></span></button><button class="vt" type="button" data-cw="hands" style="--h: 40" aria-pressed="false"><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 8 8h2a6 6 0 0 0 6-6v-4a2 2 0 0 0-4 0"/></svg></span><span class="cwt"><span class="name">Hands</span><span class="state">Pinch picks, camera on</span></span></button></div>
+      <div class="note">Controller: an Xbox controller paired over Bluetooth; the hand finder and the camera stay off, which saves the battery. Press its View button in the viewer to see what each button does. Hands: the camera finds your hand; a short pinch picks.</div>
+      <div class="label">Other ways to pick</div>
       <div class="tiles three">
         <label class="vt switch" style="--h: 198"><input type="checkbox" id="cRest" checked aria-label="Rest to pick: hold the ring on a panel for 1 second" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4M12 14l3-3M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z"/></svg></span><span class="name">Rest to pick</span></label>
         <label class="vt switch" style="--h: 140"><input type="checkbox" id="cRestGround" aria-label="Rest on the ground: hold for 1.5 seconds to go there" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10ZM12 8.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg></span><span class="name">Rest on ground</span></label>
@@ -468,7 +484,7 @@
       </div>
       <div class="note">Voice commands run only after the wake word: "Geo, zoom in", or "Geo", wait for the blue Listening sign, then "zoom in". Leave it blank to run every command, as before. While Voice is on, the phone keeps listening, and Safari may send what it hears to Apple to turn it into words.</div>
       <details class="more2 glassrow"><summary class="item"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01"/></svg></span><span class="body"><span>What each one does</span><svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="transition: transform 0.2s"><path d="m9 18 6-6-6-6"/></svg></span></summary>
-        <div class="cmds"><p>Rest to pick: hold the ring on a panel for 1 second. Rest on ground: hold for 1.5 seconds to go there. Tilt to turn: tip your head to turn the model.</p><p>Hand moves: a short pinch picks as the fingers open; pinch, hold and move turns the table side to side and zooms it up and down; an open hand held still goes back to the table.</p><p>Voice: say the wake word (Geo unless you change it), then "go there", "zoom in", "zoom out", "turn left", "show table", "more detail", "where am I", or a place's name.</p><p>Xbox controller over Bluetooth: left stick walks, right stick turns, A picks, B back to the table, X detail, Y where I am, triggers zoom.</p><p>Touch, on a plain screen: a stick to walk, two fingers to zoom and turn. On a computer: drag to look, click or Space to pick, arrows or W A S D to walk, + and - to zoom, Q and E to turn.</p></div></details>
+        <div class="cmds"><p>Rest to pick: hold the ring on a panel for 1 second. Rest on ground: hold for 1.5 seconds to go there. Tilt to turn: tip your head to turn the model.</p><p>Hand moves: a short pinch picks as the fingers open; pinch, hold and move turns the table side to side and zooms it up and down; an open hand held still goes back to the table.</p><p>Voice: say the wake word (Geo unless you change it), then "go there", "zoom in", "zoom out", "turn left", "show table", "more detail", "where am I", or a place's name.</p><p>Xbox controller over Bluetooth: A picks, B goes back to the table, left stick walks (or slides the table), right stick turns, the triggers zoom, X builds detail, Y goes to where I am, the D-pad steps through the places (up and down) and turns (sides), View shows or hides the button card, Menu stops. Where the browser allows it, the controller gives a short rumble on each pick.</p><p>Touch, on a plain screen: a stick to walk, two fingers to zoom and turn. On a computer: drag to look, click or Space to pick, arrows or W A S D to walk, + and - to zoom, Q and E to turn.</p></div></details>
     </div>
     <div class="sect" id="linkBox">
       <div class="label">Send to a computer</div>
