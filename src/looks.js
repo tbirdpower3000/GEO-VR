@@ -2,7 +2,7 @@
 // shader whose numbers (uniforms) are changed, so a change of look builds no new graphics-chip program and the view
 // does not pause. Borrowed from VR Portal: its still Sky picture (07-sky.js, painted by the same code as in
 // VR-Portal-WebGpu's surroundings.js, so the same stars), used as the backdrop of the Dusk look.
-//   plain   as GEO-VR was before 0.6.6: a flat background, a straight-line fog from 4 to 40 km, no smoothing of edges
+//   plain   as GEO-VR was before 0.7.1: a flat background, a straight-line fog from 4 to 40 km, no smoothing of edges
 //   clear   a daylight sky, blue haze that thickens with distance as real air does, edges smoothed (4x multisampling)
 //   dusk    VR Portal's Sky colours (deep blue above, a glow along the horizon) round the table and over the land,
 //           with sharp stars; the land in cool moonlight, the haze in the horizon's blue
