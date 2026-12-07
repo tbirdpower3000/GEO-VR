@@ -38,6 +38,7 @@ class GeoViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(AltimeterPlugin())
         bridge?.registerPluginInstance(ARTrackingPlugin())
         bridge?.registerPluginInstance(ScanFilesPlugin())
+        bridge?.registerPluginInstance(DeviceStatePlugin())
         bridge?.registerPluginInstance(PadHapticsPlugin())
     }
 
@@ -712,6 +713,42 @@ public class ScanFilesPlugin: CAPPlugin, CAPBridgedPlugin {
             sheet.popoverPresentationController?.sourceRect = CGRect(x: vc.view.bounds.midX, y: vc.view.bounds.midY, width: 0, height: 0)
             sheet.completionWithItemsHandler = { _, done, _, _ in call.resolve(["shared": done]) }
             vc.present(sheet, animated: true)
+        }
+    }
+}
+
+// ---------- the phone's heat and battery (app number 3) ----------
+// Safari cannot read either. The page asks once a second ("read") and counts the seconds itself.
+//  thermal: "nominal", "fair", "serious" or "critical" (iOS's own ProcessInfo.thermalState; iOS slows the phone at
+//  serious and critical); battery: 0 to 1, or -1 when iOS does not say; charging: "unplugged", "charging", "full" or
+//  "unknown"; lowPower: Low Power Mode is on.
+@objc(DeviceStatePlugin)
+public class DeviceStatePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "DeviceStatePlugin"
+    public let jsName = "DeviceState"
+    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "read", returnType: CAPPluginReturnPromise)]
+
+    @objc func read(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let dev = UIDevice.current
+            dev.isBatteryMonitoringEnabled = true
+            var thermal = "unknown"
+            switch ProcessInfo.processInfo.thermalState {
+            case .nominal: thermal = "nominal"
+            case .fair: thermal = "fair"
+            case .serious: thermal = "serious"
+            case .critical: thermal = "critical"
+            @unknown default: thermal = "unknown"
+            }
+            var charging = "unknown"
+            switch dev.batteryState {
+            case .unplugged: charging = "unplugged"
+            case .charging: charging = "charging"
+            case .full: charging = "full"
+            default: charging = "unknown"
+            }
+            call.resolve(["thermal": thermal, "battery": Double(dev.batteryLevel), "charging": charging,
+                          "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled])
         }
     }
 }
