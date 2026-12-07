@@ -55,7 +55,7 @@ server.listen(0, async () => {
     // zoom-15 tiles must not be asked for); then, with 3DEP refused, from nine standard tiles (all one bundled tile)
     let dtiles = 0, lidar = 0, lidarUp = true, lidarUrl = '';
     await p.route(/elevation-tiles-prod\/terrarium\/15\//, (rt) => { dtiles++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' } }); });
-    await p.route(/elevation\.nationalmap\.gov\/arcgis\/rest\/services\/3DEPElevation\/ImageServer\/exportImage/, (rt) => { lidar++; lidarUrl = rt.request().url(); const give = () => rt.fulfill({ path: path.join(__dirname, 'fixtures', '3dep-lzw.tif'), contentType: 'image/tiff', headers: { 'Access-Control-Allow-Origin': '*' } }); if (lidarUp === 'slow') setTimeout(() => give().catch(() => {}), 3500); else if (lidarUp) give(); else rt.abort(); }); /* (0.8.11: LZW-packed, as the service really sends it) */
+    await p.route(/elevation\.nationalmap\.gov\/arcgis\/rest\/services\/3DEPElevation\/ImageServer\/exportImage/, (rt) => { lidar++; lidarUrl = rt.request().url(); const give = () => rt.fulfill({ path: path.join(__dirname, 'fixtures', '3dep-lzw.tif'), contentType: 'image/tiff', headers: { 'Access-Control-Allow-Origin': '*' } }); if (lidarUp === 'slow') setTimeout(() => give().catch(() => {}), 6000); else if (lidarUp) give(); else rt.abort(); }); /* (0.8.11: LZW-packed, as the service really sends it) */
     await p.evaluate(() => { window.geoVR.send({ pinchBuilds: true }); window.geoVR.look(0, -40); }); await p.waitForTimeout(900);
     await p.evaluate(() => window.geoVR.tap()); await p.waitForFunction(() => window.geoVR.last().detail.built >= 1 || window.geoVR.last().detail.err, null, { timeout: 15000 });
     s = await p.evaluate(() => window.geoVR.last());
@@ -65,13 +65,15 @@ server.listen(0, async () => {
     await p.evaluate(() => window.geoVR.tap()); await p.waitForFunction(() => window.geoVR.last().detail.src.tiles >= 1 || window.geoVR.last().detail.err, null, { timeout: 15000 }); await p.waitForTimeout(1500); /* (the made-up hand may pinch more than once) */
     s = await p.evaluate(() => window.geoVR.last());
     ok(dtiles > 0 && dtiles % 9 === 0 && s.detail.src.tiles >= 1 && s.detail.last === 'tiles' && s.detail.why && !s.detail.err, 'with 3DEP refused, nine zoom-15 tiles build the patch instead (' + dtiles + ' tiles; ' + s.detail.why + ')');
-    // (0.8.21) slow USGS lidar map (3.5 s): the standard detail shows first (well before the map comes), then the map sharpens that
+    // (0.8.21) slow USGS lidar map (6 s): the standard detail shows first (well before the map comes), then the map sharpens that
+    // (the page waits 1.5 s for the map, then builds from tiles: about 2 s more on GitHub's machines, so the map is held back 6 s and
+    // the standard detail must come within 5 s; with 3.5 s and 3.5 s it failed on GitHub at 3518 to 3724 ms)
     // patch (the made-up hand may pinch twice, so the latest patch can be a second standard one still waiting)
     lidarUp = 'slow'; const was = s.detail; await p.evaluate(() => window.geoVR.look(0, -42)); await p.waitForTimeout(900);
     await p.evaluate(() => window.geoVR.tap()); await p.waitForFunction((n) => window.geoVR.last().detail.built > n, was.built, { timeout: 15000 }).catch(() => {});
     const early = await p.evaluate(() => window.geoVR.last().detail);
     await p.waitForFunction(() => window.geoVR.last().detail.lidarMs > 0, null, { timeout: 15000 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
-    ok(early.built > was.built && early.ms < 3500 && early.last === 'tiles' && s.detail.lidarMs > 3000 && s.detail.src['3DEP'] > was.src['3DEP'] && !s.detail.err, 'a slow USGS lidar map: standard detail shows first (' + Math.round(early.ms) + ' ms), then the map sharpens it (' + Math.round(s.detail.lidarMs) + ' ms)');
+    ok(early.built > was.built && early.ms < 5000 && early.last === 'tiles' && s.detail.lidarMs > 5500 && s.detail.src['3DEP'] > was.src['3DEP'] && !s.detail.err, 'a slow USGS lidar map: standard detail shows first (' + Math.round(early.ms) + ' ms), then the map sharpens it (' + Math.round(s.detail.lidarMs) + ' ms)');
     lidarUp = true;
     // (0.9.0) the far ground with fewer triangles: standing among two detail patches, the ground drawn is well under every point of it
     ok(s.mode === 'standing at full size' && s.lod && s.lod.on && s.lod.tris > 20000 && s.lod.tris < s.lod.full * 0.8, 'standing, the far ground is drawn with fewer triangles (' + (s.lod && Math.round(s.lod.tris / 1000)) + ' of ' + (s.lod && Math.round(s.lod.full / 1000)) + ' thousand)');
@@ -91,7 +93,7 @@ server.listen(0, async () => {
     const repEased = (await p.evaluate(() => window.geoVR.report())).match(/Graphics chip: .*/) || [''];
     ok(/eased to 85% across (just now|for \d+ s of this run) when pictures came late \(still eased at the end\)/.test(repEased[0]), 'a report made just after the eyes are made smaller says so (' + repEased[0] + ')');
     const ewLow = ey.lens.ew; ok(ey.eyes.scale === 0.85 && ewLow < ew0 && Math.abs(ewLow / ew0 - 0.85) < 0.02, 'with pictures late two seconds running, each eye\'s picture is made smaller (' + ew0 + ' to ' + ewLow + ' across)');
-    // (0.9.3) a new run that starts with the smaller size kept from the run before says so, and counts only its own seconds
+    // (0.9.5) a new run that starts with the smaller size kept from the run before says so, and counts only its own seconds
     await p.evaluate(() => window.geoVR.send({ go: true })); await p.waitForFunction(() => { const l = window.geoVR.last(); return l.eyes && l.eyes.from < 1; }, null, { timeout: 10000 }).catch(() => {});
     const repKept = (await p.evaluate(() => window.geoVR.report())).match(/Graphics chip: .*/) || [''];
     ok(/eased to 85% across (just now|for \d+ s of this run) \(kept from the run before, when pictures came late then\)/.test(repKept[0]), 'a run that starts with the eyes still smaller says it kept them from the run before (' + repKept[0] + ')');
@@ -108,7 +110,7 @@ server.listen(0, async () => {
     await p.evaluate(() => window.geoVR.send({ heat: 'nominal' }));
     await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.heat && l.heat.now === 0 && l.lens.ew === e0; }, ew0, { timeout: 8000 }).catch(() => {}); ey = await p.evaluate(() => window.geoVR.last());
     ok(ey.heat.now === 0 && ey.lens.ew === ew0, 'cooled again ("nominal"), the eyes get their size back (' + ey.lens.ew + ' across)');
-    // (0.9.3) a jump in the head's direction (90 degrees in 16 ms) is not guessed ahead across: the guess starts again
+    // (0.9.5) a jump in the head's direction (90 degrees in 16 ms) is not guessed ahead across: the guess starts again
     await p.evaluate(() => { const t = performance.timeOrigin + performance.now() + 5000, q = (a) => [0, Math.sin(a / 2), 0, Math.cos(a / 2)]; window.geoVR.send({ head: q(0), t }); window.geoVR.send({ head: q(Math.PI / 2), t: t + 16 }); });
     await p.waitForFunction(() => { const l = window.geoVR.last(); return l.predict && l.predict.jumps > 0; }, null, { timeout: 5000 }).catch(() => {});
     ok(await p.evaluate(() => window.geoVR.last().predict.jumps > 0), 'a jump in the head\'s direction faster than a head turns is not guessed across (' + JSON.stringify(await p.evaluate(() => window.geoVR.last().predict)) + ')');

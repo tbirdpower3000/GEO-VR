@@ -1150,7 +1150,7 @@ async function onMsg(e) { const m = e.data;
     if (m.site && !m.canvas) { if (!ready) pendingSite = m.site; else if (m.site !== siteKey) await loadSite(m.site); }
     if (m.go) { if (m.size) { W = m.size.w; H = m.size.h; if (renderer && cam) { /* (0.8.19: cam too: a Start that comes while WebGPU is still starting, before the scene is built, threw here and the view never began) */ renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; } }
       if (ready) { if (!going) { going = true; last = 0; raf(draw); } } else wantGo = true; gaps = []; runT0 = performance.now();
-      /* (0.9.3) each run's report counts its own eased seconds; a smaller size kept from the run before (a phone still hot) is said */
+      /* (0.9.5) each run's report counts its own eased seconds; a smaller size kept from the run before (a phone still hot) is said */
       eyes.eased = 0; eyes.steps = 0; eyes.low = eyes.from = eyes.scale; heatS.fill(0);
       /* (0.9.4) and every count the report gives is this run's own: the view lives on between a Stop and the next Start, and
          Brian's 0.9.2 report added a run's picks, presses and guide steps to the run before (40 picks, "8 of 5 steps") */
@@ -1182,7 +1182,7 @@ async function onMsg(e) { const m = e.data;
     if (m.predict != null) predictOn = !!m.predict;
     if (m.heat) heatSet(m.heat); /* (0.9.4) */
     if (m.head) { head.fromArray(m.head);
-      /* (0.9.3) a jump in the head's direction faster than a head turns (800 degrees a second: ARKit setting itself again, say)
+      /* (0.9.5) a jump in the head's direction faster than a head turns (800 degrees a second: ARKit setting itself again, say)
          is not guessed ahead across: Brian's 0.9.2 report showed 1483, and a guess across a jump overshoots by 25 to 33 degrees
          for a few pictures. The guess starts again from the new direction. */
       if (core && m.t) { if (headPrevT && m.t > headPrevT && headPrev.angleTo(head) / D / ((m.t - headPrevT) / 1000) > 800) { core.head_reset(); headJumps++; }
@@ -1205,7 +1205,7 @@ async function onMsg(e) { const m = e.data;
     if (m.notesHere) { noteLL = m.notesHere; if (ready) pinsMake(); }
     if (m.walk) walkIn = m.walk;
     if (m.weather) wxNext = m.weather;
-    if (m.hudDemo === 'off') { hintUntil = wxUntil = listenUntil = 0; if (wxQuiet) { wxQuiet = null; if (ready) makePanels(); } } else if (m.hudDemo) { hint('A hint', 'Words that say what to do next, for a few seconds.'); wxNext = { title: 'Winter Storm Warning', line: 'Severe, until 6 PM', alert: true }; listenCue(true, 8000); padWant = 'show'; } /* (0.8.9, for the checks and pictures: every card at once) */
+    if (m.hudDemo === 'off') { hintUntil = wxUntil = listenUntil = 0; if (wxQuiet) { wxQuiet = null; if (ready) makePanels(); } } else if (m.hudDemo) { hint('A hint', 'Words that say what to do next, for a few seconds.'); hintUntil = performance.now() + 30000; wxNext = { title: 'Winter Storm Warning', line: 'Severe, until 6 PM', alert: true }; listenCue(true, 30000); padWant = 'show'; } /* (held 30 s, not 6 and 8: a slow test machine drew the first picture after the hint had gone) */ /* (0.8.9, for the checks and pictures: every card at once) */
     if (m.zoomBy) { zoomTable(m.zoomBy); if (mode === 'table') gTot.tableMoved++; }
     if (m.turnBy) { if (mode === 'table') gTot.tableMoved++; tv.yaw += m.turnBy; if (mode === 'table') setMode('table'); }
     if (m.stop) going = false;
