@@ -5,6 +5,15 @@
 // results go back as moved buffers, not copies. Detail patches try US lidar heights first (a TIFF picture, read with
 // tiff.js) and use the standard tiles when there are none.
 import { readTiff } from './tiff.js';
+
+// (0.8.3) Tiles saved for offline (Settings > Offline, src/packs.js) are read straight from Cache Storage here, before the
+// network, so saved places work without the service worker too (the iPhone app most likely cannot run one). Each tile that
+// comes from a saved pack or from the network is announced on the channel 'geo-tile-count', for the report's Offline line.
+const counter = typeof BroadcastChannel === 'function' ? new BroadcastChannel('geo-tile-count') : null;
+let packs = null; const saved = () => packs || (packs = (self.caches ? caches.open('geo-tiles') : Promise.reject(new Error('no cache'))).catch(() => null));
+async function getTile(url, signal) { const c = await saved(); const hit = c && await c.match(url).catch(() => null);
+  if (hit) { if (counter) counter.postMessage('pack'); return hit; }
+  const r = await fetch(url, { signal }); if (r.ok && counter && new URL(url, self.location.href).origin !== self.location.origin) counter.postMessage('net'); return r; } /* (a bundled place's own picture is a page file, not a map tile) */
 self.onmessage = async (e) => { const { id, job } = e.data;
   try { const r = await build(job); self.postMessage({ id, ...r }, [r.grid.buffer, r.img.buffer]); }
   catch (er) { self.postMessage({ id, error: (er && er.message) || String(er) }); } };
@@ -26,7 +35,7 @@ async function tileHeights(job) {
   // pixels are read exactly as stored (no colour adjustment, no premultiplied alpha), because the heights are coded
   // in them: one step of red is 256 m.
   const bmps = await Promise.all(job.tiles.map(async ([url, i, j]) => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);
-    try { const r = await fetch(url, { signal: ac.signal }); if (!r.ok) throw new Error((job.what || 'A tile') + ' could not load (' + r.status + ')'); const bl = await r.blob(); clearTimeout(tm);
+    try { const r = await getTile(url, ac.signal); if (!r.ok) throw new Error((job.what || 'A tile') + ' could not load (' + r.status + ')'); const bl = await r.blob(); clearTimeout(tm);
       return [await createImageBitmap(bl, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), i, j]; }
     catch (e) { clearTimeout(tm); if (e && e.name === 'AbortError') throw new Error('No signal: ' + (job.what || 'a tile').toLowerCase() + ' did not come in 10 s'); throw e; } }));
   const T = bmps[0][0].width, N = T * job.n, c = new OffscreenCanvas(N, N), g = c.getContext('2d', { willReadFrequently: true });
@@ -65,7 +74,7 @@ async function drape(layers, relief, N, shade) {
   const stats = { asked: 0, got: 0, failed: 0, ms: 0, err: '', by: {} };
   for (const L of layers) { const k = S / L.S, by = stats.by[L.id] = { asked: 0, got: 0, failed: 0 };
     const got = await Promise.all(L.tiles.map(async ([url, dx, dy, dw, dh]) => { stats.asked++; by.asked++; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);
-      try { const r = await fetch(url, { signal: ac.signal }); if (!r.ok) throw new Error('a map tile could not load (' + r.status + ')'); const bl = await r.blob(); clearTimeout(tm); return [await createImageBitmap(bl), dx, dy, dw, dh]; }
+      try { const r = await getTile(url, ac.signal); if (!r.ok) throw new Error('a map tile could not load (' + r.status + ')'); const bl = await r.blob(); clearTimeout(tm); return [await createImageBitmap(bl), dx, dy, dw, dh]; }
       catch (e) { clearTimeout(tm); stats.failed++; by.failed++; if (!stats.err) stats.err = e && e.name === 'AbortError' ? 'a map tile did not come in 10 s' : (e && e.message) || 'a map tile failed'; return null; } }));
     g.globalAlpha = L.alpha; g.globalCompositeOperation = L.mode === 'multiply' ? 'multiply' : 'source-over'; const kn = N / S;
     for (const t of got) if (t) { const dx = t[1] * k, dy = t[2] * k, dw = t[3] * k + 0.5, dh = t[4] * k + 0.5; g.drawImage(t[0], dx, dy, dw, dh); t[0].close(); stats.got++; by.got++;
@@ -75,7 +84,7 @@ async function drape(layers, relief, N, shade) {
   return { S, img, stats };
 }
 
-// (0.7.9, memory) a drawing surface is let go as soon as its pixels are read, by making it 0 by 0. Safari keeps a
+// (0.8.4, memory) a drawing surface is let go as soon as its pixels are read, by making it 0 by 0. Safari keeps a
 // surface's memory until it is collected, and counts all surfaces against one limit of its own; a place with photos
 // on uses three of up to 2048 by 2048 (16 MB each).
 function free(c) { if (c) { c.width = 0; c.height = 0; } }

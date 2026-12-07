@@ -92,6 +92,18 @@ the table sets its turn and zoom back. A hand lost for under a quarter of a seco
 gets a "Hand moves" line. The moves are worked out in `src/gestures.js` from the hand finder's 21 points. Checked in a
 desktop browser with made-up hands; not yet on a phone.
 
+**Version 0.7.9** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
+the phone's Settings (or scan its QR code), and the computer shows the phone's head, position, compass, barometer,
+hand and speed figures live, records them to a file, and plays recordings back. The phone works the same without it.
+See [docs/STREAM.md](docs/STREAM.md) for how it works, what is private, the file format, and the plan for the
+computer's graphics card to help build better models. Checked with the two pages in one desktop browser only.
+
+**Version 0.8.1** adds a wake word for the voice: commands run only after you say **Geo** ("Geo, zoom in", or "Geo",
+then the command while a blue Listening sign shows in the viewer), so talk near you no longer moves the map. Change the
+word, or clear it to turn it off, in Settings under Pick and move. The phone's own speech recogniser does the hearing;
+in Safari, what it hears may be sent to Apple to turn it into words. Checked in a desktop browser with typed-in words;
+not yet on a phone.
+
 To show it on a screen without a viewer, add `?mono=1` to the address for one picture, and drag to look round.
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
 
@@ -113,7 +125,8 @@ with Sideloadly and a free Apple ID. The app can do things Safari cannot: read t
 position in metres with Apple's ARKit (with Apple's hand finder on ARKit's camera), and on phones with LiDAR scan what is
 round you into a coloured mesh. A finished scan is saved on the phone as a true-size .glb (smaller files: meshoptimizer
 simplifies it to within 5 mm), and a pinch on a face of a scan on the table reads its strike and dip against true
-north, kept with the scan. See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
+north, kept with the scan. A scan begun standing on the terrain can be coloured by how far it stands above or below
+the elevation map, with the bumps marked as likely rocks or plants (guesses from shape and colour). See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
 LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a made-up ARKit.
 
 ## Map data
@@ -128,3 +141,11 @@ LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a m
   hand pinch and drawing thread from.
 - [Waves-and-Particles](https://github.com/tbirdpower3000/Waves-and-Particles): a browser wave and radio lab, a later
   source of simulated sensors.
+
+## Offline
+
+Settings has an Offline section: pick a place on the start page, choose a detail size (1, 3 or 5 km round its middle) and
+which layers to keep, and press Save for offline while you have signal. The terrain, photos and geology are then kept on
+the phone and used with no signal; Delete takes a saved place off again. It works in the browser version (a service worker),
+not yet in the iPhone app. A phone may clear a site's saved data if the site is not used for a while. Checked in a desktop
+browser only, with made-up map tiles; not yet tried on a phone.

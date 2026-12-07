@@ -23,7 +23,7 @@ async function ask(url, ms) {
 }
 
 function saved() { try { return JSON.parse(localStorage.getItem(KEEP) || '{}') || {}; } catch (e) { return {}; } }
-function keep(key, w) { try { const all = saved(); delete all[key]; all[key] = w; const keys = Object.keys(all); if (keys.length > 12) delete all[keys[0]]; localStorage.setItem(KEEP, JSON.stringify(all)); } catch (e) {} } /* (0.7.9: the last 12 spots, as the earthquakes keep, so the phone's saved copies do not grow without end) */
+function keep(key, w) { try { const all = saved(); delete all[key]; all[key] = w; const keys = Object.keys(all); if (keys.length > 12) delete all[keys[0]]; localStorage.setItem(KEEP, JSON.stringify(all)); } catch (e) {} } /* (0.8.4: the last 12 spots, as the earthquakes keep, so the phone's saved copies do not grow without end) */
 
 // key: 'here' or a place's name in the list; by: 'gps' or 'place'
 export async function weatherFor(lat, lon, key, by, ms = 9000) {
