@@ -1,4 +1,4 @@
-// (0.9.0) Settings, Map layers: Buildings and city 3D (the view's side is src/city3d.js). Off unless switched on. The
+// (0.9.1) Settings, Map layers: Buildings and city 3D (the view's side is src/city3d.js). Off unless switched on. The
 // choice is kept as geoCity ({"on":true,"source":"osm"}); each key is kept on its own, under geoCityKey.ion or
 // geoCityKey.google, in this browser's (or the app's) own storage on the device. A key is never put in the report, the
 // stream to a computer, an offline pack or the repository; it goes only to the view's thread, which sends it only to

@@ -159,7 +159,7 @@ north, kept with the scan. A scan begun standing on the terrain can be coloured 
 the elevation map, with the bumps marked as likely rocks or plants (guesses from shape and colour). See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
 LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a made-up ARKit.
 
-**Version 0.9.0: buildings and city 3D**, optional and off by default. Under Settings, Map layers, switch on
+**Version 0.9.1: buildings and city 3D**, optional and off by default. Under Settings, Map layers, switch on
 Buildings and city 3D, pick where it comes from, and paste your own key: Cesium OSM Buildings (a free Cesium ion
 account, for personal use), Google's photo-mesh of cities (a Google Maps Platform key with the Map Tiles API; Google
 bills past its free allowance), or Google's photo-mesh through Cesium ion. In the iPhone app, "My scans" places your

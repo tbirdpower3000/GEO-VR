@@ -23,7 +23,7 @@ const PACKS = [
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/';
 const fail = (m) => { console.error('copy-web: ' + m); process.exit(1); };
 const pageFiles = fs.readdirSync(path.join(www, 'src')).filter((f) => f.endsWith('.js')).map((f) => path.join(www, 'src', f));
-/* (0.9.0) and src/vendor/ (the 3D Tiles loader): it must load the very same packed three.js as the view, one folder deeper */
+/* (0.9.1) and src/vendor/ (the 3D Tiles loader): it must load the very same packed three.js as the view, one folder deeper */
 if (fs.existsSync(path.join(www, 'src', 'vendor'))) for (const f of fs.readdirSync(path.join(www, 'src', 'vendor'))) if (f.endsWith('.js')) pageFiles.push(path.join(www, 'src', 'vendor', f));
 
 (async () => {

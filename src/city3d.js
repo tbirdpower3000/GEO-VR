@@ -1,4 +1,4 @@
-// (0.9.0) Buildings and city 3D: an optional, online-only layer of 3D Tiles (the open format Cesium made), drawn by NASA
+// (0.9.1) Buildings and city 3D: an optional, online-only layer of 3D Tiles (the open format Cesium made), drawn by NASA
 // JPL's loader for three.js (3d-tiles-renderer, src/vendor/3d-tiles.js) in the view's own thread, with the view's own
 // three.js. It is off unless switched on in Settings, and it needs the person's own key, which stays on the device.
 // The loader is only fetched when the layer is first switched on, so the app is the same without it.

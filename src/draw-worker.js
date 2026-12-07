@@ -116,7 +116,7 @@ async function loadSite(k, keep) {
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k2 = j * M + i; pos[k2 * 3] = (i / (M - 1) - 0.5) * size; pos[k2 * 3 + 1] = tBaseY[k2] = heights[k2]; pos[k2 * 3 + 2] = (j / (M - 1) - 0.5) * size; }
   terrain.geometry.attributes.position.needsUpdate = true; terrain.geometry.computeBoundingSphere(); lodStep(true); skirtBuild();
   buildMs = performance.now() - t0; if (k !== 'here') self.postMessage({ saveSite: k });
-  if (city) city.place(); /* (0.9.0: buildings and city 3D, turned for the new place) */
+  if (city) city.place(); /* (0.9.1: buildings and city 3D, turned for the new place) */
   quakesClear(); if (frame) { const nw = frameLatLon(-size / 2, -size / 2), se = frameLatLon(size / 2, size / 2); self.postMessage({ quakeArea: { key: k, n: nw.lat, w: nw.lon, s: se.lat, e: se.lon } }); self.postMessage({ peakArea: { key: k, n: nw.lat, w: nw.lon, s: se.lat, e: se.lon } }); }
   if (standing) standing.setSummits(standing.summits(heights, M, size, base)); /* (the ground's own high points until names come, if they do) */
   if (k === 'here') { standHere(); hint('Where you are', northKnown ? 'Lined up with north by the compass. Walk, and you move in it.' : 'No compass yet: north may be off. Walk, and you move in it.'); }
@@ -1022,7 +1022,7 @@ function build() {
   scanMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }); scanG.visible = false; scene.add(scanG);
   fade = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); fade.renderOrder = 50; fade.position.z = -0.33; /* (inside both near planes: 0.05 m on the table, 0.3 m at full size) */ fade.visible = false; cam.add(fade);
   makeHand(); lensBuild(); makeQuakes(); standing = makeStanding(THREE, { scene, world, hAt });
-  // (0.9.0) buildings and city 3D (src/city3d.js): off unless switched on in Settings
+  // (0.9.1) buildings and city 3D (src/city3d.js): off unless switched on in Settings
   city = makeCity3d(THREE, { world, scene: () => scene, hAt, hint, frame: () => frame ? { ...frameLatLon(0, 0), size, base } : null,
     xz: (lat, lon) => { if (!frame) return null; const q = mercator(lat, lon, frame.z); return { x: ((q.x - frame.x0) / 3 - 0.5) * frame.size, z: ((q.y - frame.y0) / 3 - 0.5) * frame.size }; } });
   if (cityWant) { city.set(cityWant); cityWant = null; }
@@ -1079,7 +1079,7 @@ function draw(now) {
   if (hintLater && performance.now() > hintUntil && !menuOn) { const h = hintLater; hintLater = null; hint(h[0], h[1]); } /* (the credit, once, after the place's own words) */
   if (wxNext && ready && !fadeAct && !guide.active && !guideWant) { showWeather(wxNext); wxNext = null; }
   padCardStep(performance.now(), frameDt); guideStep(performance.now()); hudStep(now, frameDt); hudOverlaps(); placeHand(performance.now()); pulseStep(performance.now()); fadeStep(now);
-  if (city) city.show(mode === 'stand'); /* (0.9.0: at full size only: on the table the whole place is a metre across, and its heights are drawn 1.5 times) */
+  if (city) city.show(mode === 'stand'); /* (0.9.1: at full size only: on the table the whole place is a metre across, and its heights are drawn 1.5 times) */
   if (city && city.visible && mode === 'stand') city.update(lens.on ? lens.eyes.map((e) => e.cam) : mono ? [cam] : [stereo.cameraL, stereo.cameraR], lens.on && lens.ew ? lens.ew : mono ? W : W / 2, lens.on && lens.eh ? lens.eh : H); /* (the eyes as last drawn) */
   if (mode === 'stand') { lodStep(false); autoDetail(performance.now()); } standing.update(cam, now, mode === 'stand' && !menuOn && ready, northYaw, spot); looks.follow(cam); renderer.info.reset(); if (lens.on) lensRender(); else plainRender(); chipCount();
   drawMs.push(performance.now() - t0); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);

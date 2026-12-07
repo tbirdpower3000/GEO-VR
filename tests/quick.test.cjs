@@ -619,7 +619,7 @@ server.listen(0, async () => {
     ok(/typed code/.test(await pc.evaluate(() => document.getElementById('match').textContent)), 'a phone with the code only (typed, no secret) links too');
     await ph2.close();
     await ctx.close();
-    // (0.9.0) buildings and city 3D (src/city3d.js): off by default, and then nothing about it is fetched; switched on in
+    // (0.9.1) buildings and city 3D (src/city3d.js): off by default, and then nothing about it is fetched; switched on in
     // Settings with a made-up key, Cesium ion's answer is made up here and points at a made-up 3D Tiles set
     // (tests/fixtures/city3d, made by make-city3d.mjs: grey blocks set 1000 m above the ellipsoid in the middle of Mount
     // St. Helens' place), which must be set down on GEO-VR's own ground. The key must never reach the report.
@@ -664,7 +664,7 @@ server.listen(0, async () => {
       ok(errs.length === 0, 'nothing threw with buildings and city 3D' + (errs.length ? ': ' + errs.join('; ') : ''));
       await pB.close();
     }
-    // (0.9.0) the iPhone app's own saved scans as 3D Tiles: one made-up saved scan (the test blocks, with a position in the
+    // (0.9.1) the iPhone app's own saved scans as 3D Tiles: one made-up saved scan (the test blocks, with a position in the
     // middle of Mount St. Helens' place) in a made-up app; "My scans" shows it standing on the terrain, with no key and
     // nothing sent anywhere
     {

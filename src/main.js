@@ -212,7 +212,7 @@ function compassFrom(e) { if (e.webkitCompassHeading == null || !(e.webkitCompas
 let worker = null, running = false, video = null, stream = null, sensor = false, timer = 0, startedAt = 0;
 setControlWith(controlWith); /* (here, once the view's names exist: it starts the hand finder only with hands) */
 const stats = {}; let lastStats = null;
-const city = cityUI((m, moved) => worker && worker.postMessage(m, moved || [])); /* (0.9.0: Settings, Buildings and city 3D; src/city-ui.js) */
+const city = cityUI((m, moved) => worker && worker.postMessage(m, moved || [])); /* (0.9.1: Settings, Buildings and city 3D; src/city-ui.js) */
 function drawStart() {
   const off = $('view').transferControlToOffscreen(), f = fit();
   worker = new Worker(new URL('./draw-worker.js', import.meta.url), { type: 'module' });
