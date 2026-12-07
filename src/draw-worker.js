@@ -246,7 +246,7 @@ function lodStep(force) {
   if (tLod.update({ ex, ez, x0: -size / 2, z0: -size / 2, cell: cs, maxL: 1, full, keep: touches, hide: under }) || force) tLod.apply(terrain.geometry, tBaseY); t += tLod.tris;
   for (const p of patches) { if (p.lod.update({ ex, ez, x0: p.x0, z0: p.z0, cell: p.size / (PM - 1), maxL: 2, full }) || force) p.lod.apply(p.mesh.geometry, p.baseY); t += p.lod.tris; }
   lodTris = t; }
-// (0.9.2) the land's edge: standing, the place ends 10 km or so away and the sky showed below the horizon there, a thin
+// (0.9.0) the land's edge: standing, the place ends 10 km or so away and the sky showed below the horizon there, a thin
 // pale line along far ridges (the RTX 3060 shots, 7 Dec). A skirt carries the edge of the place out to about 2.2 times
 // its size, sloping gently down, its picture the edge's own colours drawn out, so the haze takes it as land going on.
 // Only drawn standing; picking and standing still use the place's own heights.

@@ -41,7 +41,7 @@ function compassBand(THREE) {
     g.fillStyle = 'rgba(240,235,228,' + (big ? 0.95 : mid ? 0.7 : 0.4) + ')'; g.fillRect(x - (big ? 2 : 1), big ? 92 : 100, big ? 4 : 2, big ? 26 : mid ? 16 : 10);
     if (NAMES[b] != null) { g.font = FONT(700, b % 90 === 0 ? 54 : 40); g.fillStyle = b === 0 ? ACCENT : '#F0EBE4'; g.fillText(NAMES[b], x, 50); }
     else if (b % 30 === 0) { g.font = FONT(500, 30); g.fillStyle = 'rgba(184,175,164,0.95)'; g.fillText(String(b), x, 52); } }
-    // (0.9.2) the peak names' credit, small, in the band between N and 30 and the same each quarter round, where it is
+    // (0.9.0) the peak names' credit, small, in the band between N and 30 and the same each quarter round, where it is
     // always in sight but never over the view (it was a card in the middle of the view once: the RTX 3060 shots, 7 Dec)
     if (credit) { g.font = FONT(600, 21); g.fillStyle = 'rgba(216,208,198,0.95)'; for (const b of [15, 105, 195, 285]) for (const wrap of [-W, 0, W]) g.fillText('Names \u00a9 OpenStreetMap', at(b) + wrap, 52); } };
   paint(false);
@@ -95,7 +95,7 @@ export function makeStanding(THREE, { scene, world, hAt }) {
           p.mesh = label(THREE, p.name || ele.toLocaleString('en-US') + ' m', (p.name ? ele.toLocaleString('en-US') + ' m, ' : 'High point, ') + km + ' km', { dot: p.name ? ACCENT : '#B8AFA4', stem: true }); scene.add(p.mesh); p.lastD = km; }
         wp.set(p.x, p.h, p.z).applyMatrix4(world.matrixWorld); const d = wp.distanceTo(cp), s = d * 0.075;
         p.mesh.scale.setScalar(s); p.mesh.quaternion.copy(cam.quaternion); p.mesh.position.copy(wp).addScaledVector(fwd.set(0, 1, 0).applyQuaternion(cam.quaternion), s * 0.5 + d * 0.003); p.mesh.visible = true; }
-      // (0.9.2) no label over another: the peaks highest first, then the ring labels; one that would cover a label
+      // (0.9.0) no label over another: the peaks highest first, then the ring labels; one that would cover a label
       // already kept is left out this picture (the RTX 3060 shots of 7 Dec had names drawn over names)
       inv.copy(cam.matrixWorld).invert(); kept.length = 0; hid = 0;
       for (const m of [...peaks.map((p) => p.mesh), ...ringTags]) { if (!m || !m.visible) continue; const r = box(m);

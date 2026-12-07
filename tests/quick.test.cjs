@@ -423,7 +423,7 @@ server.listen(0, async () => {
       ok(s.imagery && s.imagery.on && s.imagery.tiles.got > 0, 'aerial photos are on by default when nothing is saved (' + JSON.stringify(s.imagery && s.imagery.tiles) + ')');
       ok(s.mode === 'standing at full size' && s.detail.autoBuilt >= 1 && s.detail.built >= 1 && !s.detail.err, 'standing, detail is built by itself where you arrive (' + s.detail.autoBuilt + ' by itself, ' + s.detail.built + ' built)');
       ok(s.standing && s.standing.named >= 5 && s.standing.shown >= 1, 'the bundled place\'s peaks are named, and some are in sight (' + JSON.stringify(s.standing) + ')');
-      // (0.9.2) the RTX 3060 shots of 7 Dec: sky showed past the place's edge, and names were drawn over names
+      // (0.9.0) the RTX 3060 shots of 7 Dec: sky showed past the place's edge, and names were drawn over names
       ok(s.lod && s.lod.skirt === true && s.standing && typeof s.standing.crowded === 'number', 'standing, the land is carried out to the horizon and crowded labels are left out (' + JSON.stringify({ skirt: s.lod && s.lod.skirt, crowded: s.standing && s.standing.crowded }) + ')');
       const repSt = await pa.evaluate(() => window.geoVR.report());
       ok(/Standing view: compass band and distance rings; \d+ peak names \(bundled with the app\), \d+ in sight/.test(repSt) && /of them by themselves on arrival/.test(repSt), 'the report has the Standing view line and counts detail built by itself (' + (/Standing view: [^\n]*/.exec(repSt) || [''])[0] + ')');
