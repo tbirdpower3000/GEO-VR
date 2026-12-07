@@ -254,7 +254,7 @@ Decided along the way:
   the lens's degrees when they are the usual 90 by 90, the weather's temperature and sky, "4 samples a pixel". A Share
   button beside Copy opens the phone's share sheet where the browser has one. Measured by: the next phone report, read
   for whether the "In short" line matches what the owner saw, and whether the row script fills the log without edits.
-- 0.8.14, memory (7 Dec 2026): each detail patch's picture is sent to the graphics chip at once and the page's own copy
+- 0.8.16, memory (7 Dec 2026): each detail patch's picture is sent to the graphics chip at once and the page's own copy
   is let go (up to 9 MB a patch with photos on); the tile thread's drawing surfaces are made 0 by 0 as soon as their
   pixels are read (Safari counts all surfaces against a limit of its own); the saved weather keeps the last 12 spots,
   as the earthquakes do. The report has a Memory line: the map pictures, shapes, LiDAR scan and eye pictures, worked out

@@ -85,7 +85,7 @@ async function drape(layers, relief, N, shade) {
   return { S, img, stats };
 }
 
-// (0.8.14, memory) a drawing surface is let go as soon as its pixels are read, by making it 0 by 0. Safari keeps a
+// (0.8.16, memory) a drawing surface is let go as soon as its pixels are read, by making it 0 by 0. Safari keeps a
 // surface's memory until it is collected, and counts all surfaces against one limit of its own; a place with photos
 // on uses three of up to 2048 by 2048 (16 MB each).
 function free(c) { if (c) { c.width = 0; c.height = 0; } }
