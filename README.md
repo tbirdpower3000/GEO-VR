@@ -48,7 +48,7 @@ with a made-up controller; not yet on a phone.
 **Version 0.6.1** turns on VR Portal's head prediction (its Rust part, already shipped here for the hand): each picture
 is drawn for where your head will be 25 ms on, when it reaches the screen. Add `?nopredict=1` to compare without it.
 
-**Weather alerts (version 0.6.3)**: at Start, and every 10 minutes after, the app asks the US National Weather Service
+**Weather alerts (version 0.6.5)**: at Start, and every 10 minutes after, the app asks the US National Weather Service
 (api.weather.gov, free) for the alerts in force and the latest reading at the nearest weather station. It asks for the
 spot the GPS gives, or, with no GPS fix, the middle of the place in view. An alert shows as a red banner ahead of you in
 the viewer, and the bar at the top names it; with none, the banner gives the temperature and the sky. The last answer is

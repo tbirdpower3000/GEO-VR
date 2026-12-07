@@ -9,7 +9,7 @@ const root = path.join(__dirname, '..');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' };
 const server = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); const p = f.endsWith('/') ? f + 'index.html' : f;
   fs.readFile(p, (e, b) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(p)] || 'application/octet-stream' }); r.end(b); }); });
-// (0.6.3) the National Weather Service, made up: never the real service, so the checks need no network
+// (0.6.5) the National Weather Service, made up: never the real service, so the checks need no network
 // mode: 'alert' (one alert and a reading), 'outside' (404, as outside the US) or 'down' (no answer)
 const nwsAsked = [];
 async function nws(pg, mode) { await pg.route(/api\.weather\.gov\//, (rt) => { const u = rt.request().url(); nwsAsked.push(u);
@@ -100,15 +100,18 @@ server.listen(0, async () => {
     await p4.addInitScript(() => { window.__pad = { id: 'Xbox Wireless Controller (test)', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.__pad]; try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoControls', JSON.stringify({ rest: true, restGround: false, tilt: true, voice: false, touch: true })); } catch (e) {} });
     await nws(p4, 'outside'); await p4.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&mono=1');
     await p4.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
-    await p4.evaluate(() => { window.geoVR.look(0, -32); window.geoVR.send({ zoomBy: 2 }); }); await p4.waitForTimeout(1200);
+    // waits are for the state, not a fixed time: GitHub's machines draw only about 10 pictures a second
+    const until = (f, ms) => p4.waitForFunction(f, null, { timeout: ms || 10000 }).catch(() => {});
+    await p4.evaluate(() => window.geoVR.look(0, -32)); await until(() => window.geoVR.last().mode === 'on the table');
+    await p4.evaluate(() => window.geoVR.send({ zoomBy: 2 })); await until(() => Math.abs(window.geoVR.last().tableView.zoom - 2) < 0.01);
     s = await p4.evaluate(() => window.geoVR.last());
     ok(s.mode === 'on the table' && Math.abs(s.tableView.zoom - 2) < 0.01, 'two fingers zoom the table model (' + s.tableView.zoom + 'x)');
-    await p4.evaluate(() => window.geoVR.look(0, -32, 25)); await p4.waitForTimeout(1200); await p4.evaluate(() => window.geoVR.look(0, -32)); await p4.waitForTimeout(1100);
+    await p4.evaluate(() => window.geoVR.look(0, -32, 25)); await until(() => Math.abs(window.geoVR.last().tableView.yaw) > 10); await p4.evaluate(() => window.geoVR.look(0, -32)); await p4.waitForTimeout(1100);
     s = await p4.evaluate(() => window.geoVR.last());
     ok(Math.abs(s.tableView.yaw) > 10, 'tipping the head turns the table model (' + s.tableView.yaw + ' degrees)');
     const cmd = await p4.evaluate(() => [window.geoVR.voiceCommand('zoom in please'), window.geoVR.voiceCommand('take me to the Grand Canyon'), window.geoVR.voiceCommand('go there'), window.geoVR.voiceCommand('left'), window.geoVR.voiceCommand('ok back')]);
     ok(cmd[0][0] === 'zoomIn' && cmd[1][0] === 'site' && /canyon/.test(cmd[1][1]) && cmd[2][0] === 'go' && cmd[3] === null && cmd[4] === null, 'spoken words are understood (' + JSON.stringify(cmd) + ')');
-    await p4.evaluate(() => window.geoVR.voiceHeard('go there')); await p4.waitForTimeout(1500);
+    await p4.evaluate(() => window.geoVR.voiceHeard('go there')); await until(() => window.geoVR.last().mode === 'standing at full size');
     s = await p4.evaluate(() => window.geoVR.last());
     ok(s.mode === 'standing at full size' && s.pickedBy.voice === 1, 'saying "go" stands you where the ring is');
     const at = s.spot; await p4.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 1 } })); await p4.waitForTimeout(700); await p4.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 0 } })); await p4.waitForTimeout(1100);
