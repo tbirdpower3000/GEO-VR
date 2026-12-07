@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.8.7';
+const VERSION = '0.8.8';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -432,7 +432,7 @@ async function wxRefresh() {
   const at = lastGeo ? { lat: lastGeo.lat, lon: lastGeo.lon, key: 'here', by: 'gps' } : s ? { lat: (s.south + s.north) / 2, lon: (s.west + s.east) / 2, key: siteSent, by: 'place' } : null;
   if (!at) return; wxBusy = true;
   try { const w = await weatherFor(at.lat, at.lon, at.key, at.by), was = wxSig(wx); wx = w; /* (shown again only when the alerts change) */
-    if (worker && running && wxSig(w) !== was) worker.postMessage({ weather: weatherBanner(w) }); }
+    if (worker && running && wxSig(w) !== was) worker.postMessage({ weather: { ...weatherBanner(w), short: weatherShort(w) } }); }
   finally { wxBusy = false; } }
 
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing
