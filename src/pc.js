@@ -1,4 +1,4 @@
-// The computer's page (pc.html, 0.6.6): shows what the GEO-VR phone sends, live; records it to a file on this
+// The computer's page (pc.html, 0.7.1): shows what the GEO-VR phone sends, live; records it to a file on this
 // computer; plays a recording back; sends a note to the phone. The link itself is src/link.js.
 // The recording is JSON Lines (one reading a line, docs/STREAM.md), the same readings the phone sends, so a recording
 // can be played back here or fed to the simulated wearer. Positions are shown only as metres from the first fix.
@@ -44,7 +44,7 @@ $('note').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('sendNot
 // ---------- recording ----------
 let rec = null;
 $('rec').onclick = () => {
-  if (!rec) { rec = { lines: [JSON.stringify({ k: 'file', format: 'geo-vr-stream', v: 1, made: new Date().toISOString(), by: 'GEO-VR pc.html 0.6.6' })], bytes: 0, t0: Date.now() };
+  if (!rec) { rec = { lines: [JSON.stringify({ k: 'file', format: 'geo-vr-stream', v: 1, made: new Date().toISOString(), by: 'GEO-VR pc.html 0.7.1' })], bytes: 0, t0: Date.now() };
     $('rec').textContent = 'Stop and save'; $('recChip').hidden = false; $('recChip').className = 'chip rec'; log('Recording.'); recTick(); return; }
   const blob = new Blob([rec.lines.join('\n') + '\n'], { type: 'application/x-ndjson' }); const a = document.createElement('a');
   const name = 'geo-vr-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.jsonl'; a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);

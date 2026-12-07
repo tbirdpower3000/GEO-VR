@@ -48,7 +48,7 @@ with a made-up controller; not yet on a phone.
 **Version 0.6.1** turns on VR Portal's head prediction (its Rust part, already shipped here for the hand): each picture
 is drawn for where your head will be 25 ms on, when it reaches the screen. Add `?nopredict=1` to compare without it.
 
-**Version 0.6.6** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
+**Version 0.7.1** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
 the phone's Settings (or scan its QR code), and the computer shows the phone's head, position, compass, barometer,
 hand and speed figures live, records them to a file, and plays recordings back. The phone works the same without it.
 See [docs/STREAM.md](docs/STREAM.md) for how it works, what is private, the file format, and the plan for the
@@ -71,8 +71,12 @@ python3 -m http.server 8000
 ## The iPhone app
 
 `app/` wraps the same page in a small iPhone app, built by GitHub in the cloud and put on the phone from a Windows PC
-with Sideloadly and a free Apple ID. The app can read the phone's barometer, which Safari cannot. See
-[app/README.md](app/README.md). It has not yet been tried on a phone.
+with Sideloadly and a free Apple ID. The app can do things Safari cannot: read the phone's barometer, follow the head's
+position in metres with Apple's ARKit (with Apple's hand finder on ARKit's camera), and on phones with LiDAR scan what is
+round you into a coloured mesh. A finished scan is saved on the phone as a true-size .glb (smaller files: meshoptimizer
+simplifies it to within 5 mm), and a pinch on a face of a scan on the table reads its strike and dip against true
+north, kept with the scan. See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
+LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a made-up ARKit.
 
 ## Related work
 

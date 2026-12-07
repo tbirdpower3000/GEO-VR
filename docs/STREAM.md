@@ -1,4 +1,4 @@
-# Send to a computer (version 0.6.6)
+# Send to a computer (version 0.7.1)
 
 Optional. GEO-VR works the same with no computer and no network. When a computer is linked, the phone sends what its
 sensors and the viewer see, as it happens, and the computer shows it live and can record it to a file. If the link
@@ -36,7 +36,7 @@ Phone and computer should be on the same Wi-Fi. The report gets a "Computer link
 JSON Lines: one JSON object a line. The first line describes the file:
 
 ```
-{"k":"file","format":"geo-vr-stream","v":1,"made":"<ISO time>","by":"GEO-VR pc.html 0.6.6"}
+{"k":"file","format":"geo-vr-stream","v":1,"made":"<ISO time>","by":"GEO-VR pc.html 0.7.1"}
 ```
 
 Each next line is one reading, as the phone sent it: `t` is the phone's clock in milliseconds since 1970 (to 0.1 ms),
@@ -46,8 +46,8 @@ Each next line is one reading, as the phone sent it: `t` is the phone's clock in
 |---|---|---|
 | info | once, on linking | version, app (true in the iPhone app), screen [w, h, pixel ratio], agent (browser name, no device model) |
 | run | Start and Stop | on (true/false); at Start site, mono; at Stop report (the report text, no position) |
-| head | up to 30 a second | q: the head's turn as a quaternion [x, y, z, w], in the viewer's frame (straight ahead at Start, y up, looking down -z) |
-| north | 2 a second | rad: where north lies in the viewer's frame (the turn about y the map is given); acc: compass accuracy in degrees |
+| head | up to 30 a second | q: the head's turn as a quaternion [x, y, z, w], in the viewer's frame (straight ahead at Start, y up, looking down -z); with ARKit (the app) also p, the position in metres in the same frame, and track (ARKit's tracking state) |
+| north | 2 a second | rad: where north lies in the viewer's frame (the turn about y the map is given); acc: compass accuracy in degrees (-1 when from ARKit, from: "ARKit") |
 | heading | up to 5 a second | deg: compass heading, made true when a GPS fix is known (decl: the correction, or null); acc |
 | geo | each GPS fix | lat, lon, acc (m), alt, altAcc (m), speed (m/s or null), tSensor |
 | baro | 1 a second, in the app | rise (m since Start), kPa, sea (m above sea level, newer phones), seaAcc |
