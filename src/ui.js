@@ -25,33 +25,28 @@ let SITES = {};
 fetch('demo/sites/sites.json').then((r) => r.json()).then((s) => { SITES = s; cards(); }).catch(() => {});
 const nameOf = (k) => { const s = SITES[k], o = [...$('site').options].find((x) => x.value === k), [n, r] = ((s && s.name) || (o && o.textContent) || k).split(','); return { name: n.trim(), region: r ? r.trim() : '' }; };
 const pick = (k) => { const sel = $('site'); if (sel.value !== k) { sel.value = k; sel.dispatchEvent(new Event('change')); } clearProblem(); cards(); };
+// (0.6.4) each place is a tile as on VR Portal's home: its relief picture as the sign, its name beneath, in its own colour
+const HUE = { 'st-helens': 18, 'grand-canyon': 6, yosemite: 140, here: 198 };
 function cards() {
   const sel = $('site'), box = $('places'); if (!sel.options.length) return;
-  const v = sel.value, keys = [...sel.options].map((o) => o.value), here = keys.includes('here');
+  const v = sel.value, keys = [...sel.options].map((o) => o.value);
   box.textContent = '';
   { const bk = v === 'here' ? keys.find((x) => x !== 'here') : v; if (bk) $('backdrop').style.backgroundImage = 'url(assets/places/' + encodeURIComponent(bk) + '.jpg)'; } /* (the glass shows the chosen place through it) */
-  // the chosen place, as a picture with its name and size over it
-  const hero = el(v === 'here' ? 'div' : 'button', 'place hero'), badge = el('span', 'badge', '<span class="tick">' + icon('check', 14) + '</span>Selected');
-  const pic = el('span', 'pic'), t = el('span', 'txt');
-  if (v === 'here') { pic.classList.add('gps'); pic.innerHTML = icon('locate', 56); t.append(txt('b', '', 'Where I am'), txt('small', '', 'The ground around you, from the GPS when you start')); }
-  else { const s = SITES[v], n = nameOf(v); pic.style.backgroundImage = 'url(assets/places/' + encodeURIComponent(v) + '.jpg)';
-    t.append(txt('b', '', n.name), txt('small', '', [n.region, s && s.sizeM ? Math.round(s.sizeM / 1000) + ' km across' : '', s ? fmt(s.max - s.min) + ' m relief' : ''].filter(Boolean).join(' · ')));
-    hero.type = 'button'; hero.setAttribute('aria-haspopup', 'dialog'); hero.setAttribute('aria-label', n.name + ', selected. Show its facts'); hero.onclick = () => detail(v); }
-  hero.dataset.key = v; hero.append(pic, badge, t); box.appendChild(hero);
-  // Where I am, as a row, while it is not the chosen one
-  if (here && v !== 'here') { const b = el('button', 'place row'); b.type = 'button'; b.dataset.key = 'here'; b.setAttribute('aria-pressed', 'false');
-    b.innerHTML = '<span class="ico">' + icon('locate') + '</span>'; const tt = el('span', 'txt'); tt.append(txt('b', '', 'Where I am'), txt('small', '', 'The ground around you, from the GPS'));
-    b.append(tt); b.insertAdjacentHTML('beforeend', icon('chev', 20, 'chev')); b.onclick = () => pick('here'); box.appendChild(b); }
-  // the rest, two across
-  const rest = keys.filter((k) => k !== v && k !== 'here'); if (rest.length) box.appendChild(txt('div', 'label more', 'More places'));
-  for (const k of rest) { const s = SITES[k], n = nameOf(k), b = el('button', 'place'); b.type = 'button'; b.dataset.key = k; b.setAttribute('aria-pressed', 'false');
-    const p = el('span', 'pic'); p.style.backgroundImage = 'url(assets/places/' + encodeURIComponent(k) + '.jpg)'; const tt = el('span', 'txt');
-    tt.append(txt('b', '', n.name), txt('small', '', [n.region, s && s.sizeM ? Math.round(s.sizeM / 1000) + ' km' : ''].filter(Boolean).join(' · ')));
-    b.append(p, tt); b.onclick = () => { pick(k); detail(k); }; box.appendChild(b); }
+  for (const k of keys) {
+    const n = k === 'here' ? { name: 'Where I am' } : nameOf(k), b = el('button', 'place vt'); b.type = 'button'; b.dataset.key = k; b.style.setProperty('--h', HUE[k] != null ? HUE[k] : 200);
+    b.setAttribute('aria-pressed', k === v ? 'true' : 'false'); b.innerHTML = '<span class="tick" aria-hidden="true">' + icon('check', 14) + '</span>';
+    const plate = el('span', 'plate'); if (k === 'here') plate.innerHTML = icon('locate', 30); else { plate.classList.add('pic'); plate.style.backgroundImage = 'url(assets/places/' + encodeURIComponent(k) + '.jpg)'; }
+    b.append(plate, txt('span', 'name', n.name));
+    if (k !== 'here') b.setAttribute('aria-label', n.name + (k === v ? ', selected' : '') + '. Show its facts');
+    b.onclick = () => { pick(k); if (k !== 'here') detail(k); }; box.appendChild(b);
+  }
+  // the chosen place in one line under the tiles
+  const s = SITES[v]; let line = $('chosen'); if (!line) { line = el('p', 'fn'); line.id = 'chosen'; box.after(line); }
+  line.textContent = v === 'here' ? 'Where I am: the ground around you, from the GPS when you start.' : nameOf(v).name + (s ? ' · ' + Math.round(s.sizeM / 1000) + ' km across · ' + fmt(s.max - s.min) + ' m relief' : '');
 }
 new MutationObserver(cards).observe($('site'), { childList: true });
 // (while the list loads: the shapes of what is coming, with a slow shine across them)
-if (!$('site').options.length) { $('places').append(el('div', 'place ghost hero'), el('div', 'place ghost'), el('div', 'place ghost')); [...$('places').children].forEach((g) => g.setAttribute('aria-hidden', 'true')); }
+if (!$('site').options.length) { $('places').append(el('div', 'place ghost'), el('div', 'place ghost'), el('div', 'place ghost'), el('div', 'place ghost')); [...$('places').children].forEach((g) => g.setAttribute('aria-hidden', 'true')); }
 
 // ---------- a place's facts, in a sheet ----------
 function detail(k) {
@@ -116,7 +111,7 @@ function sheet(id, on, quick) {
   openSheet = null; $('panel').inert = false;
   const done = () => { e.hidden = true; e.classList.remove('leaving'); };
   if (quick) done(); else { e.classList.add('leaving'); setTimeout(() => { if (e.classList.contains('leaving')) done(); }, 240); }
-  const back = opener && opener.isConnected ? opener : $('places').querySelector('.hero'); if (back && back.focus) back.focus({ preventScroll: true }); opener = null;
+  const back = opener && opener.isConnected ? opener : $('places').querySelector('[aria-pressed="true"]'); if (back && back.focus) back.focus({ preventScroll: true }); opener = null;
 }
 document.addEventListener('keydown', (e) => { if (!openSheet) return;
   if (e.key === 'Escape') { e.preventDefault(); if (openSheet.id === 'intro') introDone(); else sheet(openSheet.id, false); return; }

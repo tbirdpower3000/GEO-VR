@@ -56,27 +56,8 @@
   #places { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .place { position: relative; display: flex; flex-direction: column; text-align: left; border-radius: var(--r-md); background: var(--s2); box-shadow: var(--hairline); overflow: hidden; transition: transform 0.35s var(--spring-pop), background 0.2s var(--ease); }
   button.place:active { transform: scale(0.97); transition: transform 0.1s var(--ease); }
-  .place .pic { display: block; height: 128px; background: var(--s1) center / cover no-repeat; animation: fadein 0.2s var(--ease); }
-  .place .txt { padding: 12px; display: flex; flex-direction: column; }
-  .place b { font-weight: 600; }
-  .place small { font-size: 13px; line-height: 18px; letter-spacing: -0.1px; color: var(--t2); }
-  .place.hero { grid-column: 1 / -1; height: 240px; border-radius: var(--r-lg); justify-content: flex-end; }
-  .place.hero .pic { position: absolute; inset: 0; height: auto; }
-  .place.hero .pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 35%, rgba(13, 19, 22, 0.92)); }
-  .place.hero .pic.gps { display: grid; place-items: center; color: var(--info); padding-bottom: 60px; }
-  .place.hero .pic.gps::after { display: none; }
-  .place.hero .txt { position: relative; padding: 16px; }
-  .place.hero b { font: 600 22px/28px var(--head); letter-spacing: -0.3px; }
-  .place.hero small { font-size: 15px; line-height: 20px; letter-spacing: -0.2px; font-variant-numeric: tabular-nums; }
-  .badge { position: absolute; left: 12px; top: 12px; z-index: 1; height: 28px; padding: 0 10px 0 4px; border-radius: 14px; background: rgba(13, 19, 22, 0.55); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; letter-spacing: 0; }
-  .badge .tick { width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; animation: pop 0.35s var(--spring-pop); }
-  .place.row { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 12px; min-height: 64px; padding: 0 12px 0 16px; }
-  .place.row .ico { width: 36px; height: 36px; border-radius: 18px; background: rgba(108, 196, 230, 0.14); color: var(--info); display: grid; place-items: center; flex: none; }
-  .place.row .txt { flex: 1; padding: 10px 0; }
   .chev { color: var(--t4); }
-  .more { grid-column: 1 / -1; margin-top: 12px; padding: 0; }
-  .place.ghost { min-height: 192px; background: var(--s2) linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.04), transparent) no-repeat; background-size: 120px 100%; animation: shimmer 1.4s linear infinite; }
-  .place.ghost.hero { min-height: 240px; }
+  .place.ghost { min-height: 0; aspect-ratio: 1 / 0.86; border-radius: 24px; background: var(--s2) linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.04), transparent) no-repeat; background-size: 120px 100%; animation: shimmer 1.4s linear infinite; }
   @keyframes shimmer { from { background-position: -120px 0; } to { background-position: calc(100% + 120px) 0; } }
   @keyframes fadein { from { opacity: 0; } }
   @keyframes pop { from { transform: scale(0.6); } }
@@ -210,14 +191,8 @@
   .screen::before { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
     background: radial-gradient(120% 60% at 10% 0%, rgba(92, 184, 224, 0.20), transparent 60%), radial-gradient(90% 50% at 100% 100%, rgba(79, 208, 138, 0.08), transparent 60%), linear-gradient(rgba(13, 19, 22, 0.25), rgba(13, 19, 22, 0.70)); }
   .topbar, .wrap, .dock { position: relative; z-index: 1; } .topbar { position: sticky; } .dock { position: fixed; z-index: 2; }
-  .glass, .place, #out .card, .round, .btn2 { background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge), var(--glass-shade); }
-  .place.hero { box-shadow: var(--glass-edge), 0 18px 40px rgba(0, 0, 0, 0.45); }
-  .place.hero::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(170deg, rgba(255, 255, 255, 0.18), transparent 30%); }
-  .place.hero .pic { filter: saturate(1.1); }
-  .place.row .ico { background: radial-gradient(circle at 35% 30%, rgba(92, 184, 224, 0.45), rgba(92, 184, 224, 0.12)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25); }
-  .place .pic { border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+  .glass, #out .card, .round, .btn2 { background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge), var(--glass-shade); }
   .stats > div { background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
-  .badge { background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
   /* the dock floats: a glass capsule held off the edges */
   .dock { left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); border: 0; border-radius: 30px; padding: 12px;
     background: linear-gradient(160deg, rgba(40, 54, 64, 0.62), rgba(13, 19, 22, 0.55)); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge), 0 20px 50px rgba(0, 0, 0, 0.55); }
@@ -244,7 +219,57 @@
   .xbtn span { background: var(--glass); box-shadow: var(--glass-edge); }
   #problem { background: linear-gradient(160deg, rgba(240, 132, 102, 0.20), rgba(36, 22, 15, 0.75)); border-color: rgba(240, 132, 102, 0.35); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); }
   #live, #stop { background: linear-gradient(160deg, rgba(40, 54, 64, 0.86), rgba(13, 19, 22, 0.86)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16); }
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .place, #out .card, .dock, .sheet { background-color: var(--s2); } }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .vt, #out .card, .dock, .sheet { background-color: var(--s2); } }
+
+  /* ---------- tiles, as on VR Portal's home (Brian: "make the ui like the tiles in the vr portal"): VR Portal's Glass
+     style, layer for layer (src/vrportal/27-tile.js and 26-badge.js in VR-Portal-WebGpu). A tile is tinted glass with
+     a soft shadow and a tight one under it, a sheen from above, the tile's own colour pooling towards its foot and
+     glowing behind its sign, darker edges, a lip along the bottom, a lit rim and a bright line where the top meets the
+     light. Its sign is a badge: a plate in the tile's colour, lit on a slant, with a thickness, a bevel and a gloss.
+     Each tile has its own hue (--h); a row sits together because strength and lightness are the same for all. ---------- */
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .tiles.three { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .vt { --h: 200; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; aspect-ratio: 1 / 0.86; padding: 14px 10px 12px; border-radius: 24px; text-align: center; color: #fff; isolation: isolate;
+    background:
+      linear-gradient(rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0) 50%),
+      radial-gradient(60% 45% at 50% 40%, hsl(var(--h) 60% 55% / 0.22), transparent 70%),
+      linear-gradient(transparent 25%, hsl(var(--h) 45% 45% / 0.24)),
+      radial-gradient(75% 70% at 50% 42%, transparent 55%, rgba(0, 0, 0, 0.28)),
+      linear-gradient(rgba(52, 70, 82, 0.50), rgba(10, 15, 19, 0.62));
+    -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
+    box-shadow: inset 0 -12px 14px -10px rgba(0, 0, 0, 0.35), 0 3px 5px rgba(0, 0, 0, 0.55), 0 7px 20px rgba(0, 0, 0, 0.5);
+    transition: transform 0.35s var(--spring-pop), box-shadow 0.2s var(--ease); }
+  .vt::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 2px; pointer-events: none; z-index: 2;
+    background: linear-gradient(rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.28) 50%, rgba(255, 255, 255, 0.16));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); } /* (the lit rim) */
+  .vt::after { content: ''; position: absolute; left: 22px; right: 22px; top: 3px; height: 2px; border-radius: 1px; pointer-events: none; z-index: 2;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55) 30%, rgba(255, 255, 255, 0.55) 70%, transparent); } /* (the bright line along the top) */
+  button.vt:active, label.vt:active { transform: scale(0.96); transition: transform 0.1s var(--ease); }
+  .vt .name { font-weight: 700; font-size: 17px; line-height: 21px; letter-spacing: -0.2px; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55); max-width: 100%; }
+  .vt .state { font-size: 12px; line-height: 14px; font-weight: 600; letter-spacing: 0; color: var(--t2); margin-top: -8px; }
+  /* the sign: a plate with a thickness, lit from above-left, a bevel and a gloss, the sign in white with its own shadow */
+  .plate { --s: 64px; position: relative; flex: none; width: var(--s); height: var(--s); border-radius: 30%; display: grid; place-items: center; color: #fff;
+    background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.16), transparent 60%), linear-gradient(155deg, hsl(var(--h) 60% 68%), hsl(var(--h) 58% 52%) 50%, hsl(calc(var(--h) - 16) 64% 36%)) center / cover;
+    box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.5), inset 0 -2px 2px rgba(0, 0, 0, 0.28), 0 5px 0 hsl(calc(var(--h) - 22) 55% 20%), 0 9px 10px rgba(0, 0, 0, 0.5); }
+  .plate::after { content: ''; position: absolute; left: 4%; right: 4%; top: 3%; height: 48%; border-radius: 30% 30% 45% 45% / 40% 40% 25% 25%; background: linear-gradient(rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.04)); pointer-events: none; } /* (the gloss) */
+  .plate svg { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45)); }
+  .plate.pic { background-size: cover; background-position: center; }
+  .plate.pic::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px hsl(var(--h) 60% 62% / 0.9); } /* (a picture plate keeps a rim in the tile's colour) */
+  /* chosen, or switched on: a blue outline round the tile, and a tick on it */
+  .vt[aria-pressed="true"], .vt:has(input:checked) { box-shadow: 0 0 0 3px var(--accent), 0 0 24px rgba(92, 184, 224, 0.45), inset 0 -12px 14px -10px rgba(0, 0, 0, 0.35), 0 7px 20px rgba(0, 0, 0, 0.5); }
+  .vt .tick { position: absolute; right: 10px; top: 10px; z-index: 3; width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(#8fd3f0, #449fca); color: var(--on-accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 2px 6px rgba(0, 0, 0, 0.4); animation: pop 0.35s var(--spring-pop); }
+  .vt:not([aria-pressed="true"]):not(:has(input:checked)) .tick { display: none; }
+  /* settings tiles: smaller, three across; off is the same tile with its sign greyed */
+  .tiles.three .vt { aspect-ratio: 1 / 1.08; gap: 10px; padding: 12px 6px 10px; border-radius: 20px; }
+  .tiles.three .vt::after { left: 18px; right: 18px; }
+  .tiles.three .plate { --s: 48px; }
+  .tiles.three .name { font-size: 14px; line-height: 17px; font-weight: 650; }
+  .tiles.three .vt .tick { right: 7px; top: 7px; width: 20px; height: 20px; }
+  .vt.switch:not(:has(input:checked)) .plate { filter: saturate(0.15) brightness(0.8); }
+  .vt.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 4; border-radius: inherit; }
+  .vt.switch input::after { display: none; }
+  .vt:has(input:focus-visible) { outline: 2px solid var(--info); outline-offset: 3px; }
+  .glassrow { border-radius: 20px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge), var(--glass-shade); }
   /* accessibility: a visible focus ring for keyboards, and only quiet fades for those who ask for less motion */
   :focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
   .place:focus-visible { outline-offset: 3px; }
@@ -266,7 +291,7 @@
   </div></header>
   <div class="wrap">
     <h1 id="whereTo" class="large">Places</h1>
-    <div id="places" role="group" aria-labelledby="whereTo"></div>
+    <div id="places" class="tiles" role="group" aria-labelledby="whereTo"></div>
     <select id="site" hidden aria-hidden="true"></select>
 
     <section id="out" hidden aria-labelledby="outLabel">
@@ -315,35 +340,37 @@
     <div class="sheethead"><h2 class="t2" id="setTitle">Settings</h2><button class="textbtn" id="closeSettings">Done</button></div>
     <div class="sect">
       <div class="label">Viewer</div>
-      <div class="group">
-        <label class="item switch"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/></svg></span><span class="body"><span>Fit to Cardboard lenses</span><input type="checkbox" id="lensOn" checked /></span></label>
+      <div class="tiles three">
+        <label class="vt switch" style="--h: 262"><input type="checkbox" id="lensOn" checked aria-label="Fit to Cardboard lenses" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/></svg></span><span class="name">Lenses</span></label>
+        <label class="vt switch" style="--h: 330"><input type="checkbox" id="showSpeed" aria-label="Show speed: pictures a second, for reports" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 4-4M3.3 19a10 10 0 1 1 17.4 0"/></svg></span><span class="name">Show speed</span></label>
+      </div>
+      <div class="glassrow">
         <label class="item" for="lensSize"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></span><span class="body"><span>Picture size</span><output id="lensSizeO" class="val num">100%</output></span></label>
         <div class="slider"><input type="range" id="lensSize" min="80" max="125" step="1" value="100" aria-label="Picture size" /><div class="ends" aria-hidden="true"><span>Smaller</span><span>Bigger</span></div></div>
-        <label class="item switch"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 4-4M3.3 19a10 10 0 1 1 17.4 0"/></svg></span><span class="body"><span>Show speed<small>Pictures a second, for reports.</small></span><input type="checkbox" id="showSpeed" /></span></label>
       </div>
-      <div class="note">Made for the 2015 Cardboard. If edges look doubled, make the picture smaller.</div>
+      <div class="note">Made for the 2015 Cardboard. If edges look doubled, make the picture smaller. Show speed puts pictures a second in the viewer, for reports.</div>
     </div>
     <div class="sect" id="ctlBox">
       <div class="label">Pick and move</div>
-      <div class="group">
-        <label class="item switch"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4M12 14l3-3M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z"/></svg></span><span class="body"><span>Rest to pick<small>Hold the ring on a panel for 1 second.</small></span><input type="checkbox" id="cRest" checked /></span></label>
-        <label class="item switch"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10ZM12 8.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg></span><span class="body"><span>Rest on the ground<small>Hold for 1.5 seconds to go there.</small></span><input type="checkbox" id="cRestGround" /></span></label>
-        <label class="item switch"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.7 2.7L3 8M3 3v5h5"/></svg></span><span class="body"><span>Tilt to turn<small>Tip your head to turn the model.</small></span><input type="checkbox" id="cTilt" /></span></label>
-        <label class="item switch"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></span><span class="body"><span>Voice<small>Say go there, zoom in, show table, or a place name.</small></span><input type="checkbox" id="cVoice" /></span></label>
-        <label class="item switch"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01M17.3 5H6.7a4 4 0 0 0-4 3.6L2 15a3 3 0 0 0 5.3 1.9L9 15h6l1.7 1.9A3 3 0 0 0 22 15l-.7-6.4a4 4 0 0 0-4-3.6Z"/></svg></span><span class="body"><span>Game controller<small>Left stick walks, right stick turns, A picks.</small></span><input type="checkbox" id="cPad" checked /></span></label>
-        <label class="item switch"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg></span><span class="body"><span>Touch<small>On a plain screen: a stick to walk, two fingers to zoom.</small></span><input type="checkbox" id="cTouch" checked /></span></label>
-        <details class="more2"><summary class="item"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01"/></svg></span><span class="body"><span>All the controls</span><svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="transition: transform 0.2s"><path d="m9 18 6-6-6-6"/></svg></span></summary>
-          <div class="cmds"><p>Voice: "go there", "zoom in", "zoom out", "turn left", "show table", "more detail", "where am I", or a place's name.</p><p>Xbox controller over Bluetooth: left stick walks, right stick turns, A picks, B back to the table, X detail, Y where I am, triggers zoom.</p><p>On a computer: drag to look, click or Space to pick, arrows or W A S D to walk, + and - to zoom, Q and E to turn.</p></div></details>
+      <div class="tiles three">
+        <label class="vt switch" style="--h: 198"><input type="checkbox" id="cRest" checked aria-label="Rest to pick: hold the ring on a panel for 1 second" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4M12 14l3-3M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z"/></svg></span><span class="name">Rest to pick</span></label>
+        <label class="vt switch" style="--h: 140"><input type="checkbox" id="cRestGround" aria-label="Rest on the ground: hold for 1.5 seconds to go there" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10ZM12 8.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg></span><span class="name">Rest on ground</span></label>
+        <label class="vt switch" style="--h: 285"><input type="checkbox" id="cTilt" aria-label="Tilt to turn: tip your head to turn the model" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.7 2.7L3 8M3 3v5h5"/></svg></span><span class="name">Tilt to turn</span></label>
+        <label class="vt switch" style="--h: 345"><input type="checkbox" id="cVoice" aria-label="Voice: say go there, zoom in, show table, or a place name" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></span><span class="name">Voice</span></label>
+        <label class="vt switch" style="--h: 225"><input type="checkbox" id="cPad" checked aria-label="Game controller: left stick walks, right stick turns, A picks" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01M17.3 5H6.7a4 4 0 0 0-4 3.6L2 15a3 3 0 0 0 5.3 1.9L9 15h6l1.7 1.9A3 3 0 0 0 22 15l-.7-6.4a4 4 0 0 0-4-3.6Z"/></svg></span><span class="name">Controller</span></label>
+        <label class="vt switch" style="--h: 170"><input type="checkbox" id="cTouch" checked aria-label="Touch: on a plain screen, a stick to walk and two fingers to zoom" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg></span><span class="name">Touch</span></label>
       </div>
+      <details class="more2 glassrow"><summary class="item"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01"/></svg></span><span class="body"><span>What each one does</span><svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="transition: transform 0.2s"><path d="m9 18 6-6-6-6"/></svg></span></summary>
+        <div class="cmds"><p>Rest to pick: hold the ring on a panel for 1 second. Rest on ground: hold for 1.5 seconds to go there. Tilt to turn: tip your head to turn the model.</p><p>Voice: "go there", "zoom in", "zoom out", "turn left", "show table", "more detail", "where am I", or a place's name.</p><p>Xbox controller over Bluetooth: left stick walks, right stick turns, A picks, B back to the table, X detail, Y where I am, triggers zoom.</p><p>Touch, on a plain screen: a stick to walk, two fingers to zoom and turn. On a computer: drag to look, click or Space to pick, arrows or W A S D to walk, + and - to zoom, Q and E to turn.</p></div></details>
     </div>
     <div class="sect">
       <div class="label">About</div>
-      <div class="group">
-        <a class="item" href="#" id="introAgain"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg></span><span class="body"><span>Show the first steps again</span><svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></a>
-        <a class="item" href="demo/"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg></span><span class="body"><span>Terrain demo</span><svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></a>
-        <a class="item" href="https://github.com/tbirdpower3000/GEO-VR"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></span><span class="body"><span>Source and plan</span><svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></a>
-        <div class="item"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5ZM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></span><span class="body"><span>Version</span><span id="ver2" class="val num"></span></span></div>
+      <div class="tiles three">
+        <a class="vt" style="--h: 198" href="#" id="introAgain"><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg></span><span class="name">First steps</span></a>
+        <a class="vt" style="--h: 25" href="demo/"><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg></span><span class="name">Terrain demo</span></a>
+        <a class="vt" style="--h: 215" href="https://github.com/tbirdpower3000/GEO-VR"><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></span><span class="name">Source</span></a>
       </div>
+      <div class="note">Version <span id="ver2" class="num"></span></div>
     </div>
   </div>
 </div>

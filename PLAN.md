@@ -85,4 +85,8 @@ Decided along the way:
   frosted over it, lit along the top edge and shaded below; none of it is drawn while the viewer runs. Sheets rise on a
   spring and can be pulled down to close; loading shows the shapes to come; reduced motion gets fades only. The app's
   icon and splash were redrawn but reach the phone only with a reinstall (iPhone builds are on hold). Not yet tried on
-  the phone.
+  the phone. Then ("make the ui like the tiles in the vr portal") places and settings became tiles drawn as VR
+  Portal's Glass style draws its home tiles: tinted glass, lit rim, sheen, the tile's colour pooling at its foot, and
+  its sign on a raised plate with a bevel and gloss; a chosen place or a setting that is on gets a blue outline and a
+  tick. In the viewer the panels became glass too, with an icon each, a blue outline when aimed at, a blue flash on a
+  pick, and a tick on the place you are at.
