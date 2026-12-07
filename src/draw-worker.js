@@ -593,7 +593,7 @@ let voiceCmds = 0;
 // A short pinch picks; pinch, hold and move turns the table (side to side, about 90 degrees a hand-length) and zooms
 // it (up in, down out); an open hand held still for 0.6 s goes back to the table, or on the table sets its turn and
 // zoom back. The hand's points are turned into the view's frame (x right, y up) as they are drawn (placeHand).
-const moves2 = makeHandMoves(), hv = new Float32Array(63); let handNow = false;
+const moves2 = makeHandMoves(), hv = new Float32Array(63); let handNow = false, handFresh = false; /* (handFresh: a hand picture not yet read by the hand moves) */
 const handTurn = { turned: 0, zoomed: 1 };
 function handView() {
   if (!handNow) return null;
@@ -606,6 +606,7 @@ function handView() {
   return hv;
 }
 function handMoves(now) {
+  if (handNow && !handFresh) return; handFresh = false; /* (once for each hand picture: the hand finder runs slower than the screen) */
   for (const e of moves2.update(now, handView(), pinch)) {
     if (e.type === 'tap') pick('pinch');
     else if (e.type === 'dragStart') note('a hand drag');
@@ -772,7 +773,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.north != null) { northTarget = m.north; northAcc = m.northAcc; northFrom = m.northFrom || 'compass'; if (!northKnown) { northKnown = true; } }
     if (m.pos) { arPos.fromArray(m.pos); if (!arOn) { arOn = true; arBase.copy(arPos); } else if (arPos.distanceTo(arPrev) > 0.3) { arBase.add(arOff.subVectors(arPos, arPrev)); arJumps++; } arPrev.copy(arPos); arTrack = m.track || ''; }
     if (m.arkit) { arkit = m.arkit; if (ready) makePanels(); }
-    if (m.hand3 !== undefined) { if (m.hand3) { handRel = m.hand3; handSeen = performance.now(); pinch = !!m.pinch; handNow = true; } else { pinch = false; handNow = false; } }
+    if (m.hand3 !== undefined) { if (m.hand3) { handRel = m.hand3; handSeen = performance.now(); pinch = !!m.pinch; handNow = true; handFresh = true; } else { pinch = false; handNow = false; } }
     if (m.scanPort) { snapPort = m.scanPort; m.scanPort.onmessage = (ev) => onScan(ev.data); }
     if (m.scanSaved) hint('Scan saved', m.scanSaved + ': on the start page, and in the Files app (GEO-VR, Scans)');
     if (m.scanSaveErr) hint('The scan was not saved', m.scanSaveErr);
@@ -799,7 +800,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.zoomBy) zoomTable(m.zoomBy);
     if (m.turnBy) { tv.yaw += m.turnBy; if (mode === 'table') setMode('table'); }
     if (m.stop) going = false;
-    if (m.handPort) m.handPort.onmessage = (ev) => { const h = ev.data; if (h.hand) { handSeen = performance.now(); pinch = !!h.pinch; handPtsIn = h.hand; handNow = true; } else { pinch = false; handNow = false; } };
+    if (m.handPort) m.handPort.onmessage = (ev) => { const h = ev.data; if (h.hand) { handSeen = performance.now(); pinch = !!h.pinch; handPtsIn = h.hand; handNow = true; handFresh = true; } else { pinch = false; handNow = false; } };
   } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
 };
 let wantGo = false, pendingSite = null, mono = false, northFrom = '';

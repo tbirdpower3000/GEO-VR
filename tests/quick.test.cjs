@@ -39,7 +39,7 @@ server.listen(0, async () => {
     // (0.7.7) hand moves, on by default: the made-up hand pinches while it circles, so each pinch is a drag that turns
     // and zooms the table and moves nobody; with hand moves off, the same pinch stands you at full size
     await p.waitForFunction(() => { const l = window.geoVR.last(); return l && l.handMoves && l.handMoves.drags >= 1 && (l.tableView.yaw !== 0 || l.tableView.zoom !== 1); }, null, { timeout: 12000 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
-    ok(s.mode === 'on the table' && s.handMoves && s.handMoves.drags >= 1 && (s.tableView.yaw !== 0 || s.tableView.zoom !== 1), 'hand moves: a pinch that moves turns or zooms the table and does not move you (' + (s.handMoves && s.handMoves.drags) + ' drags, turned ' + s.tableView.yaw + ' degrees, zoom ' + s.tableView.zoom.toFixed(2) + ')');
+    ok(s.mode === 'on the table' && s.handMoves && s.handMoves.drags >= 1 && (s.tableView.yaw !== 0 || s.tableView.zoom !== 1), 'hand moves: a pinch that moves turns or zooms the table and does not move you (' + (s.handMoves && s.handMoves.drags) + ' drags, ' + (s.handMoves && s.handMoves.palms) + ' open-hand backs, hand turned ' + (s.handMoves && s.handMoves.turned) + ', turned ' + s.tableView.yaw + ' degrees, zoom ' + s.tableView.zoom.toFixed(2) + ')');
     await p.evaluate(() => window.geoVR.send({ cmd: 'reset' })); await p.evaluate(() => window.geoVR.send({ ctl: { hand: false } }));
     await p.waitForFunction(() => { const l = window.geoVR.last(); return l && l.mode === 'standing at full size'; }, null, { timeout: 12000 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
     ok(s.mode === 'standing at full size' && s.moves >= 1, 'a pinch on the model stands you at full size (hand moves off)');
@@ -386,6 +386,8 @@ async function handMoveChecks() {
   ok(!ev.some((e) => e.type === 'palm'), 'hand moves: holding it open longer does not say back again');
   m = makeHandMoves(); ev = []; for (let q = 0; q < 25; q++) { t += 33; ev.push(...m.update(t, hand(0.03 * q, 0, 'open'), false)); }
   ok(!ev.some((e) => e.type === 'palm'), 'hand moves: an open hand sweeping past does not say back');
+  m = makeHandMoves(); ev = []; for (let q = 0; q < 5; q++) { t += 330; ev.push(...m.update(t, hand(0, 0, 'open'), false)); }
+  ok(!ev.some((e) => e.type === 'palm'), 'hand moves: an open hand seen in only a few hand pictures (3 a second) does not say back');
   ev = []; run(hand(0, 0, 'fist'), false, 1000);
   ok(!ev.length, 'hand moves: a fist does nothing yet');
 }

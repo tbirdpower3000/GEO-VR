@@ -19,14 +19,15 @@ export function handShape(p) {
   return { size, open: out === 4 && thumbOff > 0.6 && spread > 0.5, fist: curled === 4, thumbOff };
 }
 
-export const GRACE_MS = 250, DRAG_START = 0.35, PALM_MS = 600, PALM_STILL = 0.25;
+export const GRACE_MS = 250, DRAG_START = 0.35, PALM_MS = 600, PALM_STILL = 0.25, PALM_LOOKS = 6; /* (an open hand must be seen still in 6 hand pictures, not one picture held over) */
 
 export function makeHandMoves() {
   const s = { down: false, t0: 0, ax: 0, ay: 0, lx: 0, ly: 0, dragging: false, seen: -1e9,
-    palmT: 0, palmX: 0, palmY: 0, palmArmed: true, notOpenT: 0 };
+    palmT: 0, palmX: 0, palmY: 0, palmN: 0, palmArmed: true, notOpenT: 0 };
   const counts = { taps: 0, drags: 0, palms: 0, saves: 0 };
   function endPinch(ev, released) { if (s.dragging) ev.push({ type: 'dragEnd' }); else if (released) { ev.push({ type: 'tap' }); counts.taps++; } s.down = false; s.dragging = false; }
   // now: ms; p: the points in the view's frame, or null when no hand is seen; pinch: the hand finder's pinch.
+  // Call it once for each new hand picture (and with null while there is none), not once a frame.
   // Returns the moves that happened: tap, dragStart, drag (dx, dy in hand sizes), dragEnd, palm.
   function update(now, p, pinch) {
     const ev = [];
@@ -45,8 +46,8 @@ export function makeHandMoves() {
     if (s.down) endPinch(ev, true);
     // the open hand: held still, it says back once; it is ready again once the hand has not been open for 0.3 s
     if (sh.open) { s.notOpenT = 0;
-      if (!s.palmT || Math.hypot(cx - s.palmX, cy - s.palmY) / sh.size > PALM_STILL) { s.palmT = now; s.palmX = cx; s.palmY = cy; }
-      else if (s.palmArmed && now - s.palmT >= PALM_MS) { ev.push({ type: 'palm' }); counts.palms++; s.palmArmed = false; } }
+      if (!s.palmT || Math.hypot(cx - s.palmX, cy - s.palmY) / sh.size > PALM_STILL) { s.palmT = now; s.palmX = cx; s.palmY = cy; s.palmN = 1; }
+      else if (++s.palmN >= PALM_LOOKS && s.palmArmed && now - s.palmT >= PALM_MS) { ev.push({ type: 'palm' }); counts.palms++; s.palmArmed = false; } }
     else { s.palmT = 0; if (!s.notOpenT) s.notOpenT = now; if (now - s.notOpenT > 300) s.palmArmed = true; }
     return ev;
   }
