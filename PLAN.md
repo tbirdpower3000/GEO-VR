@@ -28,3 +28,7 @@ Decided along the way:
   own error. The phone's barometer would be better, but Safari does not let a web page read it (checked 7 Dec 2026: no
   Generic Sensor API on iOS); an app wrapped round this page (Capacitor's barometer plugin, for one) could, later.
   Not done in step 2: the camera picture of the room behind the table.
+- Step 3 (0.4.0): at your feet, "Pinch: moves you" turns to "Pinch: builds detail". Then a pinch on the ground fetches
+  the nine zoom-15 elevation tiles round that spot (about 2.5 to 3.5 km across, one height every 5 m or so in the
+  tiles, built as a grid every 10 to 14 m) and lays them over the place; the coarse ground under it is let down out of
+  sight. Up to three patches are kept. Measured by: time from the pinch to the finished patch, in the report.
