@@ -69,7 +69,10 @@ function onMsg() {
   box.hidden = !m || finding; $('problemBody').hidden = true; $('problemMore').hidden = true; $('msg').classList.remove('folded'); if (!m || finding) return;
   let title = 'Something needs a look', body = '', steps = '', more = 'How to turn it on', usePlace = false;
   const act = (label, fn, filled) => { const b = el('button', filled ? 'btn2' : 'link'); b.type = 'button'; b.textContent = label; b.onclick = fn; acts.appendChild(b); };
-  if (/Website Settings|tap GEO-VR, then Location/.test(m)) { title = 'Location is off'; body = 'Where I am needs your location.'; steps = m; usePlace = true; }
+  if (/^Starting ARKit/.test(m)) { title = 'One moment'; body = 'Starting ARKit.'; }
+  else if (/^ARKit did not start/.test(m)) { title = 'ARKit did not start'; body = 'Using the motion sensor and the web camera instead.'; steps = m; more = 'What happened'; }
+  else if (/scan|note was not saved/i.test(m)) { title = 'Saved scans'; body = m; }
+  else if (/Website Settings|tap GEO-VR, then Location/.test(m)) { title = 'Location is off'; body = 'Where I am needs your location.'; steps = m; usePlace = true; }
   else if (/GPS gave no position/.test(m)) { title = 'No GPS position yet'; body = 'Step outside or wait a moment.'; usePlace = true; }
   else if (/motion sensor/i.test(m)) { title = 'Motion is off'; body = 'The view follows your head with the motion sensor.'; steps = m; more = 'What to do'; }
   else if (/places has not loaded|places could not load/.test(m)) { title = 'Places did not load'; body = 'Check the connection.'; }

@@ -39,7 +39,7 @@ export function planPack(place, opts) {
   }
   return { urls: [...set], parts, bytes };
 }
-export const mb = (b) => b < 1e6 ? '< 1 MB' : Math.round(b / 1e6) + ' MB';
+export const mb = (b) => b < 1e6 ? '< 1 MB' : b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB';
 
 // ---------- the list ----------
 export function listPacks() { try { const v = JSON.parse(localStorage.getItem('geoPacks') || '[]'); return Array.isArray(v) ? v.filter((p) => p && p.key) : []; } catch (e) { return []; } }

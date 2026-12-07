@@ -15,7 +15,7 @@ const isTile = (u) => /^https:\/\/(s3\.amazonaws\.com\/elevation-tiles-prod\/|ti
 const isApi = (u) => /^https:\/\/macrostrat\.org\/api\//.test(u);
 const isPinned = (u) => /^https:\/\/(cdn\.jsdelivr\.net\/npm\/(three@0\.178\.0|@mediapipe\/tasks-vision@[\d.]+)\/|storage\.googleapis\.com\/mediapipe-models\/)/.test(u);
 // what is kept at install so the page opens with no signal after one visit (each one best effort: one missing file never stops the install)
-const CORE = ['index.html', 'src/main.js', 'src/ui.js', 'src/packs.js', 'src/layers.js', 'src/draw-worker.js', 'src/tile-worker.js', 'src/hand-worker.js', 'src/barometer.js', 'src/wmm.js', 'src/quakes.js',
+const CORE = ['index.html', 'src/main.js', 'src/ui.js', 'src/packs.js', 'src/layers.js', 'src/draw-worker.js', 'src/tile-worker.js', 'src/hand-worker.js', 'src/barometer.js', 'src/wmm.js', 'src/arkit.js', 'src/dip.js', 'src/scan-worker.js', 'src/scans.js',
   'wasm/portal_core.wasm', 'demo/sites/sites.json', 'demo/sites/st-helens.png', 'demo/sites/grand-canyon.png', 'demo/sites/yosemite.png', 'assets/icon.svg', 'assets/icon-180.png',
   'assets/fonts/space-grotesk-latin-600-normal.woff2', 'assets/fonts/space-grotesk-latin-700-normal.woff2', 'assets/places/st-helens.jpg', 'assets/places/grand-canyon.jpg', 'assets/places/yosemite.jpg'];
 const THREE = ['https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js', 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.core.min.js'];

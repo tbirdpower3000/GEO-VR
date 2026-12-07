@@ -12,7 +12,7 @@ export const inApp = !!(cap && typeof cap.nativePromise === 'function' && typeof
 // whenever the page starts to use something new from the native part. If the page from the site needs a newer native
 // part than the app on the phone has, the app's own copy of the page (which always matches it) is opened instead, and
 // it says to put the newest app on the phone.
-export const APP_NEEDS = 1;
+export const APP_NEEDS = 2;
 export const appNative = inApp ? +((navigator.userAgent.match(/GEO-VR-app\/(\d+)/) || [])[1] || 0) : 0;
 const fromSite = inApp && location.protocol !== 'capacitor:';
 const olderApp = inApp && !fromSite && /[?&]olderApp=/.test(location.search);
