@@ -8,7 +8,7 @@
 //  - Macrostrat's rock answers: the network first (4 s), then the last answer for the same address.
 // The tile thread (src/tile-worker.js) reads saved tiles itself first and counts them for the report, so packs also work where
 // no service worker runs (the iPhone app); this worker's own part is keeping the page for opening with no signal.
-const VERSION = '0.8.4'; /* (kept equal to src/main.js's: a check compares them) */
+const VERSION = '0.8.5'; /* (kept equal to src/main.js's: a check compares them) */
 const SHELL = 'geo-shell-' + VERSION, PINNED = 'geo-pinned', TILES = 'geo-tiles', API = 'geo-api';
 const isTile = (u) => /^https:\/\/(s3\.amazonaws\.com\/elevation-tiles-prod\/|tiles\.macrostrat\.org\/|basemap\.nationalmap\.gov\/|elevation\.nationalmap\.gov\/)/.test(u);
 const isApi = (u) => /^https:\/\/macrostrat\.org\/api\//.test(u);
@@ -31,11 +31,19 @@ async function api(e, r) { const c = await caches.open(API), key = r.url;
   try { const res = await withTimeout(fetch(r), 4000); if (res.ok) { c.put(key, res.clone()).then(async () => { const ks = await c.keys(); for (const k of ks.slice(0, Math.max(0, ks.length - 100))) await c.delete(k); }).catch(() => {}); } return res; }
   catch (er) { const hit = await c.match(key); if (hit) return hit; throw er; } }
 async function pinned(r) { const c = await caches.open(PINNED), hit = await c.match(r.url); if (hit) return hit; const res = await fetch(r); if (res.ok) c.put(r.url, res.clone()).catch(() => {}); return res; }
-async function shell(e, r) { const c = await caches.open(SHELL), u = new URL(r.url); u.search = ''; const key = u.href, hit = await c.match(key);
+// One page load uses one source: when the page itself (the navigation) had to come from the saved copy, its files come from the
+// saved copy too for the next 60 s, and when it came from the network they wait for the network (the saved copy only if the
+// network fails), so a load never mixes an old file with a new one.
+let shellMode = '', shellUntil = 0;
+async function shell(e, r) { const c = await caches.open(SHELL), u = new URL(r.url); u.search = ''; if (u.pathname.endsWith('/')) u.pathname += 'index.html'; /* (the folder's own address is index.html) */
+  const key = u.href, hit = await c.match(key), nav = r.mode === 'navigate', mode = !nav && Date.now() < shellUntil ? shellMode : '';
+  if (mode === 'saved' && hit) return hit;
   const net = fetch(r).then((res) => { if (res.ok && res.type === 'basic') c.put(key, res.clone()).catch(() => {}); return res; });
   if (!hit) return net; /* (nothing kept yet: the network is all there is) */
   e.waitUntil(net.catch(() => {})); /* (a slow network keeps going in the background and refreshes the copy) */
-  try { return await withTimeout(net, 4000); } catch (er) { return hit; } }
+  if (mode === 'net') { try { return await net; } catch (er) { return hit; } }
+  let res, from = 'net'; try { res = await withTimeout(net, 4000); } catch (er) { res = hit; from = 'saved'; }
+  if (nav) { shellMode = from; shellUntil = Date.now() + 60000; } return res; }
 self.addEventListener('fetch', (e) => { const r = e.request; if (r.method !== 'GET') return; const u = r.url;
   if (isTile(u)) return e.respondWith(tile(e, r));
   if (isApi(u)) return e.respondWith(api(e, r));
