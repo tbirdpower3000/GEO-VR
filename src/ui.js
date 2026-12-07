@@ -70,7 +70,7 @@ const STEPS = [
   { short: 'Allow motion, camera and location', title: 'Say yes to three questions', text: 'When you press Start, the phone asks for motion (so the view follows your head), the camera (so it sees your hand) and location (for Where I am).',
     art: svg('<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/><path d="M9 9l2 2 4-4"/>', 72, '#6cc4e6') },
   { short: 'Slide it into the viewer', title: 'Slide it into the viewer', text: 'Screen towards your eyes. The picture turns itself the right way up.', art: VIEWER_ART },
-  { short: 'Look at a spot and pinch', title: 'Look, then pinch', text: 'Look at a spot on the model and pinch to stand there, or press the viewer\'s button. Look down at your feet for the places and the way back.',
+  { short: 'Look at a spot and pinch', title: 'Look, then pinch', text: 'Look at a spot on the model and pinch to stand there, or press the viewer\'s button. Look down at your feet for the places: hold the ring still on one to pick it.',
     art: svg('<circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.8" fill="#f5a524"/><path d="M4 12a8 8 0 0 1 16 0"/>', 72, '#f5a524') },
 ];
 let step = 0;
