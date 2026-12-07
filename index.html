@@ -297,7 +297,7 @@
   .wrap { min-height: calc(100% - 60px); }
   .foot { margin-top: auto; }
   .tiles.three.pair { grid-template-columns: 1fr 1fr; }
-  /* (0.8.3) Control with: two wide tiles, the sign beside the words, so they fit in the dock above Start */
+  /* (0.8.4) Control with: two wide tiles, the sign beside the words, so they fit in the dock above Start */
   .tiles.cw { grid-template-columns: 1fr 1fr; gap: 10px; }
   .tiles.cw .vt { aspect-ratio: auto; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 12px 12px; border-radius: 20px; text-align: left; cursor: pointer; font: inherit; border: 0; }
   .tiles.cw .plate { --s: 40px; }
@@ -316,6 +316,19 @@
   .stats > div { border-radius: 16px; }
   .round { background: linear-gradient(160deg, rgba(40, 54, 64, 0.62), rgba(13, 19, 22, 0.55)); }
   .glassrow { border-radius: 20px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge), var(--glass-shade); }
+  /* Offline (0.8.3): save a place's map for no-signal use. Blue for saved and progress, ember (--warning) for what needs you. */
+  .seg { display: flex; gap: 8px; padding: 0 16px 14px 56px; }
+  .seg button { flex: 1; min-height: 44px; border-radius: 999px; background: var(--fill); color: var(--soft); font-weight: 600; font-size: 15px; box-shadow: inset 0 0 0 2px transparent; }
+  .seg button[aria-pressed="true"] { color: var(--t1); background: var(--accent-tint); box-shadow: inset 0 0 0 2px var(--accent); }
+  .bar { height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.15s; }
+  .ember { color: var(--warning); font-size: 14px; line-height: 19px; }
+  .offpad { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .item .tag { color: var(--t2); font-size: 13px; line-height: 18px; display: flex; align-items: center; gap: 6px; }
+  .item .tag::before { content: ''; width: 7px; height: 7px; border-radius: 4px; background: var(--info); }
+  .item .body button { flex: none; }
+  #offSave { width: 100%; height: 48px; }
+  #offSave[disabled] { opacity: 0.55; }
   /* accessibility: a visible focus ring for keyboards, and only quiet fades for those who ask for less motion */
   :focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
   .place:focus-visible { outline-offset: 3px; }
@@ -424,6 +437,26 @@
         <label class="vt switch" style="--h: 25"><input type="checkbox" id="layGeology" aria-label="Geology: the rock map laid on the ground" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></span><span class="name">Geology</span></label>
       </div>
       <div class="note" id="layerNote">Earthquakes: the last 30 days from USGS, magnitude 1.5 and up. A ring where each one is on the map, a dot at its true depth below. Rest the ring on one, or pinch, for its size, time and depth. Photos: USGS aerial photos on the ground (US only). Geology: the rock map on the ground; at your feet, set the pinch to "Names the rock" to ask what a spot is made of.</div>
+    </div>
+    <div class="sect" id="offBox">
+      <div class="label">Offline</div>
+      <div class="glassrow" id="offOld" hidden><div class="offpad"><span class="note" style="padding: 0">Saving maps for offline needs a newer browser than this one.</span></div></div>
+      <div id="offMain" style="display: flex; flex-direction: column; gap: 10px">
+        <div class="glassrow">
+          <div class="item"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12ZM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/></svg></span><span class="body"><span><span id="offPlace"></span><small id="offLine"></small></span></span></div>
+          <div class="item"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3ZM9 3v18M15 3v18M3 9h18M3 15h18"/></svg></span><span class="body"><span>Detail round the middle</span></span></div>
+          <div class="seg" role="group" aria-label="Detail size"><button type="button" data-km="1" aria-pressed="false">1 km</button><button type="button" data-km="3" aria-pressed="true">3 km</button><button type="button" data-km="5" aria-pressed="false">5 km</button></div>
+        </div>
+        <div class="tiles three pair">
+          <label class="vt switch" style="--h: 140"><input type="checkbox" id="offImagery" aria-label="Save aerial photos" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3ZM3 16l5-5 4 4 3-3 6 6M15.5 8.5h.01"/></svg></span><span class="name">Photos</span></label>
+          <label class="vt switch" style="--h: 25"><input type="checkbox" id="offGeology" aria-label="Save geology" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></span><span class="name">Geology</span></label>
+        </div>
+        <button class="secondary" id="offSave" type="button">Save for offline</button>
+        <div id="offProg" hidden class="offpad" style="padding: 0 16px"><div class="bar"><i id="offFill"></i></div><div style="display: flex; justify-content: space-between; align-items: center"><span class="note" style="padding: 0" id="offProgText"></span><button type="button" class="textbtn" id="offStop">Stop</button></div></div>
+        <div class="ember" id="offWarn" hidden role="status" style="padding: 0 16px"></div>
+        <div class="note" id="offStore"></div>
+      </div>
+      <div class="glassrow" id="offList" hidden></div>
     </div>
     <div class="sect" id="arRow" hidden>
       <div class="label">iPhone app</div>

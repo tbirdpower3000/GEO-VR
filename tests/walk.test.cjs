@@ -15,7 +15,7 @@ server.listen(0, async () => {
   p.on('pageerror', (e) => console.log('page error:', e.message));
   if (THREE_DIR) await p.route('https://cdn.jsdelivr.net/npm/three@0.178.0/**', (r) => r.fulfill({ path: path.join(THREE_DIR, new URL(r.request().url()).pathname.replace('/npm/three@0.178.0/', '')), contentType: 'text/javascript' }));
   // the software WebGPU in headless Chromium loses its device, so the walks draw with WebGL 2
-  await p.goto(`http://localhost:${server.address().port}/#webgl`); await p.waitForTimeout(6000);
+  await p.goto(`http://localhost:${server.address().port}/?nosw=1#webgl`); await p.waitForTimeout(6000);
   await p.evaluate(() => { const s = document.getElementById('spd'); s.value = 15; s.dispatchEvent(new Event('input')); });
   const med = (a) => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)];
   for (const r of runs) {

@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.8.3';
+const VERSION = '0.8.4';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -23,7 +23,7 @@ const MONO = Q.get('mono') === '1';
 const LOOKS = ['plain', 'clear', 'dusk', 'survey']; let LOOK = (() => { let v = Q.get('look'); if (!LOOKS.includes(v)) try { v = localStorage.getItem('geoLook'); } catch (e) {} return LOOKS.includes(v) ? v : 'clear'; })();
 function setLook(v) { if (!LOOKS.includes(v)) return; LOOK = v; try { localStorage.setItem('geoLook', v); } catch (e) {} if (worker) worker.postMessage({ look: v }); }
 const CTL = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoControls') || '{}') || {}; } catch (e) {} return { rest: v.rest !== false, restGround: !!v.restGround, tilt: !!v.tilt, voice: !!v.voice, wake: typeof v.wake === 'string' ? v.wake.slice(0, 30) : 'Geo', touch: v.touch !== false, pad: v.pad !== false, hand: v.hand !== false }; })();
-// (0.8.3) Control with: the game controller (the default) or your hands. With the controller the hand finder never
+// (0.8.4) Control with: the game controller (the default) or your hands. With the controller the hand finder never
 // starts: no camera, no hand thread, no hand from ARKit, so the graphics chip and the battery do less. The made-up hand
 // of the checks (?fakehand=1) means hands for that visit.
 let controlWith = (() => { if (FAKE_HAND) return 'hands'; try { return localStorage.getItem('geoControlWith') === 'hands' ? 'hands' : 'pad'; } catch (e) { return 'pad'; } })();
@@ -194,7 +194,8 @@ function gotGeo(p) { const c = p.coords; gpsFixes++; lastGeo = { lat: c.latitude
 // Location's magneticHeading on), so the magnetic difference where you are (the World Magnetic Model, src/wmm.js,
 // worked out here on the phone) is added to make it true north. Before the first GPS fix it is 0, and the report says so.
 let magDecl = null;
-if (GEO_FAKE) { const [la, lo, al] = GEO_FAKE.split(',').map(Number); navigator.geolocation.watchPosition = (ok) => { setTimeout(() => ok({ coords: { latitude: la, longitude: lo, accuracy: 5, altitude: al == null || Number.isNaN(al) ? null : al, altitudeAccuracy: 4 }, timestamp: Date.now() }), 50); return 1; }; }
+if (GEO_FAKE) { const [la, lo, al] = GEO_FAKE.split(',').map(Number); navigator.geolocation.watchPosition = (ok) => { setTimeout(() => ok({ coords: { latitude: la, longitude: lo, accuracy: 5, altitude: al == null || Number.isNaN(al) ? null : al, altitudeAccuracy: 4 }, timestamp: Date.now() }), 50); return 1; };
+  navigator.geolocation.getCurrentPosition = (ok) => { setTimeout(() => ok({ coords: { latitude: la, longitude: lo, accuracy: 5, altitude: al == null || Number.isNaN(al) ? null : al, altitudeAccuracy: 4 }, timestamp: Date.now() }), 50); }; }
 // iPhone's compass: webkitCompassHeading (made true by adding magDecl) is the heading of the same axis whose turn is alpha (counted the other
 // way), so heading + alpha stays the same however the phone turns: where north lies in the motion sensor's own frame.
 // Averaged over the readings, then put in the view's frame (less the straight ahead set at Start).
@@ -216,7 +217,7 @@ function drawStart() {
     if (m.saveLook) { LOOK = m.saveLook; try { localStorage.setItem('geoLook', m.saveLook); } catch (e) {} }
     if (m.quakeLook) window.__quakeLook = m.quakeLook;
     if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
-    if (m.feel) rumble(m.feel); /* (0.8.3: a pick made with the controller, felt in it) */
+    if (m.feel) rumble(m.feel); /* (0.8.4: a pick made with the controller, felt in it) */
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
@@ -255,7 +256,7 @@ async function start() {
   } catch (e) { $('msg').textContent = (e && e.message) || String(e); return; }
   for (const k of Object.keys(stats)) delete stats[k]; Object.assign(stats, { seconds: 0, pictures: 0, late: 0, worst: 0, drawMs: [] });
   Object.assign(handStats, { looks: 0, found: 0, ms: [], pinches: 0 });
-  baroStart(); /* (in the iPhone app only) */
+  baroStart(); /* (in the iPhone app only) */ swNow();
   $('panel').hidden = true; $('bar').hidden = false; $('out').hidden = true; running = true; startedAt = performance.now(); recenter(); groundStart();
   if (!worker) drawStart(); if (lastGeo) worker.postMessage({ geo: lastGeo }); if ($('site').value !== siteSent) { siteSent = $('site').value; worker.postMessage({ site: siteSent }); }
   worker.postMessage({ go: true, size: fit() }); worker.postMessage({ ctl: ctlOut() }); if (GROUND_ANY) worker.postMessage({ groundAny: true });
@@ -328,7 +329,7 @@ $('view').addEventListener('pointercancel', touchEnd);
 // stick turns the table model, or looks round where there is no motion sensor; A picks (the same as a pinch); B goes
 // back to the table; X builds detail where the ring is; Y goes to Where I am; the triggers zoom; the D-pad's up and
 // down step through the places and its left and right turn the model; Menu stops and shows the start page.
-// (0.8.3) The View button (the small one left of the Xbox button) shows or hides a card of what each button does; it
+// (0.8.4) The View button (the small one left of the Xbox button) shows or hides a card of what each button does; it
 // shows by itself for 12 s at Start with the controller chosen. Picks are felt where the browser can rumble the
 // controller (Chrome can; where it cannot, nothing happens): a short tap for a panel, a firmer one when it moves you, a
 // faint one when nothing was under the ring.
@@ -435,8 +436,15 @@ import { ar, arAvailable, arStart, arStop, arPinch, arScanStart, arScanRead, arS
 import { inApp as inAppUI } from './barometer.js'; /* (the start page's words differ in the app: its own Settings entry) */
 import { declination } from './wmm.js';
 import { LAYERS as layerDefs } from './layers.js';
+import { supported as offlineOk, offlineLine } from './packs.js';
 layerLines();
 import { quakesFor, quakesLine } from './quakes.js';
+// (0.8.3) offline map packs: the tile thread reads tiles saved in Settings > Offline itself and announces each tile from a saved
+// pack or from the network, counted here for the report's Offline line. The service worker (sw.js) also keeps the page itself
+// for opening with no signal: not in the iPhone app (it carries its own copy of the page), and not with ?nosw=1 (the checks).
+const swCount = { pack: 0, net: 0 }; if (offlineOk()) new BroadcastChannel('geo-tile-count').onmessage = (e) => { if (e.data in swCount) swCount[e.data]++; };
+const swNow = () => Promise.resolve(swCount);
+if (offlineOk() && !inAppUI && Q.get('nosw') !== '1') { const reg = () => navigator.serviceWorker.register('sw.js').catch(() => {}); if (document.readyState === 'complete') reg(); else addEventListener('load', reg); }
 import { streamPut, streamLine, streamOnNote } from './stream.js'; /* (0.7.9: send to a computer, optional) */
 streamOnNote((text) => { if (running) $('live').textContent = 'From the computer: ' + text; });
 function stop() {
@@ -445,7 +453,7 @@ function stop() {
   clearInterval(groundTimer); groundTimer = 0;
   if (arMode) { clearInterval(scanTimer); scanTimer = 0; if (ar.scan.on) arScanStop(); arStop(); }
   if (worker) worker.postMessage({ stop: true }); baroStop(); if (gpsWatch != null && navigator.geolocation) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } /* (the GPS off between runs: battery and heat) */ padStop(); clearInterval(tickIv); clearInterval(quakeIv); voiceStop(); $('stick').hidden = true; keysDown.clear();
-  $('panel').hidden = false; $('bar').hidden = true; $('out').hidden = false; $('txt').value = report(); streamPut('run', { on: false, report: $('txt').value }); showScans();
+  $('panel').hidden = false; $('bar').hidden = true; $('out').hidden = false; $('txt').value = report(); streamPut('run', { on: false, report: $('txt').value }); showScans(); swNow().then(() => { $('txt').value = report(); });
 }
 const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
 // (after the review) nothing that looks like a latitude and longitude may leave the page in the report or the bar
@@ -473,6 +481,7 @@ function reportText() {
     quakesLine(LAYERS.quakes, quakeLast, stats.quakes && stats.quakes.picked),
     'Geology: ' + (stats.geology && stats.geology.on ? 'on, ' + stats.geology.tiles.got + ' of ' + stats.geology.tiles.asked + ' map tiles drawn; ' + stats.geology.picks + ' rocks named' + (stats.geology.lastErr ? '; last failure: ' + stats.geology.lastErr : '') : 'off'),
     'Photos: ' + (stats.imagery && stats.imagery.on ? 'on, ' + stats.imagery.tiles.got + ' of ' + stats.imagery.tiles.asked + ' photo tiles drawn' + (stats.imagery.tiles.failed ? ' (' + stats.imagery.tiles.failed + ' did not come)' : '') : 'off'),
+    offlineLine(offlineOk() ? swCount : null),
     arMode ? null : 'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),
     baroLine(),
     ...arLines(),
@@ -488,4 +497,6 @@ $('stop').onclick = stop;
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('txt').value); $('copy').textContent = 'Copied'; } catch (e) { $('txt').select(); document.execCommand('copy'); $('copy').textContent = 'Copied'; } setTimeout(() => { $('copy').textContent = 'Copy report'; }, 1500); };
 if (AUTO) { const iv = setInterval(() => { if (Object.keys(SITES).length) { clearInterval(iv); start(); } }, 50); }
 // for the checks: the page's state
-window.geoVR = { version: VERSION, setLook, ar, stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, wakeIn, CTL, noPos, LAYERS, quakes: () => quakeLast };
+window.geoVR = { version: VERSION, setLook, ar, stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, wakeIn, CTL, noPos, LAYERS, quakes: () => quakeLast, fix: () => lastGeo, offline: () => swNow().then(() => swCount),
+  findMe: () => new Promise((ok) => { if (lastGeo) return ok(lastGeo); if (!navigator.geolocation) return ok(null); navigator.geolocation.getCurrentPosition((p) => { gotGeo(p); ok(lastGeo); }, () => ok(null), { enableHighAccuracy: true, timeout: 20000 }); }) };
+

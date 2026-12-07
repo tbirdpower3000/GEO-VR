@@ -204,7 +204,23 @@ Decided along the way:
   Plain) that calls the same setLook as the L key and keeps the choice as geoLook; the chosen one has the blue rim and
   tick, and it is marked again whenever Settings opens, in case the viewer or the L key changed it. The sticky
   Settings title is now solid enough that tiles scrolling under it do not show through. Not tried on a phone.
-- 0.8.3, the controller first (the owner asked, 7 Dec 2026: "the option between a controller or hand control", then
+- 0.8.3, offline map packs (the owner asked, 7 Dec 2026): Settings has an Offline section. For the place chosen on the start
+  page it saves the place's terrain, the ticked layers (photos, geology; the ones on in Settings to begin with) at the zoom
+  the viewer uses, and "detail round the middle": zoom-15 elevation tiles over a square of 1, 3 or 5 km (round you for Where
+  I am), with each ticked layer at the detail zoom over the same square, so a detail patch built anywhere in the square
+  works with no signal. The size is estimated first ("about N MB"); saving runs 6 tiles at a time on the start page, never
+  in the viewer, retries a failed tile once and counts it, and can be stopped (taking back what that run added). Saved
+  places are listed with size, date and any tiles that did not save, each with Delete. The tile thread reads saved tiles
+  straight from Cache Storage before the network, so packs work with no service worker too (the iPhone app most likely
+  cannot run one without a native change), and counts tiles from saved packs and from the network for the report's Offline
+  line. A service worker (sw.js, scope the page's folder; not in the iPhone app, not with ?nosw=1) keeps every page file and
+  the pinned three.js and hand finder for opening with no signal after one visit (network first, so updates still arrive). The list of packs is in the phone's own storage; no place or
+  position goes into the repository or the report. Unverified: how much storage an iPhone gives a site and whether
+  Safari clears it for a site not used for a while unless it is added to the Home Screen (the page asks for lasting storage
+  once, the answer is not shown); the hand finder works offline only after it has run once with signal; the tile hosts'
+  terms for bulk saving of imagery. The checks use made-up tiles, cut the network by routes and check the cache's contents
+  and the page's own report. Not tried on a phone.
+- 0.8.4, the controller first (the owner asked, 7 Dec 2026: "the option between a controller or hand control", then
   "focus on the controller now"): a Control with choice, Controller by default or Hands, kept between visits. With the
   controller the hand thread is not started, the camera is not opened, and ARKit is asked for no hand (its Swift part
   already had the switch), so the phone does less. A button card in the viewer (12 s at Start, View button to show or

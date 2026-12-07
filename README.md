@@ -104,7 +104,7 @@ word, or clear it to turn it off, in Settings under Pick and move. The phone's o
 in Safari, what it hears may be sent to Apple to turn it into words. Checked in a desktop browser with typed-in words;
 not yet on a phone.
 
-**Version 0.8.3** makes the game controller the main control. The start page and Settings have a **Control with**
+**Version 0.8.4** makes the game controller the main control. The start page and Settings have a **Control with**
 choice: **Controller** (the default) or **Hands**. With the controller, the hand finder and the camera stay off, which
 saves the phone's graphics chip and battery. A card in the viewer shows what each button does for 12 seconds at Start,
 and the controller's View button shows or hides it: A picks, B goes back to the table, the left stick walks (or slides
@@ -150,3 +150,11 @@ LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a m
   hand pinch and drawing thread from.
 - [Waves-and-Particles](https://github.com/tbirdpower3000/Waves-and-Particles): a browser wave and radio lab, a later
   source of simulated sensors.
+
+## Offline
+
+Settings has an Offline section: pick a place on the start page, choose a detail size (1, 3 or 5 km round its middle) and
+which layers to keep, and press Save for offline while you have signal. The terrain, photos and geology are then kept on
+the phone and used with no signal; Delete takes a saved place off again. It works in the browser version (a service worker),
+not yet in the iPhone app. A phone may clear a site's saved data if the site is not used for a while. Checked in a desktop
+browser only, with made-up map tiles; not yet tried on a phone.
