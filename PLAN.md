@@ -137,7 +137,13 @@ Decided along the way:
   and every 10 minutes; a banner in the viewer when they come or change, a word on the top bar, a Weather line in the
   report (no station, area or position), and the last answer kept on the phone for when there is no signal. Measured
   by: the report's Weather line, and whether the banner is easy to read in the viewer.
-- 0.7.3, an earthquake layer (the owner's geology sketch: "on-demand EQ epicenter and focus"): the earthquakes of the
+- 0.7.3, sharper detail (the owner asked for more detailed open data, 7 Dec 2026): a detail patch now asks the USGS 3DEP elevation service (1 m lidar where it
+  exists in the US) for one 1024 x 1024 picture of heights over the same nine zoom-15 tiles' area, read by src/tiff.js.
+  The colour picture shows about 2.5 m detail while the mesh stays 257 x 257 (smooth before sharp). Where 3DEP does not
+  answer, is not a TIFF, has over 1% of heights missing or takes over 15 s, the nine standard tiles are used as before;
+  ?detail=tiles forces them. The report says how many patches came from each and the last fallback reason. Measured by:
+  the report's "Detail on demand" line on the phone and how the ground looks close by; not yet tried on a phone.
+- 0.7.4, an earthquake layer (the owner's geology sketch: "on-demand EQ epicenter and focus"): the earthquakes of the
   last 30 days inside the place, magnitude 1.5 and up, from USGS's catalogue (src/quakes.js, on the page), drawn by the
   view's thread as a ring on the ground at the epicentre, a dot at the true depth of the focus (seen through the
   ground; on the table the depths are drawn 1.5 times, like the heights), and a line between. Size by magnitude, colour by
