@@ -10,7 +10,7 @@ async function inflate(u8) { // zlib, by the browser's own unpacker
   return new Uint8Array(await new Response(s).arrayBuffer());
 }
 
-// (0.8.12) LZW, as TIFF packs it: codes of 9 to 12 bits, highest bit first; 256 starts afresh, 257 ends; the code width
+// (0.8.21) LZW, as TIFF packs it: codes of 9 to 12 bits, highest bit first; 256 starts afresh, 257 ends; the code width
 // grows one code early (TIFF's own habit). Gives the unpacked bytes.
 function unLzw(src) {
   const pre = new Int32Array(4096), last = new Uint8Array(4096), len = new Uint16Array(4096), first = new Uint8Array(4096);

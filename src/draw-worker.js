@@ -160,7 +160,7 @@ async function buildPatch(x, z) {
     let r = null, src = 'tiles', why = '', pjob = null, lj = null, lidarP = null;
     if (tilesOnly) why = 'switched off with ?detail=tiles';
     else if (self.navigator && navigator.onLine === false) why = 'no signal: saved or cached tiles used'; /* (lidar is never in a saved pack: asking would only wait out the timeout) */
-    else { // (0.8.12) USGS lidar map is a big picture (2 to 4 MB) and can take seconds on a phone: if it is not in within 1.5 s, the
+    else { // (0.8.21) USGS lidar map is a big picture (2 to 4 MB) and can take seconds on a phone: if it is not in within 1.5 s, the
       // standard detail is built at once and the lidar, still coming, sharpens the same patch when it lands (sharpen below)
       lj = { tiff: lidarUrl, n: 1, M: PM, sizeM: psize, base, loHi, what: 'The USGS lidar map' }; lidarP = tileJob({ ...lj, drape }).then((v) => ({ v }), (e) => ({ e }));
       const first = await Promise.race([lidarP, new Promise((ok) => setTimeout(() => ok(null), LIDAR_WAIT))]);
@@ -190,7 +190,7 @@ async function buildPatch(x, z) {
   } catch (e) { patchErr = e.message; hint('No detail', e.message); }
   building = false;
 }
-// (0.8.12) the USGS lidar map that came after the standard detail was shown: the same patch takes its heights and picture, in place
+// (0.8.21) the USGS lidar map that came after the standard detail was shown: the same patch takes its heights and picture, in place
 function sharpen(pp, a, lj, sig, t0) {
   if (!patches.includes(pp)) return; /* (the patch was dropped or the place changed meanwhile) */
   if (a.e) { if (patchLast === 'tiles') patchWhy = a.e.message; return; }
@@ -995,7 +995,7 @@ function chipStats() { const f = Math.max(1, chipFrames), o = { draws: Math.roun
 let prevNow = 0, frameDt = 0, worstWhy = '', last = 0, pictures = 0, late = 0, worst = 0, drawMs = [], sinceReport = 0, pinch = false, wasPinch = false, handSeen = 0;
 function draw(now) {
   if (!going) return; raf(draw);
-  if (!last) self.postMessage({ first: performance.timeOrigin + performance.now() }); /* (0.8.12: the first picture of a run, for the report's time from Start) */
+  if (!last) self.postMessage({ first: performance.timeOrigin + performance.now() }); /* (0.8.21: the first picture of a run, for the report's time from Start) */
   if (last) { const gap = now - last; pictures++; if (gap > 25) late++; if (gap > worst) { worst = gap; worstWhy = gap > 100 ? (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started') : ''; }
     if (gap > 100 && performance.now() - runT0 > 2000) { gaps.push({ ms: Math.round(gap), at: Math.round((performance.now() - runT0) / 1000), why: worstWhy || (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started'), end: Date.now(), page: null }); gaps.sort((a, b) => b.ms - a.ms); gaps.length = Math.min(gaps.length, 3); } } last = now;
   const t0 = performance.now(); frameDt = prevNow ? Math.min(0.1, (now - prevNow) / 1000) : 0; settle(last ? frameDt : 0); prevNow = now;

@@ -267,7 +267,7 @@ Decided along the way:
   camera not yet made; the error was caught and the view never began. The size is now kept until the scene exists. On
   the RTX 3060 in Chrome: WebGPU, 75 pictures a second, none late. A quick check sends Start before the graphics are
   ready. Measured by: the phone report's pictures a second and late share, unchanged.
-- 0.8.12, the USGS lidar map (3DEP, about 1 m heights) on the phone: the 0.8.7 phone report showed it never used, because
+- 0.8.21, the USGS lidar map (3DEP, about 1 m heights) on the phone: the 0.8.7 phone report showed it never used, because
   the service sends its heights LZW-packed (TIFF compression 5) whatever is asked for, and the page read only zlib. The
   page now reads LZW too (checked exactly against files written by another program). The map is a 2 to 4 MB download, so
   if it has not come within 1.5 s the standard detail is built at once and the map sharpens the same patch when it lands.
