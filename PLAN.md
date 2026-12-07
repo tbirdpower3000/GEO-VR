@@ -73,7 +73,12 @@ Decided along the way:
   words larger (54 and 38 pixels on a 512 one), the floating line wraps instead of squeezing and sits where you look,
   the ring is thicker, the hand is glacier blue and flashes amber on a pinch, and the speed figures show only when
   Settings asks. Not yet tried on the phone.
-- 0.6.3, the owner's ask to rank the hand control games' moves and use the easiest: a short pinch picks as the
+- 0.6.4, after the first report from the iPhone app (0.6.0, 7 Dec 2026: 60.7 pictures a second, 0% late, one gap of
+  455 ms while moving): the fog was taken away on the table and put back at full size, and each change rebuilt the
+  terrain's graphics-chip program. Now the fog stays and is only pushed out of reach on the table. On the cloud
+  desktop the moves' gaps (130 to 200 ms each) went, and the slowest picture after a move fell from 45 to 17 ms. A
+  move's own work, if over 30 ms, is now named in the report's gaps.
+- 0.6.5, the owner's ask to rank the hand control games' moves and use the easiest: a short pinch picks as the
   fingers open; pinch, hold and move turns and zooms the table; an open hand held still 0.6 s goes back; a hand lost
   under 0.25 s keeps the pinch (src/gestures.js). Measured by: the report's Hand moves line (picks, drags, backs,
   pinches kept) and whether the owner finds turning and zooming by hand easier than tilt or voice.

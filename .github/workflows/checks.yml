@@ -1,0 +1,24 @@
+name: Checks
+# The quick check and the simulated wearer's checks, in a desktop browser on GitHub's machine.
+# Neither shows that anything works on a phone.
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright and its Chromium
+        run: |
+          npm install --no-save playwright@1
+          npx playwright install --with-deps chromium
+      - name: Quick check
+        run: node tests/quick.test.cjs
+      - name: Simulated wearer checks
+        run: node tests/checks.test.cjs

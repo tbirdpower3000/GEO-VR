@@ -23,7 +23,7 @@ server.listen(0, async () => {
     ok(s.pictures > 0, 'pictures are drawn (' + s.pictures + ' in the last second, ' + s.backend + ')');
     ok(/St\. Helens|Canyon|Yosemite/.test(s.site) && s.buildMs > 0, 'the terrain is built (' + s.site + ', ' + Math.round(s.buildMs) + ' ms)');
     ok(s.lens && s.lens.ew > 0, 'each eye is fitted to the lenses');
-    // (0.6.1) hand moves, on by default: the made-up hand pinches while it circles, so each pinch is a drag that turns
+    // (0.6.5) hand moves, on by default: the made-up hand pinches while it circles, so each pinch is a drag that turns
     // and zooms the table and moves nobody; with hand moves off, the same pinch stands you at full size
     await p.waitForTimeout(2500); s = await p.evaluate(() => window.geoVR.last());
     ok(s.mode === 'on the table' && s.handMoves && s.handMoves.drags >= 1 && (s.tableView.yaw !== 0 || s.tableView.zoom !== 1), 'hand moves: a pinch that moves turns or zooms the table and does not move you (' + (s.handMoves && s.handMoves.drags) + ' drags, turned ' + s.tableView.yaw + ' degrees, zoom ' + s.tableView.zoom.toFixed(2) + ')');
@@ -82,15 +82,18 @@ server.listen(0, async () => {
     await p4.addInitScript(() => { window.__pad = { id: 'Xbox Wireless Controller (test)', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.__pad]; try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoControls', JSON.stringify({ rest: true, restGround: false, tilt: true, voice: false, touch: true })); } catch (e) {} });
     await p4.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&mono=1');
     await p4.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
-    await p4.evaluate(() => { window.geoVR.look(0, -32); window.geoVR.send({ zoomBy: 2 }); }); await p4.waitForTimeout(1200);
+    // waits are for the state, not a fixed time: GitHub's machines draw only about 10 pictures a second
+    const until = (f, ms) => p4.waitForFunction(f, null, { timeout: ms || 10000 }).catch(() => {});
+    await p4.evaluate(() => window.geoVR.look(0, -32)); await until(() => window.geoVR.last().mode === 'on the table');
+    await p4.evaluate(() => window.geoVR.send({ zoomBy: 2 })); await until(() => Math.abs(window.geoVR.last().tableView.zoom - 2) < 0.01);
     s = await p4.evaluate(() => window.geoVR.last());
     ok(s.mode === 'on the table' && Math.abs(s.tableView.zoom - 2) < 0.01, 'two fingers zoom the table model (' + s.tableView.zoom + 'x)');
-    await p4.evaluate(() => window.geoVR.look(0, -32, 25)); await p4.waitForTimeout(1200); await p4.evaluate(() => window.geoVR.look(0, -32)); await p4.waitForTimeout(1100);
+    await p4.evaluate(() => window.geoVR.look(0, -32, 25)); await until(() => Math.abs(window.geoVR.last().tableView.yaw) > 10); await p4.evaluate(() => window.geoVR.look(0, -32)); await p4.waitForTimeout(1100);
     s = await p4.evaluate(() => window.geoVR.last());
     ok(Math.abs(s.tableView.yaw) > 10, 'tipping the head turns the table model (' + s.tableView.yaw + ' degrees)');
     const cmd = await p4.evaluate(() => [window.geoVR.voiceCommand('zoom in please'), window.geoVR.voiceCommand('take me to the Grand Canyon'), window.geoVR.voiceCommand('go there'), window.geoVR.voiceCommand('left'), window.geoVR.voiceCommand('ok back')]);
     ok(cmd[0][0] === 'zoomIn' && cmd[1][0] === 'site' && /canyon/.test(cmd[1][1]) && cmd[2][0] === 'go' && cmd[3] === null && cmd[4] === null, 'spoken words are understood (' + JSON.stringify(cmd) + ')');
-    await p4.evaluate(() => window.geoVR.voiceHeard('go there')); await p4.waitForTimeout(1500);
+    await p4.evaluate(() => window.geoVR.voiceHeard('go there')); await until(() => window.geoVR.last().mode === 'standing at full size');
     s = await p4.evaluate(() => window.geoVR.last());
     ok(s.mode === 'standing at full size' && s.pickedBy.voice === 1, 'saying "go" stands you where the ring is');
     const at = s.spot; await p4.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 1 } })); await p4.waitForTimeout(700); await p4.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 0 } })); await p4.waitForTimeout(1100);
@@ -125,7 +128,7 @@ server.listen(0, async () => {
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 });
 
-// (0.6.1) the hand moves on their own, in Node: made-up hands in the view's frame (x right, y up, hand size 0.1)
+// (0.6.5) the hand moves on their own, in Node: made-up hands in the view's frame (x right, y up, hand size 0.1)
 async function handMoveChecks() {
   const { makeHandMoves, handShape } = await import(require('url').pathToFileURL(path.join(root, 'src', 'gestures.js')).href);
   const hand = (x, y, how) => { const p = new Float32Array(63), set = (i, dx, dy) => { p[i * 3] = x + dx; p[i * 3 + 1] = y + dy; };
