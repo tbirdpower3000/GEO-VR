@@ -7,6 +7,7 @@
 //   st.update(cam, now, on, northYaw, spot)  each picture
 //   st.counts() -> { peaks, shown, named }
 const D = Math.PI / 180;
+const ACCENT = '#C9854A'; /* (the sandstone accent, Brian's choice of 7 Dec) */
 const FONT = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
 
 // a glass label: a title and an optional second line, on a dark frosted pill (the panels' look), drawn once
@@ -14,13 +15,13 @@ function label(THREE, title, line, opts = {}) {
   const S = 2, meas = new OffscreenCanvas(8, 8).getContext('2d'); meas.font = FONT(600, 30 * S); const tw = meas.measureText(title).width; meas.font = FONT(500, 22 * S); const lw = line ? meas.measureText(line).width : 0;
   const W = Math.ceil(Math.max(tw, lw) + 44 * S + (opts.dot ? 22 * S : 0)), H = (line ? 78 : 50) * S + (opts.stem ? 40 * S : 0), c = new OffscreenCanvas(W, H), g = c.getContext('2d');
   const ph = (line ? 78 : 50) * S, r = 22 * S;
-  const fill = g.createLinearGradient(0, 0, 0, ph); fill.addColorStop(0, 'rgba(44,60,71,0.88)'); fill.addColorStop(1, 'rgba(16,24,30,0.88)');
+  const fill = g.createLinearGradient(0, 0, 0, ph); fill.addColorStop(0, 'rgba(36,30,24,0.88)'); fill.addColorStop(1, 'rgba(20,17,14,0.88)');
   g.beginPath(); g.roundRect(2, 2, W - 4, ph - 4, r); g.fillStyle = fill; g.fill();
   const edge = g.createLinearGradient(0, 0, 0, ph); edge.addColorStop(0, 'rgba(255,255,255,0.45)'); edge.addColorStop(1, 'rgba(255,255,255,0.08)'); g.lineWidth = 1.5 * S; g.strokeStyle = edge; g.stroke();
   let x = 22 * S; if (opts.dot) { g.beginPath(); g.arc(x + 6 * S, line ? 26 * S : ph / 2, 6 * S, 0, Math.PI * 2); g.fillStyle = opts.dot; g.fill(); x += 22 * S; }
-  g.textBaseline = 'middle'; g.fillStyle = '#ffffff'; g.font = FONT(600, 30 * S); g.fillText(title, x, line ? 27 * S : ph / 2 + S);
-  if (line) { g.fillStyle = '#b9c6ce'; g.font = FONT(500, 22 * S); g.fillText(line, x, 57 * S); }
-  if (opts.stem) { g.fillStyle = 'rgba(13,19,22,0.5)'; g.fillRect(W / 2 - 2.5 * S, ph - 2, 5 * S, H - ph + 2); g.fillStyle = 'rgba(232,237,240,0.95)'; g.fillRect(W / 2 - 1.25 * S, ph - 2, 2.5 * S, H - ph + 2); } /* (a line down to the summit) */
+  g.textBaseline = 'middle'; g.fillStyle = '#F0EBE4'; g.font = FONT(600, 30 * S); g.fillText(title, x, line ? 27 * S : ph / 2 + S);
+  if (line) { g.fillStyle = '#B8AFA4'; g.font = FONT(500, 22 * S); g.fillText(line, x, 57 * S); }
+  if (opts.stem) { g.fillStyle = 'rgba(20,17,14,0.5)'; g.fillRect(W / 2 - 2.5 * S, ph - 2, 5 * S, H - ph + 2); g.fillStyle = 'rgba(240,235,228,0.95)'; g.fillRect(W / 2 - 1.25 * S, ph - 2, 2.5 * S, H - ph + 2); } /* (a line down to the summit) */
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(W / H, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
   m.renderOrder = 19; m.frustumCulled = false; m.visible = false; m.userData.stemFrom = opts.stem ? (H - ph) / H : 0; return m;
@@ -28,17 +29,17 @@ function label(THREE, title, line, opts = {}) {
 function drop(m) { if (!m) return; m.parent && m.parent.remove(m); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); }
 
 // the compass band: an open ring 3 m round your eyes, 13 to 18 degrees above the horizon, with a mark every 5 degrees,
-// the bearing every 30 and the eight points of the compass, north in glacier blue; turned with the land to the compass
+// the bearing every 30 and the eight points of the compass, north in the sandstone accent; turned with the land to the compass
 function compassBand(THREE) {
   const W = 4096, H = 128, c = new OffscreenCanvas(W, H), g = c.getContext('2d');
-  const back = g.createLinearGradient(0, 0, 0, H); back.addColorStop(0, 'rgba(13,19,22,0)'); back.addColorStop(0.3, 'rgba(13,19,22,0.3)'); back.addColorStop(0.7, 'rgba(13,19,22,0.3)'); back.addColorStop(1, 'rgba(13,19,22,0)');
+  const back = g.createLinearGradient(0, 0, 0, H); back.addColorStop(0, 'rgba(20,17,14,0)'); back.addColorStop(0.3, 'rgba(20,17,14,0.3)'); back.addColorStop(0.7, 'rgba(20,17,14,0.3)'); back.addColorStop(1, 'rgba(20,17,14,0)');
   g.fillStyle = back; g.fillRect(0, 0, W, H);
   const at = (b) => ((((b + 180) % 360) + 360) % 360) / 360 * W, NAMES = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
   g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let b = 0; b < 360; b += 5) for (const wrap of [-W, 0, W]) { const x = at(b) + wrap, big = b % 45 === 0, mid = b % 15 === 0;
-    g.fillStyle = 'rgba(232,237,240,' + (big ? 0.95 : mid ? 0.7 : 0.4) + ')'; g.fillRect(x - (big ? 2 : 1), big ? 92 : 100, big ? 4 : 2, big ? 26 : mid ? 16 : 10);
-    if (NAMES[b] != null) { g.font = FONT(700, b % 90 === 0 ? 54 : 40); g.fillStyle = b === 0 ? '#5cb8e0' : '#ffffff'; g.fillText(NAMES[b], x, 50); }
-    else if (b % 30 === 0) { g.font = FONT(500, 30); g.fillStyle = 'rgba(201,211,217,0.9)'; g.fillText(String(b), x, 52); } }
+    g.fillStyle = 'rgba(240,235,228,' + (big ? 0.95 : mid ? 0.7 : 0.4) + ')'; g.fillRect(x - (big ? 2 : 1), big ? 92 : 100, big ? 4 : 2, big ? 26 : mid ? 16 : 10);
+    if (NAMES[b] != null) { g.font = FONT(700, b % 90 === 0 ? 54 : 40); g.fillStyle = b === 0 ? ACCENT : '#F0EBE4'; g.fillText(NAMES[b], x, 50); }
+    else if (b % 30 === 0) { g.font = FONT(500, 30); g.fillStyle = 'rgba(184,175,164,0.95)'; g.fillText(String(b), x, 52); } }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.repeat.x = -1; tex.anisotropy = 4; /* (seen from inside: turned round, so the words read the right way) */
   const r = 3, y0 = r * Math.tan(14 * D), y1 = r * Math.tan(18 * D);
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, 128, 1, true), new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false }));
@@ -82,7 +83,7 @@ export function makeStanding(THREE, { scene, world, hAt }) {
         if (dist < 400 || dist > 32000 || !p.seen) continue;
         const km = dist < 9500 ? (dist / 1000).toFixed(1) : String(Math.round(dist / 1000));
         if (!p.mesh || p.lastD !== km) { if (p.mesh) drop(p.mesh); const ele = Math.round(p.ele != null ? p.ele : p.h);
-          p.mesh = label(THREE, p.name || ele.toLocaleString('en-US') + ' m', (p.name ? ele.toLocaleString('en-US') + ' m, ' : 'High point, ') + km + ' km', { dot: p.name ? '#5cb8e0' : '#c9d3d9', stem: true }); scene.add(p.mesh); p.lastD = km; }
+          p.mesh = label(THREE, p.name || ele.toLocaleString('en-US') + ' m', (p.name ? ele.toLocaleString('en-US') + ' m, ' : 'High point, ') + km + ' km', { dot: p.name ? ACCENT : '#B8AFA4', stem: true }); scene.add(p.mesh); p.lastD = km; }
         wp.set(p.x, p.h, p.z).applyMatrix4(world.matrixWorld); const d = wp.distanceTo(cp), s = d * 0.075;
         p.mesh.scale.setScalar(s); p.mesh.quaternion.copy(cam.quaternion); p.mesh.position.copy(wp).addScaledVector(fwd.set(0, 1, 0).applyQuaternion(cam.quaternion), s * 0.5 + d * 0.003); p.mesh.visible = true; }
     },

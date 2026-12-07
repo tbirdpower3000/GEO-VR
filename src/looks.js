@@ -57,10 +57,10 @@ export function makeLooks(THREE) {
     const lum = c.r.mul(0.2126).add(c.g.mul(0.7152)).add(c.b.mul(0.0722));
     c = mix(c, c.mul(mix(vec3(0.9, 0.96, 1.1), vec3(1.06, 1.01, 0.93), smoothstep(0.06, 0.35, lum))), U.grade);
     // (0.9.1) distance rings round where you stand, at 1, 2, 5 and 10 km: drawn on the ground itself, so they follow its
-    // shape, about two pixels wide at any distance, in glacier blue
+    // shape, about two pixels wide at any distance, in chalk
     const rd = length(positionLocal.xz.sub(U.ringAt)), rw = max(fwidth(rd), 0.01);
     let ring = float(0); for (const R of [1000, 2000, 5000, 10000]) ring = max(ring, float(1).sub(smoothstep(rw.mul(0.4), rw.mul(1.3), abs(rd.sub(R)))));
-    c = mix(c, vec3(0.36, 0.72, 0.88), ring.mul(0.6).mul(U.rings));
+    c = mix(c, vec3(0.87, 0.83, 0.78), ring.mul(0.7).mul(U.rings)); /* (chalk, which reads on photos and on the relief alike) */
     // the air: plain's straight-line fog (4 to 40 km), or real air's thickening with distance (1 - e^-d/L)
     const toP = positionWorld.sub(cameraPosition), dist = length(toP);
     // (0.9.1) the air is thicker low down: its thickness is taken at the height halfway between you and the ground seen
