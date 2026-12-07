@@ -227,6 +227,22 @@ Decided along the way:
   hide), rumble on picks where the browser offers it (Chrome does; Safari is not known), and a Control with line in the
   report. Settings shows the hand moves switch only with Hands. Measured by: on the phone with the controller, the
   report's pictures a second and late share against a run with Hands, and whether the card and the rumble are there.
+- 0.8.5, offline fixes after a code review: the site's folder address (as people open it) opens with no connection; a
+  full phone stops a save, takes back what it added and says there is no room; the app, if it has no tile storage, says
+  saving works in Safari; one page load takes all its files from one source (network or saved copy), never a mix.
+  Measured by: opening the site from the Home Screen in airplane mode after one visit, and the report's Offline line.
+- 0.8.7, better use of the graphics chip and the processor (the owner, 7 Dec 2026: "look into better gpu and cpu
+  usage"): the hand finder, which costs the graphics chip 10 to 16 ms a look on the phone, now looks at every camera
+  picture only while a hand has been seen in the last 2 s; with none it looks ten times a second, and five after 30 s
+  (a raised hand is still found within a tenth or a fifth of a second, then followed at full speed; ?handpace=full looks
+  at every picture, to compare). Smooth before sharp: when pictures keep coming late (over 5% two seconds running, with
+  nothing just built or moved, at 15 or more pictures a second), each eye's picture is made smaller a step (85%, then 70% across) and given back after
+  20 s with none late, so a phone that grows hot on a long walk keeps the head smooth (?eyes=full holds them full size).
+  The report gets a Graphics chip line (draws and triangles a picture, each eye's size, any easing; with ?gputime=1 the
+  chip's own time a picture where the browser offers it) and the hand finder's looks a second.
+  `node scripts/perf-bench.cjs` measures these in a desktop browser. Measured by: on the phone, the Hand line's looks a
+  second with no hand up (about 10 or 5, from about 30), the same pictures a second and late share as before, and, on a
+  long outdoor run, whether the Graphics chip line says the eyes were eased.
 - 0.9.0, buildings and city 3D (the owner asked, 7 Dec 2026: "can we use cesium to help with the modeling", then "lets
   use nasa 3-d tile scanner"): NASA JPL's 3D Tiles loader (3d-tiles-renderer 0.5.4, Apache-2.0) bundled once into
   src/vendor/3d-tiles.js by scripts/vendor-3d-tiles.cjs so it shares the view's pinned r178 WebGPU three.js, loaded only
@@ -237,4 +253,3 @@ Decided along the way:
   run with it off, the time to the first piece, and whether buildings stand on the ground. Unverified: the real Cesium
   and Google services (the cloud cannot reach them), Google's logo rule (only its name is shown as text), memory on the
   phone (the loader is held to about 160 MB), WebGPU on a real graphics chip.
-
