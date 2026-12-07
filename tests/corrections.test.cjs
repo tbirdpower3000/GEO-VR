@@ -30,6 +30,8 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   const [ah, as] = acc ? hsl(...[1, 3, 5].map((i) => parseInt(acc[1].slice(i, i + 2), 16))) : [0, 0];
   ok(acc && ah >= 185 && ah <= 215 && as >= 0.4, 'C1 the accent is glacier blue', 'index.html --accent is ' + (acc ? acc[1] : 'missing'));
   ok(/--s2:\s*#18222a\b/i.test(root), 'C1 the slate #18222a is kept', 'index.html --s2 is no longer #18222a');
+  const named = UI.filter((f) => fs.existsSync(path.join(ROOT, f)) && /--amber|--yellow|--gold/i.test(read(f)));
+  ok(named.length === 0, 'C1 no colour is named amber, yellow or gold', 'in: ' + named.join(', '));
 }
 
 // ---- C2 (7 Dec 2026): controller presses are never counted as spoken commands. The real check runs in the quick
