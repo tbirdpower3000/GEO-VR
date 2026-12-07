@@ -1,27 +1,58 @@
 name: Checks
-# The quick check and the simulated wearer's checks, in a desktop browser on GitHub's machine.
+# The quick check and the simulated wearer's checks, in a desktop browser on GitHub's machines.
 # Neither shows that anything works on a phone.
+#
+# Speed (7 Dec 2026): the wearer's five scenarios took about 28 minutes one after another on one machine. They now run
+# side by side on four machines (the three walks are the long ones, 11 to 15 minutes each there), next to the quick check.
+# A newer push to the same pull request (or to main) stops the older run, so outdated runs no longer hold up the queue.
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+
 permissions:
   contents: read # (read only: the checks change nothing)
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  checks:
+  quick:
+    name: Quick check
     runs-on: ubuntu-latest
-    # GitHub's machine draws about 10 pictures a second: the wearer checks took 29 minutes there on 7 Dec 2026
-    timeout-minutes: 60
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Install Playwright and its Chromium
-        run: |
-          npm install --no-save playwright@1.65.2 # (an exact version, so a new release cannot slip in unseen)
-          npx playwright install --with-deps chromium
+      - uses: ./.github/actions/browser
       - name: Quick check
         run: node tests/quick.test.cjs
+
+  wearer:
+    name: Wearer (${{ matrix.only }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        only: ['stand,ipstand', walk5, walk30, ipwalk]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/browser
       - name: Simulated wearer checks
         run: node tests/checks.test.cjs
+        env:
+          ONLY: ${{ matrix.only }}
+
+  # One result named "checks", for branch protection: it passes only when every part above passed.
+  checks:
+    runs-on: ubuntu-latest
+    needs: [quick, wearer]
+    if: ${{ !cancelled() }}
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        run: |
+          echo "quick: ${{ needs.quick.result }}, wearer: ${{ needs.wearer.result }}"
+          test "${{ needs.quick.result }}" = success && test "${{ needs.wearer.result }}" = success
