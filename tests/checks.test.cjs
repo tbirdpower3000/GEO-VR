@@ -18,7 +18,7 @@ server.listen(0, async () => {
   if (THREE_DIR) await p.route('https://cdn.jsdelivr.net/npm/three@0.178.0/**', (r) => r.fulfill({ path: path.join(THREE_DIR, new URL(r.request().url()).pathname.replace('/npm/three@0.178.0/', '')), contentType: 'text/javascript' }));
   await p.route('https://fonts.**', (r) => r.abort());
   // the software WebGPU in headless Chromium loses its device, so the checks draw with WebGL 2
-  await p.goto(`http://localhost:${server.address().port}/#webgl`); await p.waitForTimeout(6000);
+  await p.goto(`http://localhost:${server.address().port}/?nosw=1#webgl`); await p.waitForTimeout(6000);
   const only = process.env.ONLY ? process.env.ONLY.split(',').map((x) => x.trim()).filter(Boolean) : undefined;
   const t0 = Date.now(), rows = await p.evaluate((o) => window.__geo.runChecks(o), only);
   if (only && !rows.length) { console.log('ONLY named no known scenario: ' + only.join(',')); process.exit(1); }

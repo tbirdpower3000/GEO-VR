@@ -179,3 +179,46 @@ new MutationObserver(() => { if ($('panel').hidden) startReady(); }).observe($('
 
 // ---------- the speed figures in the viewer: off unless asked for ----------
 $('showSpeed').checked = store.get('geoSpeed') === '1'; $('showSpeed').addEventListener('change', () => store.set('geoSpeed', $('showSpeed').checked ? '1' : '0'));
+
+// ---------- the picture's look (Clear day unless another was chosen): src/main.js keeps it, as geoLook ----------
+function lookMark() { const v = store.get('geoLook') || 'clear'; for (const b of $('lookBox').children) b.setAttribute('aria-pressed', b.dataset.look === v ? 'true' : 'false'); }
+for (const b of $('lookBox').children) b.onclick = () => { if (window.geoVR && window.geoVR.setLook) window.geoVR.setLook(b.dataset.look); else store.set('geoLook', b.dataset.look); lookMark(); };
+lookMark();
+$('openSettings').addEventListener('click', lookMark); /* (the look may have changed in the viewer, or by the L key) */
+// ---------- (0.8.3) Settings > Offline: save a place's terrain, photos and geology on the phone ----------
+// The work is src/packs.js's; this only shows it. Saving runs here on the start page, never in the viewer.
+import { supported, planPack, savePack, deletePack, listPacks, storageInfo, mb } from './packs.js';
+const off = { km: 3, run: null, touched: false }, offLayers = { imagery: 'offImagery', geology: 'offGeology' };
+const offPlace = () => { const k = $('site').value, s = SITES[k] || {}, fix = k === 'here' && window.geoVR && window.geoVR.fix ? window.geoVR.fix() : null;
+  return { key: k, name: k === 'here' ? 'Where I am' : (s.name || k).split(',')[0], tiles: s.tiles, fix: fix ? { lat: fix.lat, lon: fix.lon } : null }; };
+const offOpts = () => ({ layers: Object.entries(offLayers).filter(([, id]) => $(id).checked).map(([k]) => k), detailKm: off.km });
+const day = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+function offWarn(t) { $('offWarn').textContent = t || ''; $('offWarn').hidden = !t; }
+async function offRefresh() {
+  const ok = supported(); $('offOld').hidden = ok; $('offMain').hidden = !ok; if (!ok) { $('offList').hidden = true; return; }
+  if (!off.touched) { let g = {}; try { g = JSON.parse(store.get('geoLayers') || '{}') || {}; } catch (e) {} for (const [k, id] of Object.entries(offLayers)) $(id).checked = !!g[k]; }
+  const pl = offPlace(); $('offPlace').textContent = pl.name; $('offSave').disabled = !!off.run; $('offSave').textContent = off.run ? 'Saving...' : 'Save for offline';
+  if (!off.run) {
+    if (pl.key === 'here' && !pl.fix) { $('offLine').textContent = 'The size shows once your location is known.'; offWarn('Where I am needs your location first. Press Save and allow it.'); }
+    else { const p = planPack(pl, offOpts()); $('offLine').textContent = 'About ' + mb(p.bytes).replace('< 1 MB', '1 MB') + ' (' + p.urls.length + ' tiles' + (pl.key === 'here' ? '' : ', and the place itself is already in the page') + ').'; offWarn(''); } }
+  const info = await storageInfo(); $('offStore').textContent = info ? 'This phone: ' + mb(info.used) + ' used by this site, about ' + mb(info.free) + ' free.' : '';
+  const l = listPacks(), box = $('offList'); box.hidden = !l.length; box.textContent = '';
+  for (const p of l.sort((a, b) => b.when - a.when)) { const r = document.createElement('div'), t = document.createElement('span'), n = document.createElement('span'), g = document.createElement('small'), bd = document.createElement('span'), d = document.createElement('button'); r.className = 'item saved'; bd.className = 'body';
+    n.textContent = p.name; g.className = 'tag'; g.textContent = 'Saved · ' + mb(p.bytes) + ' · ' + day(p.when) + (p.failed ? ' · ' + p.failed + ' tiles did not save' : ''); t.append(n, g);
+    d.type = 'button'; d.className = 'textbtn'; d.textContent = 'Delete'; d.setAttribute('aria-label', 'Delete ' + p.name); d.onclick = async () => { d.disabled = true; await deletePack(p.key); offRefresh(); }; bd.append(t, d); r.append(bd); box.appendChild(r); }
+}
+for (const b of document.querySelectorAll('#offMain .seg button')) b.onclick = () => { off.km = +b.dataset.km; for (const x of document.querySelectorAll('#offMain .seg button')) x.setAttribute('aria-pressed', String(x === b)); offRefresh(); };
+for (const id of Object.values(offLayers)) $(id).addEventListener('change', () => { off.touched = true; offRefresh(); });
+$('openSettings').addEventListener('click', offRefresh);
+$('offSave').onclick = async () => {
+  if (off.run) return; offWarn(''); let pl = offPlace();
+  if (pl.key === 'here' && !pl.fix) { $('offSave').disabled = true; $('offSave').textContent = 'Finding where you are...'; const f = window.geoVR && window.geoVR.findMe ? await window.geoVR.findMe() : null; if (!f) { offRefresh(); offWarn('Needs your location first. Allow it for this site, or choose a place.'); return; } pl = offPlace(); }
+  const ac = new AbortController(); off.run = ac; $('offProg').hidden = false; $('offFill').style.width = '0'; $('offSave').disabled = true; $('offSave').textContent = 'Saving...'; $('offProgText').textContent = 'Starting';
+  let res = null, bad = '';
+  try { res = await savePack(pl, offOpts(), (p) => { $('offFill').style.width = (p.total ? Math.round((100 * p.done) / p.total) : 100) + '%'; $('offProgText').textContent = p.done + ' of ' + p.total + ' tiles' + (p.failed ? ', ' + p.failed + ' did not save' : ''); }, ac.signal); }
+  catch (e) { bad = (e && e.message) || 'it failed'; }
+  off.run = null; $('offProg').hidden = true; await offRefresh();
+  if (bad) offWarn('Could not save: ' + bad + (/quota|storage/i.test(bad) ? '. The phone has no room left for it.' : ''));
+  else if (res && res.failed) offWarn(res.failed + ' tiles did not save (no signal, or no map there). The rest are saved.');
+};
+$('offStop').onclick = () => { if (off.run) off.run.abort(); };

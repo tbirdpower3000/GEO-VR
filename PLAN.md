@@ -200,3 +200,23 @@ Decided along the way:
   developer account key or an unproven Safari port, so it waits; native iPhone speech waits for the app builds.
   Measured by: how often "Geo" is heard when said (the report's "heard N times" against the times said), commands
   run by talk that did not start with Geo (should be none), and pictures a second and worst gap with Voice on.
+- 0.8.2, the picture's look in Settings: a "Picture" group of four tiles (Clear day, the default; Dusk; Survey lines;
+  Plain) that calls the same setLook as the L key and keeps the choice as geoLook; the chosen one has the blue rim and
+  tick, and it is marked again whenever Settings opens, in case the viewer or the L key changed it. The sticky
+  Settings title is now solid enough that tiles scrolling under it do not show through. Not tried on a phone.
+- 0.8.3, offline map packs (the owner asked, 7 Dec 2026): Settings has an Offline section. For the place chosen on the start
+  page it saves the place's terrain, the ticked layers (photos, geology; the ones on in Settings to begin with) at the zoom
+  the viewer uses, and "detail round the middle": zoom-15 elevation tiles over a square of 1, 3 or 5 km (round you for Where
+  I am), with each ticked layer at the detail zoom over the same square, so a detail patch built anywhere in the square
+  works with no signal. The size is estimated first ("about N MB"); saving runs 6 tiles at a time on the start page, never
+  in the viewer, retries a failed tile once and counts it, and can be stopped (taking back what that run added). Saved
+  places are listed with size, date and any tiles that did not save, each with Delete. The tile thread reads saved tiles
+  straight from Cache Storage before the network, so packs work with no service worker too (the iPhone app most likely
+  cannot run one without a native change), and counts tiles from saved packs and from the network for the report's Offline
+  line. A service worker (sw.js, scope the page's folder; not in the iPhone app, not with ?nosw=1) keeps every page file and
+  the pinned three.js and hand finder for opening with no signal after one visit (network first, so updates still arrive). The list of packs is in the phone's own storage; no place or
+  position goes into the repository or the report. Unverified: how much storage an iPhone gives a site and whether
+  Safari clears it for a site not used for a while unless it is added to the Home Screen (the page asks for lasting storage
+  once, the answer is not shown); the hand finder works offline only after it has run once with signal; the tile hosts'
+  terms for bulk saving of imagery. The checks use made-up tiles, cut the network by routes and check the cache's contents
+  and the page's own report. Not tried on a phone.
