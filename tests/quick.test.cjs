@@ -183,7 +183,15 @@ server.listen(0, async () => {
     ok(Math.abs(s.tableView.yaw) > 10, 'tipping the head turns the table model (' + s.tableView.yaw + ' degrees)');
     const cmd = await p4.evaluate(() => [window.geoVR.voiceCommand('zoom in please'), window.geoVR.voiceCommand('take me to the Grand Canyon'), window.geoVR.voiceCommand('go there'), window.geoVR.voiceCommand('left'), window.geoVR.voiceCommand('ok back')]);
     ok(cmd[0][0] === 'zoomIn' && cmd[1][0] === 'site' && /canyon/.test(cmd[1][1]) && cmd[2][0] === 'go' && cmd[3] === null && cmd[4] === null, 'spoken words are understood (' + JSON.stringify(cmd) + ')');
-    await p4.evaluate(() => window.geoVR.voiceHeard('go there')); await until(() => window.geoVR.last().mode === 'standing at full size');
+    // (0.7.2) the wake word: talk without it does nothing; "Geo" alone shows the Listening sign and takes the next command
+    const z0 = (await p4.evaluate(() => window.geoVR.last())).tableView.zoom;
+    await p4.evaluate(() => window.geoVR.voiceHeard('zoom in')); await p4.waitForTimeout(600); s = await p4.evaluate(() => window.geoVR.last());
+    const ignored = s.tableView.zoom === z0;
+    const wk = await p4.evaluate(() => [window.geoVR.wakeIn('Geo, zoom in'), window.geoVR.wakeIn('Gio show table'), window.geoVR.wakeIn('I said zoom in'), window.geoVR.wakeIn('geography lesson')]);
+    await p4.evaluate(() => window.geoVR.voiceHeard('Geo')); await until(() => window.geoVR.last().listening); const cue = (await p4.evaluate(() => window.geoVR.last())).listening;
+    await p4.evaluate(() => window.geoVR.voiceHeard('zoom in')); await p4.waitForFunction((z) => window.geoVR.last().tableView.zoom > z + 0.01, z0, { timeout: 10000 }).catch(() => {}); s = await p4.evaluate(() => window.geoVR.last());
+    ok(ignored && cue && s.tableView.zoom > z0 + 0.01 && !s.listening && wk[0].after === 'zoom in' && wk[1].after === 'show table' && wk[2] === null && wk[3] === null, 'voice runs only after the wake word "Geo", with the Listening sign in the viewer (' + JSON.stringify({ ignored, cue, zoom: s.tableView.zoom, wk }) + ')');
+    await p4.evaluate(() => window.geoVR.voiceHeard('Geo, go there')); await until(() => window.geoVR.last().mode === 'standing at full size');
     s = await p4.evaluate(() => window.geoVR.last());
     ok(s.mode === 'standing at full size' && s.pickedBy.voice === 1, 'saying "go" stands you where the ring is');
     const at = s.spot; await p4.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 1 } })); await p4.waitForTimeout(700); await p4.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 0 } })); await p4.waitForTimeout(1100);

@@ -132,3 +132,11 @@ Decided along the way:
   with it the depth is the chip's 24-bit kind, since a 32-bit depth picture with 4 samples drew nothing in a desktop
   browser. Plain keeps the 32-bit one. Measured by: pictures a second, late share and worst gap with each look, and
   whether far ground ever shows through near ground with smoothing on (the reason for the 32-bit depth in step 1).
+- 0.7.2, a wake word for the voice (the owner asked, 7 Dec 2026): commands run only after "Geo" (changed in Settings,
+  blank for none), in the same breath ("Geo, zoom in") or within 6 seconds, while a blue "Listening" sign shows a little
+  below the ring. The phone's own speech recogniser still does the hearing, now with words as they come so the sign
+  shows early; the wake word is matched in what it writes (with the spellings "Gio", "Jio", "G O" for Geo). A keyword
+  spotter on the phone (a small wasm model) would keep sound off Apple's servers, but the ready-made ones need a
+  developer account key or an unproven Safari port, so it waits; native iPhone speech waits for the app builds.
+  Measured by: how often "Geo" is heard when said (the report's "heard N times" against the times said), commands
+  run by talk that did not start with Geo (should be none), and pictures a second and worst gap with Voice on.

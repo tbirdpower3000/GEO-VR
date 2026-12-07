@@ -48,6 +48,12 @@ with a made-up controller; not yet on a phone.
 **Version 0.6.1** turns on VR Portal's head prediction (its Rust part, already shipped here for the hand): each picture
 is drawn for where your head will be 25 ms on, when it reaches the screen. Add `?nopredict=1` to compare without it.
 
+**Version 0.7.2** adds a wake word for the voice: commands run only after you say **Geo** ("Geo, zoom in", or "Geo",
+then the command while a blue Listening sign shows in the viewer), so talk near you no longer moves the map. Change the
+word, or clear it to turn it off, in Settings under Pick and move. The phone's own speech recogniser does the hearing;
+in Safari, what it hears may be sent to Apple to turn it into words. Checked in a desktop browser with typed-in words;
+not yet on a phone.
+
 **Version 0.7.1** adds looks, chosen at your feet (the "Look" panel: each pick, the next; not in a LiDAR scan, which keeps its dark room) or with the L key: **Clear day**
 (the first look: a daylight sky, blue haze that thickens with distance, smoothed edges, a fine grain on the ground near
 you), **Dusk** (VR Portal's Sky colours round the table and over the land, with sharp stars, the land in cool moonlight),
