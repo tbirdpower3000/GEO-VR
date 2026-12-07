@@ -226,6 +226,8 @@ function drawStart() {
     if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
     if (m.handSeen) handSeenAt = performance.now();
     if (m.feel) rumble(m.feel); /* (0.8.4: a pick made with the controller, felt in it) */
+    if (m.guideAt != null) guideAt = m.guideAt;
+    if (m.guide) { guideLine = m.guide; if (m.guideDone) { try { localStorage.setItem('geoGuide', 'done'); } catch (e) {} } } /* (the guided first 30 s, src/guide.js: shown once) */
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
@@ -270,7 +272,7 @@ async function start() {
   worker.postMessage({ go: true, size: fit() }); worker.postMessage({ ctl: ctlOut() }); if (GROUND_ANY) worker.postMessage({ groundAny: true });
   clearInterval(quakeIv); quakeIv = setInterval(quakesAsk, 10 * 60 * 1000); quakesAsk();
   if (viewName) { const n = viewName; viewName = null; scanName = n; readScan(n).then((glb) => scanW.postMessage({ model: { glb, name: n } }, [glb.buffer])).catch((e) => worker.postMessage({ scanErr: 'could not read ' + n + ': ' + e.message })); }
-  if (CTL.voice) voiceStart(); if (CTL.pad) padStart(); if (!useHands()) { padCards++; worker.postMessage({ padCard: 'show' }); } tickStart(); streamPut('run', { on: true, site: $('site').value, mono: MONO, arkit: arMode }); $('stick').hidden = !(MONO && CTL.touch);
+  if (CTL.voice) voiceStart(); if (CTL.pad) padStart(); if (!useHands()) { if (guideWanted()) { guideLine = 'Guide: started'; worker.postMessage({ guide: 'start' }); } else { padCards++; worker.postMessage({ padCard: 'show' }); } } tickStart(); streamPut('run', { on: true, site: $('site').value, mono: MONO, arkit: arMode }); $('stick').hidden = !(MONO && CTL.touch);
   if (video) worker.postMessage({ cam: { w: video.videoWidth, h: video.videoHeight } }); /* (the hand is drawn where the camera sees it: its picture's shape) */
   // the hand thread talks to the view through a channel of its own
   if (handW) { const ch = new MessageChannel(); handW.postMessage({ port: ch.port1 }, [ch.port1]); worker.postMessage({ handPort: ch.port2 }, [ch.port2]); }
@@ -341,6 +343,10 @@ $('view').addEventListener('pointercancel', touchEnd);
 // shows by itself for 12 s at Start with the controller chosen. Picks are felt where the browser can rumble the
 // controller (Chrome can; where it cannot, nothing happens): a short tap for a panel, a firmer one when it moves you, a
 // faint one when nothing was under the ring.
+// (the guided first 30 s) the first run with the controller teaches it by doing, in place of the button card; ?guide=1
+// asks for it again, and so does "How it works" on the start page (it forgets geoGuide)
+let guideLine = 'Guide: not shown', guideAt = -1;
+const guideWanted = () => { if (Q.get('guide') === '1') return true; if (Q.get('guide') === '0' || Q.get('auto') === '1') return false; try { return localStorage.getItem('geoGuide') !== 'done'; } catch (e) { return false; } };
 let padOn = false, padRaf = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0, padRumbles = 0, padCan = null, padCards = 0, padBtn = {};
 // (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
 const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 8: 'View', 9: 'Menu', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
@@ -488,6 +494,7 @@ function reportText() {
     'Look: ' + LOOK + (LOOK === 'plain' ? ', no smoothing of edges' : ', edges smoothed (4 samples a pixel)'),
     'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') + (CTL.wake ? ' (wake word "' + CTL.wake + '", heard ' + wakes + ' times)' : ' (no wake word)') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + padSeen.replace(/\(.*?\)/g, '').replace(/\s*Extended Gamepad.*$/i, '').trim().slice(0, 40) + ', ' + padPresses + ' presses' + (padPresses ? ': ' + Object.entries(padBtn).map(([k, n]) => k + ' ' + n).join(', ') : '') + ')' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => ({ tap: 'touch (the viewer\'s button)', key: 'Space key', pad: 'controller A' }[k] || k) + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
     'Control with: ' + (useHands() ? 'hands (the hand finder on)' : 'the controller (the hand finder off); ' + (padSeen ? padPresses + ' presses, ' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' : 'this browser cannot rumble the controller')),
+    guideLine,
     'Hand moves: ' + (!useHands() ? 'off (the controller is chosen)' : CTL.hand ? 'on; ' + (stats.handMoves ? stats.handMoves.taps + ' pinches picked, ' + stats.handMoves.drags + ' drags (turned ' + stats.handMoves.turned + ' degrees, zoomed ' + stats.handMoves.zoomed.toFixed(1) + 'x), ' + stats.handMoves.palms + ' open-hand backs, ' + stats.handMoves.saves + ' pinches kept through a lost hand' : 'none yet') : 'off (a pinch picks as the fingers close)'),
     'Compass: ' + (stats.compass && stats.compass.from === 'ARKit' ? 'north from ARKit, set from the compass as tracking began; how far off is not known (indoors it can be well off)' : stats.compass ? 'north lined up (' + compass.n + ' readings, ' + Math.round(stats.compass.acc) + ' degrees off at worst, as the phone says; ' + (magDecl == null ? 'not corrected for magnetic north: no GPS position' : 'magnetic north corrected by ' + Math.round(magDecl) + ' degrees') + ')' : 'not used (' + (compass.n ? 'no readings in the view' : 'the phone gave no compass heading') + ')'),
     'GPS: ' + (stats.gps ? gpsFixes + ' fixes, ' + Math.round(stats.gps.acc) + ' m across' + (stats.gps.alt != null ? '; height ' + Math.round(stats.gps.alt) + ' m, to ' + Math.round(stats.gps.altAcc || 0) + ' m' + (stats.gps.above != null ? ', ' + Math.round(stats.gps.above) + ' m above the ground the map shows' : '') : '; no height') + (stats.gps.where ? (stats.gps.following ? '; following you' : '; at Where you are, not following') : '') : 'no position' + (gpsErr ? ' (' + gpsErr + ')' : '')),
@@ -512,6 +519,6 @@ $('stop').onclick = stop;
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('txt').value); $('copy').textContent = 'Copied'; } catch (e) { $('txt').select(); document.execCommand('copy'); $('copy').textContent = 'Copied'; } setTimeout(() => { $('copy').textContent = 'Copy report'; }, 1500); };
 if (AUTO) { const iv = setInterval(() => { if (Object.keys(SITES).length) { clearInterval(iv); start(); } }, 50); }
 // for the checks: the page's state
-window.geoVR = { version: VERSION, hand: (m) => handW && handW.postMessage(m), handSent: () => handSent, setLook, ar, stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, wakeIn, CTL, noPos, LAYERS, quakes: () => quakeLast, fix: () => lastGeo, offline: () => swNow().then(() => swCount),
+window.geoVR = { version: VERSION, guide: () => guideLine, guideAt: () => guideAt, hand: (m) => handW && handW.postMessage(m), handSent: () => handSent, setLook, ar, stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, wakeIn, CTL, noPos, LAYERS, quakes: () => quakeLast, fix: () => lastGeo, offline: () => swNow().then(() => swCount),
   findMe: () => new Promise((ok) => { if (lastGeo) return ok(lastGeo); if (!navigator.geolocation) return ok(null); navigator.geolocation.getCurrentPosition((p) => { gotGeo(p); ok(lastGeo); }, () => ok(null), { enableHighAccuracy: true, timeout: 20000 }); }) };
 
