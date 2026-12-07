@@ -29,6 +29,9 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(amber.length === 0, 'C1 no amber or yellow colour in the interface or the 3D picture', 'found: ' + amber.join(', '));
   const named = UI.filter((f) => fs.existsSync(path.join(ROOT, f)) && /--amber|--yellow|--gold/i.test(read(f)));
   ok(named.length === 0, 'C1 no colour is named amber, yellow or gold', 'in: ' + named.join(', '));
+  // (7 Dec 20:42 UTC) he chose sandstone on warm surfaces over glacier blue: the action colour stays sandstone
+  const acc = (/--accent:\s*(#[0-9a-f]{6})/i.exec(read('index.html')) || [])[1] || 'none';
+  ok(acc.toLowerCase() === '#c9854a', 'C1 the accent is sandstone (#c9854a)', 'index.html has --accent ' + acc);
 }
 
 // ---- C2 (7 Dec 2026): controller presses are never counted as spoken commands. The real check runs in the quick

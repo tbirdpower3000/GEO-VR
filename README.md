@@ -103,6 +103,10 @@ then the command while a blue Listening sign shows in the viewer), so talk near 
 word, or clear it to turn it off, in Settings under Pick and move. The phone's own speech recogniser does the hearing;
 in Safari, what it hears may be sent to Apple to turn it into words. Checked in a desktop browser with typed-in words;
 not yet on a phone.
+**Version 0.8.21** makes the 1 m USGS lidar map work for detail: the service sends it in a packed form (LZW) the page
+could not read before. As the map is a large download, standard detail is shown within about 1.5 s of the pinch, and
+the lidar map sharpens it when it arrives. This is downloaded map data, not the phone's own LiDAR. Checked in a desktop
+browser with test files; not yet on a phone.
 **Version 0.9.0** makes the full-size view worth standing in. Aerial photos (USGS, US only) are on by default; switch
 them off under Map layers. When you stand somewhere, sharper ground is built round you by itself, and again as you walk
 off it. A compass band runs round you just above the horizon, the peaks in sight are named with their height and
