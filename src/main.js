@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.6.0';
+const VERSION = '0.6.2';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -37,7 +37,7 @@ const fromEuler = (x, y, z) => { const c1 = Math.cos(x / 2), c2 = Math.cos(y / 2
 const mul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
 const screenAngle = () => ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * D;
 let yaw0 = null;
-function recenter() { yaw0 = null; }
+function recenter() { yaw0 = null; if (worker) worker.postMessage({ headReset: true }); }
 // With rotation lock on, the page stays upright when the phone goes sideways into the viewer; the sensors show which
 // way it was turned, and the whole view is drawn a quarter turn round to match (as in VR Portal).
 const TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0; let rot = 0;
@@ -58,11 +58,11 @@ let handW = null, handBusy = false; const handStats = { ready: false, delegate: 
 function handStart() {
   handW = new Worker('src/hand-worker.js');
   handW.onmessage = (e) => { const m = e.data;
-    if (m.ready) { handStats.ready = true; handStats.delegate = m.delegate; $('handNote').textContent = 'Hand finder ready.'; }
-    if (m.error) { handStats.delegate = 'not running: ' + m.error; $('handNote').textContent = 'No hand finder (' + m.error + '). The viewer\'s button still picks.'; }
+    if (m.ready) { handStats.ready = true; handStats.delegate = m.delegate; $('handNote').textContent = 'Hand pinch ready'; }
+    if (m.error) { handStats.delegate = 'not running: ' + m.error; $('handNote').textContent = 'Hand pinch off: use the viewer button'; }
     if (m.done) handBusy = false;
     if (m.stats && running) { handStats.looks += m.stats.looks; handStats.found += m.stats.found; if (m.stats.looks) handStats.ms.push(m.stats.ms); handStats.pinches += m.stats.pinches; handStats.rust = m.stats.rust; } };
-  handW.onerror = (e) => { handStats.delegate = 'not running: ' + (e.message || 'it stopped'); $('handNote').textContent = 'No hand finder. The viewer\'s button still picks.'; };
+  handW.onerror = (e) => { handStats.delegate = 'not running: ' + (e.message || 'it stopped'); $('handNote').textContent = 'Hand pinch off: use the viewer button'; };
   handW.postMessage({ start: { fake: FAKE_HAND } });
 }
 handStart();
@@ -93,12 +93,12 @@ function drawStart() {
   worker = new Worker(new URL('./draw-worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
-    if (m.stats) { const s = m.stats; lastStats = s; stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps;
-      $('live').textContent = noPos(s.pictures + ' pictures a second · ' + s.mode + ' · ' + (s.site || '') + (s.hand ? ' · hand seen' : '')); }
+    if (m.stats) { const s = m.stats; lastStats = s; stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
+      $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
-  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO }, [off]); worker.postMessage({ ctl: { ...CTL } });
+  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO }, [off]); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: { ...CTL } });
 }
 
 async function start() {
@@ -106,16 +106,18 @@ async function start() {
   if (!('transferControlToOffscreen' in HTMLCanvasElement.prototype)) { $('msg').textContent = 'This browser cannot draw in a background thread (no OffscreenCanvas). Use Safari on iOS 17 or later, or a current Chrome.'; return; }
   if (!Object.keys(SITES).length) { $('msg').textContent = 'The list of places has not loaded yet.'; return; }
   try {
-    if (!AUTO && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') throw new Error('The motion sensor was not allowed.'); }
+    if (!AUTO && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') throw new Error('The view follows your head with the motion sensor. Press Start again and choose Allow. If the question does not come up, close GEO-VR (or the Safari tab) and open it again.'); }
     if (!FAKE_HAND && navigator.mediaDevices && handW && !/^not running/.test(handStats.delegate)) {
       try { video = document.createElement('video'); video.playsInline = true; video.muted = true;
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-        video.srcObject = stream; await video.play(); } catch (e) { video = null; $('handNote').textContent = 'No camera (' + ((e && e.message) || e) + '): the viewer\'s button still picks.'; } }
+        video.srcObject = stream; await video.play(); } catch (e) { video = null; $('handNote').textContent = 'No camera: use the viewer button'; handStats.delegate = 'no camera: ' + ((e && e.message) || e); } }
     // (step 2) the GPS: asked for here, on the start page, so its question never comes up inside the viewer
     if (navigator.geolocation && !gpsWatch) { gpsDenied = false; const first = new Promise((res) => { gpsWatch = navigator.geolocation.watchPosition((p) => { gotGeo(p); res(true); }, (er) => { gpsErr = er.message || 'refused'; gpsDenied = er.code === 1; if (gpsDenied) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } res(false); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }); });
       if ($('site').value === 'here') { $('msg').textContent = 'Finding where you are...'; const okGeo = await Promise.race([first, new Promise((r) => setTimeout(() => r(false), 12000))]); $('msg').textContent = '';
-        if (!okGeo) throw new Error(gpsDenied
-          ? 'Location is not allowed for this page. To allow it: in Safari, tap the page menu (aA or the icon beside the address), then Website Settings, then Location, and choose Allow. If that is already set, open the iPhone\'s Settings, then Privacy & Security, then Location Services, then Safari Websites, and choose While Using the App. Then press Start again.'
+        if (!okGeo) throw new Error(gpsDenied && inAppUI
+          ? 'Open the iPhone\'s Settings, tap GEO-VR, then Location, and choose While Using the App. Then press Start again.'
+          : gpsDenied
+          ? '1. In Safari, tap aA beside the address, then Website Settings.\n2. Set Location to Allow, then press Start again.\nIf it is already set: the iPhone\'s Settings, Privacy & Security, Location Services, Safari Websites, While Using the App.'
           : 'The GPS gave no position yet' + (gpsErr ? ' (' + gpsErr + ')' : '') + '. Try outdoors with a clear view of the sky, or choose a place instead.'); } }
   } catch (e) { $('msg').textContent = (e && e.message) || String(e); return; }
   for (const k of Object.keys(stats)) delete stats[k]; Object.assign(stats, { seconds: 0, pictures: 0, late: 0, worst: 0, drawMs: [] });
@@ -236,6 +238,7 @@ function voiceHeard(text) { heard = text.trim(); const c = voiceCommand(heard); 
 
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing
 import { appLabel, baroStart, baroStop, baroLine } from './barometer.js';
+import { inApp as inAppUI } from './barometer.js'; /* (the start page's words differ in the app: its own Settings entry) */
 import { declination } from './wmm.js';
 function stop() {
   running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn);
@@ -255,7 +258,7 @@ function reportText() {
     'Pictures a second: ' + (stats.pictures / secs).toFixed(1) + '; late (more than 25 ms after the one before): ' + Math.round((100 * stats.late) / Math.max(1, stats.pictures)) + '%; worst gap after the first 2 s: ' + Math.round(stats.worst) + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value)',
     'Worst gaps: ' + (stats.gaps && stats.gaps.length ? stats.gaps.map((g) => g.ms + ' ms at ' + g.at + ' s, while ' + g.why + (g.page == null ? '' : g.page ? ', the page stopped too (the phone)' : ', the page kept going (the view)')).join('; ') : 'none over 100 ms'),
     'Lens: ' + (L && L.fov ? 'fitted to the 2015 Cardboard, picture size ' + L.size + '%; each eye ' + L.ew + 'x' + L.eh + ' pixels, seeing ' + Math.round(L.fov.outer + L.fov.inner) + ' degrees across and ' + Math.round(L.fov.up + L.fov.down) + ' up and down' : 'not fitted (switched off)'),
-    'Head: ' + (AUTO ? 'the checks\' made-up head' : sensor ? 'the motion sensor' : 'dragged on the screen'),
+    'Head: ' + (AUTO ? 'the checks\' made-up head' : sensor ? 'the motion sensor' : 'dragged on the screen') + '; ' + (!stats.predict ? 'not guessed ahead' : !stats.predict.on ? 'not guessed ahead (switched off)' : !stats.predict.loaded ? 'not guessed ahead (the Rust part did not load)' : 'guessed ' + stats.predict.lead + ' ms ahead by the Rust part in ' + Math.round(100 * stats.predict.share) + '% of pictures' + (stats.turnMax ? ', turning at up to ' + stats.turnMax + ' degrees a second' : '')),
     'Place: ' + (stats.site || '?') + '; terrain built in ' + Math.round(stats.buildMs || 0) + ' ms; ended ' + (stats.mode || '?'),
     'Picks: ' + (stats.picks || 0) + ', of which ' + (stats.moves || 0) + ' moved you and ' + (stats.missed || 0) + ' found nothing under the ring',
     'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + padSeen.replace(/\(.*?\)/g, '').trim().slice(0, 40) + ', ' + padPresses + ' presses)' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => k + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
