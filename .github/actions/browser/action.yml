@@ -1,0 +1,29 @@
+name: Browser for the checks
+description: Node, Playwright's Chromium and a copy of three.js, with the downloads kept between runs.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    # three.js r178 (pinned, as the pages use it) is served from disk, so the checks do not wait on jsDelivr
+    - name: Install Playwright and three.js
+      shell: bash
+      run: |
+        npm install --no-save --no-audit --no-fund playwright@1 three@0.178.0
+        echo "THREE_DIR=$PWD/node_modules/three" >> "$GITHUB_ENV"
+        echo "PW_VERSION=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_ENV"
+    - name: Keep Chromium between runs
+      id: pw-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ env.PW_VERSION }}
+    - name: Install Chromium
+      if: steps.pw-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: npx playwright install --with-deps chromium
+    - name: Install Chromium's system libraries
+      if: steps.pw-cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: npx playwright install-deps chromium
