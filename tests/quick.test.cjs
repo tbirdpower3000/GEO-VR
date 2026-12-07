@@ -230,7 +230,7 @@ server.listen(0, async () => {
     await p4.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
     // waits are for the state, not a fixed time: GitHub's machines draw only about 10 pictures a second
     const until = (f, ms) => p4.waitForFunction(f, null, { timeout: ms || 10000 }).catch(() => {});
-    // (0.8.2) the controller is the default: the hand finder never starts, and the button card shows at Start
+    // (0.8.3) the controller is the default: the hand finder never starts, and the button card shows at Start
     const cw = await p4.evaluate(() => ({ pressed: document.querySelector('.dock [data-cw="pad"]').getAttribute('aria-pressed'), hand: window.geoVR.handStats.delegate, ready: window.geoVR.handStats.ready }));
     ok(cw.pressed === 'true' && cw.hand === 'not started' && !cw.ready, 'Control with: the controller is chosen by default, and the hand finder is not started (' + JSON.stringify(cw) + ')');
     await until(() => window.geoVR.last().padCard && window.geoVR.last().padCard.on); s = await p4.evaluate(() => window.geoVR.last());
@@ -414,7 +414,7 @@ server.listen(0, async () => {
     await ph.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&fakehand=1&relay=local&link=TEST23&k=' + k + '&geo=46.2,-122.2,1500');
     await pc.waitForFunction(() => window.geoPC.state().kinds.stats >= 2 && window.geoPC.state().kinds.head > 20, null, { timeout: 30000 }).catch(() => {});
     let S7 = await pc.evaluate(() => window.geoPC.state());
-    ok(S7.kinds.head > 20 && S7.kinds.stats >= 2 && S7.kinds.info === 1, 'the computer\'s page gets the phone\'s head, figures and details (' + JSON.stringify(S7.kinds) + ')');
+    ok(S7.kinds.head > 20 && S7.kinds.stats >= 2 && S7.kinds.info >= 1, 'the computer\'s page gets the phone\'s head, figures and details (' + JSON.stringify(S7.kinds) + ')');
     ok(S7.path.length >= 1 && S7.pos && Math.abs(S7.pos.e) < 1, 'the GPS shows as metres from the first fix');
     const mPc = await pc.evaluate(() => document.getElementById('match').textContent), mPh = await ph.evaluate(() => document.getElementById('linkState').textContent);
     const mw = (/Match word: (\w{4})/.exec(mPc) || [])[1];

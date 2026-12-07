@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.8.2';
+const VERSION = '0.8.3';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -23,7 +23,7 @@ const MONO = Q.get('mono') === '1';
 const LOOKS = ['plain', 'clear', 'dusk', 'survey']; let LOOK = (() => { let v = Q.get('look'); if (!LOOKS.includes(v)) try { v = localStorage.getItem('geoLook'); } catch (e) {} return LOOKS.includes(v) ? v : 'clear'; })();
 function setLook(v) { if (!LOOKS.includes(v)) return; LOOK = v; try { localStorage.setItem('geoLook', v); } catch (e) {} if (worker) worker.postMessage({ look: v }); }
 const CTL = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoControls') || '{}') || {}; } catch (e) {} return { rest: v.rest !== false, restGround: !!v.restGround, tilt: !!v.tilt, voice: !!v.voice, wake: typeof v.wake === 'string' ? v.wake.slice(0, 30) : 'Geo', touch: v.touch !== false, pad: v.pad !== false, hand: v.hand !== false }; })();
-// (0.8.2) Control with: the game controller (the default) or your hands. With the controller the hand finder never
+// (0.8.3) Control with: the game controller (the default) or your hands. With the controller the hand finder never
 // starts: no camera, no hand thread, no hand from ARKit, so the graphics chip and the battery do less. The made-up hand
 // of the checks (?fakehand=1) means hands for that visit.
 let controlWith = (() => { if (FAKE_HAND) return 'hands'; try { return localStorage.getItem('geoControlWith') === 'hands' ? 'hands' : 'pad'; } catch (e) { return 'pad'; } })();
@@ -216,7 +216,7 @@ function drawStart() {
     if (m.saveLook) { LOOK = m.saveLook; try { localStorage.setItem('geoLook', m.saveLook); } catch (e) {} }
     if (m.quakeLook) window.__quakeLook = m.quakeLook;
     if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
-    if (m.feel) rumble(m.feel); /* (0.8.2: a pick made with the controller, felt in it) */
+    if (m.feel) rumble(m.feel); /* (0.8.3: a pick made with the controller, felt in it) */
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
@@ -328,7 +328,7 @@ $('view').addEventListener('pointercancel', touchEnd);
 // stick turns the table model, or looks round where there is no motion sensor; A picks (the same as a pinch); B goes
 // back to the table; X builds detail where the ring is; Y goes to Where I am; the triggers zoom; the D-pad's up and
 // down step through the places and its left and right turn the model; Menu stops and shows the start page.
-// (0.8.2) The View button (the small one left of the Xbox button) shows or hides a card of what each button does; it
+// (0.8.3) The View button (the small one left of the Xbox button) shows or hides a card of what each button does; it
 // shows by itself for 12 s at Start with the controller chosen. Picks are felt where the browser can rumble the
 // controller (Chrome can; where it cannot, nothing happens): a short tap for a panel, a firmer one when it moves you, a
 // faint one when nothing was under the ring.

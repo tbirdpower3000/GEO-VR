@@ -104,7 +104,7 @@ word, or clear it to turn it off, in Settings under Pick and move. The phone's o
 in Safari, what it hears may be sent to Apple to turn it into words. Checked in a desktop browser with typed-in words;
 not yet on a phone.
 
-**Version 0.8.2** makes the game controller the main control. The start page and Settings have a **Control with**
+**Version 0.8.3** makes the game controller the main control. The start page and Settings have a **Control with**
 choice: **Controller** (the default) or **Hands**. With the controller, the hand finder and the camera stay off, which
 saves the phone's graphics chip and battery. A card in the viewer shows what each button does for 12 seconds at Start,
 and the controller's View button shows or hides it: A picks, B goes back to the table, the left stick walks (or slides

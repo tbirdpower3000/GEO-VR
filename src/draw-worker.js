@@ -443,7 +443,7 @@ function listenCue(on, ms) { if (!on) { listenUntil = 0; return; } makeListen();
   listenMesh.position.set(cam.position.x - Math.sin(hy) * Math.cos(hp) * 1.3, cam.position.y + Math.sin(hp) * 1.3, cam.position.z - Math.cos(hy) * Math.cos(hp) * 1.3); listenMesh.rotation.set(hp, hy, 0, 'YXZ');
   listenUntil = performance.now() + (ms || 6000); }
 let hintMesh = null, hintUntil = 0;
-// (0.8.2) with the controller chosen, the words say its buttons, not a pinch
+// (0.8.3) with the controller chosen, the words say its buttons, not a pinch
 const padWords = (t) => (ctl.with !== 'pad' ? t : String(t).replace('Pinch and move to turn or zoom it.', 'The right stick turns it; the triggers zoom.').replace(/\bpinch\b/g, 'press A').replace(/\bPinch\b/g, 'Press A'));
 function hint(title, line) { line = padWords(line); if (hintMesh) { scene.remove(hintMesh); hintMesh.material.map.dispose(); hintMesh.material.dispose(); hintMesh.geometry.dispose(); }
   hintMesh = textPanel([title, line], 0.7, 0.16, { big: 44, small: 32, bg: 'rgba(13,19,22,0.86)', wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-25, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 8)) * D;
@@ -457,7 +457,7 @@ function showWeather(b) { if (wxMesh) { scene.remove(wxMesh); wxMesh.material.ma
   wxMesh = textPanel([b.title, b.line], 0.7, 0.16, { big: 44, small: 32, bg: 'weather', alert: !!b.alert, wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-16, Math.min(19, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 17)) * D;
   wxMesh.position.set(-Math.sin(hy) * Math.cos(hp) * 1.4, Math.sin(hp) * 1.4, -Math.cos(hy) * Math.cos(hp) * 1.4); wxMesh.rotation.set(hp, hy, 0, 'YXZ'); scene.add(wxMesh); /* (where you look, above the hint line) */ wxUntil = performance.now() + (b.alert ? 15000 : 8000); wxShown++; self.postMessage({ wxShown }); note('showing the weather'); }
 
-// (0.8.2) the controller card: what each button does, drawn as the buttons look (A green, B red, X blue, Y yellow), in
+// (0.8.3) the controller card: what each button does, drawn as the buttons look (A green, B red, X blue, Y yellow), in
 // the same glass as the panels. It shows 12 s at Start with the controller chosen, and the View button shows or hides
 // it. It sits a little below where you look, 1.3 m off, and glides after you when you turn more than 25 degrees from it.
 let padMesh = null, padUntil = 0, padWant = null, padShown = 0, padYaw = 0, padPitch = 0, padGlide = false;
@@ -521,7 +521,7 @@ async function rockAt(x, z, quiet) {
 const pickedBy = { tap: 0, pinch: 0, rest: 0, voice: 0, pad: 0 };
 function pick(by) {
   if (!ready || fadeAct) return; picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
-  const feel = (k) => { if (by === 'pad') self.postMessage({ feel: k }); }; /* (0.8.2: felt in the controller, where it can rumble) */
+  const feel = (k) => { if (by === 'pad') self.postMessage({ feel: k }); }; /* (0.8.3: felt in the controller, where it can rumble) */
   if (aimedPanel) { feel('panel'); const ap = aimedPanel; ap.userData.draw('picked'); ap.userData.lit = 'picked'; ap.userData.pickedUntil = performance.now() + 160; ap.userData.act(); return; } /* (a blue flash as it is picked) */
   if (aimedQuake && mode !== 'scan' && mode !== 'model') { showQuake(aimedQuake); return; } /* (a pick on an earthquake says what it was; it does not move you) */
   if (mode === 'scan') { scanEnd(); return; }
@@ -874,7 +874,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.head) { head.fromArray(m.head); if (core && m.t) core.head_push(m.t, m.head[0], m.head[1], m.head[2], m.head[3]); }
     if (m.tap) pick(m.by || 'tap');
     if (m.ctl) Object.assign(ctl, m.ctl);
-    if (m.padCard) padWant = m.padCard; /* (0.8.2) */
+    if (m.padCard) padWant = m.padCard; /* (0.8.3) */
     if (m.layers) { quakesOn = m.layers.quakes !== false; if (quakeGroup) quakeGroup.visible = quakesOn; if (!quakesOn) aimedQuake = null; }
     if (m.quakes) quakesSet(m.quakes);
     if (m.quakeLook != null) { const q = quakes[m.quakeLook]; if (q) { world.updateMatrixWorld(true); qv.set(q.x, m.quakeAt === 'focus' ? q.fy : q.gy, q.z).applyMatrix4(world.matrixWorld).sub(rayO.setFromMatrixPosition(cam.matrixWorld)); const l = qv.length();

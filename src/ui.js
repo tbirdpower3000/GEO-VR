@@ -179,3 +179,9 @@ new MutationObserver(() => { if ($('panel').hidden) startReady(); }).observe($('
 
 // ---------- the speed figures in the viewer: off unless asked for ----------
 $('showSpeed').checked = store.get('geoSpeed') === '1'; $('showSpeed').addEventListener('change', () => store.set('geoSpeed', $('showSpeed').checked ? '1' : '0'));
+
+// ---------- the picture's look (Clear day unless another was chosen): src/main.js keeps it, as geoLook ----------
+function lookMark() { const v = store.get('geoLook') || 'clear'; for (const b of $('lookBox').children) b.setAttribute('aria-pressed', b.dataset.look === v ? 'true' : 'false'); }
+for (const b of $('lookBox').children) b.onclick = () => { if (window.geoVR && window.geoVR.setLook) window.geoVR.setLook(b.dataset.look); else store.set('geoLook', b.dataset.look); lookMark(); };
+lookMark();
+$('openSettings').addEventListener('click', lookMark); /* (the look may have changed in the viewer, or by the L key) */
