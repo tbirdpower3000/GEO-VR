@@ -41,7 +41,7 @@ function headNow() { predictFrames++;
   else predicted.copy(head); return predicted; }
 // what the view last started doing, so a late picture can be put down to it in the report
 let lastEvent = { what: '', t: -1e9 }; const note = (what) => { lastEvent = { what, t: performance.now() }; };
-// (0.9.4) the view's own work between two pictures, timed, so a gap says how much of it was the view's thread (a message
+// (0.9.6) the view's own work between two pictures, timed, so a gap says how much of it was the view's thread (a message
 // handled, a picture made, a place or a patch put in) and how much was waiting on the graphics chip or on iOS: Brian's 0.9.2
 // report had gaps of 302, 166 and 140 ms that "the page kept going" through, and nothing said where they went
 const blk = { sum: 0, top: 0, what: '' }; const busy = (what, ms) => { blk.sum += ms; if (ms > blk.top) { blk.top = ms; blk.what = what; } };
@@ -979,7 +979,7 @@ function lensFit(w, h) {
   const below = Math.min(hmm * 0.7, Math.max(hmm * 0.3, VIEWER.baseline - BEZEL_MM));
   const outer = see((wmm - VIEWER.lensSep) / 2), inner = see(VIEWER.lensSep / 2), down = see(below), up = see(hmm - below);
   lens.fov = { outer: Math.atan(outer) / D, inner: Math.atan(inner) / D, up: Math.atan(up) / D, down: Math.atan(down) / D };
-  const perTan = d * mm * pr, k = Math.min(1, EYE_CAP / ((outer + inner) * perTan), EYE_CAP / ((up + down) * perTan)) * eyesNow(); /* (0.8.7: eyes.scale, below; 0.9.4: and the heat's cap) */
+  const perTan = d * mm * pr, k = Math.min(1, EYE_CAP / ((outer + inner) * perTan), EYE_CAP / ((up + down) * perTan)) * eyesNow(); /* (0.8.7: eyes.scale, below; 0.9.6: and the heat's cap) */
   const ew = Math.max(64, Math.round((outer + inner) * perTan * k)), eh = Math.max(64, Math.round((up + down) * perTan * k)); lens.ew = ew; lens.eh = eh;
   const n = cam.near, f = cam.far;
   lens.eyes.forEach((e) => { const lft = e.side < 0 ? outer : inner, rgt = e.side < 0 ? inner : outer;
@@ -1003,7 +1003,7 @@ function eyesPace(pics, lateN, now) {
   if (!lens.on || mono || eyes.fixed || pics < 15) { eyes.strained = 0; return; }
   if (eyes.scale < 1) eyes.eased++;
   const quiet = now - lastEvent.t > 1500; /* (a build, a move or a page away just now explains late pictures by itself) */
-  /* (0.9.4) a second with one late picture still counts as clean: at 1% late (Brian's 0.9.2 run, 404 s) not one second in
+  /* (0.9.6) a second with one late picture still counts as clean: at 1% late (Brian's 0.9.2 run, 404 s) not one second in
      twenty came with none late, so the eyes stayed small for 249 s after the strain had passed */
   eyes.strained = lateN / pics > 0.05 && quiet ? eyes.strained + 1 : 0; eyes.clean = lateN <= 1 ? eyes.clean + 1 : 0;
   if (eyes.strained >= 2 && eyes.scale > 0.7 && now - eyes.lastChange > 3000) {
@@ -1014,7 +1014,7 @@ function eyesPace(pics, lateN, now) {
     eyes.scale = eyes.scale < 0.8 ? 0.85 : 1; eyes.lastChange = eyes.lastUp = now; eyes.clean = 0; lens.key = '';
     note('giving the eyes\' pictures back their size'); }
 }
-// (0.9.4) the phone's heat, from the iPhone app (iOS's own thermal state, read once a second on the page): Brian's 0.9.2
+// (0.9.6) the phone's heat, from the iPhone app (iOS's own thermal state, read once a second on the page): Brian's 0.9.2
 // run went from nominal to fair to serious in under 5 minutes, with the battery down 10%. iOS slows a hot phone and in
 // the end dims it, so the load is cut before that, in steps, sharp things first (smooth before sharp):
 //   fair:      the look's smoothing of edges off (4 samples a pixel drawn and kept for each eye: about 4.5 times the
@@ -1152,7 +1152,7 @@ async function onMsg(e) { const m = e.data;
       if (ready) { if (!going) { going = true; last = 0; raf(draw); } } else wantGo = true; gaps = []; runT0 = performance.now();
       /* (0.9.5) each run's report counts its own eased seconds; a smaller size kept from the run before (a phone still hot) is said */
       eyes.eased = 0; eyes.steps = 0; eyes.low = eyes.from = eyes.scale; heatS.fill(0);
-      /* (0.9.4) and every count the report gives is this run's own: the view lives on between a Stop and the next Start, and
+      /* (0.9.6) and every count the report gives is this run's own: the view lives on between a Stop and the next Start, and
          Brian's 0.9.2 report added a run's picks, presses and guide steps to the run before (40 picks, "8 of 5 steps") */
       picks = moves = missed = voiceCmds = pulses = padShown = holds = holdMs = rockPicks = quakePicks = headJumps = predictUsed = predictFrames = missHinted = 0; /* (the detail patches' counts stay: the patches themselves stay with the place) */
       for (const o of [missWhy, pickedBy]) for (const k of Object.keys(o)) o[k] = 0; }
@@ -1180,7 +1180,7 @@ async function onMsg(e) { const m = e.data;
     if (m.lens) { Object.assign(lens, m.lens); if (mono) lens.on = false; lens.key = ''; }
     if (m.headReset && core) core.head_reset(); /* (straight ahead set afresh: the earlier readings forgotten) */
     if (m.predict != null) predictOn = !!m.predict;
-    if (m.heat) heatSet(m.heat); /* (0.9.4) */
+    if (m.heat) heatSet(m.heat); /* (0.9.6) */
     if (m.head) { head.fromArray(m.head);
       /* (0.9.5) a jump in the head's direction faster than a head turns (800 degrees a second: ARKit setting itself again, say)
          is not guessed ahead across: Brian's 0.9.2 report showed 1483, and a guess across a jump overshoots by 25 to 33 degrees

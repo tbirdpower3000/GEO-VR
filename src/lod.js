@@ -2,7 +2,7 @@
 // chunk is drawn with every point, every 2nd or every 4th, by how far it is from your eyes: a chunk is drawn coarser only
 // once its triangles would still be under about 1.4 degrees across (STEP_AT below), so ridgelines keep their shape. Where
 // a finer chunk meets a coarser one, the finer one's edge points are laid on the coarser edge's straight line, so there
-// is never a crack to see the sky through. On the table, and with ?lod=0, every chunk keeps every point (0.9.4: on the
+// is never a crack to see the sky through. On the table, and with ?lod=0, every chunk keeps every point (0.9.6: on the
 // table on a hot phone, minL 1: every 2nd point, but never in a chunk kept whole).
 // The heights used to pick and to stand on (hAt in src/draw-worker.js) are never touched: only what is drawn.
 //   const lod = makeGridLod(M, C);

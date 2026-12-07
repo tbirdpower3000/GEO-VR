@@ -73,7 +73,7 @@ export function makeStanding(THREE, { scene, world, hAt }) {
       peaks = keep; for (const p of peaks) { if (p.name) named++; p.mesh = null; p.seen = true; p.lastD = -1; } band.userData.credit(named > 0); },
     mapCredit(text) { band.userData.credit(undefined, text || ''); },
     // the ground's own high points: a point higher than everything within about 1.2 km round it, at least 120 m above the
-    // lowest point of that circle; the eight highest, labelled by height alone. (0.9.4) In gentler country the rise asked
+    // lowest point of that circle; the eight highest, labelled by height alone. (0.9.6) In gentler country the rise asked
     // for is a fifth of the place's whole range, down to 20 m: Where you are in Brian's 0.9.2 runs, near sea level with no
     // named peak on OpenStreetMap, labelled none at all, twice.
     summits(heights, M, size, base) { const out = [], R = Math.max(4, Math.round((1200 / size) * (M - 1)));

@@ -100,7 +100,7 @@ server.listen(0, async () => {
     await p.evaluate(() => window.geoVR.send({ eyesFeed: Array.from({ length: 20 }, () => [60, 0]) }));
     await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.eyes && l.eyes.scale === 1 && l.lens.ew === e0; }, ew0, { timeout: 10000 }).catch(() => {}); ey = await p.evaluate(() => window.geoVR.last());
     ok(ey.eyes.scale === 1 && ey.lens.ew === ew0, 'after 20 s with none late, the eyes get their size back (' + ey.lens.ew + ' across)');
-    // (0.9.4) a hot phone (iOS's thermal state, from the app) draws less: serious holds the eyes at 85% across at most;
+    // (0.9.6) a hot phone (iOS's thermal state, from the app) draws less: serious holds the eyes at 85% across at most;
     // nominal gives them back
     await p.evaluate(() => window.geoVR.send({ heat: 'serious' }));
     await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.heat && l.heat.now === 2 && l.lens.ew < e0; }, ew0, { timeout: 8000 }).catch(() => {}); ey = await p.evaluate(() => window.geoVR.last());
@@ -821,7 +821,7 @@ server.listen(0, async () => {
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 });
 
-// (0.9.4) in Node: a second guide in one visit counts only its own steps (Brian's 0.9.2 report: "8 of 5 steps done"), and
+// (0.9.6) in Node: a second guide in one visit counts only its own steps (Brian's 0.9.2 report: "8 of 5 steps done"), and
 // the ground's thinning on a hot phone (minL) draws every 2nd point even where every point would be drawn
 async function heatAndGuideChecks() {
   const { makeGuide, GUIDE_STEPS } = await import(require('url').pathToFileURL(path.join(root, 'src', 'guide.js')).href);

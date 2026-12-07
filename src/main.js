@@ -321,11 +321,11 @@ async function start() {
   } catch (e) { $('msg').textContent = (e && e.message) || String(e); return; }
   for (const k of Object.keys(stats)) delete stats[k]; Object.assign(stats, { seconds: 0, pictures: 0, late: 0, worst: 0, drawMs: [] });
   Object.assign(handStats, { looks: 0, found: 0, ms: [], pinches: 0 }); handSeenAt = performance.now() - 2000; handLastLook = 0;
-  try { padPresses = padRumbles = padCards = 0; padBtn = {}; guideLine = 'Guide: not shown'; guideAt = -1; feltBy = { controller: 0, phone: 0 }; rumbleWhy = {}; } catch (e) {} /* (0.9.4: this run's own, as the view's counts; a Start made while the page is still being read finds them not yet made, and fresh anyway) */
-  dev.onHeat = (t) => { if (worker) worker.postMessage({ heat: t }); }; /* (0.9.4: a hot phone draws less) */ baroStart(); devStart(); /* (in the iPhone app only) */ swNow();
+  try { padPresses = padRumbles = padCards = 0; padBtn = {}; guideLine = 'Guide: not shown'; guideAt = -1; feltBy = { controller: 0, phone: 0 }; rumbleWhy = {}; } catch (e) {} /* (0.9.6: this run's own, as the view's counts; a Start made while the page is still being read finds them not yet made, and fresh anyway) */
+  dev.onHeat = (t) => { if (worker) worker.postMessage({ heat: t }); }; /* (0.9.6: a hot phone draws less) */ baroStart(); devStart(); /* (in the iPhone app only) */ swNow();
   $('panel').hidden = true; $('bar').hidden = false; $('out').hidden = true; running = true; startedAt = performance.now(); recenter(); groundStart();
   if (!worker) drawStart(); if (lastGeo) worker.postMessage({ geo: lastGeo }); if ($('site').value !== siteSent) { siteSent = $('site').value; worker.postMessage({ site: siteSent }); }
-  worker.postMessage({ go: true, size: fit() }); worker.postMessage({ ctl: ctlOut() }); if (Q.get('heat')) worker.postMessage({ heat: Q.get('heat') }); /* (0.9.4: ?heat=serious tries the cuts for heat on any browser) */ if (GROUND_ANY) worker.postMessage({ groundAny: true });
+  worker.postMessage({ go: true, size: fit() }); worker.postMessage({ ctl: ctlOut() }); if (Q.get('heat')) worker.postMessage({ heat: Q.get('heat') }); /* (0.9.6: ?heat=serious tries the cuts for heat on any browser) */ if (GROUND_ANY) worker.postMessage({ groundAny: true });
   clearInterval(quakeIv); quakeIv = setInterval(quakesAsk, 10 * 60 * 1000); quakesAsk();
   if (viewName) { const n = viewName; viewName = null; scanName = n; readScan(n).then((glb) => scanW.postMessage({ model: { glb, name: n } }, [glb.buffer])).catch((e) => worker.postMessage({ scanErr: 'could not read ' + n + ': ' + e.message })); }
   if (CTL.voice) voiceStart(); if (CTL.pad) padStart(); if (!useHands()) { if (guideWanted()) { guideLine = 'Guide: started'; worker.postMessage({ guide: 'start' }); } else { padCards++; worker.postMessage({ padCard: 'show' }); } } tickStart(); streamPut('run', { on: true, site: $('site').value, mono: MONO, arkit: arMode }); $('stick').hidden = !(MONO && CTL.touch);
@@ -415,7 +415,7 @@ function padHit(i) { padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padB
 // controller cannot rumble, or the pick came from the viewer's button, it is felt as a tap of the phone. Where neither
 // can be had, the ring's pulse in the view (drawn by the view itself) is the only sign, and it is there for every pick.
 const RUMBLE = { panel: [0.0, 0.5, 45], move: [0.55, 0.35, 90], miss: [0.0, 0.18, 30], back: [0.0, 0.35, 35] };
-// (0.9.4) each rumble's reason is counted for the report: Brian's 0.9.2 report had 34 rumbles for 25 picks felt in the phone
+// (0.9.6) each rumble's reason is counted for the report: Brian's 0.9.2 report had 34 rumbles for 25 picks felt in the phone
 // (they were 15 picks with A, 9 presses of B and 10 guide steps, as meant, but the report could not say so)
 let feltBy = { controller: 0, phone: 0 }, nativeFeel = appNative >= 3, rumbleWhy = {};
 const rumbled = (why) => { padRumbles++; feltBy.controller++; rumbleWhy[why] = (rumbleWhy[why] || 0) + 1; };
@@ -561,7 +561,7 @@ function report() { return noPos(reportText()); }
 // (0.8.7) the graphics chip's share: draws and triangles a picture, its time where measured (?gputime=1); each eye's size only when it was eased (the Lens line has it otherwise)
 function chipLine() { const c = stats.chip || [], m = (k) => med(c.map((x) => x[k]).filter((v) => v != null)), L = stats.lens, timed = c.some((x) => x.gpuMs != null), eased = stats.eyes && (stats.eyes.steps || stats.eyes.eased || stats.eyes.scale < 1);
   return 'Graphics chip: ' + (c.length ? m('draws') + ' draws and ' + Math.round(m('tris') / 1000) + ' thousand triangles a picture' : 'no figures') + (timed ? '; ' + m('gpuMs').toFixed(2) + ' ms of chip time a picture (middle value)' : Q.get('gputime') === '1' ? '; chip time not offered by this browser' : '') + (stats.lod && stats.lod.full ? '; ground at the end ' + Math.round(stats.lod.tris / 1000) + ' of ' + Math.round(stats.lod.full / 1000) + ' thousand triangles' + (stats.lod.on ? '' : ' (?lod=0: every point drawn)') : '') + (L && L.ew && eased ? '; each eye ' + L.ew + 'x' + L.eh + ', eased to ' + Math.round(stats.eyes.low * 100) + '% across ' + (stats.eyes.eased ? 'for ' + stats.eyes.eased + ' s of this run ' : 'just now ') + (stats.eyes.from < 1 ? '(kept from the run before, when pictures came late then)' : 'when pictures came late') + (stats.eyes.scale < 1 ? ' (still eased at the end)' : '') : '') + heatCut(); }
-// (0.9.4) what was left undrawn while the phone was hot (src/draw-worker.js, heatSet)
+// (0.9.6) what was left undrawn while the phone was hot (src/draw-worker.js, heatSet)
 function heatCut() { const h = stats.heat && stats.heat.s; if (!h || !(h[1] + h[2] + h[3])) return '';
   return '; less drawn while the phone was hot: ' + [h[1] && 'fair ' + h[1] + ' s (edges not smoothed)', h[2] && 'serious ' + h[2] + ' s (and eyes at 85% across, the table\'s ground at a quarter of its triangles)', h[3] && 'critical ' + h[3] + ' s (and eyes at 70% across)'].filter(Boolean).join(', '); }
 // (0.8.11) the report in parts: a short summary first, then the lines grouped under headings, then one line for the log.
