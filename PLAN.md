@@ -188,3 +188,15 @@ Decided along the way:
   finer ground, then fuses LiDAR, then an optional native helper). Measured by: on the phone, linked to the computer
   on home Wi-Fi, the report's pictures a second and late share against an unlinked run, and the Computer link line
   (readings sent, dropped, round trip).
+- 0.10.1, better use of the graphics chip and the processor (the owner, 7 Dec 2026: "look into better gpu and cpu
+  usage"): the hand finder, which costs the graphics chip 10 to 16 ms a look on the phone, now looks at every camera
+  picture only while a hand has been seen in the last 2 s; with none it looks ten times a second, and five after 30 s
+  (a raised hand is still found within a tenth or a fifth of a second, then followed at full speed; ?handpace=full looks
+  at every picture, to compare). Smooth before sharp: when pictures keep coming late (over 5% two seconds running, with
+  nothing just built or moved), each eye's picture is made smaller a step (85%, then 70% across) and given back after
+  20 s with none late, so a phone that grows hot on a long walk keeps the head smooth (?eyes=full holds them full size).
+  The report gets a Graphics chip line (draws and triangles a picture, each eye's size, any easing; with ?gputime=1 the
+  chip's own time a picture where the browser offers it) and the hand finder's looks a second.
+  `node scripts/perf-bench.cjs` measures these in a desktop browser. Measured by: on the phone, the Hand line's looks a
+  second with no hand up (about 10 or 5, from about 30), the same pictures a second and late share as before, and, on a
+  long outdoor run, whether the Graphics chip line says the eyes were eased.

@@ -98,6 +98,13 @@ hand and speed figures live, records them to a file, and plays recordings back. 
 See [docs/STREAM.md](docs/STREAM.md) for how it works, what is private, the file format, and the plan for the
 computer's graphics card to help build better models. Checked with the two pages in one desktop browser only.
 
+**Version 0.10.1** asks less of the phone's graphics chip. The hand finder looks at every camera picture only while a
+hand is in view; with none it looks ten times a second (five after 30 s), so a raised hand is still found within a
+fraction of a second. If pictures keep coming late, for example when the phone is hot after a long time outdoors, each
+eye's picture is made a little smaller until the phone catches up, then given back. The report has a new Graphics chip
+line, and `node scripts/perf-bench.cjs` measures the same figures in a desktop browser. Checked in a desktop browser
+only; not yet on a phone.
+
 To show it on a screen without a viewer, add `?mono=1` to the address for one picture, and drag to look round.
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
 
