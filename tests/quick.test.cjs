@@ -359,7 +359,7 @@ server.listen(0, async () => {
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 });
 
-// (0.6.5) the hand moves on their own, in Node: made-up hands in the view's frame (x right, y up, hand size 0.1)
+// (0.7.7) the hand moves on their own, in Node: made-up hands in the view's frame (x right, y up, hand size 0.1)
 async function handMoveChecks() {
   const { makeHandMoves, handShape } = await import(require('url').pathToFileURL(path.join(root, 'src', 'gestures.js')).href);
   const hand = (x, y, how) => { const p = new Float32Array(63), set = (i, dx, dy) => { p[i * 3] = x + dx; p[i * 3 + 1] = y + dy; };
