@@ -1,4 +1,4 @@
-// Hand moves (0.6.5): what the hand does, read from the hand finder's 21 points, for the moves that ranked easiest in
+// Hand moves (0.6.6): what the hand does, read from the hand finder's 21 points, for the moves that ranked easiest in
 // the hand control training games (see README, "Hand moves"):
 // - a short pinch: a pick, made when the fingers open, so a pinch that turns into a drag does not also pick
 // - pinch, hold and move: a drag; side to side turns the table, up and down zooms it
@@ -38,7 +38,7 @@ export function makeHandMoves() {
     const sh = handShape(p), cx = p[27], cy = p[28];
     if (pinch) {
       if (!s.down) { s.down = true; s.t0 = now; s.ax = s.lx = cx; s.ay = s.ly = cy; s.dragging = false; }
-      else if (!s.dragging && Math.hypot(cx - s.ax, cy - s.ay) / sh.size > DRAG_START) { s.dragging = true; counts.drags++; ev.push({ type: 'dragStart' }); s.lx = cx; s.ly = cy; }
+      else if (!s.dragging && Math.hypot(cx - s.ax, cy - s.ay) / sh.size > DRAG_START) { s.dragging = true; counts.drags++; ev.push({ type: 'dragStart' }, { type: 'drag', dx: (cx - s.ax) / sh.size, dy: (cy - s.ay) / sh.size }); s.lx = cx; s.ly = cy; } /* (the move that started the drag counts too) */
       else if (s.dragging) { ev.push({ type: 'drag', dx: (cx - s.lx) / sh.size, dy: (cy - s.ly) / sh.size }); s.lx = cx; s.ly = cy; }
       s.palmT = 0; return ev;
     }
