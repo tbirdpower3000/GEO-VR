@@ -1,0 +1,83 @@
+// ARKit, in the iPhone app only (app/ in this repository). Apple's ARKit follows the phone with its camera and motion
+// sensors together: the head's turn, and its position in metres as you walk, lean or crouch, which the motion sensor
+// alone cannot give. It also runs Apple's hand finder on its own camera pictures (ARKit holds the camera, so the
+// page's own camera and MediaPipe hand finder are not used while it runs), and on phones with LiDAR it can scan
+// what is round you into a coloured mesh. The native part is app/ios/App/App/CapacitorView.swift (ARTrackingPlugin).
+// On the web site, and in the app if ARKit cannot start, this file does nothing and the page works as before.
+import { inApp } from './barometer.js';
+const cap = typeof window !== 'undefined' ? window.Capacitor : null;
+const call = (m, o) => cap.nativePromise('ARTracking', m, o || {});
+
+export const ar = { avail: null, on: false, why: '', poses: 0, secs: 0, states: {}, path: 0, jumps: 0, prev: null, t0: 0,
+  hand: { looks: 0, found: 0, ms: [], pinches: 0, lidar: 0, d: [], pinch: false },
+  scan: { on: false, pieces: 0, points: 0, tris: 0, coloured: 0, ms: 0, t0: 0, err: '' } };
+
+// what this phone can do: null on the site, else { supported, lidar, depth }
+export async function arAvailable() {
+  if (!inApp) return null;
+  try { ar.avail = await call('available'); } catch (e) { ar.avail = null; }
+  return ar.avail;
+}
+
+let subs = [];
+// Starts ARKit. onPose gets { q, p, t, s } about 60 times a second, onHand { j, c, d, lidar, ms } up to 30.
+export async function arStart(onPose, onHand, onTrouble) {
+  arStop(true);
+  Object.assign(ar, { on: false, why: '', poses: 0, secs: 0, states: {}, path: 0, jumps: 0, prev: null, t0: performance.now() });
+  Object.assign(ar.hand, { looks: 0, found: 0, ms: [], pinches: 0, lidar: 0, d: [], pinch: false });
+  Object.assign(ar.scan, { on: false, pieces: 0, points: 0, tris: 0, coloured: 0, ms: 0, t0: 0, err: '' });
+  subs = [
+    cap.addListener('ARTracking', 'pose', (d) => { if (!d || !d.q) return; ar.poses++; ar.states[d.s] = (ar.states[d.s] || 0) + 1;
+      if (ar.prev) { const step = Math.hypot(d.p[0] - ar.prev[0], d.p[1] - ar.prev[1], d.p[2] - ar.prev[2]); if (step > 0.3) ar.jumps++; else ar.path += step; } ar.prev = d.p; onPose(d); }),
+    cap.addListener('ARTracking', 'hand', (d) => { if (!d) return; ar.hand.looks++; if (d.ms != null) ar.hand.ms.push(d.ms);
+      if (d.j) { ar.hand.found++; if (d.lidar) { ar.hand.lidar++; ar.hand.d.push(d.d); } } onHand(d); }),
+    cap.addListener('ARTracking', 'trouble', (d) => { ar.why = (d && d.error) || 'trouble'; if (onTrouble) onTrouble(ar.why); }),
+  ];
+  try { const r = await call('start', { hands: true }); ar.on = true; return r; }
+  catch (e) { ar.why = (e && e.message) || String(e); arStop(true); throw e; }
+}
+
+export function arStop(quiet) {
+  for (const s of subs) { try { s.remove(); } catch (e) {} } subs = [];
+  if (ar.on || quiet !== true) { ar.secs = (performance.now() - ar.t0) / 1000; if (inApp) call('stop').catch(() => {}); }
+  ar.on = false;
+}
+
+// A pinch from the hand's 21 points: the thumb's tip and the index finger's tip closer than 30% of the hand's size
+// (wrist to the middle knuckle), let go past 45%. A share of the hand's size, so it holds at any distance.
+const dist = (j, a, b) => Math.hypot(j[a * 3] - j[b * 3], j[a * 3 + 1] - j[b * 3 + 1], j[a * 3 + 2] - j[b * 3 + 2]);
+export function arPinch(j) {
+  if (!j) { ar.hand.pinch = false; return false; }
+  const r = dist(j, 4, 8) / Math.max(1e-4, dist(j, 0, 9)), was = ar.hand.pinch;
+  ar.hand.pinch = was ? r < 0.45 : r < 0.3; if (ar.hand.pinch && !was) ar.hand.pinches++;
+  return ar.hand.pinch;
+}
+
+// ---------- the LiDAR scan ----------
+const unb64 = (s, T) => { const b = atob(s || ''), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); };
+export async function arScanStart() { Object.assign(ar.scan, { on: true, t0: performance.now(), err: '' }); await call('scanStart'); }
+// the mesh pieces changed since the last read: { pieces: [{ id, pos (Float32Array), col (Uint8Array, r g b a), idx (Uint32Array) }], removed, pending }
+export async function arScanRead() {
+  const r = await call('scanRead', { budget: 60000 });
+  const pieces = (r.pieces || []).map((p) => { const pos = unb64(p.v, Float32Array), col = unb64(p.c, Uint8Array), idx = unb64(p.i, Uint32Array);
+    ar.scan.pieces++; ar.scan.points += pos.length / 3; ar.scan.tris += idx.length / 3; for (let i = 3; i < col.length; i += 4) if (col[i]) ar.scan.coloured++;
+    return { id: p.id, pos, col, idx }; });
+  return { pieces, removed: r.removed || [], pending: r.pending || 0 };
+}
+export async function arScanStop() { ar.scan.on = false; ar.scan.ms = performance.now() - ar.scan.t0; await call('scanStop').catch(() => {}); }
+
+// ---------- the report ----------
+const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
+export function arLines() {
+  if (!inApp || !ar.avail) return [];
+  if (!ar.t0) return ['Tracking (app): ARKit ' + (ar.avail.supported ? 'not used' : 'not supported on this phone')];
+  if (!ar.poses) return ['Tracking (app): ARKit did not run' + (ar.why ? ' (' + ar.why + ')' : '') + '; the motion sensor and the web camera were used'];
+  const secs = Math.max(1, ar.secs || (performance.now() - ar.t0) / 1000), n = Object.values(ar.states).reduce((a, b) => a + b, 0) || 1;
+  const states = Object.entries(ar.states).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + Math.round((100 * v) / n) + '%').join(', ');
+  const h = ar.hand, out = [
+    'Tracking (app): ARKit, ' + (ar.poses / secs).toFixed(1) + ' poses a second; ' + states + '; moved ' + ar.path.toFixed(1) + ' m in all' + (ar.jumps ? '; ' + ar.jumps + ' jumps over 30 cm (left out)' : '') + (ar.why ? '; last trouble: ' + ar.why : ''),
+    'Hand (app): Apple\'s hand finder on ARKit\'s camera; ' + (h.looks ? 'found in ' + Math.round((100 * h.found) / h.looks) + '% of ' + h.looks + ' looks, ' + med(h.ms).toFixed(1) + ' ms a look, ' + h.pinches + ' pinches' + (h.found ? '; distance from the LiDAR in ' + Math.round((100 * h.lidar) / h.found) + '%' + (h.d.length ? ' (middle ' + Math.round(med(h.d) * 100) + ' cm)' : '') : '') : 'no looks'),
+  ];
+  const s = ar.scan; if (s.pieces || s.err) out.push('Scan (app): ' + (s.pieces ? s.pieces + (s.pieces === 1 ? ' mesh piece' : ' mesh pieces') + ' sent, ' + s.points + ' points, ' + s.tris + ' triangles, ' + Math.round((100 * s.coloured) / Math.max(1, s.points)) + '% coloured from the camera, over ' + (s.ms / 1000).toFixed(1) + ' s' : 'none') + (s.err ? '; last failure: ' + s.err : ''));
+  return out;
+}

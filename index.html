@@ -31,6 +31,7 @@
   <p>Real terrain, built into a 3D model from elevation data, seen through a Cardboard viewer. It starts as a model on a table in front of you. Look at a spot on it and pinch to stand there at full size. Look down at your feet for the places and the way back to the table.</p>
   <p>Pick in either of two ways: pinch with a hand the phone's camera can see, held low and in front of you, or press the viewer's button. When you are done, take the phone out and press Stop, then Copy report.</p>
   <p><label>Start at <select id="site"></select></label></p>
+  <p id="arRow" hidden><label><input type="checkbox" id="arOn" checked /> Use ARKit (iPhone app): your head, where you move and your hand, from the camera.</label><span id="arLidar" style="color:#9fb0c0"></span></p>
   <button id="go">Start</button> <span id="handNote" style="color:#9fb0c0">Getting the hand finder ready...</span>
   <p><label><input type="checkbox" id="lensOn" checked /> Fit the picture to the Cardboard's lenses</label><br />
   <label>Picture size <output id="lensSizeO">100%</output><br /><input type="range" id="lensSize" min="80" max="125" step="1" value="100" style="width: 100%; max-width: 22em" /></label></p>

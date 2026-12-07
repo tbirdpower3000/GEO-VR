@@ -39,3 +39,13 @@ Decided along the way:
   now fetched, read and coloured in a thread of their own (src/tile-worker.js), and a patch's graphics-chip program is
   made before it shows, so the view's thread does not wait for either. The 5 s gap was put down to nothing the view
   had started; a gap while the page is out of sight (another app, a notice, the lock screen) is now named as that.
+- 0.5.0, the iPhone app (the owner has an iPhone 15 Pro, with LiDAR): Apple's ARKit gives the head's position in metres
+  as well as its turn. On the table and in a scan the view moves with you; standing on the terrain, steps move your
+  spot and crouching lowers your eyes; at Where I am the GPS only corrects ARKit's drift (about 12 s to close a gap,
+  at once if more than 50 m off). North comes from ARKit's world, which it sets from the compass. ARKit holds the back
+  camera, so in the app the hand is found by Apple's hand finder (Vision) on ARKit's own pictures, placed at the
+  LiDAR's distance, and the pinch is read from the 21 points (thumb and index tips within 30% of the hand's size).
+  Scan with LiDAR, at your feet, shows ARKit's LiDAR mesh round you as it grows, coloured from the camera, and a pinch
+  puts it on the table as a model: the first piece of on-demand modelling from the phone's own sensors. Safari is
+  unchanged. Measured by: the report's Tracking, Hand and Scan lines on the phone.
+

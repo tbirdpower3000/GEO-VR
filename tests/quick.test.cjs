@@ -48,6 +48,51 @@ server.listen(0, async () => {
     const rep2 = await p2.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/GPS: \d+ fixes/.test(rep2) && /Compass:/.test(rep2), 'the report has the GPS and the compass');
     ok(errs.length === 0, 'nothing threw with the GPS' + (errs.length ? ': ' + errs.join('; ') : ''));
+    // (0.5.0) the iPhone app with ARKit, faked: a head looking 30 degrees down that sways and steps, a hand 40 cm ahead
+    // that pinches every other second, and a LiDAR scan of one box. The page must take all three from ARKit, never ask
+    // for the web camera, and still draw. (It shows the page's side only: the native part is built on GitHub's Mac.)
+    const p4 = await b.newPage({ viewport: { width: 844, height: 390 } }); p4.on('pageerror', (e) => errs.push(e.message));
+    if (process.env.THREE_DIR) await p4.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    await p4.addInitScript(() => {
+      try { localStorage.setItem('geoSite', 'st-helens'); } catch (e) {}
+      window.__ar = { gum: 0 }; const md = navigator.mediaDevices; if (md && md.getUserMedia) { const g = md.getUserMedia.bind(md); md.getUserMedia = (...a) => { window.__ar.gum++; return g(...a); }; }
+      const L = {}; let iv = 0, t0 = 0, sent = false; const P = -30 * Math.PI / 180, fwd = [0, Math.sin(P), -Math.cos(P)];
+      const b64 = (a) => { const u = new Uint8Array(a.buffer); let s = ''; for (const x of u) s += String.fromCharCode(x); return btoa(s); };
+      window.Capacitor = { getPlatform: () => 'ios', addListener: (pl, ev, cb) => { L[ev] = cb; return { remove() { delete L[ev]; } }; },
+        nativePromise: async (pl, m) => {
+          if (pl === 'Altimeter') return m === 'start' ? { available: false } : {};
+          if (m === 'available') return { supported: true, lidar: true, depth: true };
+          if (m === 'start') { t0 = performance.now(); let n = 0; clearInterval(iv); iv = setInterval(() => { const t = (performance.now() - t0) / 1000, p = [0.15 * Math.sin(t), 0.02 * Math.sin(2 * t), -0.05 * Math.min(t, 4)];
+            if (L.pose) L.pose({ q: [Math.sin(P / 2), 0, 0, Math.cos(P / 2)], p, t, s: t < 0.5 ? 'starting' : 'normal' });
+            if (++n % 2 === 0 && L.hand) { const pinch = Math.floor(t) % 2 === 1, c = [p[0] + 0.4 * fwd[0], p[1] + 0.4 * fwd[1], p[2] + 0.4 * fwd[2]], j = [];
+              for (let i = 0; i < 21; i++) { const f = Math.floor((i - 1) / 4), k = (i - 1) % 4; j.push(c[0] + (i ? (f - 2) * 0.02 : 0), c[1] + (i ? 0.01 + k * 0.015 : -0.05), c[2]); }
+              j[27] = c[0]; j[28] = c[1]; j[29] = c[2]; j[12] = c[0] - 0.04; j[13] = c[1] + 0.02; j[24] = c[0] - 0.04 + (pinch ? 0.005 : 0.06); j[25] = c[1] + 0.03; j[26] = c[2];
+              L.hand({ j, c: p, d: 0.4, lidar: true, ms: 4 }); } }, 16); return { started: true, lidar: true, depth: true }; }
+          if (m === 'stop') { clearInterval(iv); return {}; }
+          if (m === 'scanStart') { sent = false; return { scanning: true }; }
+          if (m === 'scanRead') { if (sent) return { pieces: [], removed: [], pending: 0 }; sent = true;
+            const v = new Float32Array(24), c = new Uint8Array(32); for (let i = 0; i < 8; i++) { v[i * 3] = (i & 1 ? 0.25 : -0.25); v[i * 3 + 1] = (i & 2 ? 0 : -0.5); v[i * 3 + 2] = -1.5 + (i & 4 ? 0.25 : -0.25); if (i < 4) { c[i * 4] = 180; c[i * 4 + 1] = 120; c[i * 4 + 2] = 90; c[i * 4 + 3] = 255; } }
+            const idx = new Uint32Array([0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]);
+            return { pieces: [{ id: 'box', n: 8, v: b64(v), c: b64(c), i: b64(idx) }], removed: [], pending: 0 }; }
+          if (m === 'scanStop') return {};
+          throw new Error('no such method: ' + m); } };
+    });
+    await p4.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&fakehand=1');
+    await p4.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().ar, null, { timeout: 30000 });
+    await p4.waitForFunction(() => window.geoVR.last().mode === 'standing at full size', null, { timeout: 8000 }).catch(() => {});
+    s = await p4.evaluate(() => window.geoVR.last());
+    ok(s.mode === 'standing at full size' && s.hand, 'ARKit: its hand is seen and its pinch on the model stands you at full size');
+    ok(s.compass && s.compass.from === 'ARKit', 'ARKit: north comes from ARKit');
+    await p4.evaluate(() => window.geoVR.send({ scanStart: true }));
+    await p4.waitForFunction(() => window.geoVR.last().mode === 'a scanned model on the table', null, { timeout: 8000 }).catch(() => {});
+    await p4.waitForTimeout(600); s = await p4.evaluate(() => window.geoVR.last());
+    ok(s.mode === 'a scanned model on the table' && s.scan.points === 8 && s.scan.tris === 12, 'ARKit: a LiDAR scan is shown, and a pinch puts it on the table (' + s.mode + ', ' + s.scan.points + ' points)');
+    ok(s.pictures > 0 && Math.hypot(s.ar.x, s.ar.z) > 0.005, 'ARKit: pictures are drawn and the view moves with the head (' + s.pictures + ' a second, ' + Math.round(Math.hypot(s.ar.x, s.ar.z) * 100) + ' cm from the last move)');
+    const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/Head: ARKit/.test(rep4) && /Tracking \(app\): ARKit, \d+(\.\d)? poses a second/.test(rep4) && /Hand \(app\).*[1-9]\d* pinches/.test(rep4) && /Scan \(app\): 1 mesh piece sent/.test(rep4) && !/^Hand: /m.test(rep4), 'ARKit: the report has the tracking, the hand and the scan');
+    ok(await p4.evaluate(() => window.__ar.gum) === 0, 'ARKit: the web camera is never asked for (ARKit holds the camera)');
+    ok(errs.length === 0, 'nothing threw with ARKit' + (errs.length ? ': ' + errs.join('; ') : ''));
+    if (fails) console.log(rep4);
     // location refused: the page says how to allow it
     const p3 = await b.newPage({ viewport: { width: 844, height: 390 } });
     await p3.addInitScript(() => { try { localStorage.setItem('geoSite', 'here'); } catch (e) {} navigator.geolocation.watchPosition = (ok, bad) => { setTimeout(() => bad({ code: 1, message: 'User denied Geolocation' }), 30); return 7; }; navigator.geolocation.clearWatch = () => {}; });

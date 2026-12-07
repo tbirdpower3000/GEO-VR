@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.4.3';
+const VERSION = '0.5.0';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -38,13 +38,16 @@ const TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0; let rot 
 function fit() { const pw = innerWidth, ph = innerHeight, land = !TOUCH || pw > ph; if (land) rot = 0;
   const turned = !land && rot !== 0, w = turned ? ph : pw, h = turned ? pw : ph, st = $('view').style;
   st.width = w + 'px'; st.height = h + 'px'; st.transform = 'translate(-50%, -50%) rotate(' + rot + 'deg)'; return { w, h, rot }; }
-const turnOf = (e) => { let s = screenAngle(); let q = fromEuler((e.beta || 0) * D, (e.alpha || 0) * D, -(e.gamma || 0) * D);
-  q = mul(q, [-Math.SQRT1_2, 0, 0, Math.SQRT1_2]);
+const turnOf = (e) => screenFix(mul(fromEuler((e.beta || 0) * D, (e.alpha || 0) * D, -(e.gamma || 0) * D), [-Math.SQRT1_2, 0, 0, Math.SQRT1_2]));
+// q: the phone's turn as a camera held upright (portrait), in a world with y up; from the motion sensor, or from ARKit
+function screenFix(q) { let s = screenAngle();
   if (TOUCH && innerHeight > innerWidth) { const ry = 2 * (q[0] * q[1] + q[3] * q[2]), nr = ry > 0.6 ? 90 : ry < -0.6 ? -90 : Math.abs(ry) < 0.3 ? 0 : rot;
     if (nr !== rot) { rot = nr; recenter(); if (worker) worker.postMessage({ size: fit() }); } s = rot * D; }
   q = mul(q, [0, 0, Math.sin(-s / 2), Math.cos(-s / 2)]);
   if (yaw0 === null) { const f = [2 * (q[0] * q[2] + q[3] * q[1]), 2 * (q[1] * q[2] - q[3] * q[0]), 1 - 2 * (q[0] * q[0] + q[1] * q[1])]; yaw0 = Math.atan2(f[0], f[2]); }
-  return mul([0, Math.sin(-yaw0 / 2), 0, Math.cos(-yaw0 / 2)], q); };
+  return mul([0, Math.sin(-yaw0 / 2), 0, Math.cos(-yaw0 / 2)], q); }
+// a point or a direction in ARKit's world, turned to the view's (less the straight ahead set at Start)
+const toView = (x, y, z) => { const c = Math.cos(-yaw0), s = Math.sin(-yaw0); return [c * x + s * z, y, -s * x + c * z]; };
 const lookQ = (yawDeg, pitchDeg) => mul([0, Math.sin((yawDeg * D) / 2), 0, Math.cos((yawDeg * D) / 2)], [Math.sin((pitchDeg * D) / 2), 0, 0, Math.cos((pitchDeg * D) / 2)]);
 
 // ---------- the hand finder: VR Portal's own thread (src/hand-worker.js), started with the page ----------
@@ -60,6 +63,38 @@ function handStart() {
   handW.postMessage({ start: { fake: FAKE_HAND } });
 }
 handStart();
+
+// ---------- ARKit, in the iPhone app (src/arkit.js) ----------
+let arMode = false, arNorthSent = 0;
+arAvailable().then((a) => { if (!a || !a.supported) return; $('arRow').hidden = false; $('arLidar').textContent = a.lidar ? ' This iPhone has LiDAR: Scan with LiDAR is among the choices at your feet.' : '';
+  try { $('arOn').checked = localStorage.getItem('geoARKit') !== 'off'; } catch (e) {} $('arOn').onchange = () => { try { localStorage.setItem('geoARKit', $('arOn').checked ? 'on' : 'off'); } catch (e) {} }; });
+function onArPose(d) {
+  if (!running || !worker) return;
+  const head = screenFix(d.q), pos = toView(d.p[0], d.p[1], d.p[2]);
+  worker.postMessage({ head, pos, track: d.s, t: abs() });
+  // ARKit's world has true north at -z (it sets it from the compass as it starts): north lies at -yaw0 in the view's
+  const now = performance.now(); if (now - arNorthSent > 500) { arNorthSent = now; worker.postMessage({ north: -yaw0, northAcc: 0, northFrom: 'ARKit' }); }
+}
+function onArHand(d) {
+  if (!running || !worker) return;
+  if (!d.j) { arPinch(null); worker.postMessage({ hand3: null }); return; }
+  const pinch = arPinch(d.j), rel = new Float32Array(63); /* (each point from the camera, in the view's frame) */
+  for (let i = 0; i < 21; i++) { const v = toView(d.j[i * 3] - d.c[0], d.j[i * 3 + 1] - d.c[1], d.j[i * 3 + 2] - d.c[2]); rel[i * 3] = v[0]; rel[i * 3 + 1] = v[1]; rel[i * 3 + 2] = v[2]; }
+  worker.postMessage({ hand3: rel, pinch }, [rel.buffer]);
+}
+// the scan: asked for by the view (Scan with LiDAR at your feet); the pieces read twice a second and passed on
+let scanTimer = 0, scanBusy = false;
+async function scanPass(final) {
+  if (scanBusy && !final) return; scanBusy = true;
+  try { const r = await arScanRead(); const pieces = r.pieces.map((p) => { for (let i = 0; i < p.pos.length; i += 3) { const v = toView(p.pos[i], p.pos[i + 1], p.pos[i + 2]); p.pos[i] = v[0]; p.pos[i + 1] = v[1]; p.pos[i + 2] = v[2]; } return p; });
+    if (worker && (pieces.length || r.removed.length || final)) worker.postMessage({ scanPieces: pieces, removed: r.removed, done: !!final }, pieces.flatMap((p) => [p.pos.buffer, p.col.buffer, p.idx.buffer])); }
+  catch (e) { ar.scan.err = (e && e.message) || String(e); if (worker) worker.postMessage({ scanErr: ar.scan.err }); }
+  scanBusy = false;
+}
+async function scanCmd(what) {
+  if (what === 'start') { try { await arScanStart(); clearInterval(scanTimer); scanTimer = setInterval(() => scanPass(false), 500); } catch (e) { ar.scan.err = (e && e.message) || String(e); worker.postMessage({ scanErr: ar.scan.err }); } }
+  if (what === 'stop') { clearInterval(scanTimer); scanTimer = 0; while (scanBusy) await new Promise((r) => setTimeout(r, 30)); await scanPass(true); await arScanStop(); }
+}
 
 // ---------- the view's thread ----------
 let fixedLook = null; /* (for the checks: the made-up head held still) */
@@ -84,6 +119,7 @@ function drawStart() {
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
     if (m.stats) { const s = m.stats; lastStats = s; stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs;
       $('live').textContent = s.pictures + ' pictures a second · ' + s.mode + ' · ' + (s.site || '') + (s.hand ? ' · hand seen' : ''); }
+    if (m.scan) scanCmd(m.scan);
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
@@ -95,8 +131,11 @@ async function start() {
   if (!('transferControlToOffscreen' in HTMLCanvasElement.prototype)) { $('msg').textContent = 'This browser cannot draw in a background thread (no OffscreenCanvas). Use Safari on iOS 17 or later, or a current Chrome.'; return; }
   if (!Object.keys(SITES).length) { $('msg').textContent = 'The list of places has not loaded yet.'; return; }
   try {
-    if (!AUTO && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') throw new Error('The motion sensor was not allowed.'); }
-    if (!FAKE_HAND && navigator.mediaDevices && handW && !/^not running/.test(handStats.delegate)) {
+    arMode = false;
+    if (ar.avail && ar.avail.supported && $('arOn').checked) { $('msg').textContent = 'Starting ARKit...';
+      try { await arStart(onArPose, onArHand); arMode = true; $('msg').textContent = ''; } catch (e) { $('msg').textContent = 'ARKit did not start (' + ((e && e.message) || e) + '): using the motion sensor and the web camera.'; } }
+    if (!arMode && !AUTO && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') throw new Error('The motion sensor was not allowed.'); }
+    if (!arMode && !FAKE_HAND && navigator.mediaDevices && handW && !/^not running/.test(handStats.delegate)) {
       try { video = document.createElement('video'); video.playsInline = true; video.muted = true;
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
         video.srcObject = stream; await video.play(); } catch (e) { video = null; $('handNote').textContent = 'No camera (' + ((e && e.message) || e) + '): the viewer\'s button still picks.'; } }
@@ -118,14 +157,15 @@ async function start() {
   if (handW) { const ch = new MessageChannel(); handW.postMessage({ port: ch.port1 }, [ch.port1]); worker.postMessage({ handPort: ch.port2 }, [ch.port2]); }
   addEventListener('resize', () => worker && worker.postMessage({ size: fit() }));
   // the head: the motion sensor, or for the checks a head that looks slowly round (?auto=1)
-  if (AUTO) { const t0 = abs(); timer = setInterval(() => { const t = (abs() - t0) / 1000; worker.postMessage({ head: fixedLook ? lookQ(fixedLook[0], fixedLook[1]) : lookQ(20 * Math.sin(t * 0.6), -22 + 10 * Math.sin(t * 0.4)), t: abs() }); }, 16); }
+  if (arMode) { worker.postMessage({ arkit: { lidar: !!(ar.avail && ar.avail.lidar) } }); /* (the head, position and hand come from ARKit's events) */ }
+  else if (AUTO) { const t0 = abs(); timer = setInterval(() => { const t = (abs() - t0) / 1000; worker.postMessage({ head: fixedLook ? lookQ(fixedLook[0], fixedLook[1]) : lookQ(20 * Math.sin(t * 0.6), -22 + 10 * Math.sin(t * 0.4)), t: abs() }); }, 16); }
   else { addEventListener('deviceorientation', onTurn); setTimeout(() => { if (!sensor) mouseLook(); }, 800); }
   // each camera picture, as it comes, to the hand finder (one at a time)
   if (video && handW) { const canFrame = typeof VideoFrame !== 'undefined';
     const onFrame = () => { if (!running) return; try { if (!handBusy) { const f = canFrame ? new VideoFrame(video) : null; if (f) { handBusy = true; handW.postMessage({ frame: f }, [f]); } } } catch (e) {}
       if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(onFrame); else setTimeout(onFrame, 33); };
     onFrame(); }
-  else if (FAKE_HAND && handW) { timer = timer || 0; const iv = setInterval(() => { if (!running) { clearInterval(iv); return; } if (!handBusy) { handBusy = true; handW.postMessage({ frame: {} }); } }, 33); }
+  else if (FAKE_HAND && handW && !arMode) { timer = timer || 0; const iv = setInterval(() => { if (!running) { clearInterval(iv); return; } if (!handBusy) { handBusy = true; handW.postMessage({ frame: {} }); } }, 33); }
 }
 document.addEventListener('visibilitychange', () => { if (worker && running && document.hidden) worker.postMessage({ hidden: true }); }); /* (a long gap while out of sight is put down to that in the report) */
 function onTurn(e) { if (e.alpha == null) return; sensor = true; if (worker && running) { worker.postMessage({ head: turnOf(e), t: abs() }); compassFrom(e); } }
@@ -140,10 +180,12 @@ addEventListener('keydown', (e) => { if (e.code === 'Space' && running && worker
 
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing
 import { inApp, baroStart, baroStop, baroLine } from './barometer.js';
+import { ar, arAvailable, arStart, arStop, arPinch, arScanStart, arScanRead, arScanStop, arLines } from './arkit.js';
 function stop() {
   running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn);
   if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video = null;
   if (worker) worker.postMessage({ stop: true }); baroStop();
+  if (arMode) { clearInterval(scanTimer); scanTimer = 0; if (ar.scan.on) arScanStop(); arStop(); }
   $('panel').hidden = false; $('bar').hidden = true; $('out').hidden = false; $('txt').value = report();
 }
 const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
@@ -154,14 +196,15 @@ function report() {
     'Drawn with: ' + (stats.backend || '?') + (WEBGL ? ' (WebGL asked for)' : ''),
     'Pictures a second: ' + (stats.pictures / secs).toFixed(1) + '; late (more than 25 ms after the one before): ' + Math.round((100 * stats.late) / Math.max(1, stats.pictures)) + '%; worst gap after the first 2 s: ' + Math.round(stats.worst) + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value)',
     'Lens: ' + (L && L.fov ? 'fitted to the 2015 Cardboard, picture size ' + L.size + '%; each eye ' + L.ew + 'x' + L.eh + ' pixels, seeing ' + Math.round(L.fov.outer + L.fov.inner) + ' degrees across and ' + Math.round(L.fov.up + L.fov.down) + ' up and down' : 'not fitted (switched off)'),
-    'Head: ' + (AUTO ? 'the checks\' made-up head' : sensor ? 'the motion sensor' : 'dragged on the screen'),
+    'Head: ' + (arMode ? 'ARKit (the camera and the motion sensors), with position' : AUTO ? 'the checks\' made-up head' : sensor ? 'the motion sensor' : 'dragged on the screen'),
     'Place: ' + (stats.site || '?') + '; terrain built in ' + Math.round(stats.buildMs || 0) + ' ms; ended ' + (stats.mode || '?'),
     'Picks: ' + (stats.picks || 0) + ', of which ' + (stats.moves || 0) + ' moved you and ' + (stats.missed || 0) + ' found nothing under the ring',
-    'Compass: ' + (stats.compass ? 'north lined up (' + compass.n + ' readings, ' + Math.round(stats.compass.acc) + ' degrees off at worst, as the phone says)' : 'not used (' + (compass.n ? 'no readings in the view' : 'the phone gave no compass heading') + ')'),
+    'Compass: ' + (stats.compass && stats.compass.from === 'ARKit' ? 'north from ARKit (set from the compass as tracking began)' : stats.compass ? 'north lined up (' + compass.n + ' readings, ' + Math.round(stats.compass.acc) + ' degrees off at worst, as the phone says)' : 'not used (' + (compass.n ? 'no readings in the view' : 'the phone gave no compass heading') + ')'),
     'GPS: ' + (stats.gps ? gpsFixes + ' fixes, ' + Math.round(stats.gps.acc) + ' m across' + (stats.gps.alt != null ? '; height ' + Math.round(stats.gps.alt) + ' m, to ' + Math.round(stats.gps.altAcc || 0) + ' m' + (stats.gps.above != null ? ', ' + Math.round(stats.gps.above) + ' m above the ground the map shows' : '') : '; no height') + (stats.gps.where ? (stats.gps.following ? '; following you' : '; at Where you are, not following') : '') : 'no position' + (gpsErr ? ' (' + gpsErr + ')' : '')),
     'Detail on demand: ' + (stats.detail && stats.detail.built ? stats.detail.built + ' patches built, the last in ' + (stats.detail.ms / 1000).toFixed(1) + ' s from the pinch' : 'none built') + (stats.detail && stats.detail.err ? '; last failure: ' + stats.detail.err : ''),
-    'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),
+    arMode ? null : 'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),
     baroLine(),
+    ...arLines(),
     'Screen: ' + innerWidth + 'x' + innerHeight + ' at ' + (devicePixelRatio || 1) + 'x' + (rot ? ', turned ' + rot + ' degrees' : ''),
   ].filter((l) => l !== null).join('\n');
 }
@@ -170,4 +213,4 @@ $('stop').onclick = stop;
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('txt').value); $('copy').textContent = 'Copied'; } catch (e) { $('txt').select(); document.execCommand('copy'); $('copy').textContent = 'Copied'; } setTimeout(() => { $('copy').textContent = 'Copy report'; }, 1500); };
 if (AUTO) { const iv = setInterval(() => { if (Object.keys(SITES).length) { clearInterval(iv); start(); } }, 50); }
 // for the checks: the page's state
-window.geoVR = { stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p) => { fixedLook = y == null ? null : [y, p]; }, send: (m) => worker && worker.postMessage(m) };
+window.geoVR = { ar, stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p) => { fixedLook = y == null ? null : [y, p]; }, send: (m) => worker && worker.postMessage(m) };

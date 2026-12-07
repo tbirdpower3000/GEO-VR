@@ -11,6 +11,12 @@ const raf = typeof self.requestAnimationFrame === 'function' ? (f) => self.reque
 let renderer = null, scene = null, cam = null, stereo = null, backend = '', W = 1, H = 1, dpr = 1;
 let going = false, ready = false;
 const head = new THREE.Quaternion();
+// (0.5.0) ARKit, in the iPhone app: where the head is, in metres, as well as its turn. arBase is where it was when the
+// view last changed (Start, a move, the table): on the table and in a scan the view moves with you from there; standing
+// on the terrain, walking moves your spot on it and crouching lowers your eyes. A jump of more than 30 cm in one picture
+// (ARKit finding its place again) is left out.
+const arPos = new THREE.Vector3(), arBase = new THREE.Vector3(), arOff = new THREE.Vector3(), arPrev = new THREE.Vector3(); let arOn = false, arJumps = 0, arTrack = '', arkit = null;
+function rebase() { arBase.copy(arPos); }
 // what the view last started doing, so a late picture can be put down to it in the report
 let lastEvent = { what: '', t: -1e9 }; const note = (what) => { lastEvent = { what, t: performance.now() }; };
 
@@ -124,8 +130,11 @@ function hAt(x, z) { if (!heights) return NaN;
 let northYaw = 0, northTarget = 0, northKnown = false, northAcc = -1;
 const UP = new THREE.Vector3(0, 1, 0), wp = new THREE.Vector3();
 function setMode(m, x, z) {
-  mode = m; world.rotation.y = northYaw;
+  if (m !== mode) rebase();
+  mode = m; world.rotation.y = northYaw; world.visible = m === 'table' || m === 'stand'; scanG.visible = m === 'scan' || m === 'model';
   if (m === 'table') { const s = TABLE_W / size; world.scale.set(s, s * TABLE_EX, s); world.position.set(0, -0.62, -1.15); tableTop.visible = true; scene.fog = null; scene.background.set(0x1b2430); }
+  else if (m === 'model') { tableTop.visible = true; scene.fog = null; scene.background.set(0x1b2430); }
+  else if (m === 'scan') { tableTop.visible = false; scene.fog = null; scene.background.set(0x05080c); }
   else { spot = { x, z }; const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; scene.background.set(0x9cc0e0); }
   world.updateMatrixWorld(true); setCam();
 }
@@ -142,11 +151,11 @@ function settle(dt) {
   const step = Math.min(Math.abs(d), (Math.abs(d) > 20 * D ? 90 : 3) * D * dt); /* (a big first turn quickly, while you look; small ones at 3 degrees a second) */
   let moved = false; if (step > 1e-5) { northYaw += Math.sign(d) * step; moved = true; }
   if (following && here && geo && mode === 'stand' && siteKey === 'here') { const p = hereXZ(geo.lat, geo.lon), dx = p.x - spot.x, dz = p.z - spot.z, dist = Math.hypot(dx, dz);
-    if (dist > 0.05) { const k = Math.min(1, dt * 1.5); spot.x += dx * k; spot.z += dz * k; moved = true; } }
-  if (moved) { if (mode === 'stand') setMode('stand', spot.x, spot.z); else setMode('table'); }
+    if (dist > 0.05) { const k = Math.min(1, dt * (arOn && dist < 50 ? 0.08 : 1.5)); /* (with ARKit, which follows your steps itself, the GPS only corrects its slow drift) */ spot.x += dx * k; spot.z += dz * k; moved = true; } }
+  if (moved) { if (mode === 'stand') setMode('stand', spot.x, spot.z); else if (mode === 'table') setMode('table'); }
 }
 let fog = null;
-function setCam() { const near = mode === 'table' ? 0.05 : 0.3, far = mode === 'table' ? 60 : 3 * size; if (cam.near !== near || cam.far !== far) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); lens.key = ''; } }
+function setCam() { const close = mode !== 'stand', near = close ? 0.05 : 0.3, far = close ? 60 : 3 * size; if (cam.near !== near || cam.far !== far) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); lens.key = ''; } }
 
 // ---------- what you look at ----------
 // The ring in the middle of the view; where its line meets the ground, a marker. The line is followed through the
@@ -180,11 +189,14 @@ function makeHand() {
   handBones.renderOrder = 39; handBones.frustumCulled = false; handBones.visible = false; cam.add(handBones);
 }
 const jp = new Float32Array(63);
+// With ARKit (the iPhone app), the points come already in metres from the camera, at the distance the LiDAR measured.
+let handRel = null; const camQi = new THREE.Quaternion();
 function placeHand(now) {
-  const on = !!handPtsIn && now - handSeen < 300; handJoints.visible = handBones.visible = on; if (!on) return;
-  const k = 2 * Math.tan((camAcross * D) / 2), c = Math.cos(rot * D), sn = Math.sin(rot * D), H2 = handPtsIn;
-  for (let i = 0; i < 21; i++) { const px = (H2[i * 3] - 0.5) * k, py = (0.5 - H2[i * 3 + 1]) * k * picAspect;
-    hp.set(px * c - py * sn, px * sn + py * c, -1).normalize().multiplyScalar(0.45); jp[i * 3] = hp.x; jp[i * 3 + 1] = hp.y; jp[i * 3 + 2] = hp.z; mtx.makeTranslation(hp.x, hp.y, hp.z); handJoints.setMatrixAt(i, mtx); }
+  const on = !!(handRel || handPtsIn) && now - handSeen < 300; handJoints.visible = handBones.visible = on; if (!on) return;
+  const k = 2 * Math.tan((camAcross * D) / 2), c = Math.cos(rot * D), sn = Math.sin(rot * D), H2 = handPtsIn; camQi.copy(cam.quaternion).invert();
+  for (let i = 0; i < 21; i++) { if (handRel) hp.set(handRel[i * 3], handRel[i * 3 + 1], handRel[i * 3 + 2]).applyQuaternion(camQi);
+    else { const px = (H2[i * 3] - 0.5) * k, py = (0.5 - H2[i * 3 + 1]) * k * picAspect; hp.set(px * c - py * sn, px * sn + py * c, -1).normalize().multiplyScalar(0.45); }
+    jp[i * 3] = hp.x; jp[i * 3 + 1] = hp.y; jp[i * 3 + 2] = hp.z; mtx.makeTranslation(hp.x, hp.y, hp.z); handJoints.setMatrixAt(i, mtx); }
   const bp = handBones.geometry.attributes.position.array; for (let b = 0; b < BONES.length; b++) { bp[b * 3] = jp[BONES[b] * 3]; bp[b * 3 + 1] = jp[BONES[b] * 3 + 1]; bp[b * 3 + 2] = jp[BONES[b] * 3 + 2]; }
   handBones.geometry.attributes.position.needsUpdate = true; handJoints.instanceMatrix.needsUpdate = true;
   const col = pinch ? 0x6fe39a : 0xffc94a; handJoints.material.color.set(col); handBones.material.color.set(col);
@@ -210,13 +222,15 @@ function makePanels() {
   const items = [];
   if (geo && !(siteKey === 'here' && following)) items.push({ lines: ['Where I am', 'GPS, ' + Math.round(geo.acc) + ' m'], act: () => blink(() => { if (siteKey === 'here' && here && Math.hypot(hereXZ(geo.lat, geo.lon).x, hereXZ(geo.lat, geo.lon).z) < here.size * 0.35) standHere(); else loadSite('here').catch((e) => { self.postMessage({ error: e.message }); hint('Where you are', e.message); }); }) });
   items.push({ lines: [pinchBuilds ? 'Pinch: builds detail' : 'Pinch: moves you', 'pick to change'], act: () => { pinchBuilds = !pinchBuilds; makePanels(); } });
+  if (arkit && arkit.lidar && mode !== 'scan') items.push({ lines: ['Scan with LiDAR', 'what is round you'], act: () => blink(scanStart) });
+  if (mode === 'model') items.push({ lines: ['Back to the terrain'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
   if (mode === 'stand') items.push({ lines: ['Back to the table'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
   for (const [k, s] of Object.entries(SITES)) items.push({ lines: [s.name.split(',')[0], k === siteKey ? 'here now' : (s.name.split(',')[1] || '').trim()], act: () => { if (k !== siteKey) blink(() => loadSite(k).catch((e) => self.postMessage({ error: e.message }))); } });
   items.forEach((it, q) => { const p = textPanel(it.lines, 0.3, 0.13); p.userData.act = it.act; p.userData.slot = q - (items.length - 1) / 2; panels.push(p); menu.add(p); });
   placeMenu();
 }
-function placeMenu() { const y = menuYaw * D, pitch = -56 * D, r = 1.05, cx = -Math.sin(y) * Math.cos(pitch) * r, cy = Math.sin(pitch) * r, cz = -Math.cos(y) * Math.cos(pitch) * r;
-  for (const p of panels) { const off = p.userData.slot * 0.33; p.position.set(cx + Math.cos(y) * off, cy, cz - Math.sin(y) * off); p.lookAt(0, 0, 0); } } /* (in a row across the way you faced, 33 cm apart, each turned to you) */
+function placeMenu() { const o = cam ? cam.position : UP.clone().setY(0), y = menuYaw * D, pitch = -56 * D, r = 1.05, cx = o.x - Math.sin(y) * Math.cos(pitch) * r, cy = o.y + Math.sin(pitch) * r, cz = o.z - Math.cos(y) * Math.cos(pitch) * r;
+  for (const p of panels) { const off = p.userData.slot * 0.33; p.position.set(cx + Math.cos(y) * off, cy, cz - Math.sin(y) * off); p.lookAt(o); } } /* (in a row across the way you faced, 33 cm apart, each turned to you) */
 const fwd = new THREE.Vector3(); const plane = new THREE.Plane(), hitP = new THREE.Vector3(), lp = new THREE.Vector3(), r3 = new THREE.Ray();
 function panelHit() { if (!menuOn) return null; r3.set(rayO, rayD); let best = null, bt = 1e9;
   for (const p of panels) { p.updateMatrixWorld(); plane.setFromNormalAndCoplanarPoint(fwd.set(0, 0, 1).applyQuaternion(p.quaternion), p.position); if (!r3.intersectPlane(plane, hitP)) continue;
@@ -226,7 +240,7 @@ function panelHit() { if (!menuOn) return null; r3.set(rayO, rayD); let best = n
 // a line of words that floats ahead for a few seconds
 let hintMesh = null, hintUntil = 0;
 function hint(title, line) { if (hintMesh) { scene.remove(hintMesh); hintMesh.material.map.dispose(); hintMesh.material.dispose(); hintMesh.geometry.dispose(); }
-  hintMesh = textPanel([title, line], 0.62, 0.12, { big: 40, small: 22, bg: 'rgba(12,18,26,0.8)' }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z); hintMesh.position.set(-Math.sin(hy) * 1.4, 0.3, -Math.cos(hy) * 1.4); hintMesh.lookAt(0, 0, 0); scene.add(hintMesh); /* (placed in the world ahead of you and a little up, not fixed to the head) */ hintUntil = performance.now() + 6000; }
+  hintMesh = textPanel([title, line], 0.62, 0.12, { big: 40, small: 22, bg: 'rgba(12,18,26,0.8)' }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z); hintMesh.position.set(cam.position.x - Math.sin(hy) * 1.4, cam.position.y + 0.3, cam.position.z - Math.cos(hy) * 1.4); hintMesh.lookAt(cam.position); scene.add(hintMesh); /* (placed in the world ahead of you and a little up, not fixed to the head) */ hintUntil = performance.now() + 6000; }
 
 // ---------- moving: a short blink to black, the move, and back (a glide at this scale would make you sick) ----------
 let fade = null, fadeT = 0, fadeAct = null, moves = 0, picks = 0, missed = 0;
@@ -238,11 +252,46 @@ function fadeStep(now) { if (!fadeAct && fade.material.opacity === 0) return; co
 function pick() {
   if (!ready || fadeAct) return; picks++; note('a pick');
   if (aimedPanel) { aimedPanel.userData.act(); return; }
+  if (mode === 'scan') { scanEnd(); return; }
+  if (mode === 'model') { missed++; return; }
   if (!aimed) { missed++; return; } const x = aimed.x, z = aimed.z;
   if (pinchBuilds) { if (!building) { hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(x, z); } return; }
   moves++;
   if (mode === 'table') blink(() => { following = false; setMode('stand', x, z); makePanels(); hint(site.name.split(',')[0], 'Pinch on the ground to walk there. Look at your feet for the table.'); });
-  else blink(() => { if (following) { following = false; makePanels(); } setMode('stand', x, z); });
+  else blink(() => { if (following) { following = false; makePanels(); } rebase(); setMode('stand', x, z); });
+}
+
+// ---------- (0.5.0) the LiDAR scan, in the iPhone app on a phone with LiDAR ----------
+// Scan with LiDAR (at your feet) shows what ARKit's LiDAR mesh has of the room or the rocks round you, at full size where
+// it is, dark where nothing is yet, coloured from the camera where the camera saw it, and growing as you look round.
+// A pinch ends it, and the scan is put on the table as a model to lean in to. The page reads the pieces from ARKit.
+const scanG = new THREE.Group(), scanMeshes = new Map(); let scanMat = null, scanEnding = false, scanErr = '', scanPts = 0, scanTris = 0;
+const LIN = new Float32Array(256); for (let i = 0; i < 256; i++) { const c = i / 255; LIN[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; } /* (the camera's colours are sRGB; the view's sums are in linear light) */
+function scanClear() { for (const m of scanMeshes.values()) { scanG.remove(m); m.geometry.dispose(); } scanMeshes.clear(); scanPts = scanTris = 0; }
+function scanPiece(p) {
+  const old = scanMeshes.get(p.id); if (old) { scanG.remove(old); scanPts -= old.userData.n; scanTris -= old.userData.t; old.geometry.dispose(); }
+  const n = p.pos.length / 3; if (!n || !p.idx.length) { scanMeshes.delete(p.id); return; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3)); g.setIndex(new THREE.BufferAttribute(p.idx, 1)); g.computeVertexNormals();
+  const nr = g.attributes.normal.array, col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { if (p.col[i * 4 + 3]) { col[i * 3] = LIN[p.col[i * 4]]; col[i * 3 + 1] = LIN[p.col[i * 4 + 1]]; col[i * 3 + 2] = LIN[p.col[i * 4 + 2]]; }
+    else { const sh = 0.05 + 0.12 * Math.abs(nr[i * 3 + 1]) + 0.05 * Math.abs(nr[i * 3]); col[i * 3] = sh; col[i * 3 + 1] = sh * 1.1; col[i * 3 + 2] = sh * 1.3; } } /* (unseen: a dim blue-grey, shaded by which way it faces) */
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeBoundingSphere();
+  const mesh = new THREE.Mesh(g, scanMat); mesh.frustumCulled = false; mesh.userData = { n, t: p.idx.length / 3 }; scanPts += n; scanTris += mesh.userData.t; scanG.add(mesh); scanMeshes.set(p.id, mesh);
+}
+function scanStart() {
+  if (!arkit || !arkit.lidar || mode === 'scan') return; scanClear(); scanErr = ''; scanEnding = false; scanG.scale.setScalar(1); scanG.position.set(0, 0, 0);
+  setMode('scan'); menuOn = false; self.postMessage({ scan: 'start' }); note('starting a scan');
+  hint('Scanning with the LiDAR', 'Look over it from a few sides, from about a metre. Pinch to finish.');
+}
+function scanEnd() { if (mode !== 'scan' || scanEnding) return; scanEnding = true; self.postMessage({ scan: 'stop' }); hint('Finishing the scan', 'Reading the last pieces...'); }
+const box3 = new THREE.Box3(), bc = new THREE.Vector3(), bs = new THREE.Vector3();
+function scanToTable() {
+  scanEnding = false; scanG.position.set(0, 0, 0); scanG.scale.setScalar(1); scanG.updateMatrixWorld(true); box3.setFromObject(scanG);
+  if (!scanMeshes.size || box3.isEmpty()) { setMode('table'); makePanels(); hint('Nothing scanned', scanErr || 'The LiDAR gave no mesh. Try closer, with more light.'); return; }
+  box3.getCenter(bc); box3.getSize(bs); const k = 0.9 / Math.max(bs.x, bs.z, bs.y * 0.8, 0.05);
+  scanG.scale.setScalar(k); scanG.position.set(-k * bc.x, -0.64 - k * box3.min.y, -1.15 - k * bc.z);
+  setMode('model'); makePanels(); note('the scan on the table');
+  hint('Your scan, on the table', Math.round(bs.x * 10) / 10 + ' x ' + Math.round(bs.z * 10) / 10 + ' m, ' + Math.round(bs.y * 10) / 10 + ' m high; ' + scanPts + ' points. Lean in to look.');
 }
 
 // ---------- fitting each eye's picture to the viewer's lenses (VR Portal's own, VR-Portal-WebGpu src/draw-worker.js) ----------
@@ -323,8 +372,17 @@ function build() {
   ring = new THREE.Mesh(new THREE.RingGeometry(0.010, 0.014, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, fog: false })); ring.renderOrder = 30; ring.position.z = -1.25; cam.add(ring);
   marker = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffd88a, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false })); marker.rotation.x = -Math.PI / 2; marker.renderOrder = 25; marker.visible = false; scene.add(marker);
   menu.visible = false; scene.add(menu);
+  scanMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }); scanG.visible = false; scene.add(scanG);
   fade = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); fade.renderOrder = 50; fade.position.z = -0.33; /* (inside both near planes: 0.05 m on the table, 0.3 m at full size) */ fade.visible = false; cam.add(fade);
   makeHand(); lensBuild();
+}
+
+// where the head is, from ARKit (see arBase above)
+function arFollow() {
+  if (!arOn) return; arOff.subVectors(arPos, arBase);
+  if (mode === 'stand') { if (Math.abs(arOff.x) + Math.abs(arOff.z) > 1e-4) { const c = Math.cos(-northYaw), sn = Math.sin(-northYaw); spot.x += c * arOff.x + sn * arOff.z; spot.z += -sn * arOff.x + c * arOff.z; arBase.x = arPos.x; arBase.z = arPos.z; setMode('stand', spot.x, spot.z); }
+    cam.position.set(0, arPos.y - arBase.y, 0); }
+  else cam.position.copy(arOff);
 }
 
 // ---------- each picture ----------
@@ -333,14 +391,14 @@ function draw(now) {
   if (!going) return; raf(draw);
   if (last) { const gap = now - last; pictures++; if (gap > 25) late++; if (gap > worst) { worst = gap; worstWhy = gap > 100 ? (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started') : ''; } } last = now;
   const t0 = performance.now(); settle(last ? Math.min(0.1, (now - prevNow) / 1000) : 0); prevNow = now;
-  cam.quaternion.copy(head); cam.updateMatrixWorld();
+  cam.quaternion.copy(head); arFollow(); if (mode === 'scan') scanG.position.copy(arBase).negate(); cam.updateMatrixWorld();
   // what the ring is on
   rayO.setFromMatrixPosition(cam.matrixWorld); rayD.set(0, 0, -1).applyQuaternion(cam.quaternion);
   const pitch = Math.asin(Math.max(-1, Math.min(1, rayD.y))) / D;
-  if (!menuOn && pitch < -50) { menuOn = true; note('showing the places at your feet'); menuYaw = Math.atan2(-rayD.x, -rayD.z) / D; placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
+  if (!menuOn && pitch < -50 && mode !== 'scan') { menuOn = true; note('showing the places at your feet'); menuYaw = Math.atan2(-rayD.x, -rayD.z) / D; placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
   menu.visible = menuOn && ready;
   aimedPanel = panelHit(); for (const p of panels) { const lit = p === aimedPanel; if (p.userData.lit !== lit) { p.userData.lit = lit; p.userData.draw(lit); } }
-  aimed = aimedPanel ? null : groundHit();
+  aimed = aimedPanel || mode === 'scan' || mode === 'model' ? null : groundHit();
   if (aimed) { lp.set(aimed.x, aimed.y, aimed.z).applyMatrix4(world.matrixWorld); marker.position.copy(lp); const dist = lp.distanceTo(rayO); marker.scale.setScalar(Math.max(0.004, dist * 0.018)); marker.visible = true; } else marker.visible = false;
   // the hand: a pinch, or the viewer's button, picks
   if (pinch && !wasPinch) pick(); wasPinch = pinch;
@@ -350,7 +408,7 @@ function draw(now) {
   if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: mode === 'table' ? 'on the table' : 'standing at full size', site: site ? site.name : '', buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr }, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
 }
 
@@ -369,7 +427,13 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.hidden) note('the page was out of sight (another app, a notice or the lock screen)');
     if (m.pinchBuilds != null) { pinchBuilds = !!m.pinchBuilds; if (ready) makePanels(); }
     if (m.geo) { const first = !geo; geo = m.geo; if (first && ready) makePanels(); }
-    if (m.north != null) { northTarget = m.north; northAcc = m.northAcc; if (!northKnown) { northKnown = true; } }
+    if (m.north != null) { northTarget = m.north; northAcc = m.northAcc; northFrom = m.northFrom || 'compass'; if (!northKnown) { northKnown = true; } }
+    if (m.pos) { arPos.fromArray(m.pos); if (!arOn) { arOn = true; arBase.copy(arPos); } else if (arPos.distanceTo(arPrev) > 0.3) { arBase.add(arOff.subVectors(arPos, arPrev)); arJumps++; } arPrev.copy(arPos); arTrack = m.track || ''; }
+    if (m.arkit) { arkit = m.arkit; if (ready) makePanels(); }
+    if (m.hand3 !== undefined) { if (m.hand3) { handRel = m.hand3; handSeen = performance.now(); pinch = !!m.pinch; } else pinch = false; }
+    if (m.scanPieces) { if (mode === 'scan') { for (const id of m.removed || []) { const o = scanMeshes.get(id); if (o) { scanG.remove(o); scanPts -= o.userData.n; scanTris -= o.userData.t; o.geometry.dispose(); scanMeshes.delete(id); } } for (const p of m.scanPieces) scanPiece(p); if (m.done) scanToTable(); } }
+    if (m.scanErr) { scanErr = m.scanErr; if (mode === 'scan') { setMode('table'); makePanels(); hint('The scan stopped', scanErr); } }
+    if (m.scanStart) scanStart(); /* (for the checks) */
     if (m.cam) { if (m.cam.w && m.cam.h) picAspect = Math.min(m.cam.w, m.cam.h) / Math.max(m.cam.w, m.cam.h); if (m.cam.across) camAcross = m.cam.across; }
     if (m.size && m.size.rot != null) rot = m.size.rot;
     if (m.lens) { Object.assign(lens, m.lens); if (mono) lens.on = false; lens.key = ''; }
@@ -379,15 +443,16 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.handPort) m.handPort.onmessage = (ev) => { const h = ev.data; if (h.hand) { handSeen = performance.now(); pinch = !!h.pinch; handPtsIn = h.hand; } else pinch = false; };
   } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
 };
-let wantGo = false, pendingSite = null, mono = false;
+let wantGo = false, pendingSite = null, mono = false, northFrom = '';
 // Before Start, everything that can show is drawn once, out of sight of the person (the start page covers the screen):
 // the places at your feet, the words ahead, the marker and the blink. Their graphics-chip programs are made now, not
 // the first time each shows (on the phone, 7 Dec 2026, one picture came 399 ms late).
 async function warm() {
   const was = [menu.visible, marker.visible, fade.visible, fade.material.opacity, hintMesh ? hintMesh.visible : false];
+  const dummy = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, -2, 0.1, -1, -2, 0, -0.9, -2]), 3)).setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3)), scanMat); scanG.add(dummy); const scanWas = scanG.visible; scanG.visible = true;
   menu.visible = true; marker.visible = true; handJoints.visible = handBones.visible = true; fade.visible = true; fade.material.opacity = 0.01; if (hintMesh) hintMesh.visible = true;
   try { if (renderer.compileAsync) await renderer.compileAsync(scene, cam); } catch (e) {}
   if (lens.on) lensRender(); else plainRender();
   for (const p of panels) { p.userData.draw(true); } if (lens.on) lensRender(); for (const p of panels) { p.userData.draw(false); p.userData.lit = false; }
-  [menu.visible, marker.visible, fade.visible, fade.material.opacity] = was; handJoints.visible = handBones.visible = false; if (hintMesh) hintMesh.visible = was[4];
+  [menu.visible, marker.visible, fade.visible, fade.material.opacity] = was; scanG.remove(dummy); dummy.geometry.dispose(); scanG.visible = scanWas; handJoints.visible = handBones.visible = false; if (hintMesh) hintMesh.visible = was[4];
 }
