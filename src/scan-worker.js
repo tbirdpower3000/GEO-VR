@@ -4,7 +4,10 @@
 // point's colour, and sends the pieces straight to the view through a channel of its own. It also keeps the pieces in
 // ARKit's own world, and when the scan ends makes them into a .glb file for the page to save (src/scans.js).
 import { rawClear, rawKeep, rawMesh, toGlb, fromGlb, scanInfo, decimate } from './scans.js';
+import { mapDiff, diffColours, median, bumps } from './vsmap.js';
 let toDraw = null; const live = new Map();
+// (step 5) the map round where the scan began (from the view's thread; null when the scan did not start standing on it)
+let mapRef = null, sample = [], med = 0, lastYaw = 0;
 const unb64 = (s, T) => { const b = atob(s || ''), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); };
 const LIN = new Float32Array(256); for (let i = 0; i < 256; i++) { const c = i / 255; LIN[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; } /* (the camera's colours are sRGB; the view's sums are in linear light) */
 
@@ -21,14 +24,19 @@ function forView(id, pos, col, idx, yaw) {
     else { const sh = 0.05 + (0.12 * Math.abs(nr[i * 3 + 1]) + 0.05 * Math.abs(nr[i * 3])) / l; rgb[i * 3] = sh; rgb[i * 3 + 1] = sh * 1.1; rgb[i * 3 + 2] = sh * 1.3; } }
   return { id, pos: out, col: rgb, idx: idx.slice() };
 }
-const send = (msg, ps) => { if (toDraw) toDraw.postMessage(msg, ps.flatMap((p) => [p.pos.buffer, p.col.buffer, p.idx.buffer])); };
+const send = (msg, ps) => { if (toDraw) toDraw.postMessage(msg, ps.flatMap((p) => [p.pos.buffer, p.col.buffer, p.idx.buffer].concat(p.col2 ? [p.col2.buffer] : []))); };
 function stats() { const s = { pieces: live.size, points: 0, tris: 0, coloured: 0 }; for (const v of live.values()) { s.points += v.n; s.tris += v.t; s.coloured += v.c; } self.postMessage({ stats: s }); }
 
 // the finished scan, simplified (step 4) and made into a .glb for the page to save
 async function finish(geo) {
   let mesh = rawMesh(); if (!mesh) { self.postMessage({ file: null }); return; }
+  let vs = null;
+  if (mesh.dif) { const m0 = median(mesh.dif); for (let i = 0; i < mesh.dif.length; i++) mesh.dif[i] -= m0; /* (kept as heights above the scan's own ground on the map) */
+    const b = bumps(mesh.pos, mesh.col, mesh.dif, 0), c = Math.cos(-lastYaw), s = Math.sin(-lastYaw);
+    vs = { groundOffMap: Math.round(m0 * 100) / 100, bumps: b, note: 'rock? and plant? are guesses from shape and colour' };
+    if (toDraw) toDraw.postMessage({ features: b.map((f) => { const x = f.at[0] + mesh.centre[0], y = f.at[1] + mesh.centre[1], z = f.at[2] + mesh.centre[2]; return { ...f, at: [c * x + s * z, y, -s * x + c * z] }; }) }); }
   try { mesh = await decimate(mesh); } catch (e) { mesh.why = 'not simplified: ' + ((e && e.message) || e); }
-  const info = scanInfo(mesh, geo); if (mesh.why) info.simplified = mesh.why; const glb = toGlb(mesh, info);
+  const info = scanInfo(mesh, geo); if (mesh.why) info.simplified = mesh.why; if (vs) info.vsMap = vs; const glb = toGlb(mesh, info);
   self.postMessage({ file: { info, glb } }, [glb.buffer]);
 }
 // (LiDAR step 3) the LiDAR's distances (ARKit's depth map, 256 by 192) made into points round you, as offsets from the
@@ -53,16 +61,20 @@ async function groundFit(f) {
 }
 self.onmessage = (e) => { const m = e.data;
   try {
-    if (m.port) { toDraw = m.port; toDraw.onmessage = (ev) => { if (ev.data.groundFit) groundFit(ev.data.groundFit).catch((er) => toDraw.postMessage({ groundDone: { error: (er && er.message) || String(er) } })); }; }
+    if (m.port) { toDraw = m.port; toDraw.onmessage = (ev) => { if (ev.data.mapRef !== undefined) { mapRef = ev.data.mapRef; sample = []; med = 0; } if (ev.data.groundFit) groundFit(ev.data.groundFit).catch((er) => toDraw.postMessage({ groundDone: { error: (er && er.message) || String(er) } })); }; }
     if (m.start) { rawClear(); live.clear(); stats(); }
     if (m.read) { const r = m.read;
       const ps = (r.pieces || []).map((p) => ({ id: p.id, pos: unb64(p.v, Float32Array), col: unb64(p.c, Uint8Array), idx: unb64(p.i, Uint32Array) }));
-      rawKeep(ps, r.removed); for (const id of r.removed || []) live.delete(id);
+      for (const id of r.removed || []) live.delete(id); lastYaw = r.yaw || 0;
       for (const p of ps) { let c = 0; for (let i = 3; i < p.col.length; i += 4) if (p.col[i]) c++; live.set(p.id, { n: p.pos.length / 3, t: p.idx.length / 3, c }); }
       const views = ps.map((p) => forView(p.id, p.pos, p.col, p.idx, r.yaw || 0));
+      if (mapRef) { /* (step 5) each point's height above the map, and colours by it; the scan's own ground on the map (a middle value over a sample) is taken off */
+        for (let k = 0; k < ps.length; k++) { const d = mapDiff(views[k].pos, mapRef); ps[k].dif = d; for (let i = 0; i < d.length; i += Math.max(1, d.length >> 9)) { if (sample.length < 6000) sample.push(d[i]); else sample[(Math.random() * 6000) | 0] = d[i]; } }
+        med = median(sample); for (let k = 0; k < ps.length; k++) views[k].col2 = diffColours(ps[k].dif, med); }
+      rawKeep(ps, r.removed);
       send({ scanPieces: views, removed: r.removed || [], done: !!r.done, north: -(r.yaw || 0) }, views); stats();
       if (r.done) finish(r.geo); }
     if (m.ground) { const p = depthPoints(m.ground, m.ground.yaw || 0); if (toDraw) toDraw.postMessage({ groundPts: p }, [p.buffer]); }
-    if (m.model) { const g = fromGlb(m.model.glb), v = forView('saved', g.pos, g.col, g.idx, 0); send({ scanPieces: [v], model: m.model.name, north: 0 }, [v]); }
+    if (m.model) { const g = fromGlb(m.model.glb), v = forView('saved', g.pos, g.col, g.idx, 0); let features = null; if (g.dif) { v.col2 = diffColours(g.dif, 0); features = bumps(g.pos, g.col, g.dif, 0); } send({ scanPieces: [v], model: m.model.name, north: 0, features }, [v]); }
   } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
 };
