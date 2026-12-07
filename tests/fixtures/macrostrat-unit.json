@@ -1,0 +1,15 @@
+{
+ "_note": "MADE UP for the quick check; not real Macrostrat data",
+ "success": {
+  "data": [
+   {
+    "name": "Test volcanic unit",
+    "b_int_name": "Miocene",
+    "t_int_name": "Pliocene",
+    "b_age": 20,
+    "t_age": 3,
+    "lith": "Major:{andesite},Minor:{basalt}"
+   }
+  ]
+ }
+}
