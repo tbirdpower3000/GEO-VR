@@ -8,6 +8,9 @@ import CoreHaptics
 import ARKit
 import Vision
 import CoreImage
+import RealityKit
+import ModelIO
+import ImageIO
 
 // GEO-VR's iPhone app. The web page runs in Capacitor's web view: the site's page when online, or the copy built into
 // the app (made by app/copy-web.cjs) when not. The native parts are added here, all kept in this one file so the Xcode
@@ -40,6 +43,7 @@ class GeoViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ScanFilesPlugin())
         bridge?.registerPluginInstance(DeviceStatePlugin())
         bridge?.registerPluginInstance(PadHapticsPlugin())
+        bridge?.registerPluginInstance(ObjectCapturePlugin())
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -714,6 +718,316 @@ public class ScanFilesPlugin: CAPPlugin, CAPBridgedPlugin {
             sheet.completionWithItemsHandler = { _, done, _, _ in call.resolve(["shared": done]) }
             vc.present(sheet, animated: true)
         }
+    }
+}
+
+// ---------- Apple's Object Capture: a rock from photos (app number 3) ----------
+// Finer than the LiDAR's own shape: Apple's guided capture screen takes many photos (with the LiDAR's distances, for true
+// size) as you walk round the rock, then builds a textured model on the phone (iOS 17 or newer, iPhones with LiDAR;
+// on iOS Apple offers only its "reduced" detail level, the Mac's finer levels are not available on a phone). The model
+// comes as a .usdz, which is kept, and is also turned into a .glb with its picture (texture) for the page and most 3D
+// tools. Both go in Documents/Scans beside the other scans. The page writes the .json.
+// Asked for by the page: available, capture { name }. capture answers once the files are written, or with an error
+// ("cancelled" if the person backed out).
+@objc(ObjectCapturePlugin)
+public class ObjectCapturePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "ObjectCapturePlugin"
+    public let jsName = "ObjectCapture"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "available", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "capture", returnType: CAPPluginReturnPromise)
+    ]
+    private var screen: UIViewController?
+
+    @objc func available(_ call: CAPPluginCall) {
+        if #available(iOS 17.0, *) {
+            Task { @MainActor in
+                call.resolve(["capture": ObjectCaptureSession.isSupported, "build": PhotogrammetrySession.isSupported])
+            }
+        } else {
+            call.resolve(["capture": false, "build": false, "why": "Object Capture needs iOS 17 or newer."])
+        }
+    }
+
+    @objc func capture(_ call: CAPPluginCall) {
+        guard let name = call.getString("name"), !name.isEmpty, name.count <= 100,
+              name.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil, !name.hasPrefix(".") else {
+            call.reject("That file name is not allowed."); return
+        }
+        guard #available(iOS 17.0, *) else { call.reject("Object Capture needs iOS 17 or newer."); return }
+        Task { @MainActor in
+            guard ObjectCaptureSession.isSupported else { call.reject("This phone cannot run Object Capture (it needs LiDAR)."); return }
+            guard let vc = self.bridge?.viewController else { call.reject("No screen to show the capture on."); return }
+            let model = CaptureModel(name: name) { result in
+                self.screen?.dismiss(animated: true)
+                self.screen = nil
+                switch result {
+                case .success(let r): call.resolve(r)
+                case .failure(let e): call.reject(e.localizedDescription)
+                }
+            }
+            let host = UIHostingController(rootView: CaptureScreen(m: model))
+            host.modalPresentationStyle = .fullScreen
+            self.screen = host
+            vc.present(host, animated: true)
+            model.begin()
+        }
+    }
+}
+
+struct CaptureFailure: LocalizedError {
+    let msg: String
+    var errorDescription: String? { msg }
+}
+
+@available(iOS 17.0, *)
+@MainActor
+final class CaptureModel: ObservableObject {
+    @Published var session: ObjectCaptureSession?
+    @Published var phase = "capture" // capture, building
+    @Published var label = "Starting the camera…"
+    @Published var button = ""
+    @Published var progress: Double = 0
+    @Published var shots = 0
+    let name: String
+    private let done: (Result<[String: Any], Error>) -> Void
+    private let work: URL
+    private var finished = false
+
+    init(name: String, done: @escaping (Result<[String: Any], Error>) -> Void) {
+        self.name = name
+        self.done = done
+        self.work = FileManager.default.temporaryDirectory.appendingPathComponent("capture-" + UUID().uuidString, isDirectory: true)
+    }
+
+    private var images: URL { work.appendingPathComponent("Images", isDirectory: true) }
+    private var checkpoints: URL { work.appendingPathComponent("Checkpoints", isDirectory: true) }
+
+    func begin() {
+        do {
+            try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: checkpoints, withIntermediateDirectories: true)
+        } catch { end(.failure(error)); return }
+        let s = ObjectCaptureSession()
+        var cfg = ObjectCaptureSession.Configuration()
+        cfg.checkpointDirectory = checkpoints
+        cfg.isOverCaptureEnabled = true
+        session = s
+        s.start(imagesDirectory: images, configuration: cfg)
+        Task { for await st in s.stateUpdates { self.on(st) } }
+        Task { for await n in s.numberOfShotsTakenUpdates { self.shots = n } }
+        Task { for await passDone in s.userCompletedScanPassUpdates where passDone {
+            self.label = "One full circle done. Press Finish, or go round again from higher up for the top."
+        } }
+    }
+
+    private func on(_ st: ObjectCaptureSession.CaptureState) {
+        switch st {
+        case .initializing: label = "Starting the camera…"; button = ""
+        case .ready: label = "Point at the rock, about 30 to 60 cm away, then press Continue."; button = "Continue"
+        case .detecting: label = "Fit the box round the rock (drag its edges), then press Start."; button = "Start"
+        case .capturing: label = "Walk slowly all the way round the rock, keeping it in the middle."; button = "Finish"
+        case .finishing: label = "Finishing the photos…"; button = ""
+        case .completed: build()
+        case .failed(let e): end(.failure(CaptureFailure(msg: "The capture stopped: " + e.localizedDescription)))
+        @unknown default: break
+        }
+    }
+
+    func next() {
+        guard let s = session else { return }
+        switch s.state {
+        case .ready: if !s.startDetecting() { label = "The rock was not found yet: point at it and press Continue again." }
+        case .detecting: s.startCapturing()
+        case .capturing: s.finish()
+        default: break
+        }
+    }
+
+    func cancel() {
+        session?.cancel()
+        end(.failure(CaptureFailure(msg: "cancelled")))
+    }
+
+    // the model, built on the phone from the photos, then kept as .usdz and .glb
+    private func build() {
+        guard phase == "capture" else { return }
+        session = nil // (the capture screen goes, freeing its memory for the building)
+        phase = "building"; label = "Building the rock from \(shots) photos, on this phone. This takes a few minutes; keep the app open."; button = ""
+        guard PhotogrammetrySession.isSupported else { end(.failure(CaptureFailure(msg: "This phone cannot build models from photos."))); return }
+        let images = self.images, checkpoints = self.checkpoints, name = self.name
+        Task {
+            do {
+                let dir = try ObjectCaptureFiles.folder()
+                let usdz = dir.appendingPathComponent(name + ".usdz"), glbURL = dir.appendingPathComponent(name + ".glb")
+                var cfg = PhotogrammetrySession.Configuration()
+                cfg.checkpointDirectory = checkpoints
+                let ps = try PhotogrammetrySession(input: images, configuration: cfg)
+                try ps.process(requests: [.modelFile(url: usdz, detail: .reduced)])
+                var ok = false
+                outputs: for try await out in ps.outputs {
+                    switch out {
+                    case .requestProgress(_, let f): self.progress = f
+                    case .requestError(_, let e): throw e
+                    case .processingCancelled: throw CaptureFailure(msg: "cancelled")
+                    case .processingComplete: ok = true; break outputs
+                    default: break
+                    }
+                }
+                if !ok && !FileManager.default.fileExists(atPath: usdz.path) { throw CaptureFailure(msg: "No model was made.") }
+                self.label = "Saving…"
+                let g = try GlbFromUsdz.make(usdz)
+                try g.glb.write(to: glbURL, options: .atomic)
+                self.end(.success(["glb": glbURL.lastPathComponent, "usdz": usdz.lastPathComponent, "points": g.points, "triangles": g.triangles,
+                                   "size": g.size, "textured": g.textured, "photos": self.shots, "bytes": g.glb.count]))
+            } catch {
+                self.end(.failure(error))
+            }
+        }
+    }
+
+    private func end(_ r: Result<[String: Any], Error>) {
+        guard !finished else { return }
+        finished = true
+        try? FileManager.default.removeItem(at: work)
+        done(r)
+    }
+}
+
+@available(iOS 17.0, *)
+struct CaptureScreen: View {
+    @ObservedObject var m: CaptureModel
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let s = m.session, m.phase == "capture" {
+                ObjectCaptureView(session: s).ignoresSafeArea()
+            }
+            VStack(spacing: 14) {
+                Spacer()
+                if m.phase == "building" {
+                    ProgressView(value: m.progress).tint(.white).padding(.horizontal, 32)
+                    Text("\(Int(m.progress * 100))%").font(.headline).foregroundColor(.white)
+                }
+                Text(m.label).font(.body).foregroundColor(.white).multilineTextAlignment(.center)
+                    .padding(12).background(Color.black.opacity(0.55)).cornerRadius(14).padding(.horizontal, 16)
+                if m.phase == "capture" && m.shots > 0 { Text("\(m.shots) photos").font(.footnote).foregroundColor(.white.opacity(0.8)) }
+                HStack(spacing: 12) {
+                    Button("Cancel") { m.cancel() }
+                        .frame(maxWidth: .infinity, minHeight: 50).background(Color.white.opacity(0.18)).foregroundColor(.white).cornerRadius(25)
+                    if !m.button.isEmpty {
+                        Button(m.button) { m.next() }
+                            .frame(maxWidth: .infinity, minHeight: 50).background(Color(red: 0.36, green: 0.72, blue: 0.88)).foregroundColor(.black).cornerRadius(25)
+                    }
+                }.padding(.horizontal, 16).padding(.bottom, 24)
+            }
+        }
+    }
+}
+
+enum ObjectCaptureFiles {
+    static func folder() throws -> URL {
+        let docs = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let dir = docs.appendingPathComponent("Scans", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+}
+
+// The .usdz Apple makes, as a glTF binary (.glb) with its picture: metres, y up, set on the ground at 0 and centred.
+enum GlbFromUsdz {
+    struct Out { let glb: Data; let points: Int; let triangles: Int; let size: [Double]; let textured: Bool }
+
+    static func make(_ url: URL) throws -> Out {
+        let asset = MDLAsset(url: url)
+        asset.loadTextures()
+        var pos = [Float](), uv = [Float](), idx = [UInt32]()
+        var image: CGImage?
+        for obj in asset.childObjects(of: MDLMesh.self) {
+            guard let mesh = obj as? MDLMesh,
+                  let pa = mesh.vertexAttributeData(forAttributeNamed: MDLVertexAttributePosition, as: .float3) else { continue }
+            let T = MDLTransform.globalTransform(with: mesh, atTime: 0)
+            let ta = mesh.vertexAttributeData(forAttributeNamed: MDLVertexAttributeTextureCoordinate, as: .float2)
+            let base = UInt32(pos.count / 3), n = mesh.vertexCount
+            for i in 0..<n {
+                let p = pa.dataStart.advanced(by: i * pa.stride).assumingMemoryBound(to: Float.self)
+                let w = T * SIMD4<Float>(p[0], p[1], p[2], 1)
+                pos.append(w.x); pos.append(w.y); pos.append(w.z)
+                if let ta = ta {
+                    let t = ta.dataStart.advanced(by: i * ta.stride).assumingMemoryBound(to: Float.self)
+                    uv.append(t[0]); uv.append(1 - t[1]) // (USD's pictures count up from the bottom, glTF's down from the top)
+                } else { uv.append(0); uv.append(0) }
+            }
+            let subs = (mesh.submeshes as? [MDLSubmesh]) ?? []
+            for sub in subs where sub.geometryType == .triangles {
+                let ib = sub.indexBuffer(asIndexType: .uInt32), map = ib.map()
+                let ip = map.bytes.assumingMemoryBound(to: UInt32.self)
+                for k in 0..<sub.indexCount { idx.append(base + ip[k]) }
+                if image == nil { image = picture(sub.material) }
+            }
+        }
+        guard !pos.isEmpty, !idx.isEmpty else { throw CaptureFailure(msg: "The model had no shape in it.") }
+        // centred, standing on y = 0
+        var lo = [Float](repeating: .greatestFiniteMagnitude, count: 3), hi = [Float](repeating: -.greatestFiniteMagnitude, count: 3)
+        for i in 0..<pos.count { let k = i % 3; lo[k] = min(lo[k], pos[i]); hi[k] = max(hi[k], pos[i]) }
+        let sh = [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]
+        for i in 0..<pos.count { pos[i] -= sh[i % 3] }
+        for k in 0..<3 { lo[k] -= sh[k]; hi[k] -= sh[k] }
+        let jpeg = image.flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.88) }
+        let glb = try write(pos: pos, uv: uv, idx: idx, jpeg: jpeg, lo: lo, hi: hi)
+        return Out(glb: glb, points: pos.count / 3, triangles: idx.count / 3, size: (0..<3).map { Double(hi[$0] - lo[$0]) }, textured: jpeg != nil)
+    }
+
+    private static func picture(_ m: MDLMaterial?) -> CGImage? {
+        guard let p = m?.property(with: .baseColor) else { return nil }
+        if p.type == .texture, let t = p.textureSamplerValue?.texture, let img = t.imageFromTexture()?.takeUnretainedValue() { return img }
+        var u: URL? = p.type == .URL ? p.urlValue : nil
+        if u == nil, p.type == .string, let s = p.stringValue { u = URL(fileURLWithPath: s) }
+        if let u = u, let src = CGImageSourceCreateWithURL(u as CFURL, nil) { return CGImageSourceCreateImageAtIndex(src, 0, nil) }
+        return nil
+    }
+
+    private static func bytes<T>(_ a: [T]) -> Data { a.withUnsafeBytes { Data($0) } }
+    private static func pad(_ d: inout Data, _ byte: UInt8) { while d.count % 4 != 0 { d.append(byte) } }
+
+    private static func write(pos: [Float], uv: [Float], idx: [UInt32], jpeg: Data?, lo: [Float], hi: [Float]) throws -> Data {
+        var bin = Data(); var views = [[String: Any]]()
+        func add(_ d: Data, _ target: Int?) -> Int {
+            var v: [String: Any] = ["buffer": 0, "byteOffset": bin.count, "byteLength": d.count]
+            if let t = target { v["target"] = t }
+            bin.append(d); pad(&bin, 0); views.append(v); return views.count - 1
+        }
+        let n = pos.count / 3
+        let vp = add(bytes(pos), 34962), vt = add(bytes(uv), 34962), vi = add(bytes(idx), 34963)
+        var json: [String: Any] = [
+            "asset": ["version": "2.0", "generator": "GEO-VR (Apple Object Capture)"],
+            "scene": 0, "scenes": [["nodes": [0]]], "nodes": [["mesh": 0, "name": "rock"]],
+            "meshes": [["primitives": [["attributes": ["POSITION": 0, "TEXCOORD_0": 1], "indices": 2, "material": 0]]]],
+            "accessors": [
+                ["bufferView": vp, "componentType": 5126, "count": n, "type": "VEC3", "min": lo.map { Double($0) }, "max": hi.map { Double($0) }],
+                ["bufferView": vt, "componentType": 5126, "count": n, "type": "VEC2"],
+                ["bufferView": vi, "componentType": 5125, "count": idx.count, "type": "SCALAR"]
+            ]
+        ]
+        var pbr: [String: Any] = ["baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0, "roughnessFactor": 1]
+        if let j = jpeg {
+            let vj = add(j, nil)
+            json["images"] = [["bufferView": vj, "mimeType": "image/jpeg"]]
+            json["samplers"] = [["magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071]]
+            json["textures"] = [["source": 0, "sampler": 0]]
+            pbr["baseColorTexture"] = ["index": 0]
+        } else { pbr["baseColorFactor"] = [0.46, 0.45, 0.44, 1] }
+        json["materials"] = [["pbrMetallicRoughness": pbr]]
+        json["bufferViews"] = views
+        json["buffers"] = [["byteLength": bin.count]]
+        var jd = try JSONSerialization.data(withJSONObject: json)
+        pad(&jd, 0x20)
+        var out = Data()
+        func u32(_ v: Int) { var x = UInt32(v).littleEndian; withUnsafeBytes(of: &x) { out.append(contentsOf: $0) } }
+        u32(0x46546c67); u32(2); u32(12 + 8 + jd.count + 8 + bin.count)
+        u32(jd.count); u32(0x4e4f534a); out.append(jd)
+        u32(bin.count); u32(0x004e4942); out.append(bin)
+        return out
     }
 }
 
