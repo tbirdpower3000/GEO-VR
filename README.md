@@ -119,7 +119,8 @@ with Sideloadly and a free Apple ID. The app can do things Safari cannot: read t
 position in metres with Apple's ARKit (with Apple's hand finder on ARKit's camera), and on phones with LiDAR scan what is
 round you into a coloured mesh. A finished scan is saved on the phone as a true-size .glb (smaller files: meshoptimizer
 simplifies it to within 5 mm), and a pinch on a face of a scan on the table reads its strike and dip against true
-north, kept with the scan. See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
+north, kept with the scan. A scan begun standing on the terrain can be coloured by how far it stands above or below
+the elevation map, with the bumps marked as likely rocks or plants (guesses from shape and colour). See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
 LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a made-up ARKit.
 
 ## Map data

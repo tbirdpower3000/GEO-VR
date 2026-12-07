@@ -157,6 +157,15 @@ server.listen(0, async () => {
     await pa.waitForFunction(() => window.geoVR.last().mode === 'a scanned model on the table', null, { timeout: 8000 }).catch(() => {});
     await pa.waitForTimeout(600); s = await pa.evaluate(() => window.geoVR.last());
     ok(s.mode === 'a scanned model on the table' && s.scan.points === 8 && s.scan.tris === 12, 'ARKit: a LiDAR scan is shown, and a pinch puts it on the table (' + s.mode + ', ' + s.scan.points + ' points)');
+    // (LiDAR step 5) begun standing on the terrain, the scan is measured against the map: its colours can be switched
+    ok(s.scan.fromMap && s.scan.mapped, 'Scan against the map: a scan begun standing on the terrain is measured against the map (' + JSON.stringify({ fromMap: s.scan.fromMap, mapped: s.scan.mapped }) + ')');
+    await pa.evaluate(() => window.geoVR.send({ scanColours: 'map' })); await pa.waitForFunction(() => window.geoVR.last().scan.colours === 'map', null, { timeout: 3000 }).catch(() => {});
+    ok((await pa.evaluate(() => window.geoVR.last())).scan.colours === 'map', 'Scan against the map: its colours switch to above and below the map');
+    const vs = await pa.evaluate(async () => { const v = await import('./src/vsmap.js'), pos = [], col = [], dif = [];
+      for (let j = 0; j < 40; j++) for (let i = 0; i < 40; i++) { const x = i * 0.1, z = j * 0.1, rock = Math.hypot(x - 1, z - 1) < 0.4, bush = Math.hypot(x - 3, z - 3) < 0.45;
+        const h = rock ? 0.4 : bush ? 0.5 : 0.02 * Math.sin(i); pos.push(x, h, z); dif.push(h); col.push(...(bush ? [60, 140, 50, 255] : [120, 115, 110, 255])); }
+      return v.bumps(new Float32Array(pos), new Uint8Array(col), new Float32Array(dif), 0).map((b) => b.kind + ' ' + b.high + ' m at ' + b.at[0].toFixed(1) + ',' + b.at[2].toFixed(1)); });
+    ok(vs.length === 2 && vs.some((b) => /^plant\? 0\.5 m at [23]\.\d,[23]\.\d/.test(b)) && vs.some((b) => /^rock\? 0\.4 m at [01]\.\d,[01]\.\d/.test(b)), 'Scan against the map: a grey 40 cm boulder and a green 50 cm bush on flat ground are marked as a rock? and a plant? (' + vs.join('; ') + ')');
     ok(s.pictures > 0 && Math.hypot(s.ar.x, s.ar.z) > 0.005, 'ARKit: pictures are drawn and the view moves with the head (' + s.pictures + ' a second, ' + Math.round(Math.hypot(s.ar.x, s.ar.z) * 100) + ' cm from the last move)');
     const repA = await pa.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Head: ARKit/.test(repA) && /Tracking \(app\): ARKit, \d+(\.\d)? poses a second/.test(repA) && /Hand \(app\).*[1-9]\d* pinches/.test(repA) && /Scan \(app\): 1 mesh piece, 8 points/.test(repA) && !/^Hand: /m.test(repA), 'ARKit: the report has the tracking, the hand and the scan');
@@ -164,6 +173,8 @@ server.listen(0, async () => {
     const saved = await pa.evaluate(() => Object.keys(window.__files));
     const glbOk = await pa.evaluate(async () => { const n = Object.keys(window.__files).find((k) => k.endsWith('.glb')); if (!n) return 'no file'; const m = await import('./src/scans.js'); const b = atob(window.__files[n]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); const g = m.fromGlb(u); return g.pos.length / 3 + ' points, ' + g.idx.length / 3 + ' triangles, ' + (g.extras.size || []).join(' x '); });
     ok(saved.length === 2 && saved.some((n) => /^scan-\d{8}-\d{6}\.glb$/.test(n)) && glbOk === '8 points, 12 triangles, 0.5 x 0.5 x 0.5', 'Scan a rock: the scan is kept as a true-size .glb and a .json (' + saved.join(', ') + '; ' + glbOk + ')');
+    const glbMap = await pa.evaluate(async () => { const n = Object.keys(window.__files).find((k) => k.endsWith('.glb')), j = JSON.parse(atob(window.__files[n.replace('.glb', '.json')])); const m = await import('./src/scans.js'); const b = atob(window.__files[n]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); const g = m.fromGlb(u); return [g.dif ? g.dif.length : 0, !!j.vsMap, j.vsMap && j.vsMap.bumps.length]; });
+    ok(glbMap[0] === 8 && glbMap[1], 'Scan against the map: the saved scan keeps each point\'s height above the map, and the .json a summary (' + glbMap.join(', ') + ')');
     // (0.7.8, after the security scan) Share sends the .glb alone, so it must hold no GPS position: that stays in the .json
     const glbGps = await pa.evaluate(() => { const n = Object.keys(window.__files).find((k) => k.endsWith('.glb')); return n ? /"gps"/.test(atob(window.__files[n])) : null; });
     ok(glbGps === false, 'Scan a rock: the shared .glb holds no GPS position (' + (glbGps === null ? 'no file' : glbGps ? 'it has one' : 'none') + ')');
