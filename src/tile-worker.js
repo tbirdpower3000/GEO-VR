@@ -6,7 +6,7 @@
 // tiff.js) and use the standard tiles when there are none.
 import { readTiff } from './tiff.js';
 
-// (0.10.0) Tiles saved for offline (Settings > Offline, src/packs.js) are read straight from Cache Storage here, before the
+// (0.8.3) Tiles saved for offline (Settings > Offline, src/packs.js) are read straight from Cache Storage here, before the
 // network, so saved places work without the service worker too (the iPhone app most likely cannot run one). Each tile that
 // comes from a saved pack or from the network is announced on the channel 'geo-tile-count', for the report's Offline line.
 const counter = typeof BroadcastChannel === 'function' ? new BroadcastChannel('geo-tile-count') : null;

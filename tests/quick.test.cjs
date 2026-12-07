@@ -380,7 +380,7 @@ server.listen(0, async () => {
     ok(/Quakes: 3 in the place[^\n]*from the saved copy/.test(rep6), 'with no signal the saved earthquakes are shown (' + ((/Quakes: [^\n]*/.exec(rep6) || [''])[0]).slice(-60) + ')');
     ok(errs.length === 0, 'nothing threw with the earthquakes' + (errs.length ? ': ' + errs.join('; ') : ''));
 
-    // (0.10.0) offline map packs. Routes are on the browser context, so the service worker's own requests are caught too.
+    // (0.8.3) offline map packs. Routes are on the browser context, so the service worker's own requests are caught too.
     // The tile hosts answer with made-up files (tests/fixtures); later every tile host is cut off, as with no signal.
     const cx = await b.newContext({ viewport: { width: 844, height: 390 } }); let offNet = false, netHits = 0, cutOff = 0, apiHits = 0;
     if (process.env.THREE_DIR) await cx.route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));

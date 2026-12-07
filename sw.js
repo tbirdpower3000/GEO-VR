@@ -1,4 +1,4 @@
-// GEO-VR's service worker (0.10.0): keeps the page and its pinned libraries on the phone, and serves map tiles that were
+// GEO-VR's service worker (0.8.3): keeps the page and its pinned libraries on the phone, and serves map tiles that were
 // saved on purpose (Settings > Offline), so a place works with no signal. Its scope is the page's own folder.
 //  - the page's own files: the network first, so an update still arrives; the saved copy when there is no signal (or the
 //    network is slower than 4 s and a copy exists). Old copies are deleted when a new version starts.
@@ -8,7 +8,7 @@
 //  - Macrostrat's rock answers: the network first (4 s), then the last answer for the same address.
 // The tile thread (src/tile-worker.js) reads saved tiles itself first and counts them for the report, so packs also work where
 // no service worker runs (the iPhone app); this worker's own part is keeping the page for opening with no signal.
-const VERSION = '0.10.0'; /* (kept equal to src/main.js's: a check compares them) */
+const VERSION = '0.8.3'; /* (kept equal to src/main.js's: a check compares them) */
 const SHELL = 'geo-shell-' + VERSION, PINNED = 'geo-pinned', TILES = 'geo-tiles', API = 'geo-api';
 const isTile = (u) => /^https:\/\/(s3\.amazonaws\.com\/elevation-tiles-prod\/|tiles\.macrostrat\.org\/|basemap\.nationalmap\.gov\/|elevation\.nationalmap\.gov\/)/.test(u);
 const isApi = (u) => /^https:\/\/macrostrat\.org\/api\//.test(u);

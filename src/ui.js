@@ -185,7 +185,7 @@ function lookMark() { const v = store.get('geoLook') || 'clear'; for (const b of
 for (const b of $('lookBox').children) b.onclick = () => { if (window.geoVR && window.geoVR.setLook) window.geoVR.setLook(b.dataset.look); else store.set('geoLook', b.dataset.look); lookMark(); };
 lookMark();
 $('openSettings').addEventListener('click', lookMark); /* (the look may have changed in the viewer, or by the L key) */
-// ---------- (0.10.0) Settings > Offline: save a place's terrain, photos and geology on the phone ----------
+// ---------- (0.8.3) Settings > Offline: save a place's terrain, photos and geology on the phone ----------
 // The work is src/packs.js's; this only shows it. Saving runs here on the start page, never in the viewer.
 import { supported, planPack, savePack, deletePack, listPacks, storageInfo, mb } from './packs.js';
 const off = { km: 3, run: null, touched: false }, offLayers = { imagery: 'offImagery', geology: 'offGeology' };

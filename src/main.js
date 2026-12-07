@@ -411,7 +411,7 @@ import { LAYERS as layerDefs } from './layers.js';
 import { supported as offlineOk, offlineLine } from './packs.js';
 layerLines();
 import { quakesFor, quakesLine } from './quakes.js';
-// (0.10.0) offline map packs: the tile thread reads tiles saved in Settings > Offline itself and announces each tile from a saved
+// (0.8.3) offline map packs: the tile thread reads tiles saved in Settings > Offline itself and announces each tile from a saved
 // pack or from the network, counted here for the report's Offline line. The service worker (sw.js) also keeps the page itself
 // for opening with no signal: not in the iPhone app (it carries its own copy of the page), and not with ?nosw=1 (the checks).
 const swCount = { pack: 0, net: 0 }; if (offlineOk()) new BroadcastChannel('geo-tile-count').onmessage = (e) => { if (e.data in swCount) swCount[e.data]++; };

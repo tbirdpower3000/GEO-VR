@@ -1,4 +1,4 @@
-// Offline map packs (0.10.0). A pack is the map tiles of one place, saved on the phone on purpose (Settings > Offline) so the
+// Offline map packs (0.8.3). A pack is the map tiles of one place, saved on the phone on purpose (Settings > Offline) so the
 // place works with no signal: the place's own terrain, each ticked layer at the zoom the viewer asks for it, and "detail
 // round the middle": zoom-15 elevation tiles over a square (1, 3 or 5 km) with each ticked layer at the detail zoom over the
 // same square. The tile thread (src/tile-worker.js) reads them first, with or without the service worker (sw.js); this page module plans, saves and deletes them. Saving runs here, on
