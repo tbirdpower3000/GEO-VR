@@ -1,7 +1,8 @@
 # GEO-VR as an iPhone app
 
 This folder wraps the GEO-VR web page in a small iPhone app with [Capacitor](https://capacitorjs.com). The page is the
-same one the site serves, copied in unchanged; the app adds one thing Safari cannot do, reading the phone's barometer.
+same one the site serves, copied in unchanged; the app adds what Safari cannot do: the phone's barometer, Apple's ARKit
+tracking and hand finder, and LiDAR scanning.
 
 Status: the app is built by GitHub on a Mac in the cloud. It has not yet been installed on a phone.
 
@@ -10,9 +11,28 @@ Status: the app is built by GitHub on a Mac in the cloud. It has not yet been in
 - **The barometer.** Apple's altimeter gives the change in height since Start (to about 10 cm), the air pressure, and
   on newer iPhones a height above sea level. The page asks for a reading once a second and puts it in the report
   (a "Barometer (app)" line). On the web site there is no such line. The native part is
-  `ios/App/App/CapacitorView.swift`; the page's side is `../src/barometer.js`.
+  `ios/App/App/CapacitorView.swift`; the page's side is `../src/barometer.js` (and `../src/arkit.js` for ARKit).
+- **ARKit tracking (0.7.0, not yet tried on a phone).** Apple's ARKit follows the phone with the camera and the motion
+  sensors together, so the view gets your position in metres as well as the turn of your head: lean in to the model on
+  the table, crouch, or walk, and the view moves with you. Standing at Where I am, your steps move you at once and the
+  GPS only corrects ARKit's slow drift. ARKit also sets north from the compass. A box on the start page, "Use ARKit",
+  switches it off (the page then works as on the site).
+- **The hand, from ARKit's camera.** ARKit holds the back camera while it runs, so the page cannot open it for its own
+  hand finder. Instead Apple's hand finder (Vision) looks at ARKit's pictures, 30 a second, and on phones with LiDAR the
+  hand is drawn at the distance the LiDAR measures. The pinch works as before. The report's "Hand (app)" line says how
+  often the hand was found.
+- **Scan with LiDAR (iPhone Pro models).** Among the choices at your feet. It shows ARKit's LiDAR mesh of what is round
+  you at full size, growing as you look round, coloured from the camera where the camera saw it. A pinch ends the scan
+  and puts it on the table as a model. The report's "Scan (app)" line gives its size.
+- **Scan a rock: saved scans.** Each scan is kept on the phone at true size as a .glb file (metres, y up, -z toward
+  true north), with a .json beside it holding the time, the GPS position, the size and a note. They show in the Files
+  app under On My iPhone, GEO-VR, Scans, and on the start page under Saved scans, where each can take a note, be put
+  back on the table in the viewer, shared (AirDrop, Mail, Save to Files) or deleted. Blender and most 3D tools open
+  .glb files. Nothing is sent anywhere.
+- The native part can also hand the page the LiDAR's raw distances and a camera picture, for later page features
+  that then need no new install.
 - **No status bar or home bar**, and the screen stays awake while the app is open (the phone is in a viewer).
-- The permission prompts for the camera (the hand finder), location (placing the terrain where you stand) and Motion &
+- The permission prompts for the camera (ARKit, the hand finder and the scan), location (placing the terrain where you stand) and Motion &
   Fitness (head turning and the barometer) carry
   their own words, set in `ios/App/App/Info.plist`.
 
