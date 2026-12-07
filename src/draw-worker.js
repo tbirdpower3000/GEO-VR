@@ -144,7 +144,7 @@ const UP = new THREE.Vector3(0, 1, 0), wp = new THREE.Vector3();
 const tv = { yaw: 0, zoom: 1, cx: 0, cz: 0 }, TABLE_AT = new THREE.Vector3(0, -0.62, -1.15);
 function setMode(m, x, z) {
   mode = m; world.rotation.y = northYaw + (m === 'table' ? tv.yaw : 0);
-  if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * TABLE_EX, s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; /* (0.6.4: the fog is never taken away, only pushed out of reach: taking it away and back made every move between the table and full size rebuild the terrain's graphics-chip program, a 455 ms stall on the phone) */ scene.background.set(0x1b2430); }
+  if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * TABLE_EX, s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; /* (0.6.5: the fog is never taken away, only pushed out of reach: taking it away and back made every move between the table and full size rebuild the terrain's graphics-chip program, a 455 ms stall on the phone) */ scene.background.set(0x1b2430); }
   else { spot = { x, z }; const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; fog.near = 4000; fog.far = 40000; scene.background.set(0x9cc0e0); }
   world.updateMatrixWorld(true); setCam();
 }
@@ -203,7 +203,7 @@ function groundHit() {
 
 // ---------- your hand, as the camera sees it ----------
 // The hand finder's 21 points (in parts of the camera's picture) are drawn as joints and bones 45 cm ahead, in
-// the direction the camera sees each one, as VR Portal does: amber, and green while pinching. The back camera looks the
+// the direction the camera sees each one, as VR Portal does. The back camera looks the
 // same way as your eyes, so the drawn hand sits about where your real hand is.
 const BONES = [0, 1, 1, 2, 2, 3, 3, 4, 0, 5, 5, 6, 6, 7, 7, 8, 5, 9, 9, 10, 10, 11, 11, 12, 9, 13, 13, 14, 14, 15, 15, 16, 13, 17, 0, 17, 17, 18, 18, 19, 19, 20];
 let handJoints = null, handBones = null, handPtsIn = null, camAcross = 68, picAspect = 0.5625, rot = 0;
@@ -223,26 +223,45 @@ function placeHand(now) {
     hp.set(px * c - py * sn, px * sn + py * c, -1).normalize().multiplyScalar(0.45); jp[i * 3] = hp.x; jp[i * 3 + 1] = hp.y; jp[i * 3 + 2] = hp.z; mtx.makeTranslation(hp.x, hp.y, hp.z); handJoints.setMatrixAt(i, mtx); }
   const bp = handBones.geometry.attributes.position.array; for (let b = 0; b < BONES.length; b++) { bp[b * 3] = jp[BONES[b] * 3]; bp[b * 3 + 1] = jp[BONES[b] * 3 + 1]; bp[b * 3 + 2] = jp[BONES[b] * 3 + 2]; }
   handBones.geometry.attributes.position.needsUpdate = true; handJoints.instanceMatrix.needsUpdate = true;
-  const col = pinch ? 0xf5a524 : 0x6cc4e6; /* (glacier blue, flashing amber at the moment of a pinch: amber stays the action) */ handJoints.material.color.set(col); handBones.material.color.set(col);
+  const col = pinch ? 0x5cb8e0 : 0xe8edf0; /* (chalk, flashing glacier blue at the moment of a pinch: blue is the action, 0.6.5) */ handJoints.material.color.set(col); handBones.material.color.set(col);
 }
 
 // ---------- the panels at your feet: the places, and the way back to the table ----------
 // They show when you look more than 50 degrees down, laid out round the way you were facing then, 1.1 m off.
 let panels = [], menuOn = false, menuYaw = 0;
+// (0.6.5) one icon set with the page (Lucide shapes on a 24 grid), drawn with Path2D, which works in a worker
+const PICON = { locate: 'M12 2v3M12 19v3M2 12h3M19 12h3M12 5a7 7 0 1 0 0 14a7 7 0 0 0 0-14ZM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5Z',
+  back: 'M10 6l-6 6 6 6M4 12h16', move: 'M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10ZM12 8.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5Z',
+  layers: 'M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5', mountain: 'M3 19l6-11 4 6 2.5-3.5L21 19Z', check: 'M5 12.5l4.5 4.5L19 7.5', info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01' };
+function drawIcon(g, name, cx, cy, size, color, width = 1.75) { g.save(); g.translate(cx - size / 2, cy - size / 2); g.scale(size / 24, size / 24); g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = color; g.stroke(new Path2D(PICON[name])); g.restore(); }
 function textPanel(lines, wide, tall, opts = {}) {
-  // (0.5.1) the first line is the title; the rest wrap to the panel's width (about 40 letters a line) rather than being
-  // squeezed, and with opts.wrap the panel grows to fit them
+  // (0.5.1) the first line is the title; the rest wrap to the panel's width rather than being squeezed, and with
+  // opts.wrap the panel grows to fit them. (0.6.5) Glass like the page: lit along the top edge, shaded below; an
+  // optional icon on the left with the words beside it; aimed at, a blue outline (not a fill, which flickers at the
+  // lens edge); picked, a blue fill; opts.sel, a blue tick for the place you are at.
   const px = 512, big = opts.big || 46, small = opts.small || 30, fontOf = (q) => (q === 0 ? '600 ' + big : '500 ' + small) + 'px system-ui, -apple-system, sans-serif';
+  const ix = opts.icon ? 116 : 0, maxW = opts.icon ? (opts.sel ? 316 : 372) : px - 56;
   const meas = new OffscreenCanvas(8, 8).getContext('2d'), rows = [];
   lines.forEach((l, q) => { if (q === 0) { rows.push([l, 0]); return; } meas.font = fontOf(1); let cur = '';
-    for (const w of String(l).split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && meas.measureText(t).width > px - 56) { rows.push([cur, 1]); cur = w; } else cur = t; } if (cur) rows.push([cur, 1]); });
+    for (const w of String(l).split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && meas.measureText(t).width > maxW) { rows.push([cur, 1]); cur = w; } else cur = t; } if (cur) rows.push([cur, 1]); });
   const lh = (k) => (k ? small * 1.22 : big * 1.18), textH = rows.reduce((a, r) => a + lh(r[1]), 0);
   if (opts.wrap) tall = (wide * (textH + 40)) / px;
   const c = new OffscreenCanvas(px, Math.round((px * tall) / wide)), g = c.getContext('2d');
-  const draw = (lit) => { g.clearRect(0, 0, c.width, c.height); g.fillStyle = lit ? 'rgba(245,165,36,0.96)' : opts.bg || 'rgba(24,34,42,0.9)'; const r = 28;
-    g.beginPath(); g.roundRect(4, 4, c.width - 8, c.height - 8, r); g.fill(); g.lineWidth = 3; g.strokeStyle = lit ? '#ffd27a' : 'rgba(255,255,255,0.16)'; g.stroke();
-    g.textAlign = 'center'; g.textBaseline = 'middle'; let y = (c.height - textH) / 2;
-    for (const [l, k] of rows) { g.fillStyle = lit ? '#1a1200' : k === 0 ? '#e8edf0' : '#c9d3d9'; g.font = fontOf(k); y += lh(k) / 2; g.fillText(l, c.width / 2, y, c.width - 40); y += lh(k) / 2; }
+  const draw = (lit) => { const W = c.width, H = c.height, r = 36, picked = lit === 'picked'; g.clearRect(0, 0, W, H);
+    const fill = g.createLinearGradient(0, 0, 0, H);
+    if (picked) { fill.addColorStop(0, 'rgba(143,211,240,0.97)'); fill.addColorStop(1, 'rgba(68,159,202,0.97)'); }
+    else if (lit) { fill.addColorStop(0, 'rgba(58,78,92,0.98)'); fill.addColorStop(1, 'rgba(30,42,50,0.98)'); }
+    else if (opts.alert) { fill.addColorStop(0, 'rgba(196,84,52,0.96)'); fill.addColorStop(1, 'rgba(122,40,22,0.96)'); } /* (0.6.6: ember, for a weather alert) */
+    else { fill.addColorStop(0, opts.bg ? 'rgba(36,49,58,0.92)' : 'rgba(44,60,71,0.94)'); fill.addColorStop(1, opts.bg ? 'rgba(13,19,22,0.9)' : 'rgba(18,26,32,0.94)'); }
+    g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, r); g.fillStyle = fill; g.fill();
+    const shine = g.createLinearGradient(0, 0, 0, H * 0.5); shine.addColorStop(0, 'rgba(255,255,255,0.10)'); shine.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = shine; g.fill(); /* (the glass's sheen) */
+    const edge = g.createLinearGradient(0, 0, 0, H); edge.addColorStop(0, 'rgba(255,255,255,0.38)'); edge.addColorStop(0.5, 'rgba(255,255,255,0.10)'); edge.addColorStop(1, 'rgba(255,255,255,0.06)');
+    g.lineWidth = lit && !picked ? 6 : 2.5; g.strokeStyle = lit && !picked ? '#5cb8e0' : edge; g.beginPath(); g.roundRect(lit && !picked ? 6 : 5, lit && !picked ? 6 : 5, W - (lit && !picked ? 12 : 10), H - (lit && !picked ? 12 : 10), r - 2); g.stroke();
+    const ink = picked ? '#04141c' : null;
+    if (opts.icon) drawIcon(g, opts.icon, 64, H / 2, 64, ink || (lit ? '#ffffff' : '#a7b4bd'), 1.75);
+    if (opts.sel) { g.beginPath(); g.arc(462, H / 2, 22, 0, Math.PI * 2); g.fillStyle = picked ? '#04141c' : '#5cb8e0'; g.fill(); drawIcon(g, 'check', 462, H / 2, 28, picked ? '#5cb8e0' : '#04141c', 3); }
+    g.textAlign = opts.icon ? 'left' : 'center'; g.textBaseline = 'middle'; let y = (H - textH) / 2;
+    for (const [l, k] of rows) { g.fillStyle = ink || (k === 0 ? (lit ? '#ffffff' : '#e8edf0') : opts.sel ? '#5cb8e0' : '#c9d3d9'); g.font = fontOf(k); y += lh(k) / 2; g.fillText(l, opts.icon ? ix : W / 2, y, opts.icon ? maxW : W - 40); y += lh(k) / 2; }
     tex.needsUpdate = true; };
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
@@ -252,11 +271,11 @@ const menu = new THREE.Group();
 function makePanels() {
   for (const p of panels) { menu.remove(p); p.geometry.dispose(); p.material.map.dispose(); p.material.dispose(); } panels = [];
   const items = [];
-  if (geo && !(siteKey === 'here' && following)) items.push({ lines: ['Where I am', 'GPS, ' + Math.round(geo.acc) + ' m'], act: () => blink(() => { if (siteKey === 'here' && here && Math.hypot(hereXZ(geo.lat, geo.lon).x, hereXZ(geo.lat, geo.lon).z) < here.size * 0.35) standHere(); else loadSite('here').catch((e) => { self.postMessage({ error: e.message }); hint('Where you are', e.message); }); }) });
-  items.push({ lines: [pinchBuilds ? 'Pinch: builds detail' : 'Pinch: moves you', 'pick to change'], act: () => { pinchBuilds = !pinchBuilds; makePanels(); } });
-  if (mode === 'stand') items.push({ lines: ['Back to the table'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
-  for (const [k, s] of Object.entries(SITES)) items.push({ lines: [s.name.split(',')[0], k === siteKey ? 'here now' : (s.name.split(',')[1] || '').trim()], act: () => { if (k !== siteKey) blink(() => loadSite(k).catch((e) => self.postMessage({ error: e.message }))); } });
-  items.forEach((it, q) => { const p = textPanel(it.lines, 0.34, 0.16, { big: 54, small: 38 }); p.userData.act = it.act; p.userData.row = Math.floor(q / 3); p.userData.col = q % 3; p.userData.inRow = Math.min(3, items.length - p.userData.row * 3); panels.push(p); menu.add(p); });
+  if (geo && !(siteKey === 'here' && following)) items.push({ icon: 'locate', lines: ['Where I am', 'Within ' + Math.round(geo.acc) + ' m'], act: () => blink(() => { if (siteKey === 'here' && here && Math.hypot(hereXZ(geo.lat, geo.lon).x, hereXZ(geo.lat, geo.lon).z) < here.size * 0.35) standHere(); else loadSite('here').catch((e) => { self.postMessage({ error: e.message }); hint('Where you are', e.message); }); }) });
+  items.push({ icon: pinchBuilds ? 'layers' : 'move', lines: ['Pinch', pinchBuilds ? 'Builds detail' : 'Moves you'], act: () => { pinchBuilds = !pinchBuilds; makePanels(); } });
+  if (mode === 'stand') items.push({ icon: 'back', lines: ['Back to the table'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
+  for (const [k, s] of Object.entries(SITES)) items.push({ icon: 'mountain', sel: k === siteKey, lines: [s.name.split(',')[0], k === siteKey ? 'Here now' : (s.name.split(',')[1] || '').trim()], act: () => { if (k !== siteKey) blink(() => loadSite(k).catch((e) => self.postMessage({ error: e.message }))); } });
+  items.forEach((it, q) => { const p = textPanel(it.lines, 0.34, 0.16, { big: 46, small: 34, icon: it.icon, sel: it.sel }); p.userData.act = it.act; p.userData.row = Math.floor(q / 3); p.userData.col = q % 3; p.userData.inRow = Math.min(3, items.length - p.userData.row * 3); panels.push(p); menu.add(p); });
   placeMenu();
 }
 // (0.5.1) at most three a row, laid on one flat board square to your look 56 degrees down, 1.05 m off: 37 cm apart
@@ -279,12 +298,12 @@ function hint(title, line) { if (hintMesh) { scene.remove(hintMesh); hintMesh.ma
   hintMesh = textPanel([title, line], 0.7, 0.16, { big: 44, small: 32, bg: 'rgba(13,19,22,0.86)', wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-25, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 8)) * D;
   hintMesh.position.set(-Math.sin(hy) * Math.cos(hp) * 1.4, Math.sin(hp) * 1.4, -Math.cos(hy) * Math.cos(hp) * 1.4); hintMesh.rotation.set(hp, hy, 0, 'YXZ'); scene.add(hintMesh); /* (placed in the world where you look, a little above the ring and never far up or down, not fixed to the head) */ hintUntil = performance.now() + 6000; }
 
-// (0.6.5) the weather banner: alerts from the National Weather Service, worked out on the page (src/weather.js). It
+// (0.6.6) the weather banner: alerts from the National Weather Service, worked out on the page (src/weather.js). It
 // floats where you look, just above the hint line, in ember when an alert is in force, for 15 s (8 s with none), and shows again
 // whenever the alerts change.
 let wxMesh = null, wxUntil = 0, wxNext = null, wxShown = 0;
 function showWeather(b) { if (wxMesh) { scene.remove(wxMesh); wxMesh.material.map.dispose(); wxMesh.material.dispose(); wxMesh.geometry.dispose(); }
-  wxMesh = textPanel([b.title, b.line], 0.7, 0.16, { big: 44, small: 32, bg: b.alert ? 'rgba(168,58,34,0.94)' : 'rgba(24,34,42,0.9)', wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-16, Math.min(19, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 17)) * D;
+  wxMesh = textPanel([b.title, b.line], 0.7, 0.16, { big: 44, small: 32, bg: 'weather', alert: !!b.alert, wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-16, Math.min(19, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 17)) * D;
   wxMesh.position.set(-Math.sin(hy) * Math.cos(hp) * 1.4, Math.sin(hp) * 1.4, -Math.cos(hy) * Math.cos(hp) * 1.4); wxMesh.rotation.set(hp, hy, 0, 'YXZ'); scene.add(wxMesh); /* (where you look, above the hint line) */ wxUntil = performance.now() + (b.alert ? 15000 : 8000); wxShown++; self.postMessage({ wxShown }); note('showing the weather'); }
 
 // ---------- moving: a short blink to black, the move, and back (a glide at this scale would make you sick) ----------
@@ -297,7 +316,7 @@ function fadeStep(now) { if (!fadeAct && fade.material.opacity === 0) return; co
 const pickedBy = { tap: 0, pinch: 0, rest: 0, voice: 0, pad: 0 };
 function pick(by) {
   if (!ready || fadeAct) return; picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
-  if (aimedPanel) { aimedPanel.userData.act(); return; }
+  if (aimedPanel) { const ap = aimedPanel; ap.userData.draw('picked'); ap.userData.lit = 'picked'; ap.userData.pickedUntil = performance.now() + 160; ap.userData.act(); return; } /* (a blue flash as it is picked) */
   if (!aimed) { missed++; return; } const x = aimed.x, z = aimed.z;
   if (pinchBuilds) { if (!building) { hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(x, z); } return; }
   moves++;
@@ -427,10 +446,10 @@ function build() {
   tableTop = new THREE.Group(); scene.add(tableTop);
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.04, 64), new THREE.MeshBasicMaterial({ color: 0x3a2f26 })); top.position.set(0, -0.66, -1.15); tableTop.add(top);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshBasicMaterial({ color: 0x232c38 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -EYE_H; tableTop.add(floor);
-  ring = new THREE.Mesh(new THREE.RingGeometry(0.011, 0.016, 48), new THREE.MeshBasicMaterial({ color: 0xe8edf0, depthTest: false, transparent: true, fog: false })); ring.renderOrder = 31; ring.position.z = -1.25; cam.add(ring); ringFill = new THREE.Mesh(new THREE.CircleGeometry(0.0095, 32), new THREE.MeshBasicMaterial({ color: 0xf5a524, depthTest: false, transparent: true, opacity: 0.85, fog: false })); ringFill.renderOrder = 32; ringFill.scale.setScalar(0.001); ring.add(ringFill); /* (fills as a rest counts) */
+  ring = new THREE.Mesh(new THREE.RingGeometry(0.011, 0.016, 48), new THREE.MeshBasicMaterial({ color: 0xe8edf0, depthTest: false, transparent: true, fog: false })); ring.renderOrder = 31; ring.position.z = -1.25; cam.add(ring); ringFill = new THREE.Mesh(new THREE.CircleGeometry(0.0095, 32), new THREE.MeshBasicMaterial({ color: 0x5cb8e0, depthTest: false, transparent: true, opacity: 0.85, fog: false })); ringFill.renderOrder = 32; ringFill.scale.setScalar(0.001); ring.add(ringFill); /* (fills as a rest counts) */
   { const edge = new THREE.Mesh(new THREE.RingGeometry(0.0102, 0.0168, 48), new THREE.MeshBasicMaterial({ color: 0x000000, depthTest: false, transparent: true, opacity: 0.45, fog: false })); edge.renderOrder = 30; edge.position.z = -0.0001; ring.add(edge); /* (a soft dark edge, so the ring reads on snow and on sky) */
     const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0018, 16), ring.material); dot.renderOrder = 31; ring.add(dot); }
-  marker = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0xf5a524, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false })); marker.rotation.x = -Math.PI / 2; marker.renderOrder = 25; marker.visible = false; scene.add(marker);
+  marker = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0x5cb8e0, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false })); marker.rotation.x = -Math.PI / 2; marker.renderOrder = 25; marker.visible = false; scene.add(marker);
   menu.visible = false; scene.add(menu);
   fade = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); fade.renderOrder = 50; fade.position.z = -0.33; /* (inside both near planes: 0.05 m on the table, 0.3 m at full size) */ fade.visible = false; cam.add(fade);
   makeHand(); lensBuild();
@@ -454,13 +473,13 @@ function draw(now) {
   const pitch = Math.asin(Math.max(-1, Math.min(1, rayD.y))) / D;
   if (!menuOn && pitch < -50) { menuOn = true; note('showing the places at your feet'); fwdH.set(0, 0, -1).applyQuaternion(head); menuYaw = Math.atan2(-fwdH.x, -fwdH.z) / D; /* (from the last reading, not the guess ahead: a fast nod down must not swing the menu round) */ placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
   menu.visible = menuOn && ready;
-  aimedPanel = panelHit(); for (const p of panels) { const lit = p === aimedPanel; if (p.userData.lit !== lit) { p.userData.lit = lit; p.userData.draw(lit); } }
+  aimedPanel = panelHit(); for (const p of panels) { const lit = p === aimedPanel; if (p.userData.lit !== lit && !(performance.now() < (p.userData.pickedUntil || 0))) { p.userData.lit = lit; p.userData.draw(lit); p.scale.setScalar(lit ? 1.04 : 1); } }
   aimed = aimedPanel ? null : groundHit();
   if (aimed) { lp.set(aimed.x, aimed.y, aimed.z).applyMatrix4(world.matrixWorld); marker.position.copy(lp); const dist = lp.distanceTo(rayO); marker.scale.setScalar(Math.max(0.004, dist * 0.018)); marker.visible = true; } else marker.visible = false;
   // the hand: a pinch, or the viewer's button, picks
   if (pinch && !wasPinch) pick('pinch'); wasPinch = pinch;
   controls(now);
-  ring.material.color.set(pinch ? 0x6cc4e6 : performance.now() - handSeen < 400 ? 0xf5a524 : 0xe8edf0); /* (chalk; amber while a hand is seen; glacier blue on a pinch) */
+  ring.material.color.set(pinch ? 0x4fd08a : performance.now() - handSeen < 400 ? 0x5cb8e0 : 0xe8edf0); /* (chalk; glacier blue while a hand is seen; green on a pinch) */
   if (hintMesh) hintMesh.visible = performance.now() < hintUntil && !menuOn;
   if (wxNext && ready && !fadeAct) { showWeather(wxNext); wxNext = null; } if (wxMesh) wxMesh.visible = performance.now() < wxUntil && !menuOn;
   placeHand(performance.now()); fadeStep(now);

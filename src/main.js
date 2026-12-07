@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.6.5';
+const VERSION = '0.6.6';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -236,7 +236,7 @@ function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0
 function voiceHeard(text) { heard = text.trim(); const c = voiceCommand(heard); if (c && worker) worker.postMessage({ cmd: c[0], arg: c[1] });
   $('live').textContent = 'Heard "' + heard + '"' + (c ? ': ' + c[0] : ' (not a command)'); }
 
-// (0.6.5) weather alerts and the latest weather, from the US National Weather Service (src/weather.js): asked for when
+// (0.6.6) weather alerts and the latest weather, from the US National Weather Service (src/weather.js): asked for when
 // the viewer starts and every 10 minutes while it runs, for the GPS spot (or, with no fix, the middle of the place in
 // view); shown as a banner in the viewer when it comes or changes, on the bar at the top, and as a line in the report.
 // It hangs off the view's messages, so the rest of this page needs no change for it.
