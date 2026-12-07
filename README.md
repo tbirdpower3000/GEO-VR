@@ -26,6 +26,9 @@ real north by the compass. Walk, and you move in it.
 
 **Step 3 (version 0.4.0)** builds detail on demand: at your feet, pick "Pinch: moves you" to turn it to "Pinch: builds
 detail". Then look at an area and pinch, and finer elevation for that patch is fetched and built in place.
+From version 0.7.0 the patch asks the USGS 3DEP elevation service first (lidar, down to 1 m where it exists in the US) and
+uses the standard tiles where it has nothing or cannot be reached; the report says which built each patch, and
+`?detail=tiles` on the address skips 3DEP. This has been checked in a desktop browser against a made-up stand-in for the service only.
 
 **Easier controls (version 0.5.0)**, each switched on or off under "Easier ways to pick and move" on the start page:
 rest the ring on a menu panel for a second to pick it (and, if chosen, on the ground for 1.5 seconds to go there); tip
@@ -49,7 +52,7 @@ To show it on a screen without a viewer, add `?mono=1` to the address for one pi
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
 
 At full size the ground close by is soft: the elevation tiles have one point every 40 metres or so, and every 10 to 14
-metres inside a detail patch.
+metres inside a detail patch (the picture's shading is finer where US lidar was used).
 
 `demo/` is the first browser terrain demo: real elevation tiles turned into a 3D model in a background thread,
 drawn with three.js (WebGPU, with WebGL 2 where WebGPU is missing). Open `demo/index.html` over HTTP:

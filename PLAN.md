@@ -53,3 +53,9 @@ Decided along the way:
   report keeps the three worst gaps and whether the page's thread stopped too (a tick from the page five times a
   second), and names lost focus. Still to check on the phone: north outdoors against a landmark, with the phone level
   and looking down (the review asks whether heading plus alpha holds with the phone on its side).
+- 0.7.0, sharper detail (the owner asked for more detailed open data, 7 Dec 2026): a detail patch now asks the USGS 3DEP elevation service (1 m lidar where it
+  exists in the US) for one 1024 x 1024 picture of heights over the same nine zoom-15 tiles' area, read by src/tiff.js.
+  The colour picture shows about 2.5 m detail while the mesh stays 257 x 257 (smooth before sharp). Where 3DEP does not
+  answer, is not a TIFF, has over 1% of heights missing or takes over 15 s, the nine standard tiles are used as before;
+  ?detail=tiles forces them. The report says how many patches came from each and the last fallback reason. Measured by:
+  the report's "Detail on demand" line on the phone and how the ground looks close by; not yet tried on a phone.
