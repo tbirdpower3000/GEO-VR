@@ -1,0 +1,16 @@
+{
+  "name": "geo-vr-app",
+  "private": true,
+  "description": "GEO-VR wrapped as an iPhone app with Capacitor. The web page is the repository's own, copied in unchanged.",
+  "scripts": {
+    "copy": "node copy-web.cjs",
+    "sync": "node copy-web.cjs && cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/ios": "^9.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.0"
+  }
+}
