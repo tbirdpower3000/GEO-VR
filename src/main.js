@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.8.14';
+const VERSION = '0.8.15';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
