@@ -159,11 +159,24 @@ north, kept with the scan. A scan begun standing on the terrain can be coloured 
 the elevation map, with the bumps marked as likely rocks or plants (guesses from shape and colour). See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
 LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a made-up ARKit.
 
+**Version 0.9.1: buildings and city 3D**, optional and off by default. Under Settings, Map layers, switch on
+Buildings and city 3D, pick where it comes from, and paste your own key: Cesium OSM Buildings (a free Cesium ion
+account, for personal use), Google's photo-mesh of cities (a Google Maps Platform key with the Map Tiles API; Google
+bills past its free allowance), or Google's photo-mesh through Cesium ion. In the iPhone app, "My scans" places your
+own saved LiDAR scans where they were made, built into 3D Tiles on the phone with nothing sent anywhere. It shows only
+when you stand at full size, only inside the place, set on GEO-VR's own ground. The 3D Tiles are drawn by NASA JPL's
+3d-tiles-renderer (Apache-2.0), kept in src/vendor/ so it uses the same three.js as the view. Each key stays on the
+device and goes only to its own service, which sees which area you look at. It needs a signal: nothing of it is saved
+for offline. Checked in a desktop browser only, with a made-up Cesium answer and made-up blocks; not yet against the
+real services or on a phone.
+
 ## Map data
 
 - Elevation: Terrain Tiles on AWS (Mapzen, USGS, SRTM and others), https://registry.opendata.aws/terrain-tiles/
 - Geology: Macrostrat (CC BY 4.0) and the maps it draws on, https://macrostrat.org
 - Aerial photos: USDA, USGS The National Map (public domain), https://www.usgs.gov/programs/national-geospatial-program/national-map
+- Buildings and city 3D (optional, your own key): Cesium OSM Buildings (OpenStreetMap contributors, ODbL, via Cesium ion), or
+  Google Photorealistic 3D Tiles (Google and its data providers, shown as the service gives them)
 
 ## Related work
 

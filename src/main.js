@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.9.0';
+const VERSION = '0.9.1';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -212,13 +212,14 @@ function compassFrom(e) { if (e.webkitCompassHeading == null || !(e.webkitCompas
 let worker = null, running = false, video = null, stream = null, sensor = false, timer = 0, startedAt = 0;
 setControlWith(controlWith); /* (here, once the view's names exist: it starts the hand finder only with hands) */
 const stats = {}; let lastStats = null;
+const city = cityUI((m, moved) => worker && worker.postMessage(m, moved || [])); /* (0.9.1: Settings, Buildings and city 3D; src/city-ui.js) */
 function drawStart() {
   const off = $('view').transferControlToOffscreen(), f = fit();
   worker = new Worker(new URL('./draw-worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
     if (m.first && stats.firstMs == null && startAt) stats.firstMs = Math.max(0, m.first - startAt);
-    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.lod = s.lod; stats.standing = s.standing; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
+    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.lod = s.lod; stats.standing = s.standing; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.scan) scanCmd(m.scan);
     if (m.dip) onDip(m.dip);
@@ -236,6 +237,7 @@ function drawStart() {
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
   worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO, detail: Q.get('detail'), lod: Q.get('lod'), skirt: Q.get('skirt'), autoDetail: Q.get('autodetail') !== '0', gputime: Q.get('gputime') === '1', eyes: Q.get('eyes'), layers: { ...LAYERS } }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: ctlOut() }); worker.postMessage({ layers: { ...LAYERS } });
   scanStartW(); /* (in the iPhone app: the LiDAR scan's thread) */
+  city.tell();
 }
 
 // (0.7.4) the earthquakes in the place in view (src/quakes.js): asked for when a place is built, again every 10 minutes
@@ -475,6 +477,7 @@ import { supported as offlineOk, offlineLine } from './packs.js';
 layerLines();
 import { quakesFor, quakesLine } from './quakes.js';
 import { peaksFor } from './peaks.js'; let peakInfo = null;
+import { cityUI } from './city-ui.js';
 // (0.8.3) offline map packs: the tile thread reads tiles saved in Settings > Offline itself and announces each tile from a saved
 // pack or from the network, counted here for the report's Offline line. The service worker (sw.js) also keeps the page itself
 // for opening with no signal: not in the iPhone app (it carries its own copy of the page), and not with ?nosw=1 (the checks).
@@ -533,9 +536,10 @@ function reportText() {
     'Geology: ' + (stats.geology && stats.geology.on ? 'on, ' + stats.geology.tiles.got + ' of ' + stats.geology.tiles.asked + ' map tiles drawn; ' + stats.geology.picks + ' rocks named' + layMs(stats.geology.tiles) + (stats.geology.lastErr ? '; last failure: ' + stats.geology.lastErr : '') : 'off'),
     'Photos: ' + (stats.imagery && stats.imagery.on ? 'on, ' + stats.imagery.tiles.got + ' of ' + stats.imagery.tiles.asked + ' photo tiles drawn' + (stats.imagery.tiles.failed ? ' (' + stats.imagery.tiles.failed + ' did not come)' : '') + layMs(stats.imagery.tiles) : 'off'),
     'Standing view: ' + (stats.standing ? 'compass band and distance rings; ' + (stats.standing.named ? stats.standing.named + ' peak names' : stats.standing.peaks + ' high points labelled by height') + (peakInfo ? ' (' + { bundled: 'bundled with the app', osm: 'from OpenStreetMap', saved: 'a saved copy', none: 'no names' }[peakInfo.from] + (peakInfo.err ? ': ' + peakInfo.err : '') + ')' : '') + ', ' + stats.standing.shown + ' in sight at the end' : 'not drawn yet'),
+    'Buildings and city 3D: ' + city.line(stats),
     offlineLine(offlineOk() ? swCount : null),
   ];
-  const off = layers.filter((l) => /^[^:]+: off$/.test(l)).map((l) => l.split(':')[0].toLowerCase());
+  const off = layers.filter((l) => /^[^:]+: off$/.test(l)).map((l) => l.split(':')[0].toLowerCase().replace('3d', '3D'));
   const pad = padSeen ? padSeen.replace(/\(.*?\)/g, '').replace(/\s*Extended Gamepad.*$/i, '').trim().slice(0, 40) : '';
   const controls = [
     'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' : 'this browser cannot rumble the controller') + (feltBy.phone ? ', ' + feltBy.phone + ' picks felt in the phone' : '') + (stats.pulses ? ', ' + stats.pulses + ' picks shown by the ring' : '')),

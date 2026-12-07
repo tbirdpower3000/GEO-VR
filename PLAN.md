@@ -274,3 +274,13 @@ Decided along the way:
   Wording says "USGS lidar map" (downloaded height data), so it is not mistaken for the phone's own LiDAR.
   Measured by: the report's Detail line after three pinches in the US (patches from the USGS lidar map, time from the
   pinch to the first patch, and "USGS lidar map sharpened one in N s").
+- 0.9.1, buildings and city 3D (the owner asked, 7 Dec 2026: "can we use cesium to help with the modeling", then "lets
+  use nasa 3-d tile scanner"): NASA JPL's 3D Tiles loader (3d-tiles-renderer 0.5.4, Apache-2.0) bundled once into
+  src/vendor/3d-tiles.js by scripts/vendor-3d-tiles.cjs so it shares the view's pinned r178 WebGPU three.js, loaded only
+  when the layer is switched on. Sources: Cesium OSM Buildings or Google 3D through Cesium ion, or Google 3D direct, each
+  with the owner's own key kept on the device; in the app, the saved LiDAR scans made into a 3D Tiles set on the phone.
+  Drawn at full size only, clipped to the place, set down on GEO-VR's ground by measuring the gap under each piece (the
+  geoid). Measured by: on the phone, standing in a town with Buildings on, pictures a second and late share against a
+  run with it off, the time to the first piece, and whether buildings stand on the ground. Unverified: the real Cesium
+  and Google services (the cloud cannot reach them), Google's logo rule (only its name is shown as text), memory on the
+  phone (the loader is held to about 160 MB), WebGPU on a real graphics chip.
