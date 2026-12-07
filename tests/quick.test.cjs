@@ -164,6 +164,9 @@ server.listen(0, async () => {
     const saved = await pa.evaluate(() => Object.keys(window.__files));
     const glbOk = await pa.evaluate(async () => { const n = Object.keys(window.__files).find((k) => k.endsWith('.glb')); if (!n) return 'no file'; const m = await import('./src/scans.js'); const b = atob(window.__files[n]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); const g = m.fromGlb(u); return g.pos.length / 3 + ' points, ' + g.idx.length / 3 + ' triangles, ' + (g.extras.size || []).join(' x '); });
     ok(saved.length === 2 && saved.some((n) => /^scan-\d{8}-\d{6}\.glb$/.test(n)) && glbOk === '8 points, 12 triangles, 0.5 x 0.5 x 0.5', 'Scan a rock: the scan is kept as a true-size .glb and a .json (' + saved.join(', ') + '; ' + glbOk + ')');
+    // (0.7.8, after the security scan) Share sends the .glb alone, so it must hold no GPS position: that stays in the .json
+    const glbGps = await pa.evaluate(() => { const n = Object.keys(window.__files).find((k) => k.endsWith('.glb')); return n ? /"gps"/.test(atob(window.__files[n])) : null; });
+    ok(glbGps === false, 'Scan a rock: the shared .glb holds no GPS position (' + (glbGps === null ? 'no file' : glbGps ? 'it has one' : 'none') + ')');
     // (step 4) a flat 50 x 50 grid in two pieces, doubled along their seam, is welded and simplified to a small share of its triangles
     const dec = await pa.evaluate(async () => { const m = await import('./src/scans.js'); const N = 50, pos = [], idx = [];
       for (let q = 0; q < 2; q++) { const b0 = pos.length / 3; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) pos.push(i * 0.02 + q * (N - 1) * 0.02, 0, j * 0.02);
@@ -223,7 +226,7 @@ server.listen(0, async () => {
     ok(Math.abs(s.tableView.yaw) > 10, 'tipping the head turns the table model (' + s.tableView.yaw + ' degrees)');
     const cmd = await p4.evaluate(() => [window.geoVR.voiceCommand('zoom in please'), window.geoVR.voiceCommand('take me to the Grand Canyon'), window.geoVR.voiceCommand('go there'), window.geoVR.voiceCommand('left'), window.geoVR.voiceCommand('ok back')]);
     ok(cmd[0][0] === 'zoomIn' && cmd[1][0] === 'site' && /canyon/.test(cmd[1][1]) && cmd[2][0] === 'go' && cmd[3] === null && cmd[4] === null, 'spoken words are understood (' + JSON.stringify(cmd) + ')');
-    // (0.7.8) the wake word: talk without it does nothing; "Geo" alone shows the Listening sign and takes the next command
+    // (0.7.9) the wake word: talk without it does nothing; "Geo" alone shows the Listening sign and takes the next command
     const z0 = (await p4.evaluate(() => window.geoVR.last())).tableView.zoom;
     await p4.evaluate(() => window.geoVR.voiceHeard('zoom in')); await p4.waitForTimeout(600); s = await p4.evaluate(() => window.geoVR.last());
     const ignored = s.tableView.zoom === z0;
@@ -262,7 +265,7 @@ server.listen(0, async () => {
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Weather: outside the US for the middle of the place/.test(rep4), 'outside the US the weather says US only, with no error');
     ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
-    ok(/; 2 spoken commands/.test(rep4), /* (0.7.8: "Geo" ... "zoom in", then "Geo, go there"; "Geo" alone and talk without it are not commands) */ 'the controller\'s buttons are not counted as spoken commands (' + (/\d+ spoken commands/.exec(rep4) || ['none'])[0] + ')');
+    ok(/; 2 spoken commands/.test(rep4), /* (0.7.9: "Geo" ... "zoom in", then "Geo, go there"; "Geo" alone and talk without it are not commands) */ 'the controller\'s buttons are not counted as spoken commands (' + (/\d+ spoken commands/.exec(rep4) || ['none'])[0] + ')');
     ok(errs.length === 0, 'nothing threw with the easier controls' + (errs.length ? ': ' + errs.join('; ') : ''));
     // (0.7.5) the geology layer, on a plain screen: Macrostrat's tiles and its rock answer are made-up files (tests/fixtures)
     const p5 = await b.newPage({ viewport: { width: 844, height: 390 } }); p5.on('pageerror', (e) => errs.push(e.message));

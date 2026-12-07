@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.7.8';
+const VERSION = '0.7.9';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -24,7 +24,7 @@ const LOOKS = ['plain', 'clear', 'dusk', 'survey']; let LOOK = (() => { let v = 
 function setLook(v) { if (!LOOKS.includes(v)) return; LOOK = v; try { localStorage.setItem('geoLook', v); } catch (e) {} if (worker) worker.postMessage({ look: v }); }
 const CTL = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoControls') || '{}') || {}; } catch (e) {} return { rest: v.rest !== false, restGround: !!v.restGround, tilt: !!v.tilt, voice: !!v.voice, wake: typeof v.wake === 'string' ? v.wake.slice(0, 30) : 'Geo', touch: v.touch !== false, pad: v.pad !== false, hand: v.hand !== false }; })();
 const CTL_IDS = { rest: 'cRest', restGround: 'cRestGround', tilt: 'cTilt', voice: 'cVoice', touch: 'cTouch', pad: 'cPad', hand: 'cHand' };
-// (0.7.8) the wake word: voice commands run only after it ("Geo, zoom in"); changed in Settings, blank for none
+// (0.7.9) the wake word: voice commands run only after it ("Geo, zoom in"); changed in Settings, blank for none
 $('cWake').value = CTL.wake; $('cWake').onchange = () => { CTL.wake = $('cWake').value.trim().slice(0, 30); $('cWake').value = CTL.wake; try { localStorage.setItem('geoControls', JSON.stringify(CTL)); } catch (e) {} };
 for (const [k, id] of Object.entries(CTL_IDS)) { $(id).checked = CTL[k]; $(id).onchange = () => { CTL[k] = $(id).checked; try { localStorage.setItem('geoControls', JSON.stringify(CTL)); } catch (e) {} if (worker) worker.postMessage({ ctl: { ...CTL } }); }; }
 
@@ -335,13 +335,13 @@ let rec = null, voiceOn = false, heard = '', voiceErr = '';
 function voiceStart() { const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { voiceErr = 'this browser has no speech recogniser'; return; } voiceOn = true; wakes = 0; wakeUntil = 0;
   try { rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.continuous = true;
-    rec.interimResults = true; /* (0.7.8: words as they come, so the listening sign shows as soon as the wake word is said) */
+    rec.interimResults = true; /* (0.7.9: words as they come, so the listening sign shows as soon as the wake word is said) */
     rec.onresult = (ev) => { const r = ev.results[ev.results.length - 1]; voiceHeard(r[0].transcript, r.isFinal); };
     rec.onerror = (ev) => { voiceErr = ev.error || 'error'; if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') voiceOn = false; };
     rec.onend = () => { if (voiceOn && running) setTimeout(() => { try { rec.start(); } catch (e) {} }, 250); };
     rec.start(); } catch (e) { voiceErr = (e && e.message) || String(e); } }
 function voiceStop() { voiceOn = false; if (rec) { try { rec.stop(); } catch (e) {} } rec = null; wakeUntil = 0; }
-// (0.7.8) the wake word. Talk near you does nothing until the word is heard; then the command can follow in the same
+// (0.7.9) the wake word. Talk near you does nothing until the word is heard; then the command can follow in the same
 // breath ("Geo, zoom in") or within 6 seconds after it ("Geo" ... "zoom in"), while a blue "Listening" sign shows in the
 // viewer. The phone's recogniser does the hearing (no extra download); a blank wake word runs every command, as before.
 const WAKE_MS = 6000; let wakeUntil = 0, wakes = 0;
