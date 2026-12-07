@@ -23,7 +23,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>GEO-VR uses the camera to follow your head and position (Apple ARKit), to find your hand so a pinch can pick a spot, and to scan rocks and objects with the LiDAR. Pictures stay on the phone.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>GEO-VR uses your location to place the terrain around where you stand. It is not stored or sent anywhere.</string>
+	<string>GEO-VR uses your location to place the terrain around where you stand. Only a rough area goes to the public map services the terrain comes from. The exact position stays on this phone, with any scan you save, unless you link your own computer.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>GEO-VR uses the motion sensor to turn the view with your head, and the barometer to measure how your height changes.</string>
 	<key>UIFileSharingEnabled</key>

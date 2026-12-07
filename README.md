@@ -84,7 +84,15 @@ kind, and saying "what rock" does the same where the ring is. Not yet tried on a
 browser only, with made-up map tiles and a made-up answer, because the map service could not be reached from where it
 was built.
 
-**Version 0.7.7** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
+**Version 0.7.7: hand moves**, chosen from a ranking of the moves in the hand control training games (a short pinch
+was the most reliable: 85% of pinches hit in the bubble game). On by default, switched in Settings: a short pinch
+picks, as the fingers open; pinch, hold and move turns the table model side to side (about 90 degrees for a
+hand-length) and zooms it up and down; an open hand, fingers spread, held still for 0.6 s goes back to the table, or on
+the table sets its turn and zoom back. A hand lost for under a quarter of a second does not end a pinch. The report
+gets a "Hand moves" line. The moves are worked out in `src/gestures.js` from the hand finder's 21 points. Checked in a
+desktop browser with made-up hands; not yet on a phone.
+
+**Version 0.7.9** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
 the phone's Settings (or scan its QR code), and the computer shows the phone's head, position, compass, barometer,
 hand and speed figures live, records them to a file, and plays recordings back. The phone works the same without it.
 See [docs/STREAM.md](docs/STREAM.md) for how it works, what is private, the file format, and the plan for the
