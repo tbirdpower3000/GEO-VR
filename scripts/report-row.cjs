@@ -1,6 +1,6 @@
 // Turns a GEO-VR run report (Copy report, pasted into a file) into a draft REPORTS.md row.
 //   node scripts/report-row.cjs report.txt        (or: node scripts/report-row.cjs < report.txt)
-// From 0.8.8 the report ends with a "For the log:" line that this reads; older reports are read from their lines.
+// From 0.8.11 the report ends with a "For the log:" line that this reads; older reports are read from their lines.
 // The Notes column starts from the report's "In short" summary: a person still writes what the run showed.
 // Nothing that looks like a latitude and longitude is let through, and no device model or names are added.
 const fs = require('fs');
