@@ -41,6 +41,7 @@ class GeoViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(AltimeterPlugin())
         bridge?.registerPluginInstance(ARTrackingPlugin())
         bridge?.registerPluginInstance(ScanFilesPlugin())
+        bridge?.registerPluginInstance(DeviceStatePlugin())
         bridge?.registerPluginInstance(PadHapticsPlugin())
         bridge?.registerPluginInstance(ObjectCapturePlugin())
     }
@@ -1027,5 +1028,41 @@ enum GlbFromUsdz {
         u32(jd.count); u32(0x4e4f534a); out.append(jd)
         u32(bin.count); u32(0x004e4942); out.append(bin)
         return out
+    }
+}
+
+// ---------- the phone's heat and battery (app number 3) ----------
+// Safari cannot read either. The page asks once a second ("read") and counts the seconds itself.
+//  thermal: "nominal", "fair", "serious" or "critical" (iOS's own ProcessInfo.thermalState; iOS slows the phone at
+//  serious and critical); battery: 0 to 1, or -1 when iOS does not say; charging: "unplugged", "charging", "full" or
+//  "unknown"; lowPower: Low Power Mode is on.
+@objc(DeviceStatePlugin)
+public class DeviceStatePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "DeviceStatePlugin"
+    public let jsName = "DeviceState"
+    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "read", returnType: CAPPluginReturnPromise)]
+
+    @objc func read(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let dev = UIDevice.current
+            dev.isBatteryMonitoringEnabled = true
+            var thermal = "unknown"
+            switch ProcessInfo.processInfo.thermalState {
+            case .nominal: thermal = "nominal"
+            case .fair: thermal = "fair"
+            case .serious: thermal = "serious"
+            case .critical: thermal = "critical"
+            @unknown default: thermal = "unknown"
+            }
+            var charging = "unknown"
+            switch dev.batteryState {
+            case .unplugged: charging = "unplugged"
+            case .charging: charging = "charging"
+            case .full: charging = "full"
+            default: charging = "unknown"
+            }
+            call.resolve(["thermal": thermal, "battery": Double(dev.batteryLevel), "charging": charging,
+                          "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled])
+        }
     }
 }
