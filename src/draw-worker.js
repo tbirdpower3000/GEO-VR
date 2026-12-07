@@ -589,7 +589,7 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
 }
 let voiceCmds = 0;
 
-// ---------- hand moves (0.7.4): the moves that ranked easiest in the hand control training games ----------
+// ---------- hand moves (0.7.7): the moves that ranked easiest in the hand control training games ----------
 // A short pinch picks; pinch, hold and move turns the table (side to side, about 90 degrees a hand-length) and zooms
 // it (up in, down out); an open hand held still for 0.6 s goes back to the table, or on the table sets its turn and
 // zoom back. The hand's points are turned into the view's frame (x right, y up) as they are drawn (placeHand).
@@ -734,7 +734,7 @@ function draw(now) {
   if (aimedQuake) { qMark.position.set(aimedQuake.x, aimedQuake.fy, aimedQuake.z); qMark.scale.set(aimedQuake.r * 0.9, (aimedQuake.r * 0.9) / quakeEx, aimedQuake.r * 0.9); qMark.visible = true; } else qMark.visible = false;
   if (aimed) { lp.set(aimed.x, aimed.y, aimed.z).applyMatrix4(world.matrixWorld); marker.position.copy(lp); const dist = lp.distanceTo(rayO); marker.scale.setScalar(Math.max(0.004, dist * 0.018)); marker.visible = true; } else marker.visible = false;
   // the hand: a pinch, or the viewer's button, picks
-  // (0.7.4) with hand moves on, the pick comes as the fingers open, and a pinch that moves turns or zooms the table
+  // (0.7.7) with hand moves on, the pick comes as the fingers open, and a pinch that moves turns or zooms the table
   if (ctl.hand) handMoves(now); else if (pinch && !wasPinch) pick('pinch'); wasPinch = pinch;
   controls(now);
   ring.material.color.set(moves2.dragging ? 0xf5c84a : pinch ? 0x4fd08a : performance.now() - handSeen < 400 ? 0x5cb8e0 : 0xe8edf0); /* (chalk; glacier blue while a hand is seen; green on a pinch; gold while a pinch drags the table) */
