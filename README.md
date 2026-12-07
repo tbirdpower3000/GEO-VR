@@ -103,6 +103,12 @@ then the command while a blue Listening sign shows in the viewer), so talk near 
 word, or clear it to turn it off, in Settings under Pick and move. The phone's own speech recogniser does the hearing;
 in Safari, what it hears may be sent to Apple to turn it into words. Checked in a desktop browser with typed-in words;
 not yet on a phone.
+**Version 0.8.7** asks less of the phone's graphics chip. The hand finder looks at every camera picture only while a
+hand is in view; with none it looks ten times a second (five after 30 s), so a raised hand is still found within a
+fraction of a second. If pictures keep coming late, for example when the phone is hot after a long time outdoors, each
+eye's picture is made a little smaller until the phone catches up, then given back. The report has a new Graphics chip
+line, and `node scripts/perf-bench.cjs` measures the same figures in a desktop browser. Checked in a desktop browser
+only; not yet on a phone.
 
 **Version 0.8.4** makes the game controller the main control. The start page and Settings have a **Control with**
 choice: **Controller** (the default) or **Hands**. With the controller, the hand finder and the camera stay off, which
