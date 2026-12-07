@@ -30,7 +30,9 @@ export function makeGuide() {
     get active() { return i >= 0 && i <= GUIDE_STEPS.length; },
     get step() { return now(); },
     get index() { return i; },
-    begin(t, s) { i = 0; t0 = start = t; base = { ...s }; },
+    // (0.9.4) each guide counts its own steps: the view lives on between runs, and Brian's 0.9.2 report, the guide's
+    // second showing in one visit, said "8 of 5 steps done"
+    begin(t, s) { i = 0; t0 = start = t; base = { ...s }; Object.assign(out, { done: 0, timedOut: 0, ms: 0, finished: false }); },
     stop(t) { if (!this.active) return; i = GUIDE_STEPS.length + 1; out.ms = t - start; out.finished = true; },
     // s: { turned, mode, walked, tableMoved } as running totals; the step counts only what happened since it began.
     // Returns true when the step changed, so the view redraws the card.

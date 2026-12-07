@@ -51,7 +51,7 @@ export function devStart() {
   Object.assign(dev, { on: false, heat: {}, changes: 0, was: '', b0: null, b1: null, charging: '', lowPower: false });
   if (!inApp || appNative < 3) return; dev.on = true; clearInterval(devIv);
   const read = async () => { try { const r = await cap.nativePromise('DeviceState', 'read', {}); const t = r.thermal || 'unknown';
-    dev.heat[t] = (dev.heat[t] || 0) + 1; if (dev.was && t !== dev.was) dev.changes++; dev.was = t;
+    dev.heat[t] = (dev.heat[t] || 0) + 1; if (dev.was && t !== dev.was) dev.changes++; if (t !== dev.was && dev.onHeat) dev.onHeat(t); /* (0.9.4: the view cuts its load when hot) */ dev.was = t;
     if (r.battery >= 0) { if (dev.b0 == null) dev.b0 = r.battery; dev.b1 = r.battery; } dev.charging = r.charging || ''; dev.lowPower = dev.lowPower || !!r.lowPower; } catch (e) { dev.err = (e && e.message) || 'no answer'; } };
   read(); devIv = setInterval(read, 1000);
 }

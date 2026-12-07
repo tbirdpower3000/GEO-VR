@@ -73,11 +73,15 @@ export function makeStanding(THREE, { scene, world, hAt }) {
       peaks = keep; for (const p of peaks) { if (p.name) named++; p.mesh = null; p.seen = true; p.lastD = -1; } band.userData.credit(named > 0); },
     mapCredit(text) { band.userData.credit(undefined, text || ''); },
     // the ground's own high points: a point higher than everything within about 1.2 km round it, at least 120 m above the
-    // lowest point of that circle; the eight highest, labelled by height alone
+    // lowest point of that circle; the eight highest, labelled by height alone. (0.9.4) In gentler country the rise asked
+    // for is a fifth of the place's whole range, down to 20 m: Where you are in Brian's 0.9.2 runs, near sea level with no
+    // named peak on OpenStreetMap, labelled none at all, twice.
     summits(heights, M, size, base) { const out = [], R = Math.max(4, Math.round((1200 / size) * (M - 1)));
+      let lo0 = Infinity, hi0 = -Infinity; for (let q = 0; q < M * M; q++) { const v = heights[q]; if (v < lo0) lo0 = v; if (v > hi0) hi0 = v; }
+      const rise = st.rise = Math.round(Math.min(120, Math.max(20, (hi0 - lo0) / 5)));
       for (let j = R; j < M - R; j += 2) for (let i = R; i < M - R; i += 2) { const h = heights[j * M + i]; let top = true, lo = h;
         for (let b = -R; b <= R && top; b += 2) for (let a = -R; a <= R; a += 2) { const v = heights[(j + b) * M + i + a]; if (v > h) { top = false; break; } if (v < lo) lo = v; }
-        if (top && h - lo > 120) out.push({ x: (i / (M - 1) - 0.5) * size, z: (j / (M - 1) - 0.5) * size, h, ele: h + base }); }
+        if (top && h - lo > rise) out.push({ x: (i / (M - 1) - 0.5) * size, z: (j / (M - 1) - 0.5) * size, h, ele: h + base }); }
       out.sort((a, b) => b.h - a.h); return out.slice(0, 8); },
     setSummits(list) { st.setPeaks([], () => null); peaks = list.map((p) => ({ ...p, name: '', mesh: null, seen: true, lastD: -1 })); },
     update(cam, now, on, northYaw, spot) {
@@ -105,7 +109,7 @@ export function makeStanding(THREE, { scene, world, hAt }) {
       for (const m of [...peaks.map((p) => p.mesh), ...ringTags]) { if (!m || !m.visible) continue; const r = box(m);
         if (r && kept.some((k) => r[0] < k[2] && r[2] > k[0] && r[1] < k[3] && r[3] > k[1])) { m.visible = false; hid++; } else if (r) kept.push(r); }
     },
-    counts() { return { peaks: peaks.length, named, shown: peaks.filter((p) => p.mesh && p.mesh.visible).length, rings: ringTags.filter((t) => t.visible).length, crowded: hid }; },
+    counts() { return { peaks: peaks.length, named, rise: st.rise || 120, shown: peaks.filter((p) => p.mesh && p.mesh.visible).length, rings: ringTags.filter((t) => t.visible).length, crowded: hid }; },
   };
   // is the top of the peak in sight from the eye? the line between them is followed in 48 steps over the ground
   function clear(e, p) { const top = p.h + 15; for (let k = 2; k < 47; k++) { const f = k / 48, x = e.x + (p.x - e.x) * f, z = e.z + (p.z - e.z) * f, g = hAt(x, z); if (!Number.isNaN(g) && g > e.y + (top - e.y) * f) return false; } return true; }
