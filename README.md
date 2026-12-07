@@ -4,14 +4,30 @@ On-demand 3D models of the ground around you, built in a phone VR headset from c
 
 ## Status
 
-Early work in progress. Nothing here has been tried on a phone yet.
+Early work in progress. Nothing here has been tried on a phone yet: so far it has been checked only in a desktop
+browser, with a made-up head and hand.
+
+Site: open `index.html` over HTTP (below), or on GitHub Pages once it is switched on for this repository.
+
+**Step 1 (version 0.2.0)** puts the terrain in a Cardboard viewer. Press Start, put the phone in the viewer, and a
+place (Mount St. Helens, the Grand Canyon or Yosemite Valley) lies as a model on a table in front of you. Look at a spot
+on it and pinch, or press the viewer's button, to stand there at full size. Pinch on the ground to move again. Look down
+at your feet for the other places and the way back to the table. When you are done, take the phone out and press Stop,
+then Copy report.
+
+It borrows from VR-Portal-WebGpu: the head tracking, the quarter turn for rotation lock, the fitting of each eye's
+picture to the 2015 Cardboard's lenses (and its saved lens settings), and the hand finder with its Rust part
+(`src/hand-worker.js` and `wasm/portal_core.wasm`, copied from VR-Portal-WebGpu at commit 73a32e8). The view is drawn in
+a background thread of its own, as there.
+
+At full size the ground close by is soft: the elevation tiles have one point every 40 metres or so.
 
 `demo/` is the first browser terrain demo: real elevation tiles turned into a 3D model in a background thread,
 drawn with three.js (WebGPU, with WebGL 2 where WebGPU is missing). Open `demo/index.html` over HTTP:
 
 ```
 python3 -m http.server 8000
-# then visit http://localhost:8000/demo/
+# then visit http://localhost:8000/ for the headset, or http://localhost:8000/demo/ for the demo
 ```
 
 ## Related work

@@ -12,3 +12,8 @@ The headset is a phone in a Cardboard viewer, as in VR Portal. Each step is meas
 Decided along the way:
 - Its own repository (the owner, 7 Dec 2026), borrowing from VR-Portal-WebGpu rather than living inside it.
 - three.js r178 from jsDelivr, no build step, heavy work in background threads, as in VR-Portal-WebGpu.
+- Step 1 (0.2.0): the place shows first as a model on a table (1.4 m across, heights 1.5 times), then at full size
+  where you pinch. Moves are a short blink to black, not a glide: a glide over kilometres makes people sick.
+- Step 1: each eye's picture keeps a 32-bit depth; the 16-bit one first used could not tell ground 2 m away from
+  ground 20 km away, and the far hills showed through the near ground.
+- Step 1: pinch or the viewer's button picks; a rest of the ring (VR Portal's third way) is not in yet.
