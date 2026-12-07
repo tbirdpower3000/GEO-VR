@@ -88,5 +88,5 @@ export function weatherLine(w) {
   if (!w.us) return 'Weather: outside the US ' + src + ' (no National Weather Service data)' + old;
   const a = live(w), o = w.obs;
   return 'Weather: National Weather Service ' + src + '; ' + (a.length ? a.length + ' alert' + (a.length > 1 ? 's' : '') + ' (' + a.map((x) => x.event + ', ' + x.severity).join('; ') + ')' : 'no alerts') +
-    '; ' + (o && o.time ? 'reading observed ' + ago(Date.parse(o.time)) : o && o.tempC != null ? 'a reading' : 'no reading') + old; /* (0.8.8: the temperature and sky left out: they say what the weather was, not how the app did) */
+    '; ' + (o && o.time ? 'reading observed ' + ago(Date.parse(o.time)) : o && o.tempC != null ? 'a reading' : 'no reading') + old; /* (0.8.11: the temperature and sky left out: they say what the weather was, not how the app did) */
 }

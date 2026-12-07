@@ -243,7 +243,7 @@ Decided along the way:
   `node scripts/perf-bench.cjs` measures these in a desktop browser. Measured by: on the phone, the Hand line's looks a
   second with no hand up (about 10 or 5, from about 30), the same pictures a second and late share as before, and, on a
   long outdoor run, whether the Graphics chip line says the eyes were eased.
-- 0.8.8, a clearer run report (the owner, 7 Dec 2026: "how we can better this reporting structure", and "not just look
+- 0.8.11, a clearer run report (the owner, 7 Dec 2026: "how we can better this reporting structure", and "not just look
   into the data we are reporting; I like the copying and pasting"). Copy report stays the way to send it. The report now
   opens with one "In short" line (smooth or not, what worked, and any failure or fallback found further down), then its
   lines under headings (Speed, View, Place and map layers, Controls, Sensors), and ends with a "For the log" line that

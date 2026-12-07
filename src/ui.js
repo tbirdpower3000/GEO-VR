@@ -20,7 +20,7 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 const txt = (tag, cls, t) => { const e = el(tag, cls); e.textContent = t; return e; };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
-// ---------- the places: the chosen one large, Where I am, then the rest ----------
+// ---------- the places: Where I am as the hero tile, then the famous places three to a row ----------
 let SITES = {};
 fetch('demo/sites/sites.json').then((r) => r.json()).then((s) => { SITES = s; cards(); }).catch(() => {});
 const nameOf = (k) => { const s = SITES[k], o = [...$('site').options].find((x) => x.value === k), [n, r] = ((s && s.name) || (o && o.textContent) || k).split(','); return { name: n.trim(), region: r ? r.trim() : '' }; };
@@ -29,16 +29,19 @@ const pick = (k) => { const sel = $('site'); if (sel.value !== k) { sel.value = 
 const HUE = { 'st-helens': 18, 'grand-canyon': 6, yosemite: 140, here: 198 };
 function cards() {
   const sel = $('site'), box = $('places'); if (!sel.options.length) return;
-  const v = sel.value, keys = [...sel.options].map((o) => o.value);
-  box.textContent = '';
+  const v = sel.value, keys = [...sel.options].map((o) => o.value), hero = $('hero');
+  box.textContent = ''; hero.textContent = '';
   { const bk = v === 'here' ? keys.find((x) => x !== 'here') : v; if (bk) $('backdrop').style.backgroundImage = 'url(assets/places/' + encodeURIComponent(bk) + '.jpg)'; } /* (the glass shows the chosen place through it) */
   for (const k of keys) {
     const n = k === 'here' ? { name: 'Where I am' } : nameOf(k), b = el('button', 'place vt'); b.type = 'button'; b.dataset.key = k; b.style.setProperty('--h', HUE[k] != null ? HUE[k] : 200);
     b.setAttribute('aria-pressed', k === v ? 'true' : 'false'); b.innerHTML = '<span class="tick" aria-hidden="true">' + icon('check', 14) + '</span>';
     const plate = el('span', 'plate'); if (k === 'here') plate.innerHTML = icon('locate', 30); else { plate.classList.add('pic'); plate.style.backgroundImage = 'url(assets/places/' + encodeURIComponent(k) + '.jpg)'; }
-    b.append(plate, txt('span', 'name', n.name));
+    if (k === 'here') { /* (start page tidy) Where I am is the hero: wide, first, the sign beside its words */
+      const t = el('span', 'ht'); t.append(txt('span', 'name', n.name), txt('span', 'state', 'The ground under your feet, from your GPS'));
+      plate.innerHTML = icon('locate', 40); b.append(plate, t); hero.appendChild(b);
+    } else b.append(plate, txt('span', 'name', n.name));
     if (k !== 'here') b.setAttribute('aria-label', n.name + (k === v ? ', selected' : '') + '. Show its facts');
-    b.onclick = () => { pick(k); if (k !== 'here') detail(k); }; box.appendChild(b);
+    b.onclick = () => { pick(k); if (k !== 'here') detail(k); }; if (k !== 'here') box.appendChild(b);
   }
   // the chosen place in one line under the tiles
   const s = SITES[v]; let line = $('chosen'); if (!line) { line = el('p', 'fn'); line.id = 'chosen'; box.after(line); }
@@ -46,7 +49,7 @@ function cards() {
 }
 new MutationObserver(cards).observe($('site'), { childList: true });
 // (while the list loads: the shapes of what is coming, with a slow shine across them)
-if (!$('site').options.length) { $('places').append(el('div', 'place ghost'), el('div', 'place ghost'), el('div', 'place ghost'), el('div', 'place ghost')); [...$('places').children].forEach((g) => g.setAttribute('aria-hidden', 'true')); }
+if (!$('site').options.length) { $('hero').append(el('div', 'place ghost ghostHero')); $('places').append(el('div', 'place ghost'), el('div', 'place ghost'), el('div', 'place ghost')); [...$('places').children, ...$('hero').children].forEach((g) => g.setAttribute('aria-hidden', 'true')); }
 
 // ---------- a place's facts, in a sheet ----------
 function detail(k) {
@@ -114,7 +117,7 @@ function sheet(id, on, quick) {
   openSheet = null; $('panel').inert = false;
   const done = () => { e.hidden = true; e.classList.remove('leaving'); };
   if (quick) done(); else { e.classList.add('leaving'); setTimeout(() => { if (e.classList.contains('leaving')) done(); }, 240); }
-  const back = opener && opener.isConnected ? opener : $('places').querySelector('[aria-pressed="true"]'); if (back && back.focus) back.focus({ preventScroll: true }); opener = null;
+  const back = opener && opener.isConnected ? opener : document.querySelector('.place[aria-pressed="true"]'); if (back && back.focus) back.focus({ preventScroll: true }); opener = null;
 }
 document.addEventListener('keydown', (e) => { if (!openSheet) return;
   if (e.key === 'Escape') { e.preventDefault(); if (openSheet.id === 'intro') introDone(); else sheet(openSheet.id, false); return; }
