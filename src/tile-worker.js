@@ -9,7 +9,13 @@ self.onmessage = async (e) => { const { id, job } = e.data;
 
 async function build(job) {
   // job.tiles: [[address, column, row], ...]; each tile is drawn at its column and row in a square of job.n by job.n
-  const bmps = await Promise.all(job.tiles.map(async ([url, i, j]) => { const r = await fetch(url); if (!r.ok) throw new Error((job.what || 'A tile') + ' could not load (' + r.status + ')'); return [await createImageBitmap(await r.blob()), i, j]; }));
+  // Each tile is given 10 s: on a weak signal a fetch can hang for minutes, and while it does the view waits. The
+  // pixels are read exactly as stored (no colour adjustment, no premultiplied alpha), because the heights are coded
+  // in them: one step of red is 256 m.
+  const bmps = await Promise.all(job.tiles.map(async ([url, i, j]) => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);
+    try { const r = await fetch(url, { signal: ac.signal }); if (!r.ok) throw new Error((job.what || 'A tile') + ' could not load (' + r.status + ')'); const bl = await r.blob(); clearTimeout(tm);
+      return [await createImageBitmap(bl, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), i, j]; }
+    catch (e) { clearTimeout(tm); if (e && e.name === 'AbortError') throw new Error('No signal: ' + (job.what || 'a tile').toLowerCase() + ' did not come in 10 s'); throw e; } }));
   const T = bmps[0][0].width, N = T * job.n, c = new OffscreenCanvas(N, N), g = c.getContext('2d', { willReadFrequently: true });
   for (const [b, i, j] of bmps) { g.drawImage(b, i * T, j * T); b.close(); }
   const px = g.getImageData(0, 0, N, N).data, hN = new Float32Array(N * N); let lo = 1e9, hi = -1e9;
