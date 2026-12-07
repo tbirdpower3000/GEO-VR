@@ -54,8 +54,16 @@ you), **Dusk** (VR Portal's Sky colours round the table and over the land, with 
 **Survey lines** (Clear day with height lines every 100 m, heavier every 500 m) and **Plain** (as before). Every look
 but Plain draws each eye with 4 samples a pixel. All four share one terrain shader and one sky shader (src/looks.js),
 so changing look does not pause the view. Screenshots in a desktop browser only; the cost on the phone is not yet measured.
+**Weather alerts (version 0.7.2)**: at Start, and every 10 minutes after, the app asks the US National Weather Service
+(api.weather.gov, free) for the alerts in force and the latest reading at the nearest weather station. It asks for the
+spot the GPS gives, or, with no GPS fix, the middle of the place in view. An alert shows as a red banner ahead of you in
+the viewer, and the bar at the top names it; with none, the banner gives the temperature and the sky. The last answer is
+kept on the phone, so with no signal the saved one is shown with its age. Outside the US the banner says the service
+covers the US only. The report gets a Weather line with only the number and kind of alerts, the temperature and how old
+the reading is (no station, no area name, no position). Checked in a desktop browser only, with the weather service made
+up by the check.
 
-**Version 0.7.2** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
+**Version 0.7.3** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
 the phone's Settings (or scan its QR code), and the computer shows the phone's head, position, compass, barometer,
 hand and speed figures live, records them to a file, and plays recordings back. The phone works the same without it.
 See [docs/STREAM.md](docs/STREAM.md) for how it works, what is private, the file format, and the plan for the
