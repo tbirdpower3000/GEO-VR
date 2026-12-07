@@ -326,7 +326,7 @@ function voiceHeard(text) { heard = text.trim(); const c = voiceCommand(heard); 
   $('live').textContent = 'Heard "' + heard + '"' + (c ? ': ' + c[0] : ' (not a command)'); }
 
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing
-import { inApp, baroStart, baroStop, baroLine } from './barometer.js';
+import { inApp, appLabel, baroStart, baroStop, baroLine } from './barometer.js';
 import { saveScan, scansHere, listScans, readScan, setNote, removeScan, shareScan, addMeasure } from './scans.js';
 import { ar, arAvailable, arStart, arStop, arPinch, arScanStart, arScanRead, arScanStop, arLines, arDepth } from './arkit.js';
 import { inApp as inAppUI } from './barometer.js'; /* (the start page's words differ in the app: its own Settings entry) */
@@ -346,7 +346,7 @@ function report() { return noPos(reportText()); }
 function reportText() {
   const secs = Math.max(1, stats.seconds), L = stats.lens;
   return [
-    'GEO-VR ' + VERSION + (inApp ? ' (iPhone app)' : '') + ', ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ', ' + secs + ' s',
+    'GEO-VR ' + VERSION + appLabel + ', ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ', ' + secs + ' s',
     'Drawn with: ' + (stats.backend || '?') + (WEBGL ? ' (WebGL asked for)' : ''),
     'Pictures a second: ' + (stats.pictures / secs).toFixed(1) + '; late (more than 25 ms after the one before): ' + Math.round((100 * stats.late) / Math.max(1, stats.pictures)) + '%; worst gap after the first 2 s: ' + Math.round(stats.worst) + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value)',
     'Worst gaps: ' + (stats.gaps && stats.gaps.length ? stats.gaps.map((g) => g.ms + ' ms at ' + g.at + ' s, while ' + g.why + (g.page == null ? '' : g.page ? ', the page stopped too (the phone)' : ', the page kept going (the view)')).join('; ') : 'none over 100 ms'),

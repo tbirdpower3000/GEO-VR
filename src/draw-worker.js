@@ -369,7 +369,7 @@ function onScan(m) {
   for (const p of m.scanPieces) scanPiece(p); if (m.done) scanToTable();
 }
 function scanStart() {
-  if (!arkit || !arkit.lidar || mode === 'scan') return; scanClear(); scanErr = ''; scanEnding = false; scanG.scale.setScalar(1); scanG.position.set(0, 0, 0);
+  if (!arkit || !arkit.lidar || mode === 'scan') return; fadeAct = null; /* (a move still waiting in a blink must not take you out of the scan) */ scanClear(); scanErr = ''; scanEnding = false; scanG.scale.setScalar(1); scanG.position.set(0, 0, 0);
   setMode('scan'); menuOn = false; self.postMessage({ scan: 'start' }); note('starting a scan');
   hint('Scanning with the LiDAR', 'Look over it from a few sides, from about a metre. Pinch to finish.');
 }

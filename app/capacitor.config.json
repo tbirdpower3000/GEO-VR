@@ -5,11 +5,16 @@
   "ios": {
     "backgroundColor": "#0d1316",
     "contentInset": "never",
-    "scrollEnabled": false
+    "scrollEnabled": false,
+    "appendUserAgent": "GEO-VR-app/2"
   },
   "plugins": {
     "SystemBars": {
       "hidden": true
     }
+  },
+  "server": {
+    "url": "https://tbirdpower3000.github.io/GEO-VR/",
+    "errorPath": "index.html"
   }
 }
