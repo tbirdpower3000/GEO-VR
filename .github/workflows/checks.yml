@@ -2,9 +2,14 @@ name: Checks
 # The quick check and the simulated wearer's checks, in a desktop browser on GitHub's machines.
 # Neither shows that anything works on a phone.
 #
-# Speed (7 Dec 2026): the wearer's five scenarios took about 28 minutes one after another on one machine. They now run
-# side by side on four machines (the three walks are the long ones, 11 to 15 minutes each there), next to the quick check.
-# A newer push to the same pull request (or to main) stops the older run, so outdated runs no longer hold up the queue.
+# Speed (7 Dec 2026):
+# - Only what a change can affect is run. A change to writing alone (.md files, docs/, LICENSE) runs no browser at all.
+#   The wearer's scenarios test the demo page (demo/), so they run only when demo/, their test or this workflow
+#   changes. Everything else runs the quick check. workflow_dispatch (Actions tab) runs everything.
+# - The browser jobs run inside Playwright's own image (Chromium and its system libraries already in it), so no
+#   machine spends minutes on apt installing them.
+# - The wearer's five scenarios run side by side on four machines (the three walks take 11 to 15 minutes each).
+# - A newer push to the same pull request (or to main) stops the older run.
 on:
   pull_request:
   push:
@@ -19,9 +24,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Which parts the change can affect: a few seconds, no browser.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      page: ${{ steps.pick.outputs.page }}
+      demo: ${{ steps.pick.outputs.demo }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          all() { echo "page=true" >> "$GITHUB_OUTPUT"; echo "demo=true" >> "$GITHUB_OUTPUT"; echo "$1: everything runs"; exit 0; }
+          [ "$EVENT" = workflow_dispatch ] && all "run by hand"
+          case "$BASE" in ''|0000000000000000000000000000000000000000) all "no earlier commit to compare with";; esac
+          files=$(git diff --name-only "$BASE...$HEAD" 2>/dev/null) || all "the comparison failed"
+          echo "Changed:"; echo "$files"
+          # writing only: .md files anywhere, docs/, LICENSE
+          code=$(echo "$files" | grep -Ev '(\.md$|^docs/|^LICENSE$)' | grep -v '^$' || true)
+          demo=$(echo "$files" | grep -E '^(demo/|tests/checks\.test\.cjs$|\.github/workflows/checks\.yml$|\.github/actions/)' || true)
+          echo "page=$([ -n "$code" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "demo=$([ -n "$demo" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "quick check: $([ -n "$code" ] && echo runs || echo 'skipped (writing only)'); wearer: $([ -n "$demo" ] && echo runs || echo 'skipped (demo/ unchanged)')"
+
   quick:
     name: Quick check
+    needs: changes
+    if: needs.changes.outputs.page == 'true'
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble # (the same version as the Playwright the checks install)
+      options: --ipc=host
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +71,12 @@ jobs:
 
   wearer:
     name: Wearer (${{ matrix.only }})
+    needs: changes
+    if: needs.changes.outputs.demo == 'true'
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      options: --ipc=host
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -45,14 +90,21 @@ jobs:
         env:
           ONLY: ${{ matrix.only }}
 
-  # One result named "checks", for branch protection: it passes only when every part above passed.
+  # One result named "checks", for branch protection: it passes when every part that ran passed (a part the change
+  # cannot affect is skipped, and counts as passed).
   checks:
     runs-on: ubuntu-latest
-    needs: [quick, wearer]
+    needs: [changes, quick, wearer]
     if: ${{ !cancelled() }}
     timeout-minutes: 5
     steps:
-      - name: Every part passed
+      - name: Every part that ran passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          QUICK: ${{ needs.quick.result }}
+          WEARER: ${{ needs.wearer.result }}
         run: |
-          echo "quick: ${{ needs.quick.result }}, wearer: ${{ needs.wearer.result }}"
-          test "${{ needs.quick.result }}" = success && test "${{ needs.wearer.result }}" = success
+          echo "what changed: $CHANGES, quick: $QUICK, wearer: $WEARER"
+          test "$CHANGES" = success
+          case "$QUICK" in success|skipped) ;; *) exit 1;; esac
+          case "$WEARER" in success|skipped) ;; *) exit 1;; esac
