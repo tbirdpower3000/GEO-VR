@@ -118,9 +118,13 @@ Decided along the way:
   at Where I am, about once a second the LiDAR's ground points (to about 5 m) are slid and turned a little until they
   sit best on the map (the terrain demo's snap, now in Rust: rust/ground-snap, wasm/ground_snap.wasm, run in the scan's
   thread); the height found is eased in (your eyes at their true height over the map), sideways only where the ground's
-  shape clearly decides it, and nothing when you are far above the map (a roof, a bridge). Next: (5) the ground
-  coloured above or below the map. Measured by: a strike and dip on a known face (a ramp, a roof) against a
-  compass-clinometer or a phone level app; the report's Ground line standing on a slope.
+  shape clearly decides it, and nothing when you are far above the map (a roof, a bridge). (5, 0.8.0) a scan begun standing on
+  the terrain is measured against the map round you (src/vsmap.js, in the scan's thread): on the table its colours can
+  be switched (at your feet) to warm above the map, cool below and grey on it, and bumps rising more than 20 cm above it
+  are marked, amber for a rock and green for a plant (guesses from shape and the camera's green, called "rock?" and
+  "plant?" everywhere). The saved .glb keeps each point's height above the map (_MAPDIFF), and the .json a summary.
+  Measured by: a strike and dip on a known face (a ramp, a roof) against a compass-clinometer or a phone level app;
+  the report's Ground line standing on a slope; a scan of a known boulder or bush against the map.
 - 0.7.1, the looks (the owner asked, 7 Dec 2026, to bring VR Portal's styles across and improve the picture):
   src/looks.js holds one terrain shader and one sky shader, set by numbers per look (Plain, Clear day, Dusk, Survey
   lines), so no new graphics-chip program is built on a change; both ways of smoothing edges are drawn once before
@@ -188,7 +192,7 @@ Decided along the way:
   finer ground, then fuses LiDAR, then an optional native helper). Measured by: on the phone, linked to the computer
   on home Wi-Fi, the report's pictures a second and late share against an unlinked run, and the Computer link line
   (readings sent, dropped, round trip).
-- 0.7.10, a wake word for the voice (the owner asked, 7 Dec 2026): commands run only after "Geo" (changed in Settings,
+- 0.8.1, a wake word for the voice (the owner asked, 7 Dec 2026): commands run only after "Geo" (changed in Settings,
   blank for none), in the same breath ("Geo, zoom in") or within 6 seconds, while a blue "Listening" sign shows a little
   below the ring. The phone's own speech recogniser still does the hearing, now with words as they come so the sign
   shows early; the wake word is matched in what it writes (with the spellings "Gio", "Jio", "G O" for Geo). A keyword
