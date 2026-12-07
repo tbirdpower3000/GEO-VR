@@ -159,6 +159,15 @@ server.listen(0, async () => {
     await pa.waitForFunction(() => window.geoVR.last().mode === 'a scanned model on the table', null, { timeout: 8000 }).catch(() => {});
     await pa.waitForTimeout(600); s = await pa.evaluate(() => window.geoVR.last());
     ok(s.mode === 'a scanned model on the table' && s.scan.points === 8 && s.scan.tris === 12, 'ARKit: a LiDAR scan is shown, and a pinch puts it on the table (' + s.mode + ', ' + s.scan.points + ' points)');
+    // (LiDAR step 5) begun standing on the terrain, the scan is measured against the map: its colours can be switched
+    ok(s.scan.fromMap && s.scan.mapped, 'Scan against the map: a scan begun standing on the terrain is measured against the map (' + JSON.stringify({ fromMap: s.scan.fromMap, mapped: s.scan.mapped }) + ')');
+    await pa.evaluate(() => window.geoVR.send({ scanColours: 'map' })); await pa.waitForFunction(() => window.geoVR.last().scan.colours === 'map', null, { timeout: 3000 }).catch(() => {});
+    ok((await pa.evaluate(() => window.geoVR.last())).scan.colours === 'map', 'Scan against the map: its colours switch to above and below the map');
+    const vs = await pa.evaluate(async () => { const v = await import('./src/vsmap.js'), pos = [], col = [], dif = [];
+      for (let j = 0; j < 40; j++) for (let i = 0; i < 40; i++) { const x = i * 0.1, z = j * 0.1, rock = Math.hypot(x - 1, z - 1) < 0.4, bush = Math.hypot(x - 3, z - 3) < 0.45;
+        const h = rock ? 0.4 : bush ? 0.5 : 0.02 * Math.sin(i); pos.push(x, h, z); dif.push(h); col.push(...(bush ? [60, 140, 50, 255] : [120, 115, 110, 255])); }
+      return v.bumps(new Float32Array(pos), new Uint8Array(col), new Float32Array(dif), 0).map((b) => b.kind + ' ' + b.high + ' m at ' + b.at[0].toFixed(1) + ',' + b.at[2].toFixed(1)); });
+    ok(vs.length === 2 && vs.some((b) => /^plant\? 0\.5 m at [23]\.\d,[23]\.\d/.test(b)) && vs.some((b) => /^rock\? 0\.4 m at [01]\.\d,[01]\.\d/.test(b)), 'Scan against the map: a grey 40 cm boulder and a green 50 cm bush on flat ground are marked as a rock? and a plant? (' + vs.join('; ') + ')');
     ok(s.pictures > 0 && Math.hypot(s.ar.x, s.ar.z) > 0.005, 'ARKit: pictures are drawn and the view moves with the head (' + s.pictures + ' a second, ' + Math.round(Math.hypot(s.ar.x, s.ar.z) * 100) + ' cm from the last move)');
     const repA = await pa.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Head: ARKit/.test(repA) && /Tracking \(app\): ARKit, \d+(\.\d)? poses a second/.test(repA) && /Hand \(app\).*[1-9]\d* pinches/.test(repA) && /Scan \(app\): 1 mesh piece, 8 points/.test(repA) && !/^Hand: /m.test(repA), 'ARKit: the report has the tracking, the hand and the scan');
@@ -166,6 +175,8 @@ server.listen(0, async () => {
     const saved = await pa.evaluate(() => Object.keys(window.__files));
     const glbOk = await pa.evaluate(async () => { const n = Object.keys(window.__files).find((k) => k.endsWith('.glb')); if (!n) return 'no file'; const m = await import('./src/scans.js'); const b = atob(window.__files[n]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); const g = m.fromGlb(u); return g.pos.length / 3 + ' points, ' + g.idx.length / 3 + ' triangles, ' + (g.extras.size || []).join(' x '); });
     ok(saved.length === 2 && saved.some((n) => /^scan-\d{8}-\d{6}\.glb$/.test(n)) && glbOk === '8 points, 12 triangles, 0.5 x 0.5 x 0.5', 'Scan a rock: the scan is kept as a true-size .glb and a .json (' + saved.join(', ') + '; ' + glbOk + ')');
+    const glbMap = await pa.evaluate(async () => { const n = Object.keys(window.__files).find((k) => k.endsWith('.glb')), j = JSON.parse(atob(window.__files[n.replace('.glb', '.json')])); const m = await import('./src/scans.js'); const b = atob(window.__files[n]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); const g = m.fromGlb(u); return [g.dif ? g.dif.length : 0, !!j.vsMap, j.vsMap && j.vsMap.bumps.length]; });
+    ok(glbMap[0] === 8 && glbMap[1], 'Scan against the map: the saved scan keeps each point\'s height above the map, and the .json a summary (' + glbMap.join(', ') + ')');
     // (0.7.8, after the security scan) Share sends the .glb alone, so it must hold no GPS position: that stays in the .json
     const glbGps = await pa.evaluate(() => { const n = Object.keys(window.__files).find((k) => k.endsWith('.glb')); return n ? /"gps"/.test(atob(window.__files[n])) : null; });
     ok(glbGps === false, 'Scan a rock: the shared .glb holds no GPS position (' + (glbGps === null ? 'no file' : glbGps ? 'it has one' : 'none') + ')');
@@ -360,6 +371,54 @@ server.listen(0, async () => {
     const rep6 = await p6.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Quakes: 3 in the place[^\n]*from the saved copy/.test(rep6), 'with no signal the saved earthquakes are shown (' + ((/Quakes: [^\n]*/.exec(rep6) || [''])[0]).slice(-60) + ')');
     ok(errs.length === 0, 'nothing threw with the earthquakes' + (errs.length ? ': ' + errs.join('; ') : ''));
+    // (0.7.9) send to a computer: the phone and pc.html in two tabs, linked by a code (notes swapped between the tabs, not a relay)
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+    if (process.env.THREE_DIR) await ctx.route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    await ctx.route(/qrcode-generator/, (rt) => rt.abort());
+    const pc = await ctx.newPage(); pc.on('pageerror', (e) => errs.push('pc.html: ' + e.message));
+    await pc.goto('http://localhost:' + port + '/pc.html?relay=local&code=TEST23');
+    // (after a security review) a code in the address asks first; saying no sends nothing
+    const no = await ctx.newPage(); let asked = ''; no.on('dialog', (d) => { asked = d.message(); d.dismiss(); });
+    await no.goto('http://localhost:' + port + '/index.html?relay=https://relay.example&link=TEST23'); await no.waitForTimeout(1500);
+    ok(/code TEST23/.test(asked) && /relay\.example/.test(asked) && await no.evaluate(() => !/Linked|Looking/.test(document.getElementById('linkState').textContent)), 'a code in the address asks before sending, names an unusual relay, and sends nothing on No');
+    await no.close();
+    const k = new URL(await pc.evaluate(() => window.geoPC.url())).searchParams.get('k');
+    ok(k && k.length >= 22, 'the QR code carries a long secret beside the code (' + (k || '').length + ' characters)');
+    const ph = await ctx.newPage(); ph.on('pageerror', (e) => errs.push(e.message)); await ph.setViewportSize({ width: 844, height: 390 });
+    let askedYes = ''; ph.on('dialog', (d) => { askedYes = d.message(); d.accept(); });
+    await ph.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&fakehand=1&relay=local&link=TEST23&k=' + k + '&geo=46.2,-122.2,1500');
+    await pc.waitForFunction(() => window.geoPC.state().kinds.stats >= 2 && window.geoPC.state().kinds.head > 20, null, { timeout: 30000 }).catch(() => {});
+    let S7 = await pc.evaluate(() => window.geoPC.state());
+    ok(S7.kinds.head > 20 && S7.kinds.stats >= 2 && S7.kinds.info === 1, 'the computer\'s page gets the phone\'s head, figures and details (' + JSON.stringify(S7.kinds) + ')');
+    ok(S7.path.length >= 1 && S7.pos && Math.abs(S7.pos.e) < 1, 'the GPS shows as metres from the first fix');
+    const mPc = await pc.evaluate(() => document.getElementById('match').textContent), mPh = await ph.evaluate(() => document.getElementById('linkState').textContent);
+    const mw = (/Match word: (\w{4})/.exec(mPc) || [])[1];
+    ok(/code TEST23/.test(askedYes) && mw && mPh.includes(mw) && /QR code/.test(mPc), 'after Yes, both screens show the same match word, linked with the secret (' + mw + ')');
+    await pc.evaluate(() => document.getElementById('rec').click()); await pc.waitForTimeout(1500);
+    const recLines = await pc.evaluate(() => window.geoPC.rec()); await pc.evaluate(() => { window.__dl = 0; });
+    ok(recLines.length > 20 && JSON.parse(recLines[0]).format === 'geo-vr-stream' && recLines.slice(1).every((l) => { const m = JSON.parse(l); return typeof m.t === 'number' && typeof m.k === 'string'; }), 'a recording is one reading a line, each with its time and kind (' + recLines.length + ' lines)');
+    const [dl] = await Promise.all([pc.waitForEvent('download', { timeout: 5000 }).catch(() => null), pc.evaluate(() => document.getElementById('rec').click())]);
+    ok(dl && /^geo-vr-.*\.jsonl$/.test(dl.suggestedFilename()), 'Stop and save gives a .jsonl file (' + (dl && dl.suggestedFilename()) + ')');
+    await pc.evaluate(() => window.geoPC.sendNote('hello from the computer')); await ph.waitForTimeout(2500);
+    const live7 = await ph.evaluate(() => document.getElementById('live').textContent);
+    await pc.waitForFunction(() => document.getElementById('tRtt').textContent !== '-', null, { timeout: 6000 }).catch(() => {});
+    const rep7 = await ph.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/From the computer: hello from the computer/.test(live7) || /1 notes from the computer/.test(rep7), 'the computer can send to the phone (a note)');
+    ok(/Computer link: linked; \d+ readings sent/.test(rep7) && /round trip \d+ ms/.test(rep7), 'the report has the link line (' + (/Computer link: [^\n]*/.exec(rep7) || [''])[0] + ')');
+    await pc.waitForFunction(() => !document.getElementById('reportBox').hidden, null, { timeout: 5000 }).catch(() => {});
+    ok(await pc.evaluate(() => /Pictures a second/.test(document.getElementById('report').textContent)), 'the phone\'s report arrives on the computer at Stop');
+    const pcText = await pc.evaluate(() => document.body.innerText);
+    ok(!/46\.\d{3}|122\.\d{3}/.test(pcText), 'the computer\'s page shows no latitude or longitude');
+    const rows = recLines.slice(1).map((l) => JSON.parse(l)); await pc.evaluate((rows) => window.geoPC.play(rows), rows); await pc.waitForTimeout(2500);
+    ok(/played to the end|of \d+ s/.test(await pc.evaluate(() => document.getElementById('playText').textContent)), 'a recording plays back on the computer\'s page');
+    await ph.close(); await pc.waitForTimeout(1500);
+    ok(errs.length === 0, 'nothing threw with the computer linked, or when the phone went away' + (errs.length ? ': ' + errs.join('; ') : ''));
+    const ph2 = await ctx.newPage(); ph2.on('dialog', (d) => d.accept()); ph2.on('pageerror', (e) => errs.push(e.message));
+    await ph2.goto('http://localhost:' + port + '/index.html?relay=local&link=TEST23'); /* (no secret: as with a typed code) */
+    await pc.waitForFunction(() => /typed code/.test(document.getElementById('match').textContent), null, { timeout: 20000 }).catch(() => {});
+    ok(/typed code/.test(await pc.evaluate(() => document.getElementById('match').textContent)), 'a phone with the code only (typed, no secret) links too');
+    await ph2.close();
+    await ctx.close();
   } catch (e) { ok(false, 'the check ran to its end: ' + e.message); }
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 });
