@@ -28,7 +28,7 @@ Status: the app is built by GitHub on a Mac in the cloud. It has not yet been in
   true north), with a .json beside it holding the time, the GPS position, the size and a note. They show in the Files
   app under On My iPhone, GEO-VR, Scans, and on the start page under Saved scans, where each can take a note, be put
   back on the table in the viewer, shared (AirDrop, Mail, Save to Files) or deleted. Blender and most 3D tools open
-  .glb files. Share sends the .glb alone, which holds no GPS position (from 0.7.5); the position stays in the .json on
+  .glb files. Share sends the .glb alone, which holds no GPS position (from 0.7.8); the position stays in the .json on
   the phone. Nothing is sent anywhere by the app itself.
 - The native part can also hand the page the LiDAR's raw distances and a camera picture, for later page features
   that then need no new install.
