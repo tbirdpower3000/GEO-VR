@@ -350,6 +350,39 @@
   .item .body button { flex: none; }
   #offSave { width: 100%; height: 48px; }
   #offSave[disabled] { opacity: 0.55; }
+  /* (start page tidy) the start page leads with one line and Where I am. The line says what GEO-VR is for; Where I am is the
+     hero tile, wide and first, since standing in your own ground is the point; the famous places sit below, three to a row. */
+  .tagline { margin: 2px 0 2px; font: 600 26px/31px var(--head); letter-spacing: -0.4px; color: var(--t1); text-wrap: balance; }
+  #hero .vt { width: 100%; aspect-ratio: auto; min-height: 128px; flex-direction: row; justify-content: flex-start; text-align: left; gap: 16px; padding: 18px 18px; border-radius: 28px; font: inherit; border: 0; cursor: pointer;
+    background: radial-gradient(70% 120% at 0% 0%, rgba(201, 133, 74, 0.26), transparent 65%), radial-gradient(60% 45% at 50% 40%, hsl(var(--h) 60% 55% / 0.18), transparent 70%), linear-gradient(160deg, rgba(70, 58, 46, 0.7), rgba(24, 20, 16, 0.72)); }
+  #hero .plate { --s: 80px; border-radius: 28%; }
+  #hero .ht { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-right: 22px; }
+  #hero .name { font-size: 24px; line-height: 28px; letter-spacing: -0.3px; }
+  #hero .state { margin: 0; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--soft); }
+  #hero .vt .tick { right: 14px; top: 14px; }
+  #hero .ghostHero { height: 128px; border-radius: 28px; }
+  #places { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  #places .vt { aspect-ratio: 1 / 1.14; gap: 10px; padding: 12px 6px 10px; border-radius: 22px; }
+  #places .vt::after { left: 16px; right: 16px; }
+  #places .plate { --s: 64px; }
+  #places .name { font-size: 14px; line-height: 17px; }
+  #places .vt .tick { right: 7px; top: 7px; width: 20px; height: 20px; }
+  #whereTo { padding: 0 4px; margin-bottom: -6px; }
+  /* landscape on a phone: the dock stands at the right as a column, so it never covers the tiles */
+  @media (orientation: landscape) and (max-height: 540px) {
+    .topbar, .wrap { padding-right: calc(354px + env(safe-area-inset-right)); }
+    .topbar .in, .wrap { max-width: none; margin: 0; }
+    .wrap { padding-bottom: 24px; }
+    .dock { left: auto; width: 330px; top: auto; max-height: calc(100% - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); bottom: max(10px, env(safe-area-inset-bottom)); right: max(10px, env(safe-area-inset-right)); overflow: auto; border-radius: 30px; display: flex; }
+    .dock .in { max-width: none; margin: auto 0 0; width: 100%; }
+    .tiles.cw { grid-template-columns: 1fr; }
+    #places .plate { --s: 56px; }
+    .tagline { font-size: 21px; line-height: 26px; }
+    #hero .vt { min-height: 100px; padding: 14px 16px; } #hero .plate { --s: 64px; } #hero .name { font-size: 21px; line-height: 25px; }
+    #places .vt { aspect-ratio: 1 / 0.95; }
+    #intro .sheet { max-height: calc(100% - 16px); gap: 10px; padding-bottom: 14px; }
+    #intro .art { height: 96px; } #intro .art svg { height: 88px; width: auto; }
+  }
   /* accessibility: a visible focus ring for keyboards, and only quiet fades for those who ask for less motion */
   :focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
   .place:focus-visible { outline-offset: 3px; }
@@ -370,7 +403,9 @@
     </button>
   </div></header>
   <div class="wrap">
-    <h1 id="whereTo" class="large">Places</h1>
+    <h1 id="tagline" class="tagline">See into the ground you are standing on</h1>
+    <div id="hero"></div>
+    <div class="label" id="whereTo">Or visit</div>
     <div id="places" class="tiles" role="group" aria-labelledby="whereTo"></div>
     <select id="site" hidden aria-hidden="true"></select>
 
