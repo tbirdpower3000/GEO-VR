@@ -3,6 +3,8 @@ import UIKit
 import CoreMotion
 import WebKit
 import Capacitor
+import GameController
+import CoreHaptics
 import ARKit
 import Vision
 import CoreImage
@@ -37,6 +39,7 @@ class GeoViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ARTrackingPlugin())
         bridge?.registerPluginInstance(ScanFilesPlugin())
         bridge?.registerPluginInstance(DeviceStatePlugin())
+        bridge?.registerPluginInstance(PadHapticsPlugin())
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -65,6 +68,75 @@ class GeoViewController: CAPBridgeViewController {
         let kinds: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
         store.fetchDataRecords(ofTypes: kinds) { records in
             store.removeData(ofTypes: kinds, for: records.filter { $0.displayName.contains("github.io") }) {}
+        }
+    }
+}
+
+// (native part 3) A pick, felt. Safari and the web view give a page no way to rumble a game controller on iOS, so the
+// page asks here. With pad true (the pick came from the controller) and a controller that can rumble (an Xbox Wireless
+// Controller can, through GameController's haptics), it is felt in the controller; otherwise as a short tap of the
+// phone itself. kind: panel (a panel picked), move (it moves you), miss (nothing under the ring), back (to the table).
+@objc(PadHapticsPlugin)
+public class PadHapticsPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "PadHapticsPlugin"
+    public let jsName = "PadHaptics"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "play", returnType: CAPPluginReturnPromise)
+    ]
+
+    // Made, started and used only on the main queue. Made again when another controller is used or iOS stops it.
+    private var engine: CHHapticEngine?
+    private weak var engineFor: GCController?
+
+    @objc func play(_ call: CAPPluginCall) {
+        let kind = call.getString("kind") ?? "panel"
+        let fromPad = call.getBool("pad") ?? true
+        DispatchQueue.main.async {
+            let (strength, sharpness, seconds) = Self.shape(kind)
+            if fromPad && self.playOnPad(strength, sharpness, seconds) {
+                call.resolve(["by": "controller"])
+                return
+            }
+            let tap = UIImpactFeedbackGenerator(style: kind == "move" ? .medium : .light)
+            tap.impactOccurred(intensity: CGFloat(max(0.35, strength)))
+            call.resolve(["by": "phone"])
+        }
+    }
+
+    // strength 0 to 1, sharpness 0 (a soft thud) to 1 (a crisp tick), and how long, in seconds
+    static func shape(_ kind: String) -> (Float, Float, Double) {
+        switch kind {
+        case "move": return (0.9, 0.35, 0.09)
+        case "miss": return (0.3, 0.9, 0.03)
+        case "back": return (0.6, 0.6, 0.035)
+        default: return (0.7, 0.8, 0.045)
+        }
+    }
+
+    private func playOnPad(_ strength: Float, _ sharpness: Float, _ seconds: Double) -> Bool {
+        guard let pad = GCController.current ?? GCController.controllers().first, let haptics = pad.haptics else { return false }
+        do {
+            if engine == nil || engineFor !== pad {
+                engine?.stop(completionHandler: nil)
+                guard let made = haptics.createEngine(withLocality: .default) else { return false }
+                made.stoppedHandler = { [weak self] _ in DispatchQueue.main.async { self?.engine = nil } }
+                made.resetHandler = { [weak self] in DispatchQueue.main.async { self?.engine = nil } }
+                try made.start()
+                engine = made
+                engineFor = pad
+            }
+            guard let engine = engine else { return false }
+            // a continuous event: the controllers' motors answer it more surely than a transient one
+            let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
+                CHHapticEventParameter(parameterID: .hapticIntensity, value: strength),
+                CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness)
+            ], relativeTime: 0, duration: seconds)
+            let player = try engine.makePlayer(with: CHHapticPattern(events: [event], parameters: []))
+            try player.start(atTime: CHHapticTimeImmediate)
+            return true
+        } catch {
+            engine = nil
+            return false
         }
     }
 }

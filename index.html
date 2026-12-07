@@ -93,6 +93,9 @@
   .btn2:active { background: var(--fill); transition: none; }
   #copy::before { content: ''; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--copyIcon) center / contain no-repeat; mask: var(--copyIcon) center / contain no-repeat; }
   #copy { --copyIcon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='8' width='14' height='14' rx='2'/%3E%3Cpath d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'/%3E%3C/svg%3E"); }
+  #share::before { content: ''; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--shareIcon) center / contain no-repeat; mask: var(--shareIcon) center / contain no-repeat; }
+  #share { --shareIcon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12'/%3E%3Cpath d='m7 8 5-5 5 5'/%3E%3Cpath d='M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7'/%3E%3C/svg%3E"); }
+  .outBtns { display: flex; gap: 8px; flex-wrap: wrap; }
   #out details { border-top: 1px solid var(--sep); margin: 0 -16px -16px; }
   #out summary { list-style: none; min-height: 48px; padding: 0 12px 0 16px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
   #out summary::-webkit-details-marker { display: none; }
@@ -399,7 +402,7 @@
       <div class="card">
         <div><b id="outPlace">Last run</b><p class="fn" id="outSum"></p></div>
         <dl class="stats" id="outStats" hidden></dl>
-        <div><button class="btn2" id="copy">Copy report</button></div>
+        <div class="outBtns"><button class="btn2" id="copy">Copy report</button><button class="btn2" id="share" hidden>Share</button></div>
         <details><summary>Details <svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary><textarea id="txt" readonly aria-label="Report"></textarea></details>
       </div>
     </section>
@@ -519,7 +522,7 @@
       </div>
       <div class="note">Voice commands run only after the wake word: "Geo, zoom in", or "Geo", wait for the blue Listening sign, then "zoom in". Leave it blank to run every command, as before. While Voice is on, the phone keeps listening, and Safari may send what it hears to Apple to turn it into words.</div>
       <details class="more2 glassrow"><summary class="item"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01"/></svg></span><span class="body"><span>What each one does</span><svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="transition: transform 0.2s"><path d="m9 18 6-6-6-6"/></svg></span></summary>
-        <div class="cmds"><p>Rest to pick: hold the ring on a panel for 1 second. Rest on ground: hold for 1.5 seconds to go there. Tilt to turn: tip your head to turn the model.</p><p>Hand moves: a short pinch picks as the fingers open; pinch, hold and move turns the table side to side and zooms it up and down; an open hand held still goes back to the table.</p><p>Voice: say the wake word (Geo unless you change it), then "go there", "zoom in", "zoom out", "turn left", "show table", "more detail", "where am I", or a place's name.</p><p>Xbox controller over Bluetooth: A picks, B goes back to the table, left stick walks (or slides the table), right stick turns, the triggers zoom, X builds detail, Y goes to where I am, the D-pad steps through the places (up and down) and turns (sides), View shows or hides the button card, Menu stops. Where the browser allows it, the controller gives a short rumble on each pick.</p><p>Touch, on a plain screen: a stick to walk, two fingers to zoom and turn. On a computer: drag to look, click or Space to pick, arrows or W A S D to walk, + and - to zoom, Q and E to turn.</p></div></details>
+        <div class="cmds"><p>Rest to pick: hold the ring on a panel for 1 second. Rest on ground: hold for 1.5 seconds to go there. Tilt to turn: tip your head to turn the model.</p><p>Hand moves: a short pinch picks as the fingers open; pinch, hold and move turns the table side to side and zooms it up and down; an open hand held still goes back to the table.</p><p>Voice: say the wake word (Geo unless you change it), then "go there", "zoom in", "zoom out", "turn left", "show table", "more detail", "where am I", or a place's name.</p><p>Xbox controller over Bluetooth: A picks, B goes back to the table, left stick walks (or slides the table), right stick turns, the triggers zoom, X builds detail, Y goes to where I am, the right bumper starts a LiDAR scan and finishes it (iPhone app), the D-pad steps through the places (up and down) and turns (sides), View shows or hides the button card, Menu stops. Where the browser allows it, the controller gives a short rumble on each pick.</p><p>Touch, on a plain screen: a stick to walk, two fingers to zoom and turn. On a computer: drag to look, click or Space to pick, arrows or W A S D to walk, + and - to zoom, Q and E to turn.</p></div></details>
     </div>
     <div class="sect" id="linkBox">
       <div class="label">Send to a computer</div>
