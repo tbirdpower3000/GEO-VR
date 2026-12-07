@@ -26,7 +26,7 @@ real north by the compass. Walk, and you move in it.
 
 **Step 3 (version 0.4.0)** builds detail on demand: at your feet, pick "Pinch: moves you" to turn it to "Pinch: builds
 detail". Then look at an area and pinch, and finer elevation for that patch is fetched and built in place.
-From version 0.7.1 the patch asks the USGS 3DEP elevation service first (lidar, down to 1 m where it exists in the US) and
+From version 0.7.3 the patch asks the USGS 3DEP elevation service first (lidar, down to 1 m where it exists in the US) and
 uses the standard tiles where it has nothing or cannot be reached; the report says which built each patch, and
 `?detail=tiles` on the address skips 3DEP. This has been checked in a desktop browser against a made-up stand-in for the service only.
 
