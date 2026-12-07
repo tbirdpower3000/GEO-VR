@@ -84,7 +84,7 @@ kind, and saying "what rock" does the same where the ring is. Not yet tried on a
 browser only, with made-up map tiles and a made-up answer, because the map service could not be reached from where it
 was built.
 
-**Version 0.7.6** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
+**Version 0.7.7** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
 the phone's Settings (or scan its QR code), and the computer shows the phone's head, position, compass, barometer,
 hand and speed figures live, records them to a file, and plays recordings back. The phone works the same without it.
 See [docs/STREAM.md](docs/STREAM.md) for how it works, what is private, the file format, and the plan for the
@@ -118,6 +118,7 @@ LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a m
 
 - Elevation: Terrain Tiles on AWS (Mapzen, USGS, SRTM and others), https://registry.opendata.aws/terrain-tiles/
 - Geology: Macrostrat (CC BY 4.0) and the maps it draws on, https://macrostrat.org
+- Aerial photos: USDA, USGS The National Map (public domain), https://www.usgs.gov/programs/national-geospatial-program/national-map
 
 ## Related work
 

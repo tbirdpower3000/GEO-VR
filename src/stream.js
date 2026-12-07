@@ -1,4 +1,4 @@
-// Send to a computer (0.7.6): the phone's side of the link (src/link.js). Optional. With a code from the computer's
+// Send to a computer (0.7.7): the phone's side of the link (src/link.js). Optional. With a code from the computer's
 // page (pc.html), the phone sends what its sensors and the viewer see, as it happens: the head's turn, the GPS, the
 // compass, the barometer (in the app), the hand finder, picks and the pictures-a-second figures. The computer shows
 // them live and can record them to a file on that computer. The computer can send back too (a note now; later, a

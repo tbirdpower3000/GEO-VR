@@ -163,7 +163,15 @@ Decided along the way:
   zoom (14 is a guess, a setting in the entry), whether faults show in the carto tiles, CORS, and the API's answer shape
   (field names, the rock-kind text) are unchecked, and the checks use made-up tiles and a made-up answer. Not tried on a
   phone.
-- 0.7.6, send to a computer (the owner, 7 Dec 2026: "stream my phone data to a computer", then "so my RTX 3060 could
+- 0.7.6, aerial photo layer: one more entry in src/layers.js (USGS National Map imagery; ArcGIS tile order zoom/row/column),
+  switchable in Settings under Map layers (geoLayers key `imagery`), draped on the place and on each detail patch by the same
+  path as geology, and it works together with geology (photos first, geology over them). In the tile thread the photo is drawn
+  solid and then the relief's own light and shade is multiplied in at 35% over each photo tile that came, so hills still read;
+  a tile that fails (outside the US, no tiles) leaves the relief showing and is counted, never a failed build. The report has
+  a Photos line after the Geology line; the credit shows in the Settings row and once as a hint. Unverified: the host was
+  unreachable from the cloud, so the finest zoom (16 is a guess, a setting in the entry), CORS and coverage are unchecked,
+  and the checks use a made-up photo tile. Not tried on a phone.
+- 0.7.7, send to a computer (the owner, 7 Dec 2026: "stream my phone data to a computer", then "so my RTX 3060 could
   help build better maps", "an option but not a requirement"): pc.html on the computer shows a 6-letter code; the
   phone links from Settings (or by the QR code) and sends its head, GPS, compass, barometer, hand and speed figures
   straight to the computer (WebRTC; the relay sees only scrambled notes). The computer shows them live, records a

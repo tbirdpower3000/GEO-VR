@@ -1,4 +1,4 @@
-// The link between the phone and a computer (0.7.6), shared by the phone (src/stream.js) and the computer's page
+// The link between the phone and a computer (0.7.7), shared by the phone (src/stream.js) and the computer's page
 // (pc.html, src/pc.js). Optional: GEO-VR works the same with no computer and no network, and if the link drops the
 // phone carries on alone.
 //

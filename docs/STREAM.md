@@ -1,4 +1,4 @@
-# Send to a computer (version 0.7.6)
+# Send to a computer (version 0.7.7)
 
 Optional. GEO-VR works the same with no computer and no network. When a computer is linked, the phone sends what its
 sensors and the viewer see, as it happens, and the computer shows it live and can record it to a file. If the link
@@ -44,7 +44,7 @@ Phone and computer should be on the same Wi-Fi. The report gets a "Computer link
 JSON Lines: one JSON object a line. The first line describes the file:
 
 ```
-{"k":"file","format":"geo-vr-stream","v":1,"made":"<ISO time>","by":"GEO-VR pc.html 0.7.6"}
+{"k":"file","format":"geo-vr-stream","v":1,"made":"<ISO time>","by":"GEO-VR pc.html 0.7.7"}
 ```
 
 Each next line is one reading, as the phone sent it: `t` is the phone's clock in milliseconds since 1970 (to 0.1 ms),
