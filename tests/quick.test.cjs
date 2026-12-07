@@ -1,6 +1,7 @@
 // The quick check, in a desktop browser (Playwright's Chromium, drawn with WebGL 2): the page starts with the made-up
 // head, the terrain is built, pictures are drawn, a pick on the model stands you at full size, the places show at your
 // feet, and nothing throws; then, with a made-up GPS position, Where I am fetches its tiles and stands you there. It does not show that anything works on a phone.
+// The geology layer is checked with made-up Macrostrat tiles and answer (tests/fixtures; make-geology.py makes them).
 //   node tests/quick.test.cjs
 // Where jsDelivr cannot be reached, set THREE_DIR to a folder holding three@0.178.0 (its package folder), and
 // MESHOPT_DIR to one holding meshoptimizer@1.3.0 (its package folder).
@@ -23,6 +24,7 @@ async function nws(pg, mode) { await pg.route(/api\.weather\.gov\//, (rt) => { c
   rt.fulfill({ contentType: 'application/geo+json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) }); }); }
 let fails = 0; const ok = (c, what) => { console.log((c ? 'ok   ' : 'FAIL ') + what); if (!c) fails++; };
 server.listen(0, async () => {
+  await handMoveChecks();
   const port = server.address().port, b = await chromium.launch(), p = await b.newPage({ viewport: { width: 844, height: 390 } });
   if (process.env.THREE_DIR) await p.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
   const errs = []; p.on('pageerror', (e) => errs.push(e.message)); await nws(p, 'down');
@@ -34,8 +36,13 @@ server.listen(0, async () => {
     ok(s.pictures > 0, 'pictures are drawn (' + s.pictures + ' in the last second, ' + s.backend + ')');
     ok(/St\. Helens|Canyon|Yosemite/.test(s.site) && s.buildMs > 0, 'the terrain is built (' + s.site + ', ' + Math.round(s.buildMs) + ' ms)');
     ok(s.lens && s.lens.ew > 0, 'each eye is fitted to the lenses');
-    await p.waitForTimeout(2500); s = await p.evaluate(() => window.geoVR.last());
-    ok(s.mode === 'standing at full size' && s.moves >= 1, 'a pinch on the model stands you at full size');
+    // (0.7.7) hand moves, on by default: the made-up hand pinches while it circles, so each pinch is a drag that turns
+    // and zooms the table and moves nobody; with hand moves off, the same pinch stands you at full size
+    await p.waitForFunction(() => { const l = window.geoVR.last(); return l && l.handMoves && l.handMoves.drags >= 1 && (l.tableView.yaw !== 0 || l.tableView.zoom !== 1); }, null, { timeout: 12000 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
+    ok(s.mode === 'on the table' && s.handMoves && s.handMoves.drags >= 1 && (s.tableView.yaw !== 0 || s.tableView.zoom !== 1), 'hand moves: a pinch that moves turns or zooms the table and does not move you (' + (s.handMoves && s.handMoves.drags) + ' drags, ' + (s.handMoves && s.handMoves.palms) + ' open-hand backs, hand turned ' + (s.handMoves && s.handMoves.turned) + ', turned ' + s.tableView.yaw + ' degrees, zoom ' + s.tableView.zoom.toFixed(2) + ')');
+    await p.evaluate(() => window.geoVR.send({ cmd: 'reset' })); await p.evaluate(() => window.geoVR.send({ ctl: { hand: false } }));
+    await p.waitForFunction(() => { const l = window.geoVR.last(); return l && l.mode === 'standing at full size'; }, null, { timeout: 12000 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
+    ok(s.mode === 'standing at full size' && s.moves >= 1, 'a pinch on the model stands you at full size (hand moves off)');
     // (step 3, 0.6.0) detail on demand: first from US lidar (the 3DEP address answers with a made-up TIFF picture and the
     // zoom-15 tiles must not be asked for); then, with 3DEP refused, from nine standard tiles (all one bundled tile)
     let dtiles = 0, lidar = 0, lidarUp = true, lidarUrl = '';
@@ -86,7 +93,7 @@ server.listen(0, async () => {
     await p2.waitForTimeout(1500); s = await p2.evaluate(() => window.geoVR.last());
     ok(Math.hypot(s.spot.x - at2.x, s.spot.z - at2.z) < 3, 'standing still, an 8 m GPS wobble does not slide you (' + Math.hypot(s.spot.x - at2.x, s.spot.z - at2.z).toFixed(1) + ' m)');
     for (let q = 0; q < 6; q++) { await p2.evaluate((q) => window.geoVR.send({ geo: { lat: 46.2 + 54e-5, lon: -122.2, acc: 5, alt: 9000, altAcc: 4, speed: 1.4, t: Date.now() + 20000 + q * 1000 } }), q); await p2.waitForTimeout(80); }
-    await p2.waitForTimeout(3000); s = await p2.evaluate(() => window.geoVR.last());
+    await p2.waitForFunction((a) => { const l = window.geoVR.last(); return l && Math.hypot(l.spot.x - a.x, l.spot.z - a.z) > 40; }, at2, { timeout: 10000 }).catch(() => {}); s = await p2.evaluate(() => window.geoVR.last()); /* (wait for the walk to arrive, not a fixed 3 s: on GitHub's slower machine it had come 37 m by then) */
     ok(Math.hypot(s.spot.x - at2.x, s.spot.z - at2.z) > 40, 'a real 60 m walk still moves you (' + Math.round(Math.hypot(s.spot.x - at2.x, s.spot.z - at2.z)) + ' m)');
     const live2 = await p2.evaluate(() => document.getElementById('live').textContent);
     const rep2 = await p2.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
@@ -252,6 +259,65 @@ server.listen(0, async () => {
     ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
     ok(/; 1 spoken commands/.test(rep4), 'the controller\'s buttons are not counted as spoken commands (' + (/\d+ spoken commands/.exec(rep4) || ['none'])[0] + ')');
     ok(errs.length === 0, 'nothing threw with the easier controls' + (errs.length ? ': ' + errs.join('; ') : ''));
+    // (0.7.5) the geology layer, on a plain screen: Macrostrat's tiles and its rock answer are made-up files (tests/fixtures)
+    const p5 = await b.newPage({ viewport: { width: 844, height: 390 } }); p5.on('pageerror', (e) => errs.push(e.message));
+    if (process.env.THREE_DIR) await p5.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    let gtiles = 0, rockAsks = 0; const cors = { 'Access-Control-Allow-Origin': '*' };
+    await p5.route(/tiles\.macrostrat\.org\//, (rt) => { gtiles++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'geology-tile.png'), contentType: 'image/png', headers: cors }); });
+    await p5.route(/macrostrat\.org\/api\//, (rt) => { rockAsks++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'macrostrat-unit.json'), contentType: 'application/json', headers: cors }); });
+    await p5.route(/elevation-tiles-prod\/terrarium\/15\//, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: cors }));
+    await p5.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoLayers', JSON.stringify({ geology: true, quakes: true })); } catch (e) {} });
+    await p5.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&mono=1');
+    await p5.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
+    await p5.evaluate(() => window.geoVR.look(0, -32)); await p5.waitForTimeout(1500); s = await p5.evaluate(() => window.geoVR.last());
+    ok(s.geology && s.geology.on && s.geology.tiles.asked >= 36 && s.geology.tiles.got === s.geology.tiles.asked && gtiles === s.geology.tiles.asked, 'geology on: the place is draped with map tiles (' + JSON.stringify(s.geology && s.geology.tiles) + ', ' + gtiles + ' fetched)');
+    // at your feet, the pinch panel cycles moves you > builds detail > names the rock
+    const panel = async () => { for (const yaw of [-22, -12, 0]) { await p5.evaluate((y) => window.geoVR.look(y, -70), yaw); await p5.waitForTimeout(400); await p5.evaluate((y) => window.geoVR.look(y, -52), yaw); await p5.waitForTimeout(500);
+      const was = await p5.evaluate(() => JSON.stringify([window.geoVR.last().detail.on, window.geoVR.last().geology.rockMode])); await p5.evaluate(() => window.geoVR.tap()); await p5.waitForTimeout(1300);
+      const now = await p5.evaluate(() => JSON.stringify([window.geoVR.last().detail.on, window.geoVR.last().geology.rockMode])); if (was !== now) return true; } return false; };
+    const toDetail = await panel(); s = await p5.evaluate(() => window.geoVR.last());
+    ok(toDetail && s.detail.on && s.mode === 'on the table', 'the pinch panel goes to "builds detail"');
+    // a detail patch with geology on is draped too (its map tiles come one zoom finer, held to the layer's finest zoom)
+    const before = s.geology.tiles.asked; await p5.evaluate(() => window.geoVR.look(0, -40)); await p5.waitForTimeout(900); await p5.evaluate(() => window.geoVR.tap());
+    await p5.waitForFunction(() => window.geoVR.last().detail.built >= 1 || window.geoVR.last().detail.err, null, { timeout: 15000 }); await p5.waitForTimeout(1200); s = await p5.evaluate(() => window.geoVR.last());
+    ok(s.detail.built >= 1 && s.geology.tiles.asked > before && s.geology.tiles.got === s.geology.tiles.asked, 'a detail patch with geology on is draped too (' + (s.geology.tiles.asked - before) + ' more map tiles, ' + s.geology.tiles.got + ' of ' + s.geology.tiles.asked + ' drawn)');
+    const toRock = await panel(); s = await p5.evaluate(() => window.geoVR.last());
+    ok(toRock && s.geology.rockMode && !s.detail.on, 'the pinch panel then reaches "names the rock"');
+    const moves0 = s.moves; await p5.evaluate(() => window.geoVR.look(0, -32)); await p5.waitForTimeout(900); await p5.evaluate(() => window.geoVR.tap()); await p5.waitForFunction(() => window.geoVR.last().geology.picks >= 1, null, { timeout: 8000 }).catch(() => {});
+    await p5.waitForTimeout(1300); s = await p5.evaluate(() => window.geoVR.last());
+    ok(s.geology.picks >= 1 && rockAsks >= 1 && s.moves === moves0 && s.mode === 'on the table', 'a pinch in rock mode names the unit and does not move you (' + s.geology.picks + ' named, ' + rockAsks + ' asked)');
+    // the Settings switch is in the Map layers box, and writes geoLayers without losing a key it does not own
+    const sw = await p5.evaluate(() => { const el = document.querySelector('#layerBox #layGeology'); if (!el) return null; const small = document.getElementById('layerNote').textContent; el.click(); return { small, saved: JSON.parse(localStorage.getItem('geoLayers')) }; });
+    ok(sw && /Macrostrat \(CC BY 4\.0\)/.test(sw.small) && sw.saved.geology === false && sw.saved.quakes === true, 'the Settings switch is in the Map layers box, shows the credit and keeps other keys (' + JSON.stringify(sw && sw.saved) + ')');
+    await p5.waitForTimeout(1500); s = await p5.evaluate(() => window.geoVR.last()); ok(s.geology && !s.geology.on && !s.geology.rockMode, 'switching geology off turns the layer (and rock mode) off');
+    const asked1 = s.geology.tiles.asked; await p5.evaluate(() => document.querySelector('#layerBox #layGeology').click()); await p5.waitForTimeout(3500); s = await p5.evaluate(() => window.geoVR.last());
+    ok(s.geology.on && s.geology.tiles.asked > asked1 && s.geology.tiles.got === s.geology.tiles.asked, 'switching it on again redoes the pictures (' + (s.geology.tiles.asked - asked1) + ' more tiles)');
+    const rep5 = await p5.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/Geology: on, \d+ of \d+ map tiles drawn; [1-9]\d* rocks named/.test(rep5) && /Detail on demand[^\n]*\n(Quakes:[^\n]*\n)?Geology:/.test(rep5), 'the report has the Geology line after the Detail line (' + (/Geology: [^\n]*/.exec(rep5) || [''])[0] + ')');
+    ok(errs.length === 0, 'nothing threw with the geology layer' + (errs.length ? ': ' + errs.join('; ') : ''));
+    // (0.7.6) the aerial photo layer, with a made-up photo tile (tests/fixtures/photo-tile.jpg; make-photo.py makes it)
+    const pPh = await b.newPage({ viewport: { width: 844, height: 390 } }); pPh.on('pageerror', (e) => errs.push(e.message));
+    if (process.env.THREE_DIR) await pPh.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    let ptiles = 0, gt6 = 0, badOrder = 0;
+    await pPh.route(/basemap\.nationalmap\.gov\//, (rt) => { ptiles++; if (!/\/tile\/\d+\/\d+\/\d+$/.test(rt.request().url())) badOrder++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'photo-tile.jpg'), contentType: 'image/jpeg', headers: cors }); });
+    await pPh.route(/tiles\.macrostrat\.org\//, (rt) => { gt6++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'geology-tile.png'), contentType: 'image/png', headers: cors }); });
+    await pPh.route(/elevation-tiles-prod\/terrarium\/15\//, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: cors }));
+    await pPh.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoLayers', JSON.stringify({ imagery: true, quakes: true })); } catch (e) {} });
+    await pPh.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&mono=1');
+    await pPh.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
+    await pPh.evaluate(() => window.geoVR.look(0, -32)); await pPh.waitForTimeout(1500); s = await pPh.evaluate(() => window.geoVR.last());
+    ok(s.imagery && s.imagery.on && s.imagery.tiles.asked >= 36 && s.imagery.tiles.got === s.imagery.tiles.asked && ptiles === s.imagery.tiles.asked && badOrder === 0 && !s.geology.on, 'aerial photos on: the place is draped with photo tiles (' + JSON.stringify(s.imagery && s.imagery.tiles) + ', ' + ptiles + ' fetched, zoom/row/column order)');
+    const pb = s.imagery.tiles.asked; await pPh.evaluate(() => { window.geoVR.send({ pinchBuilds: true }); window.geoVR.look(0, -40); }); await pPh.waitForTimeout(900); await pPh.evaluate(() => window.geoVR.tap());
+    await pPh.waitForFunction(() => window.geoVR.last().detail.built >= 1 || window.geoVR.last().detail.err, null, { timeout: 15000 }); await pPh.waitForTimeout(1200); s = await pPh.evaluate(() => window.geoVR.last());
+    ok(s.detail.built >= 1 && s.imagery.tiles.asked > pb && s.imagery.tiles.got === s.imagery.tiles.asked, 'a detail patch with photos on is draped too (' + (s.imagery.tiles.asked - pb) + ' more photo tiles, ' + s.imagery.tiles.got + ' of ' + s.imagery.tiles.asked + ' drawn)');
+    const sw6 = await pPh.evaluate(() => { const el = document.querySelector('#layerBox #layImagery'); if (!el) return null; const note = () => document.getElementById('layerNote').textContent, on = note(); el.click(); return { on, off: note(), saved: JSON.parse(localStorage.getItem('geoLayers')) }; });
+    ok(sw6 && /USDA, USGS The National Map/.test(sw6.on) && !/USDA, USGS The National Map/.test(sw6.off) && sw6.saved.imagery === false && sw6.saved.quakes === true, 'the photos switch is in the Map layers box, shows the credit when on and keeps other keys (' + JSON.stringify(sw6 && sw6.saved) + ')');
+    await pPh.waitForTimeout(1500); s = await pPh.evaluate(() => window.geoVR.last()); ok(s.imagery && !s.imagery.on, 'switching photos off turns the layer off');
+    const a6 = s.imagery.tiles.asked; await pPh.evaluate(() => { document.querySelector('#layerBox #layImagery').click(); document.querySelector('#layerBox #layGeology').click(); }); await pPh.waitForTimeout(4500); s = await pPh.evaluate(() => window.geoVR.last());
+    ok(s.imagery.on && s.geology.on && s.imagery.tiles.asked > a6 && s.imagery.tiles.got === s.imagery.tiles.asked && s.geology.tiles.asked > 0 && s.geology.tiles.got === s.geology.tiles.asked && gt6 === s.geology.tiles.asked, 'photos and geology on together both drape (photos ' + s.imagery.tiles.got + ' of ' + s.imagery.tiles.asked + ', geology ' + s.geology.tiles.got + ' of ' + s.geology.tiles.asked + ')');
+    const repPh = await pPh.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/Photos: on, \d+ of \d+ photo tiles drawn/.test(repPh) && /\nGeology: [^\n]*\nPhotos:/.test(repPh), 'the report has the Photos line after the Geology line (' + (/Photos: [^\n]*/.exec(repPh) || [''])[0] + ')');
+    ok(errs.length === 0, 'nothing threw with the photo layer' + (errs.length ? ': ' + errs.join('; ') : ''));
     // (0.7.4) earthquakes: USGS's catalogue cannot be reached from the cloud, so its answer is made up here (four in
     // Mount St. Helens' square, one large with an aftershock forecast, and one outside the square)
     let qAsks = 0; const day = 864e5, now = Date.now();
@@ -262,27 +328,27 @@ server.listen(0, async () => {
       await pg.route(/earthquake\.usgs\.gov\/test\/t1\.geojson/, (rt) => rt.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ properties: { products: { oaf: [{ contents: { 'forecast.json': { url: 'https://earthquake.usgs.gov/test/forecast.json' } } }] } } }) }));
       await pg.route(/earthquake\.usgs\.gov\/test\/forecast\.json/, (rt) => rt.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ forecast: [
         { label: '1 Day', bins: [{ magnitude: 3, probability: 0.7 }, { magnitude: 5, probability: 0.03 }] }, { label: '1 Week', bins: [{ magnitude: 3, probability: 0.92 }, { magnitude: 5, probability: 0.08 }] }] }) })); };
-    const ctx5 = await b.newContext({ viewport: { width: 844, height: 390 } }), p5 = await ctx5.newPage(); p5.on('pageerror', (e) => errs.push(e.message));
+    const ctx5 = await b.newContext({ viewport: { width: 844, height: 390 } }), pQ = await ctx5.newPage(); pQ.on('pageerror', (e) => errs.push(e.message));
     if (process.env.THREE_DIR) await ctx5.route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
-    await routeQuakes(p5); await p5.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); } catch (e) {} });
-    await p5.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1');
-    await p5.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().quakes && window.geoVR.last().quakes.n > 0, null, { timeout: 30000 }).catch(() => {});
-    s = await p5.evaluate(() => window.geoVR.last());
-    const qd = await p5.evaluate(() => window.geoVR.quakes());
+    await routeQuakes(pQ); await pQ.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); } catch (e) {} });
+    await pQ.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1');
+    await pQ.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().quakes && window.geoVR.last().quakes.n > 0, null, { timeout: 30000 }).catch(() => {});
+    s = await pQ.evaluate(() => window.geoVR.last());
+    const qd = await pQ.evaluate(() => window.geoVR.quakes());
     ok(s.quakes && s.quakes.n === 3 && qAsks >= 1, 'the earthquakes inside the place are drawn, the one outside left out (' + (s.quakes && s.quakes.n) + ' of 4)');
     ok(qd && qd.list.some((q) => q.oaf && q.oaf.some((w) => w.label === 'week' && w.bins.some((x) => x.mag === 3 && x.p === 0.92))), 'the large one carries USGS\'s aftershock forecast');
-    await p5.evaluate(() => window.geoVR.send({ quakeLook: 0 })); await p5.waitForFunction(() => window.__quakeLook, null, { timeout: 5000 }).catch(() => {});
-    const ql = await p5.evaluate(() => window.__quakeLook); await p5.evaluate((ql) => window.geoVR.look(ql[0], ql[1]), ql); await p5.waitForFunction(() => window.geoVR.last().quakes.picked >= 1, null, { timeout: 5000 }).catch(() => {});
-    s = await p5.evaluate(() => window.geoVR.last());
+    await pQ.evaluate(() => window.geoVR.send({ quakeLook: 0 })); await pQ.waitForFunction(() => window.__quakeLook, null, { timeout: 5000 }).catch(() => {});
+    const ql = await pQ.evaluate(() => window.__quakeLook); await pQ.evaluate((ql) => window.geoVR.look(ql[0], ql[1]), ql); await pQ.waitForFunction(() => window.geoVR.last().quakes.picked >= 1, null, { timeout: 5000 }).catch(() => {});
+    s = await pQ.evaluate(() => window.geoVR.last());
     ok(s.quakes.aim && s.quakes.picked >= 1 && s.mode === 'on the table', 'resting the ring on an earthquake\'s ring on the ground says what it was and does not move you (looking ' + ql.map((v) => v.toFixed(0)).join(', ') + ')');
-    const pk = s.quakes.picked; await p5.evaluate(() => window.geoVR.tap()); await p5.waitForFunction((pk) => window.geoVR.last().quakes.picked > pk, pk, { timeout: 3000 }).catch(() => {}); s = await p5.evaluate(() => window.geoVR.last());
+    const pk = s.quakes.picked; await pQ.evaluate(() => window.geoVR.tap()); await pQ.waitForFunction((pk) => window.geoVR.last().quakes.picked > pk, pk, { timeout: 3000 }).catch(() => {}); s = await pQ.evaluate(() => window.geoVR.last());
     ok(s.quakes.picked > pk && s.mode === 'on the table', 'a pinch on one does the same');
-    await p5.evaluate(() => { document.getElementById('lQuakes').click(); }); await p5.waitForFunction(() => window.geoVR.last().quakes.on === false, null, { timeout: 3000 }).catch(() => {}); s = await p5.evaluate(() => window.geoVR.last());
-    const savedL = await p5.evaluate(() => JSON.parse(localStorage.getItem('geoLayers') || '{}'));
+    await pQ.evaluate(() => { document.getElementById('lQuakes').click(); }); await pQ.waitForFunction(() => window.geoVR.last().quakes.on === false, null, { timeout: 3000 }).catch(() => {}); s = await pQ.evaluate(() => window.geoVR.last());
+    const savedL = await pQ.evaluate(() => JSON.parse(localStorage.getItem('geoLayers') || '{}'));
     ok(s.quakes.on === false && savedL.quakes === false, 'the Earthquakes switch in Settings turns the layer off, and is kept');
-    await p5.evaluate(() => document.getElementById('lQuakes').click());
-    const rep5 = await p5.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
-    const qline = (/Quakes: [^\n]*/.exec(rep5) || [''])[0];
+    await pQ.evaluate(() => document.getElementById('lQuakes').click());
+    const repQ = await pQ.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    const qline = (/Quakes: [^\n]*/.exec(repQ) || [''])[0];
     ok(/Quakes: 3 in the place/.test(qline) && /largest 5\.2/.test(qline) && /aftershock forecast for 1/.test(qline) && !/\d\.\d{2,}\s*,/.test(qline) && !/46\.|122\./.test(qline), 'the report has a Quakes line with no position (' + qline + ')');
     // no signal: the saved copy is shown, with its age
     const p6 = await ctx5.newPage(); p6.on('pageerror', (e) => errs.push(e.message));
@@ -295,3 +361,36 @@ server.listen(0, async () => {
   } catch (e) { ok(false, 'the check ran to its end: ' + e.message); }
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 });
+
+// (0.7.7) the hand moves on their own, in Node: made-up hands in the view's frame (x right, y up, hand size 0.1)
+async function handMoveChecks() {
+  const { makeHandMoves, handShape } = await import(require('url').pathToFileURL(path.join(root, 'src', 'gestures.js')).href);
+  const hand = (x, y, how) => { const p = new Float32Array(63), set = (i, dx, dy) => { p[i * 3] = x + dx; p[i * 3 + 1] = y + dy; };
+    set(0, 0, -0.1); set(9, 0, 0); // wrist below, the middle knuckle at (x, y)
+    const fx = [-0.035, 0, 0.025, 0.05];
+    for (let f = 0; f < 4; f++) { const k = 5 + f * 4, len = how === 'fist' ? 0.0 : 0.09; set(k, fx[f], 0); set(k + 1, fx[f] * 1.1, how === 'fist' ? -0.02 : len * 0.4); set(k + 2, fx[f] * 1.2, how === 'fist' ? -0.04 : len * 0.7); set(k + 3, fx[f] * (how === 'open' ? 1.8 : 1.2), how === 'fist' ? -0.03 : len); }
+    set(1, -0.04, -0.07); set(2, -0.06, -0.05); set(3, -0.08, -0.03); set(4, how === 'pinch' ? -0.035 : -0.11, how === 'pinch' ? 0.085 : -0.01);
+    return p; };
+  ok(handShape(hand(0, 0, 'open')).open && !handShape(hand(0, 0, 'open')).fist, 'hand moves: an open hand reads as open');
+  ok(handShape(hand(0, 0, 'fist')).fist && !handShape(hand(0, 0, 'fist')).open, 'hand moves: a fist reads as a fist, not open');
+  let m = makeHandMoves(), ev = [], t = 0; const run = (p, pinch, ms) => { for (let e = 0; e < ms; e += 33) { t += 33; ev.push(...m.update(t, p, pinch)); } };
+  run(hand(0, 0, 'pinch'), false, 200); run(hand(0, 0, 'pinch'), true, 200); run(hand(0, 0, 'pinch'), false, 100);
+  ok(ev.filter((e) => e.type === 'tap').length === 1 && !ev.some((e) => e.type === 'dragStart'), 'hand moves: a short still pinch is one pick, made as the fingers open');
+  ev = []; run(hand(0, 0, 'pinch'), true, 100); for (let q = 1; q <= 10; q++) run(hand(0.01 * q, 0, 'pinch'), true, 33); run(hand(0.1, 0, 'pinch'), false, 100);
+  const dx = ev.filter((e) => e.type === 'drag').reduce((a, e) => a + e.dx, 0);
+  ok(!ev.some((e) => e.type === 'tap') && ev.some((e) => e.type === 'dragStart') && dx > 0.5, 'hand moves: a pinch moved a hand-length to the right is a drag to the right, not a pick (' + dx.toFixed(2) + ' hand sizes)');
+  ev = []; run(hand(0, 0, 'pinch'), true, 100); for (let q = 1; q <= 5; q++) run(hand(0.01 * q, 0, 'pinch'), true, 33); run(null, false, 165); for (let q = 6; q <= 10; q++) run(hand(0.01 * q, 0, 'pinch'), true, 33); run(hand(0.1, 0, 'pinch'), false, 100);
+  ok(ev.filter((e) => e.type === 'dragStart').length === 1 && ev.filter((e) => e.type === 'dragEnd').length === 1 && m.counts.saves >= 1, 'hand moves: a hand lost for 0.17 s mid-drag keeps the drag going');
+  ev = []; run(hand(0, 0, 'pinch'), true, 100); run(null, false, 400); run(hand(0, 0, 'open'), false, 100);
+  ok(!ev.some((e) => e.type === 'tap'), 'hand moves: a pinch whose hand is lost for 0.4 s is dropped, not picked');
+  ev = []; run(hand(0, 0, 'open'), false, 700);
+  ok(ev.filter((e) => e.type === 'palm').length === 1, 'hand moves: an open hand held still 0.6 s says back, once');
+  ev = []; run(hand(0, 0, 'open'), false, 1500);
+  ok(!ev.some((e) => e.type === 'palm'), 'hand moves: holding it open longer does not say back again');
+  m = makeHandMoves(); ev = []; for (let q = 0; q < 25; q++) { t += 33; ev.push(...m.update(t, hand(0.03 * q, 0, 'open'), false)); }
+  ok(!ev.some((e) => e.type === 'palm'), 'hand moves: an open hand sweeping past does not say back');
+  m = makeHandMoves(); ev = []; for (let q = 0; q < 5; q++) { t += 330; ev.push(...m.update(t, hand(0, 0, 'open'), false)); }
+  ok(!ev.some((e) => e.type === 'palm'), 'hand moves: an open hand seen in only a few hand pictures (3 a second) does not say back');
+  ev = []; run(hand(0, 0, 'fist'), false, 1000);
+  ok(!ev.length, 'hand moves: a fist does nothing yet');
+}

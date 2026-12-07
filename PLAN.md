@@ -152,7 +152,30 @@ Decided along the way:
   Settings under Map layers (one saved object, geoLayers, shared with the geology and photo layers). Magnitude 1.5, not
   2.5: a place is only 20 to 30 km across, and at 2.5 most places show nothing in a month. Measured by: whether the
   dots and their details can be picked in the viewer, and the frame figures with the layer on and off.
-- 0.7.5, after a security scan (7 Dec 2026): a shared scan's .glb no longer carries the GPS position (it stays in the
+- 0.7.5, geology layer (the owner asked, 7 Dec 2026, to go ahead on the planned open data): Settings has a Map layers
+  section; Geology draws Macrostrat's rock map over the ground, on the place (one map zoom finer than its relief) and on
+  each detail patch, all fetched and drawn in the tile thread (src/layers.js lists the layers, so an aerial photo is one
+  more entry). A layer that does not load is skipped and counted, never a failed build. Switching a layer redoes the
+  picture of the place and of each patch where you stand; nothing else moves. At your feet the pinch cycles moves you,
+  builds detail, names the rock (only with geology on): the pick asks Macrostrat's API for the unit at that spot and shows
+  its name, age and main rock kind, and the same is shown after a move; "what rock" does it by voice. The credit shows in
+  the Settings row and once as a hint. Unverified: Macrostrat's hosts were unreachable from the cloud, so the tiles' finest
+  zoom (14 is a guess, a setting in the entry), whether faults show in the carto tiles, CORS, and the API's answer shape
+  (field names, the rock-kind text) are unchecked, and the checks use made-up tiles and a made-up answer. Not tried on a
+  phone.
+- 0.7.6, aerial photo layer: one more entry in src/layers.js (USGS National Map imagery; ArcGIS tile order zoom/row/column),
+  switchable in Settings under Map layers (geoLayers key `imagery`), draped on the place and on each detail patch by the same
+  path as geology, and it works together with geology (photos first, geology over them). In the tile thread the photo is drawn
+  solid and then the relief's own light and shade is multiplied in at 35% over each photo tile that came, so hills still read;
+  a tile that fails (outside the US, no tiles) leaves the relief showing and is counted, never a failed build. The report has
+  a Photos line after the Geology line; the credit shows in the Settings row and once as a hint. Unverified: the host was
+  unreachable from the cloud, so the finest zoom (16 is a guess, a setting in the entry), CORS and coverage are unchecked,
+  and the checks use a made-up photo tile. Not tried on a phone.
+- 0.7.7, the owner's ask to rank the hand control games' moves and use the easiest: a short pinch picks as the
+  fingers open; pinch, hold and move turns and zooms the table; an open hand held still 0.6 s goes back; a hand lost
+  under 0.25 s keeps the pinch (src/gestures.js). Measured by: the report's Hand moves line (picks, drags, backs,
+  pinches kept) and whether the owner finds turning and zooming by hand easier than tilt or voice.
+- 0.7.8, after a security scan (7 Dec 2026): a shared scan's .glb no longer carries the GPS position (it stays in the
   .json on the phone); the location prompt's words say what is really sent (a rough area to the map services, the exact
   position only to a computer you link); recordings and scans can no longer be committed by accident (.gitignore); the
   iPhone build runs read-only, with a separate release step on main the only part that may write; Playwright pinned.

@@ -77,6 +77,21 @@ no signal. The report's Quakes line says how many were shown and the largest, ne
 browser against a made-up USGS answer (the cloud test machine cannot reach USGS); not yet on a phone, and the
 aftershock forecast's layout has not been checked against a real one.
 
+**Version 0.7.5** adds a geology layer: under Settings, Map layers, switch Geology on and the rock map is laid over the
+ground, on the place and on each detail patch. At your feet, "Pinch: moves you" then "Pinch: builds detail" then (with
+geology on) "Pinch: names the rock"; a pinch on the ground then shows the rock unit's name, its age and its main rock
+kind, and saying "what rock" does the same where the ring is. Not yet tried on a phone; it has been checked in a desktop
+browser only, with made-up map tiles and a made-up answer, because the map service could not be reached from where it
+was built.
+
+**Version 0.7.7: hand moves**, chosen from a ranking of the moves in the hand control training games (a short pinch
+was the most reliable: 85% of pinches hit in the bubble game). On by default, switched in Settings: a short pinch
+picks, as the fingers open; pinch, hold and move turns the table model side to side (about 90 degrees for a
+hand-length) and zooms it up and down; an open hand, fingers spread, held still for 0.6 s goes back to the table, or on
+the table sets its turn and zoom back. A hand lost for under a quarter of a second does not end a pinch. The report
+gets a "Hand moves" line. The moves are worked out in `src/gestures.js` from the hand finder's 21 points. Checked in a
+desktop browser with made-up hands; not yet on a phone.
+
 To show it on a screen without a viewer, add `?mono=1` to the address for one picture, and drag to look round.
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
 
@@ -100,6 +115,12 @@ round you into a coloured mesh. A finished scan is saved on the phone as a true-
 simplifies it to within 5 mm), and a pinch on a face of a scan on the table reads its strike and dip against true
 north, kept with the scan. See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
 LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a made-up ARKit.
+
+## Map data
+
+- Elevation: Terrain Tiles on AWS (Mapzen, USGS, SRTM and others), https://registry.opendata.aws/terrain-tiles/
+- Geology: Macrostrat (CC BY 4.0) and the maps it draws on, https://macrostrat.org
+- Aerial photos: USDA, USGS The National Map (public domain), https://www.usgs.gov/programs/national-geospatial-program/national-map
 
 ## Related work
 
