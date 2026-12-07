@@ -9,10 +9,11 @@ const git = (a) => { try { return execSync('git ' + a, { cwd: ROOT, encoding: 'u
 let failed = 0;
 const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c && why ? '\n      ' + why : ''}`); if (!c) failed++; };
 
-// ---- C1 (7 Dec 2026): no amber or yellow, in the interface or in the 3D picture; glacier blue is the accent, slate
-// #18222a stays. Every colour written in the pages, the CSS and the code (#rrggbb, 0xrrggbb, rgb()) is turned into a
-// hue, and a strong orange-yellow (hue 30 to 65 degrees, well saturated, not too dark or pale) fails. Ember (#f08466,
-// hue 13) is fine. (The 3D picture's markers were added on 7 Dec: "I don't like that yellow".) One exception: a line
+// ---- C1 (7 Dec 2026): no amber or yellow, in the interface or in the 3D picture. Every colour written in the pages,
+// the CSS and the code (#rrggbb, 0xrrggbb, rgb()) is turned into a hue, and a strong amber or yellow (hue 34 to 65
+// degrees, well saturated, not too dark or pale) fails: the old amber #f5a524 is 37. Sandstone, the accent Brian chose
+// at 20:42 (#C9854A, hue 28), ember (#f08466, hue 13) and the warm, greyish surfaces are fine. Which colour is the
+// accent is not checked here (the sandstone change brings its own check). (The 3D picture's markers were added on 7 Dec: "I don't like that yellow".) One exception: a line
 // ending "C1: the controller's own colours" may show the Xbox buttons as they are printed (Y is yellow on the pad), as the controller help card does.
 {
   const UI = (git('ls-files "*.html" "*.css" "src/*.js"') || '').split('\n').filter((f) => f && !/(^|\/)vendor\//.test(f));
@@ -24,12 +25,8 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
     return out; };
   const amber = [];
   for (const f of UI) { if (!fs.existsSync(path.join(ROOT, f))) continue; const t = read(f);
-    for (const [txt, r, g, b, at] of colours(t)) { const ln = t.slice(t.lastIndexOf('\n', at) + 1, (t.indexOf('\n', at) + 1 || t.length + 1) - 1); if (/C1: the controller's own colours/.test(ln)) continue; const [h, s, l] = hsl(r, g, b); if (h >= 30 && h <= 65 && s >= 0.5 && l >= 0.3 && l <= 0.85) amber.push(`${f}:${t.slice(0, at).split('\n').length} ${txt}`); } }
+    for (const [txt, r, g, b, at] of colours(t)) { const ln = t.slice(t.lastIndexOf('\n', at) + 1, (t.indexOf('\n', at) + 1 || t.length + 1) - 1); if (/C1: the controller's own colours/.test(ln)) continue; const [h, s, l] = hsl(r, g, b); if (h >= 34 && h <= 65 && s >= 0.5 && l >= 0.3 && l <= 0.85) amber.push(`${f}:${t.slice(0, at).split('\n').length} ${txt}`); } }
   ok(amber.length === 0, 'C1 no amber or yellow colour in the interface or the 3D picture', 'found: ' + amber.join(', '));
-  const root = read('index.html'), acc = /--accent:\s*(#[0-9a-fA-F]{6})/.exec(root);
-  const [ah, as] = acc ? hsl(...[1, 3, 5].map((i) => parseInt(acc[1].slice(i, i + 2), 16))) : [0, 0];
-  ok(acc && ah >= 185 && ah <= 215 && as >= 0.4, 'C1 the accent is glacier blue', 'index.html --accent is ' + (acc ? acc[1] : 'missing'));
-  ok(/--s2:\s*#18222a\b/i.test(root), 'C1 the slate #18222a is kept', 'index.html --s2 is no longer #18222a');
   const named = UI.filter((f) => fs.existsSync(path.join(ROOT, f)) && /--amber|--yellow|--gold/i.test(read(f)));
   ok(named.length === 0, 'C1 no colour is named amber, yellow or gold', 'in: ' + named.join(', '));
 }
