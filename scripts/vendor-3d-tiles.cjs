@@ -23,7 +23,7 @@ export { TilesRenderer } from '3d-tiles-renderer/three';
 export { GoogleCloudAuthPlugin } from '3d-tiles-renderer/src/three/plugins/GoogleCloudAuthPlugin.js';
 export { CesiumIonAuthPlugin, GLTFExtensionsPlugin, ReorientationPlugin, UnloadTilesPlugin, TileCompressionPlugin } from '3d-tiles-renderer/three/plugins';
 export { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-export const DRACO_PATH = ${JSON.stringify(DRACO)};
+export const DRACO_PATH = new URL(${JSON.stringify(DRACO)}, import.meta.url).href; /* (an address the iPhone app may make relative: taken from this file's own place) */
 export const VERSION = ${JSON.stringify(VERSION)};
 `;
 // three's WebGPU build has no WebGLRenderer; one of the loader's image-overlay helpers (not used here) names it, so a

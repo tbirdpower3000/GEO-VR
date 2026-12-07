@@ -15,13 +15,15 @@ console.log('Copied the page into ' + www);
 // the outside files: [the address's start, as the page writes it, the npm package, the files to pack]
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 const PACKS = [
-  { pkg: 'three', files: ['build/three.webgpu.min.js', 'build/three.core.min.js'] },
+  { pkg: 'three', files: ['build/three.webgpu.min.js', 'build/three.core.min.js', 'examples/jsm/libs/draco/gltf/draco_decoder.js', 'examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js', 'examples/jsm/libs/draco/gltf/draco_decoder.wasm'] }, /* (the Draco decoder: Google's 3D tiles, src/vendor/3d-tiles.js) */
   { pkg: 'meshoptimizer', files: ['meshopt_simplifier.js'] }, /* (saved LiDAR scans made smaller: src/scans.js) */
   { pkg: '@mediapipe/tasks-vision', files: ['vision_bundle.cjs', 'wasm/vision_wasm_internal.js', 'wasm/vision_wasm_internal.wasm', 'wasm/vision_wasm_nosimd_internal.js', 'wasm/vision_wasm_nosimd_internal.wasm'] },
 ];
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/';
 const fail = (m) => { console.error('copy-web: ' + m); process.exit(1); };
 const pageFiles = fs.readdirSync(path.join(www, 'src')).filter((f) => f.endsWith('.js')).map((f) => path.join(www, 'src', f));
+/* (0.9.0) and src/vendor/ (the 3D Tiles loader): it must load the very same packed three.js as the view, one folder deeper */
+if (fs.existsSync(path.join(www, 'src', 'vendor'))) for (const f of fs.readdirSync(path.join(www, 'src', 'vendor'))) if (f.endsWith('.js')) pageFiles.push(path.join(www, 'src', 'vendor', f));
 
 (async () => {
   for (const f of pageFiles) {
@@ -34,7 +36,8 @@ const pageFiles = fs.readdirSync(path.join(www, 'src')).filter((f) => f.endsWith
         const to = path.join(www, 'vendor', P.pkg + '@' + want);
         for (const x of P.files) { fs.mkdirSync(path.dirname(path.join(to, x)), { recursive: true }); fs.copyFileSync(path.join(mods, P.pkg, x), path.join(to, x)); }
       }
-      s = s.replace(re, (all) => '../vendor/' + all.slice(CDN.length)); // (src/x.js -> www/vendor/pkg@version)
+      const up = path.relative(path.dirname(f), path.join(www, 'vendor')).split(path.sep).join('/') + '/';
+      s = s.replace(re, (all) => up + all.slice(CDN.length)); // (src/x.js -> www/vendor/pkg@version, and src/vendor/x.js one more folder up)
     }
     for (const m of [...s.matchAll(new RegExp(MODEL.replace(/[.\/]/g, '\\$&') + '([^\'"]+)', 'g'))]) {
       const to = path.join(www, 'vendor', 'models', m[1]);
