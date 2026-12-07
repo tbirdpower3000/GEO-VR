@@ -359,7 +359,7 @@ server.listen(0, async () => {
     await p5.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
     await p5.evaluate(() => window.geoVR.look(0, -32)); await p5.waitForTimeout(1500); s = await p5.evaluate(() => window.geoVR.last());
     ok(s.geology && s.geology.on && s.geology.tiles.asked >= 36 && s.geology.tiles.got === s.geology.tiles.asked && gtiles === s.geology.tiles.asked, 'geology on: the place is draped with map tiles (' + JSON.stringify(s.geology && s.geology.tiles) + ', ' + gtiles + ' fetched)');
-    // (0.8.13) one pick: no pick mode at your feet; detail comes from X (here the checks' own switch)
+    // (0.8.15) one pick: no pick mode at your feet; detail comes from X (here the checks' own switch)
     s = await p5.evaluate(() => window.geoVR.last());
     ok(Array.isArray(s.feet) && s.feet.length >= 3 && !s.feet.some((t) => /^(Pinch|A button)$/.test(t)), 'the panels at your feet hold no pick mode (' + (s.feet || []).join(', ') + ')');
     await p5.evaluate(() => window.geoVR.send({ pinchBuilds: true }));
@@ -368,7 +368,7 @@ server.listen(0, async () => {
     await p5.waitForFunction(() => window.geoVR.last().detail.built >= 1 || window.geoVR.last().detail.err, null, { timeout: 30000 }).catch(() => {}); await p5.waitForTimeout(1200); s = await p5.evaluate(() => window.geoVR.last());
     ok(s.detail.built >= 1 && s.geology.tiles.asked > before && s.geology.tiles.got === s.geology.tiles.asked, 'a detail patch with geology on is draped too (' + (s.geology.tiles.asked - before) + ' more map tiles, ' + s.geology.tiles.got + ' of ' + s.geology.tiles.asked + ' drawn)');
     await p5.evaluate(() => window.geoVR.send({ pinchBuilds: false })); await p5.waitForTimeout(300);
-    // (0.8.13) with geology on, a pick stands you there and names the rock under you
+    // (0.8.15) with geology on, a pick stands you there and names the rock under you
     const moves0 = s.moves, picks0 = s.geology.picks; await p5.evaluate(() => window.geoVR.look(0, -32)); await p5.waitForTimeout(900); await p5.evaluate(() => window.geoVR.tap());
     await p5.waitForFunction((n) => window.geoVR.last().geology.picks > n, picks0, { timeout: 10000 }).catch(() => {}); s = await p5.evaluate(() => window.geoVR.last());
     ok(s.geology.picks > picks0 && rockAsks >= 1 && s.moves > moves0 && s.mode === 'standing at full size', 'with geology on, a pick stands you there and names the rock (' + s.geology.picks + ' named, ' + rockAsks + ' asked)');
