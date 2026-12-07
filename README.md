@@ -48,7 +48,13 @@ with a made-up controller; not yet on a phone.
 **Version 0.6.1** turns on VR Portal's head prediction (its Rust part, already shipped here for the hand): each picture
 is drawn for where your head will be 25 ms on, when it reaches the screen. Add `?nopredict=1` to compare without it.
 
-**Weather alerts (version 0.7.1)**: at Start, and every 10 minutes after, the app asks the US National Weather Service
+**Version 0.7.1** adds looks, chosen at your feet (the "Look" panel: each pick, the next; not in a LiDAR scan, which keeps its dark room) or with the L key: **Clear day**
+(the first look: a daylight sky, blue haze that thickens with distance, smoothed edges, a fine grain on the ground near
+you), **Dusk** (VR Portal's Sky colours round the table and over the land, with sharp stars, the land in cool moonlight),
+**Survey lines** (Clear day with height lines every 100 m, heavier every 500 m) and **Plain** (as before). Every look
+but Plain draws each eye with 4 samples a pixel. All four share one terrain shader and one sky shader (src/looks.js),
+so changing look does not pause the view. Screenshots in a desktop browser only; the cost on the phone is not yet measured.
+**Weather alerts (version 0.7.2)**: at Start, and every 10 minutes after, the app asks the US National Weather Service
 (api.weather.gov, free) for the alerts in force and the latest reading at the nearest weather station. It asks for the
 spot the GPS gives, or, with no GPS fix, the middle of the place in view. An alert shows as a red banner ahead of you in
 the viewer, and the bar at the top names it; with none, the banner gives the temperature and the sky. The last answer is
