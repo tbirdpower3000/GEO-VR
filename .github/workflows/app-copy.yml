@@ -1,0 +1,31 @@
+# For a pull request that changes the page: the step of the iPhone app's build that copies the page into the app
+# (app/copy-web.cjs), on Linux, so the few Mac machines are kept for main's build (ios-app.yml). It fails when the page
+# loads a script from the internet that the app does not carry (add it to PACKS in app/copy-web.cjs), or needs a newer
+# native part than the app has.
+name: App page copy
+
+on:
+  pull_request:
+    paths: ['src/**', 'wasm/**', 'demo/**', 'index.html', 'rock.html', 'assets/**', 'app/copy-web.cjs', 'app/package*.json', '.github/workflows/app-copy.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-copy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Copy the web page into the app, as the Mac build does
+        working-directory: app
+        run: |
+          npm ci
+          npm run copy
