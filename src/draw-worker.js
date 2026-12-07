@@ -115,11 +115,11 @@ async function loadSite(k, keep) {
 }
 
 // ---------- (step 3) detail on demand ----------
-// Look at an area and pinch (with Pinch: builds detail chosen at your feet): US lidar heights (USGS 3DEP) for that area, or
+// Look at an area and pinch (with Pinch: builds detail chosen at your feet): USGS lidar map heights (USGS 3DEP) for that area, or
 // where there are none the nine elevation tiles at zoom 15 round
 // it are fetched (each about 1.2 km across at the equator, one height every 5 m or so) and built into a patch of finer
 // ground laid over the place. Under a patch the coarse ground is let down out of sight. Up to three patches are kept.
-const PM = 257, DETAIL_Z = 15, SINK = 400; let patchIdx = null, patchUv = null, patches = [], pinchBuilds = false, building = false, patchMs = 0, patchesBuilt = 0, patchErr = '', tilesOnly = false, patchSrc = { '3DEP': 0, tiles: 0 }, patchWhy = '', patchLast = '';
+const PM = 257, DETAIL_Z = 15, SINK = 400; let patchIdx = null, patchUv = null, patches = [], pinchBuilds = false, building = false, patchMs = 0, patchesBuilt = 0, patchErr = '', tilesOnly = false, patchSrc = { '3DEP': 0, tiles: 0 }, patchWhy = '', patchLast = '', lidarMs = 0, LIDAR_WAIT = 1500;
 function clearPatches() { for (const p of patches) { world.remove(p.mesh); p.mesh.geometry.dispose(); p.tex.dispose(); p.mesh.material.dispose(); } patches = []; }
 // (0.8.18, memory) a patch's picture is sent to the graphics chip at once, and the page's own copy of it (up to 9 MB a
 // patch with photos on) is let go: three.js reads it again only if the picture is marked changed, and a patch's picture
@@ -151,16 +151,20 @@ async function buildPatch(x, z) {
     const ll = frameLatLon(x, z), m = mercator(ll.lat, ll.lon, DETAIL_Z), x0 = Math.floor(m.x) - 1, y0 = Math.floor(m.y) - 1;
     // where the patch lies in the place's own metres: the zoom-15 corner in zoom-12 tiles, by the same straight sum
     const sc = 2 ** (DETAIL_Z - frame.z), pxs = ((x0 / sc - frame.x0) / 3 - 0.5) * frame.size, pzs = ((y0 / sc - frame.y0) / 3 - 0.5) * frame.size, psize = ((3 / sc) / 3) * frame.size;
-    // First choice: US lidar from the USGS 3DEP service, asked for the same square (in Web Mercator metres) as one 1024 x 1024
+    // First choice: USGS lidar map from the USGS 3DEP service, asked for the same square (in Web Mercator metres) as one 1024 x 1024
     // picture of heights. Where it has none, or cannot be reached, the nine standard zoom-15 tiles are used as before.
     const R = 6378137, mx = (t) => (t / 2 ** DETAIL_Z) * 2 * Math.PI * R - Math.PI * R, my = (t) => Math.PI * R - (t / 2 ** DETAIL_Z) * 2 * Math.PI * R;
     const bbox = [mx(x0), my(y0 + 3), mx(x0 + 3), my(y0)].map((v) => v.toFixed(2)).join(',');
     const lidarUrl = LIDAR + '?bbox=' + bbox + '&bboxSR=3857&imageSR=3857&size=1024,1024&format=tiff&pixelType=F32&compression=LZ77&interpolation=RSP_BilinearInterpolation&noDataInterpretation=esriNoDataMatchAny&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image';
     const pfr = { z: DETAIL_Z, x0, y0 }, sig = layerSig(), drape = drapeOf(pfr, DETAIL_Z + 1);
-    let r = null, src = 'tiles', why = '', pjob = null;
+    let r = null, src = 'tiles', why = '', pjob = null, lj = null, lidarP = null;
     if (tilesOnly) why = 'switched off with ?detail=tiles';
     else if (self.navigator && navigator.onLine === false) why = 'no signal: saved or cached tiles used'; /* (lidar is never in a saved pack: asking would only wait out the timeout) */
-    else { const lj = { tiff: lidarUrl, n: 1, M: PM, sizeM: psize, base, loHi, what: 'US lidar heights' }; try { r = await tileJob({ ...lj, drape }); pjob = lj; src = '3DEP'; } catch (e) { why = e.message; r = null; } }
+    else { // (0.8.21) USGS lidar map is a big picture (2 to 4 MB) and can take seconds on a phone: if it is not in within 1.5 s, the
+      // standard detail is built at once and the lidar, still coming, sharpens the same patch when it lands (sharpen below)
+      lj = { tiff: lidarUrl, n: 1, M: PM, sizeM: psize, base, loHi, what: 'The USGS lidar map' }; lidarP = tileJob({ ...lj, drape }).then((v) => ({ v }), (e) => ({ e }));
+      const first = await Promise.race([lidarP, new Promise((ok) => setTimeout(() => ok(null), LIDAR_WAIT))]);
+      if (first && first.v) { r = first.v; pjob = lj; src = '3DEP'; lidarP = null; } else if (first) { why = first.e.message; lidarP = null; } else why = 'USGS lidar map still coming'; }
     if (!r) { pjob = { tiles: [0, 1, 2].flatMap((j) => [0, 1, 2].map((i) => [TILES + DETAIL_Z + '/' + (x0 + i) + '/' + (y0 + j) + '.png', i, j])), n: 3, M: PM, sizeM: psize, base, loHi, what: 'A detail tile' }; r = await tileJob({ ...pjob, drape }); }
     drapeCount(r); /* (the job is kept with the patch, so a layer switch can redo its picture from the same heights) */
     note('placing the detail'); const N = r.N, ph = r.grid;
@@ -179,12 +183,27 @@ async function buildPatch(x, z) {
     coarseHeights(); quakeLayout(); if (mode === 'stand') setMode('stand', spot.x, spot.z);
     patchMs = performance.now() - t0; patchesBuilt++; patchErr = ''; patchSrc[src]++; patchLast = src; patchWhy = why;
     const km = Math.round(psize / 100) / 10, model = Math.round((psize / (PM - 1)) * 10) / 10, pic = Math.round((psize / N) * 10) / 10, secs = (patchMs / 1000).toFixed(1);
-    hint('Detail built', src === '3DEP' ? 'US lidar (3DEP): ' + km + ' km across, heights every ' + pic + ' m in the picture, ' + model + ' m in the model, in ' + secs + ' s'
-      : 'Standard detail' + (tilesOnly ? ' (US lidar switched off)' : why ? ' (US lidar not reachable here: ' + why + ')' : '') + ': ' + km + ' km across, one height every ' + model + ' m, in ' + secs + ' s'); creditNow(true);
+    hint('Detail built', src === '3DEP' ? 'USGS lidar map (3DEP): ' + km + ' km across, heights every ' + pic + ' m in the picture, ' + model + ' m in the model, in ' + secs + ' s'
+      : 'Standard detail' + (tilesOnly ? ' (USGS lidar map switched off)' : why ? ' (USGS lidar map not reachable here: ' + why + ')' : '') + ': ' + km + ' km across, one height every ' + model + ' m, in ' + secs + ' s'); creditNow(true);
     if (pp.sig !== layerSig() && patches.includes(pp)) restylePatch(pp).catch(() => {}); /* (a layer was switched while it was being built) */
+    if (lidarP) lidarP.then((a) => sharpen(pp, a, lj, sig, t0)); /* (not awaited: the next pinch need not wait for it) */
   } catch (e) { patchErr = e.message; hint('No detail', e.message); }
   building = false;
 }
+// (0.8.21) the USGS lidar map that came after the standard detail was shown: the same patch takes its heights and picture, in place
+function sharpen(pp, a, lj, sig, t0) {
+  if (!patches.includes(pp)) return; /* (the patch was dropped or the place changed meanwhile) */
+  if (a.e) { if (patchLast === 'tiles') patchWhy = a.e.message; return; }
+  const r = a.v, ph = r.grid, pos = pp.mesh.geometry.attributes.position.array;
+  for (let k2 = 0; k2 < PM * PM; k2++) pos[k2 * 3 + 1] = ph[k2];
+  pp.mesh.geometry.attributes.position.needsUpdate = true; pp.mesh.geometry.computeBoundingSphere(); pp.h = ph; pp.job = lj;
+  const t2 = new THREE.DataTexture(r.img, r.N, r.N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) t2[k2] = terrainTex[k2]; t2.needsUpdate = true;
+  pp.mesh.material.map = t2; pp.mesh.material.needsUpdate = true; pp.tex.dispose(); pp.tex = t2; drapeCount(r);
+  coarseHeights(); quakeLayout(); if (mode === 'stand') setMode('stand', spot.x, spot.z);
+  patchSrc.tiles = Math.max(0, patchSrc.tiles - 1); patchSrc['3DEP']++; if (pp === patches[patches.length - 1]) { patchLast = '3DEP'; patchWhy = ''; }
+  lidarMs = performance.now() - t0; const pic = Math.round((pp.size / r.N) * 10) / 10;
+  hint('Detail sharpened', 'USGS lidar map (3DEP) came in: heights every ' + pic + ' m in the picture, ' + (lidarMs / 1000).toFixed(1) + ' s from the pinch'); creditNow(true);
+  if (sig !== layerSig()) restylePatch(pp).catch(() => {}); }
 
 // the height of the ground (metres above the lowest point) at x, z in the terrain's own metres; NaN off the edge
 function hAt(x, z) { if (!heights) return NaN;
@@ -976,7 +995,7 @@ function chipStats() { const f = Math.max(1, chipFrames), o = { draws: Math.roun
 let prevNow = 0, frameDt = 0, worstWhy = '', last = 0, pictures = 0, late = 0, worst = 0, drawMs = [], sinceReport = 0, pinch = false, wasPinch = false, handSeen = 0;
 function draw(now) {
   if (!going) return; raf(draw);
-  if (!last) self.postMessage({ first: performance.timeOrigin + performance.now() }); /* (0.8.11: the first picture of a run, for the report's time from Start) */
+  if (!last) self.postMessage({ first: performance.timeOrigin + performance.now() }); /* (0.8.21: the first picture of a run, for the report's time from Start) */
   if (last) { const gap = now - last; pictures++; if (gap > 25) late++; if (gap > worst) { worst = gap; worstWhy = gap > 100 ? (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started') : ''; }
     if (gap > 100 && performance.now() - runT0 > 2000) { gaps.push({ ms: Math.round(gap), at: Math.round((performance.now() - runT0) / 1000), why: worstWhy || (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started'), end: Date.now(), page: null }); gaps.sort((a, b) => b.ms - a.ms); gaps.length = Math.min(gaps.length, 3); } } last = now;
   const t0 = performance.now(); frameDt = prevNow ? Math.min(0.1, (now - prevNow) / 1000) : 0; settle(last ? frameDt : 0); prevNow = now;
@@ -1002,7 +1021,7 @@ function draw(now) {
   looks.follow(cam); renderer.info.reset(); if (lens.on) lensRender(); else plainRender(); chipCount();
   drawMs.push(performance.now() - t0); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now; eyesPace(pictures, late, now);
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed }, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, pulses, moving: { holds, holdMs: Math.round(holdMs), held: fadeAct === HOLD }, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed }, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, lidarMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, pulses, moving: { holds, holdMs: Math.round(holdMs), held: fadeAct === HOLD }, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
