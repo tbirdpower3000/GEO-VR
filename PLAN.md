@@ -152,7 +152,26 @@ Decided along the way:
   Settings under Map layers (one saved object, geoLayers, shared with the geology and photo layers). Magnitude 1.5, not
   2.5: a place is only 20 to 30 km across, and at 2.5 most places show nothing in a month. Measured by: whether the
   dots and their details can be picked in the viewer, and the frame figures with the layer on and off.
-- 0.7.5, a wake word for the voice (the owner asked, 7 Dec 2026): commands run only after "Geo" (changed in Settings,
+- 0.7.5, geology layer (the owner asked, 7 Dec 2026, to go ahead on the planned open data): Settings has a Map layers
+  section; Geology draws Macrostrat's rock map over the ground, on the place (one map zoom finer than its relief) and on
+  each detail patch, all fetched and drawn in the tile thread (src/layers.js lists the layers, so an aerial photo is one
+  more entry). A layer that does not load is skipped and counted, never a failed build. Switching a layer redoes the
+  picture of the place and of each patch where you stand; nothing else moves. At your feet the pinch cycles moves you,
+  builds detail, names the rock (only with geology on): the pick asks Macrostrat's API for the unit at that spot and shows
+  its name, age and main rock kind, and the same is shown after a move; "what rock" does it by voice. The credit shows in
+  the Settings row and once as a hint. Unverified: Macrostrat's hosts were unreachable from the cloud, so the tiles' finest
+  zoom (14 is a guess, a setting in the entry), whether faults show in the carto tiles, CORS, and the API's answer shape
+  (field names, the rock-kind text) are unchecked, and the checks use made-up tiles and a made-up answer. Not tried on a
+  phone.
+- 0.7.6, aerial photo layer: one more entry in src/layers.js (USGS National Map imagery; ArcGIS tile order zoom/row/column),
+  switchable in Settings under Map layers (geoLayers key `imagery`), draped on the place and on each detail patch by the same
+  path as geology, and it works together with geology (photos first, geology over them). In the tile thread the photo is drawn
+  solid and then the relief's own light and shade is multiplied in at 35% over each photo tile that came, so hills still read;
+  a tile that fails (outside the US, no tiles) leaves the relief showing and is counted, never a failed build. The report has
+  a Photos line after the Geology line; the credit shows in the Settings row and once as a hint. Unverified: the host was
+  unreachable from the cloud, so the finest zoom (16 is a guess, a setting in the entry), CORS and coverage are unchecked,
+  and the checks use a made-up photo tile. Not tried on a phone.
+- 0.7.7, a wake word for the voice (the owner asked, 7 Dec 2026): commands run only after "Geo" (changed in Settings,
   blank for none), in the same breath ("Geo, zoom in") or within 6 seconds, while a blue "Listening" sign shows a little
   below the ring. The phone's own speech recogniser still does the hearing, now with words as they come so the sign
   shows early; the wake word is matched in what it writes (with the spellings "Gio", "Jio", "G O" for Geo). A keyword

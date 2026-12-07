@@ -389,9 +389,12 @@
     <div class="sect">
       <div class="label">Map layers</div>
       <div class="tiles three" id="layerBox">
+        <label class="vt switch" style="--h: 140"><input type="checkbox" id="layImagery" aria-label="Aerial photos: USGS photos of the ground, US only" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3ZM3 16l5-5 4 4 3-3 6 6M15.5 8.5h.01"/></svg></span><span class="name">Photos</span></label>
         <label class="vt switch" style="--h: 14"><input type="checkbox" id="lQuakes" checked aria-label="Earthquakes: the last 30 days from USGS, a ring on the map and a dot at its true depth" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l2-5 3 10 3-14 3 12 2-3h4"/></svg></span><span class="name">Earthquakes</span></label>
+        <label class="vt switch" style="--h: 25"><input type="checkbox" id="layGeology" aria-label="Geology: the rock map laid on the ground" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></span><span class="name">Geology</span></label>
       </div>
-      <div class="note">Earthquakes: the last 30 days from USGS, magnitude 1.5 and up. A ring where each one is on the map, a dot at its true depth below. Rest the ring on one, or pinch, for its size, time and depth.</div>
+      <div class="note" id="layerNote">Earthquakes: the last 30 days from USGS, magnitude 1.5 and up. A ring where each one is on the map, a dot at its true depth below. Rest the ring on one, or pinch, for its size, time and depth. Photos: USGS aerial photos on the ground (US only). Geology: the rock map on the ground; at your feet, set the pinch to "Names the rock" to ask what a spot is made of.</div>
+    </div>
     <div class="sect" id="arRow" hidden>
       <div class="label">iPhone app</div>
       <div class="tiles three">
