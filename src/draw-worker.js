@@ -11,7 +11,7 @@ const raf = typeof self.requestAnimationFrame === 'function' ? (f) => self.reque
 let renderer = null, scene = null, cam = null, stereo = null, backend = '', W = 1, H = 1, dpr = 1;
 let going = false, ready = false;
 const head = new THREE.Quaternion();
-// (0.6.0) ARKit, in the iPhone app: where the head is, in metres, as well as its turn. arBase is where it was when the
+// (0.7.0) ARKit, in the iPhone app: where the head is, in metres, as well as its turn. arBase is where it was when the
 // view last changed (Start, a move, the table): on the table and in a scan the view moves with you from there; standing
 // on the terrain, walking moves your spot on it and crouching lowers your eyes. A jump of more than 30 cm in one picture
 // (ARKit finding its place again) is left out.
@@ -45,19 +45,21 @@ function hereJob() {
   if (!geo) throw new Error('No GPS position yet'); const z = 12, m = mercator(geo.lat, geo.lon, z), x0 = Math.floor(m.x) - 1, y0 = Math.floor(m.y) - 1;
   const tileM = (40075016.686 * Math.cos(geo.lat * D)) / 2 ** z;
   here = { z, x0, y0, size: 3 * tileM, lat: geo.lat, lon: geo.lon };
-  return { s: { name: 'Where you are, ' + geo.lat.toFixed(4) + ', ' + geo.lon.toFixed(4), sizeM: 3 * tileM }, tiles: [0, 1, 2].flatMap((j) => [0, 1, 2].map((i) => [TILES + z + '/' + (x0 + i) + '/' + (y0 + j) + '.png', i, j])) };
+  return { s: { name: 'Where you are' /* (never the position itself: the report is pasted where others read it) */, sizeM: 3 * tileM }, tiles: [0, 1, 2].flatMap((j) => [0, 1, 2].map((i) => [TILES + z + '/' + (x0 + i) + '/' + (y0 + j) + '.png', i, j])) };
 }
 // the tile thread (src/tile-worker.js): each job answered by its number
 const tileW = new Worker(new URL('./tile-worker.js', import.meta.url), { type: 'module' }); let tileN = 0; const tileWait = new Map();
 tileW.onmessage = (e) => { const w = tileWait.get(e.data.id); if (!w) return; tileWait.delete(e.data.id); if (e.data.error) w[1](new Error(e.data.error)); else w[0](e.data); };
-function tileJob(job) { return new Promise((ok, bad) => { const id = ++tileN; tileWait.set(id, [ok, bad]); tileW.postMessage({ id, job }); }); }
+function tileJob(job) { return new Promise((ok, bad) => { const id = ++tileN; tileWait.set(id, [ok, bad]); tileW.postMessage({ id, job });
+  /* (a backstop: the tile thread gives up on each tile after 10 s; this gives up on the whole job after 30 s, so "building" can never stay on) */
+  setTimeout(() => { if (tileWait.has(id)) { tileWait.delete(id); bad(new Error('No signal: ' + (job.what || 'the tiles').toLowerCase() + ' did not come in 30 s')); } }, 30000); }); }
 async function loadSite(k) {
   const t0 = performance.now(); let s = SITES[k], tiles; note('changing place');
   if (k === 'here') { const h = hereJob(); s = h.s; tiles = h.tiles; }
   else { if (!s) return; tiles = [[new URL('../demo/sites/' + k + '.png', import.meta.url).href, 0, 0]]; }
   const r = await tileJob({ tiles, n: k === 'here' ? 3 : 1, M, sizeM: s.sizeM, what: 'The terrain' }); note('placing the new place');
   const N = r.N, img = r.img, lo = r.lo, hi = r.hi;
-  siteKey = k; site = s; size = s.sizeM; base = lo; loHi = { lo, hi }; clearPatches(); Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 });
+  siteKey = k; site = s; size = s.sizeM; gpsF = null; gpsAt = null; base = lo; loHi = { lo, hi }; clearPatches(); Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 });
   if (k === 'here') frame = { z: here.z, x0: here.x0, y0: here.y0, size };
   else { const t = /^(\d+)\/(\d+)-\d+\/(\d+)-\d+$/.exec(s.tiles || ''); frame = t ? { z: +t[1], x0: +t[2], y0: +t[3], size } : null; }
   heights = r.grid; /* (the grid's heights, in metres above the lowest point) */
@@ -120,8 +122,11 @@ async function buildPatch(x, z) {
 function hAt(x, z) { if (!heights) return NaN;
   for (let q = patches.length - 1; q >= 0; q--) { const p = patches[q], fx = ((x - p.x0) / p.size) * (PM - 1), fz = ((z - p.z0) / p.size) * (PM - 1);
     if (fx >= 0 && fz >= 0 && fx <= PM - 1 && fz <= PM - 1) { const i = Math.min(PM - 2, fx | 0), j = Math.min(PM - 2, fz | 0), u = fx - i, v = fz - j, G = p.h;
-      return G[j * PM + i] * (1 - u) * (1 - v) + G[j * PM + i + 1] * u * (1 - v) + G[(j + 1) * PM + i] * (1 - u) * v + G[(j + 1) * PM + i + 1] * u * v; } }
-  const fx = (x / size + 0.5) * (M - 1), fz = (z / size + 0.5) * (M - 1); if (fx < 0 || fz < 0 || fx > M - 1 || fz > M - 1) return NaN;
+      const hp = G[j * PM + i] * (1 - u) * (1 - v) + G[j * PM + i + 1] * u * (1 - v) + G[(j + 1) * PM + i] * (1 - u) * v + G[(j + 1) * PM + i + 1] * u * v;
+      /* (in the outer 6% of a patch, its height is blended into the coarse ground's, so walking off its edge is a slope, not a step) */
+      const w = Math.min(1, Math.min(fx, fz, PM - 1 - fx, PM - 1 - fz) / (0.06 * (PM - 1))); if (w >= 1) return hp; const hc = coarseAt(x, z); return Number.isNaN(hc) ? hp : hp * w + hc * (1 - w); } }
+  return coarseAt(x, z); }
+function coarseAt(x, z) { const fx = (x / size + 0.5) * (M - 1), fz = (z / size + 0.5) * (M - 1); if (fx < 0 || fz < 0 || fx > M - 1 || fz > M - 1) return NaN;
   const i = Math.min(M - 2, fx | 0), j = Math.min(M - 2, fz | 0), u = fx - i, v = fz - j, G = heights;
   return G[j * M + i] * (1 - u) * (1 - v) + G[j * M + i + 1] * u * (1 - v) + G[(j + 1) * M + i] * (1 - u) * v + G[(j + 1) * M + i + 1] * u * v; }
 
@@ -144,17 +149,34 @@ function setMode(m, x, z) {
 // Your height: on the ground, unless you are following the GPS and it says you are well above the ground (a tower, a
 // bridge, a plane), by more than its own error. The phone's barometer would say it better, but Safari does not let a
 // web page read it (checked 7 Dec 2026); an app wrapped round this page could.
-let gpsAbove = null; /* (how far above the ground the GPS puts you, in metres, for the report) */
-function standY(g) { if (!(following && geo && geo.alt != null && siteKey === 'here')) return g;
-  gpsAbove = geo.alt - (g + base); return gpsAbove > Math.max(3, geo.altAcc || 99) ? g + gpsAbove : g; }
-function standHere() { if (!here || !geo) return; const p = hereXZ(geo.lat, geo.lon); following = true; setMode('stand', p.x, p.z); makePanels(); }
+// (after the review, 7 Dec 2026) The lift is switched on only 2 m past the GPS's error and off only below it, so a
+// height near its error does not flicker you up and down; and the lift itself is eased at 1 m a second.
+let gpsAbove = null, liftOn = false, lift = 0, liftTarget = 0; /* (gpsAbove: how far above the ground the GPS puts you, in metres, for the report) */
+function standY(g) { if (!(following && geo && geo.alt != null && siteKey === 'here')) { liftTarget = 0; return g + lift; }
+  gpsAbove = geo.alt - (g + base); const err = Math.max(3, geo.altAcc || 99);
+  if (!liftOn && gpsAbove > err + 2) liftOn = true; else if (liftOn && gpsAbove < err) liftOn = false;
+  liftTarget = liftOn ? gpsAbove : 0; return g + lift; }
+function standHere() { if (!here || !geo) return; const p = hereXZ(geo.lat, geo.lon); following = true; gpsF = null; gpsFilter(); gpsAt = gpsF ? { x: gpsF.x, z: gpsF.z } : p; setMode('stand', gpsAt.x, gpsAt.z); standY(hAt(gpsAt.x, gpsAt.z)); lift = liftTarget; setMode('stand', gpsAt.x, gpsAt.z); makePanels(); }
+// (after the review) The GPS, steadied: each fix is weighed by its own error against the running estimate (a small
+// Kalman filter, its doubt growing faster when the GPS says you are walking), and your spot moves only when that
+// estimate has left a circle round where you stand, of about half the GPS's error (at least 3 m). Standing still,
+// a GPS that wanders by 8 m leaves you where you are.
+let gpsF = null, gpsAt = null, gpsLastT = 0;
+function gpsFilter() { if (!here || !geo) return; const p = hereXZ(geo.lat, geo.lon), a = Math.max(3, geo.acc || 10), t = geo.t || performance.now();
+  if (!gpsF) { gpsF = { x: p.x, z: p.z, v: a * a }; gpsLastT = t; return; }
+  const dt = Math.max(0, Math.min(30, (t - gpsLastT) / 1000)); gpsLastT = t; const sp = geo.speed > 0.4 ? geo.speed : 0.3;
+  gpsF.v += sp * sp * dt * dt + 0.5 * dt; const k = gpsF.v / (gpsF.v + a * a); gpsF.x += (p.x - gpsF.x) * k; gpsF.z += (p.z - gpsF.z) * k; gpsF.v *= 1 - k;
+  const r = Math.max(3, 0.5 * a); if (!gpsAt || Math.hypot(gpsF.x - gpsAt.x, gpsF.z - gpsAt.z) > r || geo.speed > 0.7) gpsAt = { x: gpsF.x, z: gpsF.z }; }
 // each picture: north eased toward the compass's, and, while following, your spot eased toward the GPS's
 function settle(dt) {
   let d = northTarget - northYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-  const step = Math.min(Math.abs(d), (Math.abs(d) > 20 * D ? 90 : 3) * D * dt); /* (a big first turn quickly, while you look; small ones at 3 degrees a second) */
-  let moved = false; if (step > 1e-5) { northYaw += Math.sign(d) * step; moved = true; }
-  if (following && here && geo && mode === 'stand' && siteKey === 'here') { const p = hereXZ(geo.lat, geo.lon), dx = p.x - spot.x, dz = p.z - spot.z, dist = Math.hypot(dx, dz);
+  let moved = false;
+  // (after the review) a big turn (over 20 degrees) while you stand in the world is made inside a blink, not as a spin round you; on the table it turns quickly; small ones at 3 degrees a second
+  if (Math.abs(d) > 20 * D && mode === 'stand') { if (!fadeAct) { note('turning to north'); blink(() => { northYaw = northTarget; setMode('stand', spot.x, spot.z); }); } }
+  else { const step = Math.min(Math.abs(d), (Math.abs(d) > 20 * D ? 90 : 3) * D * dt); if (step > 1e-5) { northYaw += Math.sign(d) * step; moved = true; } }
+  if (following && here && gpsAt && mode === 'stand' && siteKey === 'here') { const dx = gpsAt.x - spot.x, dz = gpsAt.z - spot.z, dist = Math.hypot(dx, dz);
     if (dist > 0.05) { const k = Math.min(1, dt * (arOn && dist < 50 ? 0.08 : 1.5)); /* (with ARKit, which follows your steps itself, the GPS only corrects its slow drift) */ spot.x += dx * k; spot.z += dz * k; moved = true; } }
+  if (Math.abs(liftTarget - lift) > 0.01) { lift += Math.sign(liftTarget - lift) * Math.min(Math.abs(liftTarget - lift), 1 * dt); moved = moved || mode === 'stand'; }
   if (moved) { if (mode === 'stand') setMode('stand', spot.x, spot.z); else if (mode === 'table') setMode('table'); }
 }
 let fog = null;
@@ -252,7 +274,7 @@ function fadeStep(now) { if (!fadeAct && fade.material.opacity === 0) return; co
   if (fadeAct && e >= half) { const a = fadeAct; fadeAct = null; fadeT = now; note('moving'); try { a(); } catch (er) { self.postMessage({ error: er.message }); } fade.material.opacity = 1; return; }
   fade.material.opacity = fadeAct ? Math.min(1, e / half) : Math.max(0, 1 - e / half); fade.visible = fade.material.opacity > 0; }
 
-const pickedBy = { tap: 0, pinch: 0, rest: 0, voice: 0 };
+const pickedBy = { tap: 0, pinch: 0, rest: 0, voice: 0, pad: 0 };
 function pick(by) {
   if (!ready || fadeAct) return; picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
   if (aimedPanel) { aimedPanel.userData.act(); return; }
@@ -265,7 +287,7 @@ function pick(by) {
   else blink(() => { if (following) { following = false; makePanels(); } rebase(); setMode('stand', x, z); });
 }
 
-// ---------- (0.6.0) the LiDAR scan, in the iPhone app on a phone with LiDAR ----------
+// ---------- (0.7.0) the LiDAR scan, in the iPhone app on a phone with LiDAR ----------
 // Scan with LiDAR (at your feet) shows what ARKit's LiDAR mesh has of the room or the rocks round you, at full size where
 // it is, dark where nothing is yet, coloured from the camera where the camera saw it, and growing as you look round.
 // A pinch ends it, and the scan is put on the table as a model to lean in to. The page reads the pieces from ARKit.
@@ -317,7 +339,7 @@ function controls(now) {
   const key = aimedPanel ? aimedPanel : aimed && ctl.restGround ? 'ground' : null, need = aimedPanel ? 1000 : 1500;
   // (after any pick it waits until the head has moved 4 degrees, so one long look picks only once)
   if (!restArm && rayD.angleTo(restDir) > 4 * D) restArm = true;
-  if (!ctl.rest || !key || fadeAct || building) { restKey = null; restT = 0; }
+  if (!ctl.rest || !key || fadeAct || (building && key === 'ground')) { restKey = null; restT = 0; } /* (while detail builds, panels still pick) */
   else if (restArm && (key !== restKey || rayD.angleTo(restAim) > 2 * D)) { restKey = key; restT = now; restAim.copy(rayD); }
   const f = restKey && restArm ? Math.min(1, (now - restT) / need) : 0; ringFill.scale.setScalar(Math.max(0.001, f));
   if (f >= 1) { restKey = null; pick('rest'); }
@@ -442,10 +464,16 @@ function arFollow() {
 }
 
 // ---------- each picture ----------
+// (after the review) the three worst gaps of the run, each with its time since Start, what the view had just started,
+// and whether the page's own thread stopped too (its tick, every 200 ms, came late): if both stopped, it was the
+// phone (the notice shade, heat, a call), not the view.
+let gaps = [], runT0 = 0; const ticks = []; /* (ticks: [page time, gap before it] for the last 20 s) */
+function pageStalled(t1, gap) { const t0 = t1 - gap; return ticks.some(([t, g]) => g > Math.max(400, gap * 0.6) && t > t0 && t - g < t1); }
 let prevNow = 0, worstWhy = '', last = 0, pictures = 0, late = 0, worst = 0, drawMs = [], sinceReport = 0, pinch = false, wasPinch = false, handSeen = 0;
 function draw(now) {
   if (!going) return; raf(draw);
-  if (last) { const gap = now - last; pictures++; if (gap > 25) late++; if (gap > worst) { worst = gap; worstWhy = gap > 100 ? (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started') : ''; } } last = now;
+  if (last) { const gap = now - last; pictures++; if (gap > 25) late++; if (gap > worst) { worst = gap; worstWhy = gap > 100 ? (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started') : ''; }
+    if (gap > 100 && performance.now() - runT0 > 2000) { gaps.push({ ms: Math.round(gap), at: Math.round((performance.now() - runT0) / 1000), why: worstWhy || (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started'), end: Date.now(), page: null }); gaps.sort((a, b) => b.ms - a.ms); gaps.length = Math.min(gaps.length, 3); } } last = now;
   const t0 = performance.now(); settle(last ? Math.min(0.1, (now - prevNow) / 1000) : 0); prevNow = now;
   cam.quaternion.copy(head); arFollow(); if (mode === 'scan') scanG.position.copy(arBase).negate(); cam.updateMatrixWorld();
   // what the ring is on
@@ -465,8 +493,9 @@ function draw(now) {
   if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr }, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr }, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
+  for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
 
 self.onmessage = async (e) => { const m = e.data;
@@ -479,11 +508,13 @@ self.onmessage = async (e) => { const m = e.data;
       await loadSite(m.site); await warm(); ready = true; if (pendingModel) { const pm = pendingModel; pendingModel = null; onScan(pm); } if (pendingSite && pendingSite !== siteKey) { const k = pendingSite; pendingSite = null; await loadSite(k); } if (wantGo) { going = true; last = 0; raf(draw); } }
     if (m.site && !m.canvas) { if (!ready) pendingSite = m.site; else if (m.site !== siteKey) await loadSite(m.site); }
     if (m.go) { if (m.size) { W = m.size.w; H = m.size.h; if (renderer) { renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; } }
-      if (ready) { if (!going) { going = true; last = 0; raf(draw); } } else wantGo = true; }
+      if (ready) { if (!going) { going = true; last = 0; raf(draw); } } else wantGo = true; gaps = []; runT0 = performance.now(); }
     if (m.size && !m.go && renderer) { W = m.size.w; H = m.size.h; renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; }
     if (m.hidden) note('the page was out of sight (another app, a notice or the lock screen)');
+    if (m.away) note(m.away);
+    if (m.tick) { ticks.push([m.tick, m.tickGap || 0]); while (ticks.length && m.tick - ticks[0][0] > 20000) ticks.shift(); }
     if (m.pinchBuilds != null) { pinchBuilds = !!m.pinchBuilds; if (ready) makePanels(); }
-    if (m.geo) { const first = !geo; geo = m.geo; if (first && ready) makePanels(); }
+    if (m.geo) { const first = !geo; geo = m.geo; gpsFilter(); if (first && ready) makePanels(); }
     if (m.north != null) { northTarget = m.north; northAcc = m.northAcc; northFrom = m.northFrom || 'compass'; if (!northKnown) { northKnown = true; } }
     if (m.pos) { arPos.fromArray(m.pos); if (!arOn) { arOn = true; arBase.copy(arPos); } else if (arPos.distanceTo(arPrev) > 0.3) { arBase.add(arOff.subVectors(arPos, arPrev)); arJumps++; } arPrev.copy(arPos); arTrack = m.track || ''; }
     if (m.arkit) { arkit = m.arkit; if (ready) makePanels(); }
@@ -497,7 +528,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.size && m.size.rot != null) rot = m.size.rot;
     if (m.lens) { Object.assign(lens, m.lens); if (mono) lens.on = false; lens.key = ''; }
     if (m.head) head.fromArray(m.head);
-    if (m.tap) pick('tap');
+    if (m.tap) pick(m.by || 'tap');
     if (m.ctl) Object.assign(ctl, m.ctl);
     if (m.cmd) command(m.cmd, m.arg);
     if (m.walk) walkIn = m.walk;

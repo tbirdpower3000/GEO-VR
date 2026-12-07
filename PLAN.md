@@ -44,7 +44,16 @@ Decided along the way:
   commands (the browser's own speech recogniser), and on a plain screen a stick, two-finger zoom and turn, and keys.
   The table model can now be zoomed (0.5x to 8x, round the spot under the ring), turned and slid. Measured by: picks by
   each way, in the report, and which the owner finds easiest in the viewer.
-- 0.6.0, the iPhone app (the owner has an iPhone 15 Pro, with LiDAR): Apple's ARKit gives the head's position in metres
+- 0.6.0, after a code review (7 Dec 2026) and the owner's ask for an Xbox controller: the position is never written
+  into the report or the bar; north is made true (WMM2025 in src/wmm.js; WebKit passes Core Location's magneticHeading
+  as webkitCompassHeading); the GPS is steadied (each fix weighed by its error; you move only when the estimate leaves
+  a circle of about half the error); the GPS lift switches with a 2 m margin and eases at 1 m a second; a patch's
+  edge blends into the coarse ground; tile downloads give up after 10 s; rest still picks panels while detail builds;
+  the GPS stops at Stop; a big north correction happens in a blink; tile pixels are read with no colour change; the
+  report keeps the three worst gaps and whether the page's thread stopped too (a tick from the page five times a
+  second), and names lost focus. Still to check on the phone: north outdoors against a landmark, with the phone level
+  and looking down (the review asks whether heading plus alpha holds with the phone on its side).
+- 0.7.0, the iPhone app (the owner has an iPhone 15 Pro, with LiDAR): Apple's ARKit gives the head's position in metres
   as well as its turn. On the table and in a scan the view moves with you; standing on the terrain, steps move your
   spot and crouching lowers your eyes; at Where I am the GPS only corrects ARKit's drift (about 12 s to close a gap,
   at once if more than 50 m off). North comes from ARKit's world, which it sets from the compass. ARKit holds the back
