@@ -84,6 +84,20 @@ kind, and saying "what rock" does the same where the ring is. Not yet tried on a
 browser only, with made-up map tiles and a made-up answer, because the map service could not be reached from where it
 was built.
 
+**Version 0.7.7: hand moves**, chosen from a ranking of the moves in the hand control training games (a short pinch
+was the most reliable: 85% of pinches hit in the bubble game). On by default, switched in Settings: a short pinch
+picks, as the fingers open; pinch, hold and move turns the table model side to side (about 90 degrees for a
+hand-length) and zooms it up and down; an open hand, fingers spread, held still for 0.6 s goes back to the table, or on
+the table sets its turn and zoom back. A hand lost for under a quarter of a second does not end a pinch. The report
+gets a "Hand moves" line. The moves are worked out in `src/gestures.js` from the hand finder's 21 points. Checked in a
+desktop browser with made-up hands; not yet on a phone.
+
+**Version 0.7.9** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
+the phone's Settings (or scan its QR code), and the computer shows the phone's head, position, compass, barometer,
+hand and speed figures live, records them to a file, and plays recordings back. The phone works the same without it.
+See [docs/STREAM.md](docs/STREAM.md) for how it works, what is private, the file format, and the plan for the
+computer's graphics card to help build better models. Checked with the two pages in one desktop browser only.
+
 To show it on a screen without a viewer, add `?mono=1` to the address for one picture, and drag to look round.
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
 
@@ -105,7 +119,8 @@ with Sideloadly and a free Apple ID. The app can do things Safari cannot: read t
 position in metres with Apple's ARKit (with Apple's hand finder on ARKit's camera), and on phones with LiDAR scan what is
 round you into a coloured mesh. A finished scan is saved on the phone as a true-size .glb (smaller files: meshoptimizer
 simplifies it to within 5 mm), and a pinch on a face of a scan on the table reads its strike and dip against true
-north, kept with the scan. See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
+north, kept with the scan. A scan begun standing on the terrain can be coloured by how far it stands above or below
+the elevation map, with the bumps marked as likely rocks or plants (guesses from shape and colour). See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
 LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a made-up ARKit.
 
 ## Map data
