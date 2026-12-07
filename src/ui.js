@@ -132,7 +132,7 @@ for (const id of ['settings', 'detail']) { const sh = $(id).querySelector('.shee
     if (dy > 120 || flick) sheet(id, false); y0 = null; }); }
 $('openSettings').onclick = () => sheet('settings', true);
 $('closeSettings').onclick = () => sheet('settings', false);
-$('introAgain').onclick = (e) => { e.preventDefault(); sheet('settings', false, true); intro(0); };
+$('introAgain').onclick = (e) => { e.preventDefault(); store.set('geoGuide', ''); sheet('settings', false, true); intro(0); };
 // (the slider's filled part)
 const fillPct = () => { const r = $('lensSize'); r.style.setProperty('--fillPct', ((r.value - r.min) / (r.max - r.min)) * 100 + '%'); };
 $('lensSize').addEventListener('input', fillPct); setTimeout(fillPct, 0);
@@ -146,10 +146,12 @@ const ASK_ART = '<svg width="220" height="160" viewBox="0 0 280 190" aria-hidden
 const PINCH_ART = '<svg width="220" height="160" viewBox="0 0 280 190" aria-hidden="true"><path d="M30 150 C 70 110, 100 120, 130 96 S 200 60, 250 110 L 250 170 L 30 170 Z" fill="#3a2f22"/><path d="M30 150 C 70 110, 100 120, 130 96 S 200 60, 250 110" fill="none" stroke="#b0926a" stroke-width="2.5"/>'
   + '<circle cx="140" cy="62" r="17" fill="none" stroke="#f0ebe4" stroke-width="3.5"/><circle cx="140" cy="62" r="3" fill="#f0ebe4"/><path d="M140 79 v14" stroke="#c9854a" stroke-width="2" stroke-dasharray="3 4"/><ellipse cx="140" cy="98" rx="12" ry="4" fill="none" stroke="#c9854a" stroke-width="2.5"/>'
   + '<path d="M200 150 c -6 -14 -2 -30 8 -36 l 8 -4 c 6 -3 12 2 10 8 l -6 12 M 210 112 l -14 -18 c -3 -4 2 -9 6 -6 l 18 16" fill="none" stroke="#d9d1c7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="198" cy="92" r="4" fill="#c9854a"/></svg>';
+// (the guided first 30 s) the steps follow what you control with: the controller by default, hands as the option
+const pad = () => document.body.dataset.cw !== 'hands';
 const STEPS = [
-  { title: 'Allow three things', text: 'Motion, so the view follows your head. Camera, so it sees your hand. Location, for Where I am.', art: ASK_ART },
+  { get title() { return pad() ? 'Allow two things' : 'Allow three things'; }, get text() { return pad() ? 'Motion, so the view follows your head. Location, for Where I am.' : 'Motion, so the view follows your head. Camera, so it sees your hand. Location, for Where I am.'; }, art: ASK_ART },
   { title: 'Slide the phone into the viewer', text: 'Screen towards your eyes. The picture turns itself the right way up.', art: VIEWER_ART },
-  { title: 'Look, then pinch', text: 'Put the ring on a spot and pinch to stand there, or press the viewer\'s button. Look down for places and tools.', art: PINCH_ART },
+  { get title() { return pad() ? 'Then the controller shows you' : 'Look, then pinch'; }, get text() { return pad() ? 'The first time, five quick steps in the viewer teach each button by doing it. A picks, B goes back.' : 'Put the ring on a spot and pinch to stand there, or press the viewer\'s button. Look down for places and tools.'; }, art: PINCH_ART },
 ];
 let step = 0;
 function intro(n) {
@@ -163,7 +165,7 @@ function introDone() { sheet('intro', false); store.set('geoIntro', '1'); }
 $('introNext').onclick = () => (step < STEPS.length - 1 ? intro(step + 1) : introDone());
 $('introSkip').onclick = introDone;
 $('introBack').onclick = () => { if (step > 0) intro(step - 1); };
-$('howTo').onclick = () => intro(0);
+$('howTo').onclick = () => { store.set('geoGuide', ''); intro(0); }; /* (and the guide in the viewer shows again next Start) */
 if (!AUTO && !store.get('geoIntro')) intro(0);
 
 // ---------- after a run: the place, how long, how smooth; the full report folded away ----------
