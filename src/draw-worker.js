@@ -203,7 +203,7 @@ function groundHit() {
 
 // ---------- your hand, as the camera sees it ----------
 // The hand finder's 21 points (in parts of the camera's picture) are drawn as joints and bones 45 cm ahead, in
-// the direction the camera sees each one, as VR Portal does: amber, and green while pinching. The back camera looks the
+// the direction the camera sees each one, as VR Portal does. The back camera looks the
 // same way as your eyes, so the drawn hand sits about where your real hand is.
 const BONES = [0, 1, 1, 2, 2, 3, 3, 4, 0, 5, 5, 6, 6, 7, 7, 8, 5, 9, 9, 10, 10, 11, 11, 12, 9, 13, 13, 14, 14, 15, 15, 16, 13, 17, 0, 17, 17, 18, 18, 19, 19, 20];
 let handJoints = null, handBones = null, handPtsIn = null, camAcross = 68, picAspect = 0.5625, rot = 0;
@@ -223,7 +223,7 @@ function placeHand(now) {
     hp.set(px * c - py * sn, px * sn + py * c, -1).normalize().multiplyScalar(0.45); jp[i * 3] = hp.x; jp[i * 3 + 1] = hp.y; jp[i * 3 + 2] = hp.z; mtx.makeTranslation(hp.x, hp.y, hp.z); handJoints.setMatrixAt(i, mtx); }
   const bp = handBones.geometry.attributes.position.array; for (let b = 0; b < BONES.length; b++) { bp[b * 3] = jp[BONES[b] * 3]; bp[b * 3 + 1] = jp[BONES[b] * 3 + 1]; bp[b * 3 + 2] = jp[BONES[b] * 3 + 2]; }
   handBones.geometry.attributes.position.needsUpdate = true; handJoints.instanceMatrix.needsUpdate = true;
-  const col = pinch ? 0xf5a524 : 0x6cc4e6; /* (glacier blue, flashing amber at the moment of a pinch: amber stays the action) */ handJoints.material.color.set(col); handBones.material.color.set(col);
+  const col = pinch ? 0x5cb8e0 : 0xe8edf0; /* (chalk, flashing glacier blue at the moment of a pinch: blue is the action, 0.6.4) */ handJoints.material.color.set(col); handBones.material.color.set(col);
 }
 
 // ---------- the panels at your feet: the places, and the way back to the table ----------
@@ -239,10 +239,10 @@ function textPanel(lines, wide, tall, opts = {}) {
   const lh = (k) => (k ? small * 1.22 : big * 1.18), textH = rows.reduce((a, r) => a + lh(r[1]), 0);
   if (opts.wrap) tall = (wide * (textH + 40)) / px;
   const c = new OffscreenCanvas(px, Math.round((px * tall) / wide)), g = c.getContext('2d');
-  const draw = (lit) => { g.clearRect(0, 0, c.width, c.height); g.fillStyle = lit ? 'rgba(245,165,36,0.96)' : opts.bg || 'rgba(24,34,42,0.9)'; const r = 28;
-    g.beginPath(); g.roundRect(4, 4, c.width - 8, c.height - 8, r); g.fill(); g.lineWidth = 3; g.strokeStyle = lit ? '#ffd27a' : 'rgba(255,255,255,0.16)'; g.stroke();
+  const draw = (lit) => { g.clearRect(0, 0, c.width, c.height); g.fillStyle = lit ? 'rgba(92,184,224,0.96)' : opts.bg || 'rgba(24,34,42,0.9)'; const r = 28;
+    g.beginPath(); g.roundRect(4, 4, c.width - 8, c.height - 8, r); g.fill(); g.lineWidth = 3; g.strokeStyle = lit ? '#a9dcf2' : 'rgba(255,255,255,0.16)'; g.stroke();
     g.textAlign = 'center'; g.textBaseline = 'middle'; let y = (c.height - textH) / 2;
-    for (const [l, k] of rows) { g.fillStyle = lit ? '#1a1200' : k === 0 ? '#e8edf0' : '#c9d3d9'; g.font = fontOf(k); y += lh(k) / 2; g.fillText(l, c.width / 2, y, c.width - 40); y += lh(k) / 2; }
+    for (const [l, k] of rows) { g.fillStyle = lit ? '#04141c' : k === 0 ? '#e8edf0' : '#c9d3d9'; g.font = fontOf(k); y += lh(k) / 2; g.fillText(l, c.width / 2, y, c.width - 40); y += lh(k) / 2; }
     tex.needsUpdate = true; };
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
@@ -419,10 +419,10 @@ function build() {
   tableTop = new THREE.Group(); scene.add(tableTop);
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.04, 64), new THREE.MeshBasicMaterial({ color: 0x3a2f26 })); top.position.set(0, -0.66, -1.15); tableTop.add(top);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshBasicMaterial({ color: 0x232c38 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -EYE_H; tableTop.add(floor);
-  ring = new THREE.Mesh(new THREE.RingGeometry(0.011, 0.016, 48), new THREE.MeshBasicMaterial({ color: 0xe8edf0, depthTest: false, transparent: true, fog: false })); ring.renderOrder = 31; ring.position.z = -1.25; cam.add(ring); ringFill = new THREE.Mesh(new THREE.CircleGeometry(0.0095, 32), new THREE.MeshBasicMaterial({ color: 0xf5a524, depthTest: false, transparent: true, opacity: 0.85, fog: false })); ringFill.renderOrder = 32; ringFill.scale.setScalar(0.001); ring.add(ringFill); /* (fills as a rest counts) */
+  ring = new THREE.Mesh(new THREE.RingGeometry(0.011, 0.016, 48), new THREE.MeshBasicMaterial({ color: 0xe8edf0, depthTest: false, transparent: true, fog: false })); ring.renderOrder = 31; ring.position.z = -1.25; cam.add(ring); ringFill = new THREE.Mesh(new THREE.CircleGeometry(0.0095, 32), new THREE.MeshBasicMaterial({ color: 0x5cb8e0, depthTest: false, transparent: true, opacity: 0.85, fog: false })); ringFill.renderOrder = 32; ringFill.scale.setScalar(0.001); ring.add(ringFill); /* (fills as a rest counts) */
   { const edge = new THREE.Mesh(new THREE.RingGeometry(0.0102, 0.0168, 48), new THREE.MeshBasicMaterial({ color: 0x000000, depthTest: false, transparent: true, opacity: 0.45, fog: false })); edge.renderOrder = 30; edge.position.z = -0.0001; ring.add(edge); /* (a soft dark edge, so the ring reads on snow and on sky) */
     const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0018, 16), ring.material); dot.renderOrder = 31; ring.add(dot); }
-  marker = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0xf5a524, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false })); marker.rotation.x = -Math.PI / 2; marker.renderOrder = 25; marker.visible = false; scene.add(marker);
+  marker = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0x5cb8e0, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false })); marker.rotation.x = -Math.PI / 2; marker.renderOrder = 25; marker.visible = false; scene.add(marker);
   menu.visible = false; scene.add(menu);
   fade = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); fade.renderOrder = 50; fade.position.z = -0.33; /* (inside both near planes: 0.05 m on the table, 0.3 m at full size) */ fade.visible = false; cam.add(fade);
   makeHand(); lensBuild();
@@ -452,7 +452,7 @@ function draw(now) {
   // the hand: a pinch, or the viewer's button, picks
   if (pinch && !wasPinch) pick('pinch'); wasPinch = pinch;
   controls(now);
-  ring.material.color.set(pinch ? 0x6cc4e6 : performance.now() - handSeen < 400 ? 0xf5a524 : 0xe8edf0); /* (chalk; amber while a hand is seen; glacier blue on a pinch) */
+  ring.material.color.set(pinch ? 0x4fd08a : performance.now() - handSeen < 400 ? 0x5cb8e0 : 0xe8edf0); /* (chalk; glacier blue while a hand is seen; green on a pinch) */
   if (hintMesh) hintMesh.visible = performance.now() < hintUntil && !menuOn;
   placeHand(performance.now()); fadeStep(now);
   if (lens.on) lensRender(); else plainRender();

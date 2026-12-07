@@ -73,3 +73,16 @@ Decided along the way:
   words larger (54 and 38 pixels on a 512 one), the floating line wraps instead of squeezing and sits where you look,
   the ring is thicker, the hand is glacier blue and flashes amber on a pinch, and the speed figures show only when
   Settings asks. Not yet tried on the phone.
+- 0.6.4, glass and blue (the owner, 7 Dec 2026: "more professional", then "I don't like that yellow", "gradients and
+  shading", "a liquid glass look"): a second design pass, written as a spec against Apple's guidelines and map apps,
+  with a before-and-after mockup first. The action colour is glacier blue (the owner picked it from four) in place of
+  amber, in the page, the viewer, the hand, the ring and the icon's summit. The start page is "Places": the chosen
+  place as a large picture with its size and relief, Where I am as a row, the rest two across, and the last run as a
+  card. Tapping a place opens a sheet with its size, lowest and highest point and relief (from sites.json). Start, the
+  hand and lens status and any problem sit in a floating glass dock that never scrolls away. Settings is an
+  iPhone-style list with an icon on each row, the full controls folded behind one row. One icon set (Lucide, ISC
+  licence). Glass: the chosen place's picture, blurred, lies under the page; cards, sheets, the dock and buttons are
+  frosted over it, lit along the top edge and shaded below; none of it is drawn while the viewer runs. Sheets rise on a
+  spring and can be pulled down to close; loading shows the shapes to come; reduced motion gets fades only. The app's
+  icon and splash were redrawn but reach the phone only with a reinstall (iPhone builds are on hold). Not yet tried on
+  the phone.
