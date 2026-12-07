@@ -118,7 +118,7 @@ Decided along the way:
   at Where I am, about once a second the LiDAR's ground points (to about 5 m) are slid and turned a little until they
   sit best on the map (the terrain demo's snap, now in Rust: rust/ground-snap, wasm/ground_snap.wasm, run in the scan's
   thread); the height found is eased in (your eyes at their true height over the map), sideways only where the ground's
-  shape clearly decides it, and nothing when you are far above the map (a roof, a bridge). (5, 0.7.6) a scan begun standing on
+  shape clearly decides it, and nothing when you are far above the map (a roof, a bridge). (5, 0.7.7) a scan begun standing on
   the terrain is measured against the map round you (src/vsmap.js, in the scan's thread): on the table its colours can
   be switched (at your feet) to warm above the map, cool below and grey on it, and bumps rising more than 20 cm above it
   are marked, amber for a rock and green for a plant (guesses from shape and the camera's green, called "rock?" and
@@ -167,3 +167,11 @@ Decided along the way:
   zoom (14 is a guess, a setting in the entry), whether faults show in the carto tiles, CORS, and the API's answer shape
   (field names, the rock-kind text) are unchecked, and the checks use made-up tiles and a made-up answer. Not tried on a
   phone.
+- 0.7.6, aerial photo layer: one more entry in src/layers.js (USGS National Map imagery; ArcGIS tile order zoom/row/column),
+  switchable in Settings under Map layers (geoLayers key `imagery`), draped on the place and on each detail patch by the same
+  path as geology, and it works together with geology (photos first, geology over them). In the tile thread the photo is drawn
+  solid and then the relief's own light and shade is multiplied in at 35% over each photo tile that came, so hills still read;
+  a tile that fails (outside the US, no tiles) leaves the relief showing and is counted, never a failed build. The report has
+  a Photos line after the Geology line; the credit shows in the Settings row and once as a hint. Unverified: the host was
+  unreachable from the cloud, so the finest zoom (16 is a guess, a setting in the entry), CORS and coverage are unchecked,
+  and the checks use a made-up photo tile. Not tried on a phone.
