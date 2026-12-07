@@ -112,6 +112,7 @@ LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a m
 
 - Elevation: Terrain Tiles on AWS (Mapzen, USGS, SRTM and others), https://registry.opendata.aws/terrain-tiles/
 - Geology: Macrostrat (CC BY 4.0) and the maps it draws on, https://macrostrat.org
+- Aerial photos: USDA, USGS The National Map (public domain), https://www.usgs.gov/programs/national-geospatial-program/national-map
 
 ## Related work
 
