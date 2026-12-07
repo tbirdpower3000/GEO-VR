@@ -39,3 +39,10 @@ Decided along the way:
   now fetched, read and coloured in a thread of their own (src/tile-worker.js), and a patch's graphics-chip program is
   made before it shows, so the view's thread does not wait for either. The 5 s gap was put down to nothing the view
   had started; a gap while the page is out of sight (another app, a notice, the lock screen) is now named as that.
+- 0.5.0, the look (the owner, 7 Dec 2026: make the app look professional): a design direction was shown first, then
+  built. The start page is a card for each place (shaded relief made from the place's own elevation tile by
+  `scripts/place-pictures.py`), a settings sheet for the lens settings, three short first-run steps instead of the
+  paragraphs, and a problem box that names what went wrong and offers a way on (src/ui.js, which only watches what
+  src/main.js writes). In the viewer the ring is chalk with a soft dark edge and a dot, amber while a hand is seen and
+  glacier blue on a pinch; the panels at your feet use the same colours. Headings use Space Grotesk (OFL, in
+  assets/fonts). Not yet tried on the phone.

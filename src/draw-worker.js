@@ -173,10 +173,10 @@ const BONES = [0, 1, 1, 2, 2, 3, 3, 4, 0, 5, 5, 6, 6, 7, 7, 8, 5, 9, 9, 10, 10, 
 let handJoints = null, handBones = null, handPtsIn = null, camAcross = 68, picAspect = 0.5625, rot = 0;
 const hp = new THREE.Vector3(), mtx = new THREE.Matrix4();
 function makeHand() {
-  handJoints = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0042, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffc94a, depthTest: false, transparent: true, opacity: 0.95, fog: false }), 21);
+  handJoints = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0042, 10, 8), new THREE.MeshBasicMaterial({ color: 0xf5a524, depthTest: false, transparent: true, opacity: 0.95, fog: false }), 21);
   handJoints.renderOrder = 40; handJoints.frustumCulled = false; handJoints.visible = false; cam.add(handJoints);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(BONES.length * 3), 3));
-  handBones = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffc94a, depthTest: false, transparent: true, opacity: 0.8, fog: false }));
+  handBones = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xf5a524, depthTest: false, transparent: true, opacity: 0.8, fog: false }));
   handBones.renderOrder = 39; handBones.frustumCulled = false; handBones.visible = false; cam.add(handBones);
 }
 const jp = new Float32Array(63);
@@ -187,7 +187,7 @@ function placeHand(now) {
     hp.set(px * c - py * sn, px * sn + py * c, -1).normalize().multiplyScalar(0.45); jp[i * 3] = hp.x; jp[i * 3 + 1] = hp.y; jp[i * 3 + 2] = hp.z; mtx.makeTranslation(hp.x, hp.y, hp.z); handJoints.setMatrixAt(i, mtx); }
   const bp = handBones.geometry.attributes.position.array; for (let b = 0; b < BONES.length; b++) { bp[b * 3] = jp[BONES[b] * 3]; bp[b * 3 + 1] = jp[BONES[b] * 3 + 1]; bp[b * 3 + 2] = jp[BONES[b] * 3 + 2]; }
   handBones.geometry.attributes.position.needsUpdate = true; handJoints.instanceMatrix.needsUpdate = true;
-  const col = pinch ? 0x6fe39a : 0xffc94a; handJoints.material.color.set(col); handBones.material.color.set(col);
+  const col = pinch ? 0x6cc4e6 : 0xf5a524; /* (the app's amber, and glacier blue for a pinch) */ handJoints.material.color.set(col); handBones.material.color.set(col);
 }
 
 // ---------- the panels at your feet: the places, and the way back to the table ----------
@@ -195,10 +195,10 @@ function placeHand(now) {
 let panels = [], menuOn = false, menuYaw = 0;
 function textPanel(lines, wide, tall, opts = {}) {
   const px = 512, c = new OffscreenCanvas(px, Math.round((px * tall) / wide)), g = c.getContext('2d');
-  const draw = (lit) => { g.clearRect(0, 0, c.width, c.height); g.fillStyle = lit ? 'rgba(255,216,138,0.95)' : opts.bg || 'rgba(16,24,34,0.86)'; const r = 26;
-    g.beginPath(); g.roundRect(4, 4, c.width - 8, c.height - 8, r); g.fill(); g.lineWidth = 4; g.strokeStyle = lit ? '#fff3d6' : 'rgba(255,255,255,0.35)'; g.stroke();
-    g.fillStyle = lit ? '#1b1300' : '#eef3f8'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const n = lines.length; lines.forEach((l, q) => { g.font = (q === 0 ? '700 ' : '500 ') + (q === 0 ? opts.big || 46 : opts.small || 30) + 'px system-ui, -apple-system, sans-serif'; g.fillText(l, c.width / 2, (c.height * (q + 0.5 + (n === 1 ? 0 : 0.05 * (q ? 1 : -1)))) / n, c.width - 40); });
+  const draw = (lit) => { g.clearRect(0, 0, c.width, c.height); g.fillStyle = lit ? 'rgba(245,165,36,0.96)' : opts.bg || 'rgba(24,34,42,0.9)'; const r = 28;
+    g.beginPath(); g.roundRect(4, 4, c.width - 8, c.height - 8, r); g.fill(); g.lineWidth = 3; g.strokeStyle = lit ? '#ffd27a' : 'rgba(255,255,255,0.16)'; g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const n = lines.length; lines.forEach((l, q) => { g.fillStyle = lit ? '#1a1200' : q === 0 ? '#e8edf0' : '#a7b4bd'; g.font = (q === 0 ? '600 ' : '500 ') + (q === 0 ? opts.big || 46 : opts.small || 30) + 'px system-ui, -apple-system, sans-serif'; g.fillText(l, c.width / 2, (c.height * (q + 0.5 + (n === 1 ? 0 : 0.05 * (q ? 1 : -1)))) / n, c.width - 40); });
     tex.needsUpdate = true; };
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
@@ -226,7 +226,7 @@ function panelHit() { if (!menuOn) return null; r3.set(rayO, rayD); let best = n
 // a line of words that floats ahead for a few seconds
 let hintMesh = null, hintUntil = 0;
 function hint(title, line) { if (hintMesh) { scene.remove(hintMesh); hintMesh.material.map.dispose(); hintMesh.material.dispose(); hintMesh.geometry.dispose(); }
-  hintMesh = textPanel([title, line], 0.62, 0.12, { big: 40, small: 22, bg: 'rgba(12,18,26,0.8)' }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z); hintMesh.position.set(-Math.sin(hy) * 1.4, 0.3, -Math.cos(hy) * 1.4); hintMesh.lookAt(0, 0, 0); scene.add(hintMesh); /* (placed in the world ahead of you and a little up, not fixed to the head) */ hintUntil = performance.now() + 6000; }
+  hintMesh = textPanel([title, line], 0.62, 0.12, { big: 40, small: 24, bg: 'rgba(13,19,22,0.84)' }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z); hintMesh.position.set(-Math.sin(hy) * 1.4, 0.3, -Math.cos(hy) * 1.4); hintMesh.lookAt(0, 0, 0); scene.add(hintMesh); /* (placed in the world ahead of you and a little up, not fixed to the head) */ hintUntil = performance.now() + 6000; }
 
 // ---------- moving: a short blink to black, the move, and back (a glide at this scale would make you sick) ----------
 let fade = null, fadeT = 0, fadeAct = null, moves = 0, picks = 0, missed = 0;
@@ -320,8 +320,10 @@ function build() {
   tableTop = new THREE.Group(); scene.add(tableTop);
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.04, 64), new THREE.MeshBasicMaterial({ color: 0x3a2f26 })); top.position.set(0, -0.66, -1.15); tableTop.add(top);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshBasicMaterial({ color: 0x232c38 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -EYE_H; tableTop.add(floor);
-  ring = new THREE.Mesh(new THREE.RingGeometry(0.010, 0.014, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, fog: false })); ring.renderOrder = 30; ring.position.z = -1.25; cam.add(ring);
-  marker = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffd88a, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false })); marker.rotation.x = -Math.PI / 2; marker.renderOrder = 25; marker.visible = false; scene.add(marker);
+  ring = new THREE.Mesh(new THREE.RingGeometry(0.010, 0.0135, 48), new THREE.MeshBasicMaterial({ color: 0xe8edf0, depthTest: false, transparent: true, fog: false })); ring.renderOrder = 31; ring.position.z = -1.25; cam.add(ring);
+  { const edge = new THREE.Mesh(new THREE.RingGeometry(0.0092, 0.0143, 48), new THREE.MeshBasicMaterial({ color: 0x000000, depthTest: false, transparent: true, opacity: 0.45, fog: false })); edge.renderOrder = 30; edge.position.z = -0.0001; ring.add(edge); /* (a soft dark edge, so the ring reads on snow and on sky) */
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0018, 16), ring.material); dot.renderOrder = 31; ring.add(dot); }
+  marker = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0xf5a524, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false })); marker.rotation.x = -Math.PI / 2; marker.renderOrder = 25; marker.visible = false; scene.add(marker);
   menu.visible = false; scene.add(menu);
   fade = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); fade.renderOrder = 50; fade.position.z = -0.33; /* (inside both near planes: 0.05 m on the table, 0.3 m at full size) */ fade.visible = false; cam.add(fade);
   makeHand(); lensBuild();
@@ -344,7 +346,7 @@ function draw(now) {
   if (aimed) { lp.set(aimed.x, aimed.y, aimed.z).applyMatrix4(world.matrixWorld); marker.position.copy(lp); const dist = lp.distanceTo(rayO); marker.scale.setScalar(Math.max(0.004, dist * 0.018)); marker.visible = true; } else marker.visible = false;
   // the hand: a pinch, or the viewer's button, picks
   if (pinch && !wasPinch) pick(); wasPinch = pinch;
-  ring.material.color.set(pinch ? 0x7fe08a : performance.now() - handSeen < 400 ? 0xffd88a : 0xffffff);
+  ring.material.color.set(pinch ? 0x6cc4e6 : performance.now() - handSeen < 400 ? 0xf5a524 : 0xe8edf0); /* (chalk; amber while a hand is seen; glacier blue on a pinch) */
   if (hintMesh) hintMesh.visible = performance.now() < hintUntil && !menuOn;
   placeHand(performance.now()); fadeStep(now);
   if (lens.on) lensRender(); else plainRender();
