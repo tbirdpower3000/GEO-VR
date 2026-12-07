@@ -44,3 +44,8 @@ Decided along the way:
   commands (the browser's own speech recogniser), and on a plain screen a stick, two-finger zoom and turn, and keys.
   The table model can now be zoomed (0.5x to 8x, round the spot under the ring), turned and slid. Measured by: picks by
   each way, in the report, and which the owner finds easiest in the viewer.
+- 0.5.1, weather alerts (the owner asked, 7 Dec 2026; plan requirements R17 and R19): the alerts in force and the latest
+  station reading from the US National Weather Service, for the GPS spot (or the middle of the place in view), at Start
+  and every 10 minutes; a banner in the viewer when they come or change, a word on the top bar, a Weather line in the
+  report (no station, area or position), and the last answer kept on the phone for when there is no signal. Measured
+  by: the report's Weather line, and whether the banner is easy to read in the viewer.

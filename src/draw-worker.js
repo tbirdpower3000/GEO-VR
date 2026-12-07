@@ -231,6 +231,14 @@ let hintMesh = null, hintUntil = 0;
 function hint(title, line) { if (hintMesh) { scene.remove(hintMesh); hintMesh.material.map.dispose(); hintMesh.material.dispose(); hintMesh.geometry.dispose(); }
   hintMesh = textPanel([title, line], 0.62, 0.12, { big: 40, small: 22, bg: 'rgba(12,18,26,0.8)' }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z); hintMesh.position.set(-Math.sin(hy) * 1.4, 0.3, -Math.cos(hy) * 1.4); hintMesh.lookAt(0, 0, 0); scene.add(hintMesh); /* (placed in the world ahead of you and a little up, not fixed to the head) */ hintUntil = performance.now() + 6000; }
 
+// (0.5.1) the weather banner: alerts from the National Weather Service, worked out on the page (src/weather.js). It
+// floats ahead and above the hint line, in ember when an alert is in force, for 15 s (8 s with none), and shows again
+// whenever the alerts change.
+let wxMesh = null, wxUntil = 0, wxNext = null, wxShown = 0;
+function showWeather(b) { if (wxMesh) { scene.remove(wxMesh); wxMesh.material.map.dispose(); wxMesh.material.dispose(); wxMesh.geometry.dispose(); }
+  wxMesh = textPanel([b.title, b.line], 0.62, 0.14, { big: 42, small: 27, bg: b.alert ? 'rgba(168,58,34,0.92)' : 'rgba(12,18,26,0.8)' }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z);
+  wxMesh.position.set(-Math.sin(hy) * 1.4, 0.48, -Math.cos(hy) * 1.4); wxMesh.lookAt(0, 0, 0); scene.add(wxMesh); wxUntil = performance.now() + (b.alert ? 15000 : 8000); wxShown++; self.postMessage({ wxShown }); note('showing the weather'); }
+
 // ---------- moving: a short blink to black, the move, and back (a glide at this scale would make you sick) ----------
 let fade = null, fadeT = 0, fadeAct = null, moves = 0, picks = 0, missed = 0;
 function blink(act) { if (fadeAct) return; fadeAct = act; fadeT = performance.now(); }
@@ -398,6 +406,7 @@ function draw(now) {
   controls(now);
   ring.material.color.set(pinch ? 0x7fe08a : performance.now() - handSeen < 400 ? 0xffd88a : 0xffffff);
   if (hintMesh) hintMesh.visible = performance.now() < hintUntil && !menuOn;
+  if (wxNext && ready && !fadeAct) { showWeather(wxNext); wxNext = null; } if (wxMesh) wxMesh.visible = performance.now() < wxUntil && !menuOn;
   placeHand(performance.now()); fadeStep(now);
   if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0);
@@ -430,6 +439,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.ctl) Object.assign(ctl, m.ctl);
     if (m.cmd) command(m.cmd, m.arg);
     if (m.walk) walkIn = m.walk;
+    if (m.weather) wxNext = m.weather;
     if (m.zoomBy) zoomTable(m.zoomBy);
     if (m.turnBy) { tv.yaw += m.turnBy; if (mode === 'table') setMode('table'); }
     if (m.stop) going = false;

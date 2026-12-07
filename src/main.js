@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.5.0';
+const VERSION = '0.5.1';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -73,7 +73,7 @@ let siteSent = '';
 // (step 2) the GPS and the compass
 let gpsDenied = false, gpsWatch = null, gpsErr = '', lastGeo = null, gpsFixes = 0, compass = { n: 0, s: 0, c: 0, acc: -1, sent: 0 };
 const GEO_FAKE = Q.get('geo'); /* (for the checks: ?geo=lat,lon,alt) */
-function gotGeo(p) { const c = p.coords; gpsFixes++; lastGeo = { lat: c.latitude, lon: c.longitude, acc: c.accuracy, alt: c.altitude, altAcc: c.altitudeAccuracy, t: p.timestamp }; if (worker) worker.postMessage({ geo: lastGeo }); }
+function gotGeo(p) { const c = p.coords; gpsFixes++; lastGeo = { lat: c.latitude, lon: c.longitude, acc: c.accuracy, alt: c.altitude, altAcc: c.altitudeAccuracy, t: p.timestamp }; if (worker) worker.postMessage({ geo: lastGeo }); if (running && wx && wx.by !== 'gps' && !wxBusy) wxRefresh(); }
 if (GEO_FAKE) { const [la, lo, al] = GEO_FAKE.split(',').map(Number); navigator.geolocation.watchPosition = (ok) => { setTimeout(() => ok({ coords: { latitude: la, longitude: lo, accuracy: 5, altitude: al == null || Number.isNaN(al) ? null : al, altitudeAccuracy: 4 }, timestamp: Date.now() }), 50); return 1; }; }
 // iPhone's compass: webkitCompassHeading is the true heading of the same axis whose turn is alpha (counted the other
 // way), so heading + alpha stays the same however the phone turns: where north lies in the motion sensor's own frame.
@@ -198,6 +198,27 @@ function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0
 function voiceHeard(text) { heard = text.trim(); const c = voiceCommand(heard); if (c && worker) worker.postMessage({ cmd: c[0], arg: c[1] });
   $('live').textContent = 'Heard "' + heard + '"' + (c ? ': ' + c[0] : ' (not a command)'); }
 
+// (0.5.1) weather alerts and the latest weather, from the US National Weather Service (src/weather.js): asked for when
+// the viewer starts and every 10 minutes while it runs, for the GPS spot (or, with no fix, the middle of the place in
+// view); shown as a banner in the viewer when it comes or changes, on the bar at the top, and as a line in the report.
+// It hangs off the view's messages, so the rest of this page needs no change for it.
+import { weatherFor, weatherBanner, weatherShort, weatherLine } from './weather.js';
+let wx = null, wxBusy = false, wxTimer = 0, wxShown = 0, wxHooked = null;
+function wxHook() { if (!worker || wxHooked === worker) return; wxHooked = worker;
+  worker.addEventListener('message', (e) => { const m = e.data; if (m.wxShown) wxShown = m.wxShown;
+    if (m.stats && running) { const w = weatherShort(wx); if (w) $('live').textContent += ' · ' + w;
+      if (!wxTimer) { wxRefresh(); wxTimer = setInterval(() => { if (running) wxRefresh(); else { clearInterval(wxTimer); wxTimer = 0; } }, 10 * 60000); } } }); }
+setInterval(() => { wxHook(); if (!running && wxTimer) { clearInterval(wxTimer); wxTimer = 0; } }, 500);
+queueMicrotask(() => Object.assign(window.geoVR, { weather: () => wx, weatherShown: () => wxShown, weatherAgain: () => wxRefresh() }));
+const wxSig = (w) => (w ? JSON.stringify([w.us, !!w.failed, w.by, (w.alerts || []).map((a) => a.event)]) : '');
+async function wxRefresh() {
+  if (wxBusy) return; const s = SITES[siteSent];
+  const at = lastGeo ? { lat: lastGeo.lat, lon: lastGeo.lon, key: 'here', by: 'gps' } : s ? { lat: (s.south + s.north) / 2, lon: (s.west + s.east) / 2, key: siteSent, by: 'place' } : null;
+  if (!at) return; wxBusy = true;
+  try { const w = await weatherFor(at.lat, at.lon, at.key, at.by), was = wxSig(wx); wx = w; /* (shown again only when the alerts change) */
+    if (worker && running && wxSig(w) !== was) worker.postMessage({ weather: weatherBanner(w) }); }
+  finally { wxBusy = false; } }
+
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing
 import { inApp, baroStart, baroStop, baroLine } from './barometer.js';
 function stop() {
@@ -220,6 +241,7 @@ function report() {
     'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => k + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
     'Compass: ' + (stats.compass ? 'north lined up (' + compass.n + ' readings, ' + Math.round(stats.compass.acc) + ' degrees off at worst, as the phone says)' : 'not used (' + (compass.n ? 'no readings in the view' : 'the phone gave no compass heading') + ')'),
     'GPS: ' + (stats.gps ? gpsFixes + ' fixes, ' + Math.round(stats.gps.acc) + ' m across' + (stats.gps.alt != null ? '; height ' + Math.round(stats.gps.alt) + ' m, to ' + Math.round(stats.gps.altAcc || 0) + ' m' + (stats.gps.above != null ? ', ' + Math.round(stats.gps.above) + ' m above the ground the map shows' : '') : '; no height') + (stats.gps.where ? (stats.gps.following ? '; following you' : '; at Where you are, not following') : '') : 'no position' + (gpsErr ? ' (' + gpsErr + ')' : '')),
+    weatherLine(wx),
     'Detail on demand: ' + (stats.detail && stats.detail.built ? stats.detail.built + ' patches built, the last in ' + (stats.detail.ms / 1000).toFixed(1) + ' s from the pinch' : 'none built') + (stats.detail && stats.detail.err ? '; last failure: ' + stats.detail.err : ''),
     'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),
     baroLine(),
