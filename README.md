@@ -98,6 +98,12 @@ hand and speed figures live, records them to a file, and plays recordings back. 
 See [docs/STREAM.md](docs/STREAM.md) for how it works, what is private, the file format, and the plan for the
 computer's graphics card to help build better models. Checked with the two pages in one desktop browser only.
 
+**Version 0.8.1** adds a wake word for the voice: commands run only after you say **Geo** ("Geo, zoom in", or "Geo",
+then the command while a blue Listening sign shows in the viewer), so talk near you no longer moves the map. Change the
+word, or clear it to turn it off, in Settings under Pick and move. The phone's own speech recogniser does the hearing;
+in Safari, what it hears may be sent to Apple to turn it into words. Checked in a desktop browser with typed-in words;
+not yet on a phone.
+
 To show it on a screen without a viewer, add `?mono=1` to the address for one picture, and drag to look round.
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
 
