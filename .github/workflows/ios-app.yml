@@ -61,6 +61,7 @@ jobs:
         run: |
           APP=build/Build/Products/Release-iphoneos/App.app
           test -f "$APP/public/index.html"            # the web page is inside
+          test -f "$APP/public/vendor/three@0.178.0/build/three.webgpu.min.js"   # with three.js and the hand finder packed
           plutil -p "$APP/Info.plist" | grep -E "NSLocationWhenInUseUsageDescription|NSCameraUsageDescription|NSMotionUsageDescription|CFBundleShortVersionString"
           rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/
           zip -qry GEO-VR.ipa Payload

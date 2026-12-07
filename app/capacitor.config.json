@@ -4,7 +4,8 @@
   "webDir": "www",
   "ios": {
     "contentInset": "never",
-    "scrollEnabled": false
+    "scrollEnabled": false,
+    "appendUserAgent": "GEO-VR-app/1"
   },
   "plugins": {
     "SystemBars": {

@@ -16,27 +16,26 @@ Status: the app is built by GitHub on a Mac in the cloud. It has not yet been in
   Fitness (head turning and the barometer) carry
   their own words, set in `ios/App/App/Info.plist`.
 
-Everything else (the head tracking, the lens fitting, the hand finder, three.js) is the web page itself. It still
-loads three.js and the hand finder's model from the internet, so the app needs a connection, as the site does.
+Everything else (the head tracking, the lens fitting, the hand finder, three.js) is the web page itself.
 
 ## Updates
 
 When the phone is online, the app opens the page from the site (tbirdpower3000.github.io/GEO-VR), so every change
-to the site reaches the app by itself: close the app (swipe it away) and open it again. The site can take up to about
-10 minutes to show a change after it is merged. When the phone is offline, the app opens the copy of the page built
-into it instead. The first line of the report says which one ran: "the page from the site" or "its built-in copy".
+to the site reaches the app by itself: close the app (swipe it away) and open it again. A change can take a few
+minutes to reach the site after it is merged. The app drops the site's stored files whenever it is put away, so it
+never mixes an old file with a new one.
+
+When the phone is offline, or the site cannot be reached, the app opens the copy of the page built into it. That copy
+carries three.js and the hand finder with it, so it starts with no signal at all; the three built-in places work, but
+"Where I am" and detail on demand need a connection for the map tiles. The first line of the report says which ran,
+for example "GEO-VR 0.5.0 (iPhone app 1, the page from the site)". The 1 is the number of the app's native part.
 
 The app needs putting on the phone again (Sideloadly, below) only:
 - every 7 days, because of the free Apple ID, and
-- when the app's own native part changes (the barometer code, the permission prompts, the app's settings). The
-  merge that makes such a change will say so.
-
-## WebGPU in the app
-
-The app shows the page in Apple's web view (WKWebView), not in Safari. Apple ships WebGPU in Safari 26 on iOS 26, and
-Apple's engineers have said on their developer forums that WKWebView gets WebGPU when it is on by default, which it is
-from iOS 26. On an older iOS, or if WebGPU fails, the page already falls back to WebGL 2 by itself. The report's
-"Drawn with" line says which one the phone used.
+- when the app's own native part changes (the Swift code, the permission prompts, the app's settings). Such a change
+  raises the native part's number. If the site's page needs a newer native part than the app on the phone has, the
+  app opens its own built-in copy instead, which always matches it, and says at the top of the start screen to put the
+  newest app on.
 
 ## Getting it onto the iPhone from a Windows PC (no Mac, no paid Apple account)
 
@@ -73,7 +72,8 @@ Sideloadly is the simpler start.
 ## How the app is built
 
 `.github/workflows/ios-app.yml` runs on a GitHub Mac whenever the page or this folder changes. It copies the page in,
-builds the app with Xcode without signing it, and packs `GEO-VR.ipa`. Each run keeps the file for 30 days under the
+packs three.js and the hand finder in beside it, builds the app with Xcode without signing it, and packs
+`GEO-VR.ipa`. Each run keeps the file for 30 days under the
 run's Artifacts; a run on `main` also replaces the file on the "iphone-app" release. Only `main`'s build goes on the
 release, so it always matches the site.
 
