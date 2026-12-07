@@ -200,3 +200,10 @@ Decided along the way:
   developer account key or an unproven Safari port, so it waits; native iPhone speech waits for the app builds.
   Measured by: how often "Geo" is heard when said (the report's "heard N times" against the times said), commands
   run by talk that did not start with Geo (should be none), and pictures a second and worst gap with Voice on.
+- 0.8.2, the controller first (the owner asked, 7 Dec 2026: "the option between a controller or hand control", then
+  "focus on the controller now"): a Control with choice, Controller by default or Hands, kept between visits. With the
+  controller the hand thread is not started, the camera is not opened, and ARKit is asked for no hand (its Swift part
+  already had the switch), so the phone does less. A button card in the viewer (12 s at Start, View button to show or
+  hide), rumble on picks where the browser offers it (Chrome does; Safari is not known), and a Control with line in the
+  report. Settings shows the hand moves switch only with Hands. Measured by: on the phone with the controller, the
+  report's pictures a second and late share against a run with Hands, and whether the card and the rumble are there.

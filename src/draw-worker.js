@@ -408,7 +408,7 @@ function makePanels() {
   for (const p of panels) { menu.remove(p); p.geometry.dispose(); p.material.map.dispose(); p.material.dispose(); } panels = [];
   const items = [];
   if (geo && !(siteKey === 'here' && following)) items.push({ icon: 'locate', lines: ['Where I am', 'Within ' + Math.round(geo.acc) + ' m'], act: () => blink(() => { if (siteKey === 'here' && here && Math.hypot(hereXZ(geo.lat, geo.lon).x, hereXZ(geo.lat, geo.lon).z) < here.size * 0.35) standHere(); else loadSite('here').catch((e) => { self.postMessage({ error: e.message }); hint('Where you are', e.message); }); }) });
-  items.push({ icon: pinchBuilds ? 'layers' : pinchRock ? 'info' : 'move', lines: ['Pinch', pinchBuilds ? 'Builds detail' : pinchRock ? 'Names the rock' : 'Moves you'], act: () => { /* moves you, then builds detail, then (only with geology on) names the rock */
+  items.push({ icon: pinchBuilds ? 'layers' : pinchRock ? 'info' : 'move', lines: [ctl.with === 'pad' ? 'A button' : 'Pinch', pinchBuilds ? 'Builds detail' : pinchRock ? 'Names the rock' : 'Moves you'], act: () => { /* moves you, then builds detail, then (only with geology on) names the rock */
     if (pinchBuilds) { pinchBuilds = false; pinchRock = !!layerOn.geology; } else if (pinchRock) pinchRock = false; else pinchBuilds = true; makePanels(); } });
   items.push({ icon: 'sun', lines: ['Look', looks.label(looks.now)], act: () => { const n = looks.names[(looks.names.indexOf(looks.now) + 1) % looks.names.length]; looks.apply(n); looks.setMode(looks.mode, cam.far, scene.background); self.postMessage({ saveLook: n }); makePanels(); } }); /* (0.7.1: the looks, src/looks.js; each pick, the next) */
   if (arkit && arkit.lidar && mode !== 'scan') items.push({ icon: 'scan', lines: ['Scan with LiDAR', 'What is round you'], act: () => blink(scanStart) });
@@ -443,7 +443,9 @@ function listenCue(on, ms) { if (!on) { listenUntil = 0; return; } makeListen();
   listenMesh.position.set(cam.position.x - Math.sin(hy) * Math.cos(hp) * 1.3, cam.position.y + Math.sin(hp) * 1.3, cam.position.z - Math.cos(hy) * Math.cos(hp) * 1.3); listenMesh.rotation.set(hp, hy, 0, 'YXZ');
   listenUntil = performance.now() + (ms || 6000); }
 let hintMesh = null, hintUntil = 0;
-function hint(title, line) { if (hintMesh) { scene.remove(hintMesh); hintMesh.material.map.dispose(); hintMesh.material.dispose(); hintMesh.geometry.dispose(); }
+// (0.8.2) with the controller chosen, the words say its buttons, not a pinch
+const padWords = (t) => (ctl.with !== 'pad' ? t : String(t).replace('Pinch and move to turn or zoom it.', 'The right stick turns it; the triggers zoom.').replace(/\bpinch\b/g, 'press A').replace(/\bPinch\b/g, 'Press A'));
+function hint(title, line) { line = padWords(line); if (hintMesh) { scene.remove(hintMesh); hintMesh.material.map.dispose(); hintMesh.material.dispose(); hintMesh.geometry.dispose(); }
   hintMesh = textPanel([title, line], 0.7, 0.16, { big: 44, small: 32, bg: 'rgba(13,19,22,0.86)', wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-25, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 8)) * D;
   hintMesh.position.set(cam.position.x - Math.sin(hy) * Math.cos(hp) * 1.4, cam.position.y + Math.sin(hp) * 1.4, cam.position.z - Math.cos(hy) * Math.cos(hp) * 1.4); hintMesh.rotation.set(hp, hy, 0, 'YXZ'); scene.add(hintMesh); /* (placed in the world where you look, a little above the ring and never far up or down, not fixed to the head) */ hintUntil = performance.now() + 6000; }
 
@@ -457,8 +459,8 @@ function showWeather(b) { if (wxMesh) { scene.remove(wxMesh); wxMesh.material.ma
 
 // (0.8.2) the controller card: what each button does, drawn as the buttons look (A green, B red, X blue, Y yellow), in
 // the same glass as the panels. It shows 12 s at Start with the controller chosen, and the View button shows or hides
-// it. It sits a little below where you look, 1.3 m off, and follows when you turn more than 35 degrees from it.
-let padMesh = null, padUntil = 0, padWant = null, padShown = 0, padYaw = 0;
+// it. It sits a little below where you look, 1.3 m off, and glides after you when you turn more than 25 degrees from it.
+let padMesh = null, padUntil = 0, padWant = null, padShown = 0, padYaw = 0, padPitch = 0, padGlide = false;
 function padCardMesh() {
   const W = 1024, H = 600, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
   const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(44,60,71,0.95)'); fill.addColorStop(1, 'rgba(18,26,32,0.95)');
@@ -487,15 +489,16 @@ function padCardMesh() {
   rows.forEach((r, i) => r.forEach(([k, name, what], j) => { const x = 48 + j * 488, y = 150 + i * 96; badge(k, x + 34, y);
     g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 32); g.fillText(name, x + 86, y - 15, 380); g.fillStyle = '#c9d3d9'; g.font = F(500, 26); g.fillText(what, x + 86, y + 20, 380); }));
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.68, (0.68 * H) / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, (0.8 * H) / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
   m.renderOrder = 21; return m; }
-function padCardPlace() { fwd.set(0, 0, -1).applyQuaternion(head); padYaw = Math.atan2(-fwd.x, -fwd.z); const hp = Math.max(-40, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D - 12)) * D, o = cam ? cam.position : UP.clone().setY(0);
+function padCardPlace(yaw) { fwd.set(0, 0, -1).applyQuaternion(head); if (yaw == null) { padYaw = Math.atan2(-fwd.x, -fwd.z); padPitch = Math.max(-40, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D - 17)) * D; } const hp = padPitch, o = cam ? cam.position : UP.clone().setY(0);
   padMesh.position.set(o.x - Math.sin(padYaw) * Math.cos(hp) * 1.3, o.y + Math.sin(hp) * 1.3, o.z - Math.cos(padYaw) * Math.cos(hp) * 1.3); padMesh.rotation.set(hp, padYaw, 0, 'YXZ'); }
 function padCardStep(now) {
   if (padWant && ready && !fadeAct) { const w = padWant; padWant = null; const on = w === 'show' || (w === 'toggle' && !(padMesh && now < padUntil));
     if (on) { if (!padMesh) { padMesh = padCardMesh(); scene.add(padMesh); } padCardPlace(); padUntil = w === 'show' ? now + 12000 : now + 600000; padShown++; } else padUntil = 0; }
   if (!padMesh) return; padMesh.visible = now < padUntil && !menuOn;
-  if (padMesh.visible) { fwd.set(0, 0, -1).applyQuaternion(head); let dy = Math.atan2(-fwd.x, -fwd.z) - padYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (Math.abs(dy) > 35 * D) padCardPlace(); } }
+  if (padMesh.visible) { fwd.set(0, 0, -1).applyQuaternion(head); let dy = Math.atan2(-fwd.x, -fwd.z) - padYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (Math.abs(dy) > 25 * D) padGlide = true; else if (Math.abs(dy) < 2 * D) padGlide = false;
+    if (padGlide) { padYaw += dy * 0.08; padCardPlace(padYaw); } /* (turned away, it glides after you, never jumps) */ padMesh.lookAt(cam ? cam.position : UP.clone().setY(0)); } } /* (it faces the eye, level, so its words stay square on) */
 
 // ---------- moving: a short blink to black, the move, and back (a glide at this scale would make you sick) ----------
 let afterMove = 0, moveMs = 0, fade = null, fadeT = 0, fadeAct = null, moves = 0, picks = 0, missed = 0;

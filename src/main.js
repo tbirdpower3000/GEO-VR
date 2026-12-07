@@ -28,7 +28,7 @@ const CTL = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoC
 // of the checks (?fakehand=1) means hands for that visit.
 let controlWith = (() => { if (FAKE_HAND) return 'hands'; try { return localStorage.getItem('geoControlWith') === 'hands' ? 'hands' : 'pad'; } catch (e) { return 'pad'; } })();
 const useHands = () => controlWith === 'hands';
-const ctlOut = () => ({ ...CTL, hand: CTL.hand && useHands() }); /* (what the view is told: hand moves only with hands) */
+const ctlOut = () => ({ ...CTL, hand: CTL.hand && useHands(), with: controlWith }); /* (what the view is told: hand moves only with hands) */
 const CTL_IDS = { rest: 'cRest', restGround: 'cRestGround', tilt: 'cTilt', voice: 'cVoice', touch: 'cTouch', pad: 'cPad', hand: 'cHand' };
 // (0.8.1) the wake word: voice commands run only after it ("Geo, zoom in"); changed in Settings, blank for none
 $('cWake').value = CTL.wake; $('cWake').onchange = () => { CTL.wake = $('cWake').value.trim().slice(0, 30); $('cWake').value = CTL.wake; try { localStorage.setItem('geoControls', JSON.stringify(CTL)); } catch (e) {} };

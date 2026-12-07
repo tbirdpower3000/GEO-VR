@@ -104,6 +104,15 @@ word, or clear it to turn it off, in Settings under Pick and move. The phone's o
 in Safari, what it hears may be sent to Apple to turn it into words. Checked in a desktop browser with typed-in words;
 not yet on a phone.
 
+**Version 0.8.2** makes the game controller the main control. The start page and Settings have a **Control with**
+choice: **Controller** (the default) or **Hands**. With the controller, the hand finder and the camera stay off, which
+saves the phone's graphics chip and battery. A card in the viewer shows what each button does for 12 seconds at Start,
+and the controller's View button shows or hides it: A picks, B goes back to the table, the left stick walks (or slides
+the table), the right stick turns, the triggers zoom, X builds detail, Y goes to where you are, the D-pad steps through
+the places and turns, Menu stops. Where the browser can rumble the controller, a pick is felt in it. Hands keeps the
+pinch moves of 0.7.7. Checked in a desktop browser with a made-up controller; not yet on a phone, and whether Safari
+on the iPhone can rumble an Xbox controller is not yet known.
+
 To show it on a screen without a viewer, add `?mono=1` to the address for one picture, and drag to look round.
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
 
