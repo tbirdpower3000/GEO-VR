@@ -470,8 +470,8 @@ function zoomTable(f) { if (mode !== 'table') return; const z2 = Math.max(0.5, M
   if (z2 <= 1) { tv.cx *= z2 < tv.zoom ? 0.5 : 1; tv.cz *= z2 < tv.zoom ? 0.5 : 1; }
   tv.zoom = z2; setMode('table'); }
 // a spoken command, as the page heard it
-function command(c, arg) { note('a spoken command'); voiceCmds++;
-  if (c === 'go') return pick('voice');
+function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a command'); if (by === 'voice') voiceCmds++; /* (0.7.2: only the voice's own are counted as spoken; the controller sends the same commands) */
+  if (c === 'go') return pick(by === 'voice' ? 'voice' : by || 'tap');
   if (c === 'zoomIn') return zoomTable(1.6); if (c === 'zoomOut') return zoomTable(1 / 1.6);
   if (c === 'turnLeft' || c === 'turnRight') { tv.yaw += (c === 'turnLeft' ? 1 : -1) * 30 * D; if (mode === 'table') setMode('table'); return; }
   if (c === 'table') { if (mode !== 'table') blink(() => { setMode('table'); makePanels(); }); return; }
@@ -648,7 +648,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.tap) pick(m.by || 'tap');
     if (m.ctl) Object.assign(ctl, m.ctl);
     if (m.look) { looks.apply(m.look); if (scene) looks.setMode(looks.mode, cam.far, scene.background); }
-    if (m.cmd) command(m.cmd, m.arg);
+    if (m.cmd) command(m.cmd, m.arg, m.by);
     if (m.walk) walkIn = m.walk;
     if (m.weather) wxNext = m.weather;
     if (m.zoomBy) zoomTable(m.zoomBy);
