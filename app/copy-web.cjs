@@ -1,7 +1,7 @@
 // Copies the web page (the repository's own index.html, src, wasm, demo and assets) into www/, the folder the iPhone
 // app is built from. This copy is the one the app opens when it cannot reach the site (offline), so it is made to work
-// with no connection: the outside files the headset page loads from the internet (three.js and Google's hand finder,
-// with its model) are packed in beside it, and the page's addresses for them are pointed at the packed copies. Only
+// with no connection: the outside files the headset page loads from the internet (three.js, meshoptimizer and Google's
+// hand finder, with its model) are packed in beside it, and the page's addresses for them are pointed at the packed copies. Only
 // the copy in www/ is changed; the repository's own files, and the site, are not.
 //   node copy-web.cjs
 // three.js and the hand finder come from this folder's npm packages (package.json), which must be the very versions
@@ -16,6 +16,7 @@ console.log('Copied the page into ' + www);
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 const PACKS = [
   { pkg: 'three', files: ['build/three.webgpu.min.js', 'build/three.core.min.js'] },
+  { pkg: 'meshoptimizer', files: ['meshopt_simplifier.js'] }, /* (saved LiDAR scans made smaller: src/scans.js) */
   { pkg: '@mediapipe/tasks-vision', files: ['vision_bundle.cjs', 'wasm/vision_wasm_internal.js', 'wasm/vision_wasm_internal.wasm', 'wasm/vision_wasm_nosimd_internal.js', 'wasm/vision_wasm_nosimd_internal.wasm'] },
 ];
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/';
