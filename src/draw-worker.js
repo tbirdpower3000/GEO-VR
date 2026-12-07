@@ -5,6 +5,7 @@
 // model on a table or at full size around you, and draws both eyes, fitted to the Cardboard's lenses, as often as the
 // screen allows. Once a second it tells the page how it is going.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
+import { makeHandMoves } from './gestures.js';
 import { LAYERS, drapeFor } from './layers.js';
 import { makeLooks } from './looks.js';
 const looks = makeLooks(THREE); /* (0.7.1: the looks, src/looks.js) */
@@ -547,7 +548,7 @@ function measureDip() {
 // - rest: hold the ring still on a panel for 1 s, or (if chosen) on the ground for 1.5 s; the ring fills as it runs
 // - tilt: on the table, tip your head to one side to turn the model that way
 // - voice, joystick and two fingers: worked out on the page, sent here as commands, walks, zooms and turns
-const ctl = { rest: true, restGround: false, tilt: false }; let restArm = true, restT = 0, restKey = null, restDir = new THREE.Vector3(), restAim = new THREE.Vector3(), walkIn = null;
+const ctl = { rest: true, restGround: false, tilt: false, hand: true }; let restArm = true, restT = 0, restKey = null, restDir = new THREE.Vector3(), restAim = new THREE.Vector3(), walkIn = null;
 const rightV = new THREE.Vector3();
 function controls(now) {
   const dt = lastCtl ? Math.min(0.1, (now - lastCtl) / 1000) : 0; lastCtl = now;
@@ -588,6 +589,36 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
   if (c === 'site' && SITES[arg] && arg !== siteKey) blink(() => loadSite(arg).catch((e) => self.postMessage({ error: e.message })));
 }
 let voiceCmds = 0;
+
+// ---------- hand moves (0.7.7): the moves that ranked easiest in the hand control training games ----------
+// A short pinch picks; pinch, hold and move turns the table (side to side, about 90 degrees a hand-length) and zooms
+// it (up in, down out); an open hand held still for 0.6 s goes back to the table, or on the table sets its turn and
+// zoom back. The hand's points are turned into the view's frame (x right, y up) as they are drawn (placeHand).
+const moves2 = makeHandMoves(), hv = new Float32Array(63); let handNow = false, handFresh = false; /* (handFresh: a hand picture not yet read by the hand moves) */
+const handTurn = { turned: 0, zoomed: 1 };
+function handView() {
+  if (!handNow) return null;
+  if (handRel) { camQi.copy(cam.quaternion).invert(); /* (the iPhone app: ARKit's hand in metres, turned into the camera's own frame) */
+    for (let i = 0; i < 21; i++) { hp.set(handRel[i * 3], handRel[i * 3 + 1], handRel[i * 3 + 2]).applyQuaternion(camQi); hv[i * 3] = hp.x; hv[i * 3 + 1] = hp.y; hv[i * 3 + 2] = hp.z; }
+    return hv; }
+  if (!handPtsIn) return null;
+  const c = Math.cos(rot * D), sn = Math.sin(rot * D);
+  for (let i = 0; i < 21; i++) { const px = handPtsIn[i * 3] - 0.5, py = (0.5 - handPtsIn[i * 3 + 1]) * picAspect; hv[i * 3] = px * c - py * sn; hv[i * 3 + 1] = px * sn + py * c; hv[i * 3 + 2] = 0; }
+  return hv;
+}
+function handMoves(now) {
+  if (handNow && !handFresh) return; handFresh = false; /* (once for each hand picture: the hand finder runs slower than the screen) */
+  for (const e of moves2.update(now, handView(), pinch)) {
+    if (e.type === 'tap') pick('pinch');
+    else if (e.type === 'dragStart') note('a hand drag');
+    else if (e.type === 'drag' && mode === 'table' && !menuOn && !fadeAct) {
+      if (e.dx) { tv.yaw += e.dx * 90 * D; handTurn.turned += e.dx * 90; setMode('table'); }
+      if (e.dy) { const f = Math.pow(2, e.dy); handTurn.zoomed *= f; zoomTable(f); } }
+    else if (e.type === 'palm') { note('an open hand');
+      if (mode !== 'table') blink(() => { following = false; setMode('table'); makePanels(); hint(site.name, 'Back at the table. Pinch and move to turn or zoom it.'); });
+      else if (tv.yaw || tv.zoom !== 1 || tv.cx || tv.cz) { Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); setMode('table'); hint(site.name, 'Table set straight again.'); } }
+  }
+}
 
 // ---------- fitting each eye's picture to the viewer's lenses (VR Portal's own, VR-Portal-WebGpu src/draw-worker.js) ----------
 // For the Google Cardboard of 2015, with the figures from Google's viewer profile: lenses 63.9 mm apart, 39.3 mm from
@@ -705,9 +736,10 @@ function draw(now) {
   if (aimedQuake) { qMark.position.set(aimedQuake.x, aimedQuake.fy, aimedQuake.z); qMark.scale.set(aimedQuake.r * 0.9, (aimedQuake.r * 0.9) / quakeEx, aimedQuake.r * 0.9); qMark.visible = true; } else qMark.visible = false;
   if (aimed) { lp.set(aimed.x, aimed.y, aimed.z).applyMatrix4(world.matrixWorld); marker.position.copy(lp); const dist = lp.distanceTo(rayO); marker.scale.setScalar(Math.max(0.004, dist * 0.018)); marker.visible = true; } else marker.visible = false;
   // the hand: a pinch, or the viewer's button, picks
-  if (pinch && !wasPinch) pick('pinch'); wasPinch = pinch;
+  // (0.7.7) with hand moves on, the pick comes as the fingers open, and a pinch that moves turns or zooms the table
+  if (ctl.hand) handMoves(now); else if (pinch && !wasPinch) pick('pinch'); wasPinch = pinch;
   controls(now);
-  ring.material.color.set(pinch ? 0x4fd08a : performance.now() - handSeen < 400 ? 0x5cb8e0 : 0xe8edf0); /* (chalk; glacier blue while a hand is seen; green on a pinch) */
+  ring.material.color.set(moves2.dragging ? 0xf5c84a : pinch ? 0x4fd08a : performance.now() - handSeen < 400 ? 0x5cb8e0 : 0xe8edf0); /* (chalk; glacier blue while a hand is seen; green on a pinch; gold while a pinch drags the table) */
   if (hintLater && performance.now() > hintUntil && !menuOn) { const h = hintLater; hintLater = null; hint(h[0], h[1]); } /* (the credit, once, after the place's own words) */
   if (hintMesh) hintMesh.visible = performance.now() < hintUntil && !menuOn;
   if (wxNext && ready && !fadeAct) { showWeather(wxNext); wxNext = null; } if (wxMesh) wxMesh.visible = performance.now() < wxUntil && !menuOn;
@@ -715,7 +747,7 @@ function draw(now) {
   looks.follow(cam); if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: pinchRock }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: pinchRock }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -742,7 +774,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.north != null) { northTarget = m.north; northAcc = m.northAcc; northFrom = m.northFrom || 'compass'; if (!northKnown) { northKnown = true; } }
     if (m.pos) { arPos.fromArray(m.pos); if (!arOn) { arOn = true; arBase.copy(arPos); } else if (arPos.distanceTo(arPrev) > 0.3) { arBase.add(arOff.subVectors(arPos, arPrev)); arJumps++; } arPrev.copy(arPos); arTrack = m.track || ''; }
     if (m.arkit) { arkit = m.arkit; if (ready) makePanels(); }
-    if (m.hand3 !== undefined) { if (m.hand3) { handRel = m.hand3; handSeen = performance.now(); pinch = !!m.pinch; } else pinch = false; }
+    if (m.hand3 !== undefined) { if (m.hand3) { handRel = m.hand3; handSeen = performance.now(); pinch = !!m.pinch; handNow = true; handFresh = true; } else { pinch = false; handNow = false; } }
     if (m.scanPort) { snapPort = m.scanPort; m.scanPort.onmessage = (ev) => onScan(ev.data); }
     if (m.scanSaved) hint('Scan saved', m.scanSaved + ': on the start page, and in the Files app (GEO-VR, Scans)');
     if (m.scanSaveErr) hint('The scan was not saved', m.scanSaveErr);
@@ -769,7 +801,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.zoomBy) zoomTable(m.zoomBy);
     if (m.turnBy) { tv.yaw += m.turnBy; if (mode === 'table') setMode('table'); }
     if (m.stop) going = false;
-    if (m.handPort) m.handPort.onmessage = (ev) => { const h = ev.data; if (h.hand) { handSeen = performance.now(); pinch = !!h.pinch; handPtsIn = h.hand; } else pinch = false; };
+    if (m.handPort) m.handPort.onmessage = (ev) => { const h = ev.data; if (h.hand) { handSeen = performance.now(); pinch = !!h.pinch; handPtsIn = h.hand; handNow = true; handFresh = true; } else { pinch = false; handNow = false; } };
   } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
 };
 let wantGo = false, pendingSite = null, mono = false, northFrom = '';
