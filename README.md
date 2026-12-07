@@ -107,6 +107,17 @@ not yet on a phone.
 could not read before. As the map is a large download, standard detail is shown within about 1.5 s of the pinch, and
 the lidar map sharpens it when it arrives. This is downloaded map data, not the phone's own LiDAR. Checked in a desktop
 browser with test files; not yet on a phone.
+**Version 0.9.0** makes the full-size view worth standing in. Aerial photos (USGS, US only) are on by default; switch
+them off under Map layers. When you stand somewhere, sharper ground is built round you by itself, and again as you walk
+off it. A compass band runs round you just above the horizon, the peaks in sight are named with their height and
+distance (from OpenStreetMap; the three bundled places carry their own list, so they work offline), and rings on the
+ground mark 1, 2, 5 and 10 km. The Clear day look has a sun where the ground's shading says it is, slightly warmer light
+on sunlit slopes, and air that is thicker low down. Far ground is drawn with fewer triangles (?lod=0 turns that off).
+The ground's edge is carried out toward the horizon so no sky shows below it (?skirt=0 turns that off), labels that
+would cover another are left out, the map and peak-name credits sit in the compass band rather than over the view, and
+the distance rings show only on ground that faces you (seen edge-on they looked like cracks along ridges).
+Checked in a desktop browser; not yet on a phone.
+
 **Version 0.8.7** asks less of the phone's graphics chip. The hand finder looks at every camera picture only while a
 hand is in view; with none it looks ten times a second (five after 30 s), so a raised hand is still found within a
 fraction of a second. If pictures keep coming late, for example when the phone is hot after a long time outdoors, each
