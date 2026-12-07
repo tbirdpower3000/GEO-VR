@@ -66,6 +66,17 @@ covers the US only. The report gets a Weather line with only the number and kind
 the reading is (no station, no area name, no position). Checked in a desktop browser only, with the weather service made
 up by the check.
 
+**Version 0.7.4** adds an earthquake layer, switched on or off under Settings, Map layers. The earthquakes of the
+last 30 days inside the place in view, magnitude 1.5 and up, come from the US Geological Survey's earthquake catalogue
+(public domain, free, no key). Each is drawn where it started: a ring on the ground above it (the epicentre), a dot at
+its true depth below (the focus), seen through the ground, and a line between them. Size goes with magnitude; colour
+with age (ember for the past day, amber for the past week, grey before that). Rest the ring on one, or pinch, for its
+magnitude, time and depth, and, for one of magnitude 5 or more in the US, USGS's aftershock forecast for the next week.
+The list is asked for again every 10 minutes while the viewer runs, and the last one is kept on the phone for use with
+no signal. The report's Quakes line says how many were shown and the largest, never where. Checked in a desktop
+browser against a made-up USGS answer (the cloud test machine cannot reach USGS); not yet on a phone, and the
+aftershock forecast's layout has not been checked against a real one.
+
 To show it on a screen without a viewer, add `?mono=1` to the address for one picture, and drag to look round.
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
 

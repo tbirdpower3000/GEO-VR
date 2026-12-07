@@ -143,7 +143,16 @@ Decided along the way:
   answer, is not a TIFF, has over 1% of heights missing or takes over 15 s, the nine standard tiles are used as before;
   ?detail=tiles forces them. The report says how many patches came from each and the last fallback reason. Measured by:
   the report's "Detail on demand" line on the phone and how the ground looks close by; not yet tried on a phone.
-- 0.7.4, after a security scan (7 Dec 2026): a shared scan's .glb no longer carries the GPS position (it stays in the
+- 0.7.4, an earthquake layer (the owner's geology sketch: "on-demand EQ epicenter and focus"): the earthquakes of the
+  last 30 days inside the place, magnitude 1.5 and up, from USGS's catalogue (src/quakes.js, on the page), drawn by the
+  view's thread as a ring on the ground at the epicentre, a dot at the true depth of the focus (seen through the
+  ground; on the table the depths are drawn 1.5 times, like the heights), and a line between. Size by magnitude, colour by
+  age. Rest or pinch on one for its magnitude, time and depth, and USGS's aftershock forecast for those of magnitude 5
+  or more. Asked for at each place and every 10 minutes while running; the last answer kept for no signal. Switched in
+  Settings under Map layers (one saved object, geoLayers, shared with the geology and photo layers). Magnitude 1.5, not
+  2.5: a place is only 20 to 30 km across, and at 2.5 most places show nothing in a month. Measured by: whether the
+  dots and their details can be picked in the viewer, and the frame figures with the layer on and off.
+- 0.7.5, after a security scan (7 Dec 2026): a shared scan's .glb no longer carries the GPS position (it stays in the
   .json on the phone); the location prompt's words say what is really sent (a rough area to the map services, the exact
   position only to a computer you link); recordings and scans can no longer be committed by accident (.gitignore); the
   iPhone build runs read-only, with a separate release step on main the only part that may write; Playwright pinned.
