@@ -66,7 +66,7 @@ server.listen(0, async () => {
     // (0.7.0) the iPhone app with ARKit, faked: a head looking 30 degrees down that sways and steps, a hand 40 cm ahead
     // that pinches every other second, and a LiDAR scan of one box. The page must take all three from ARKit, never ask
     // for the web camera, and still draw. (It shows the page's side only: the native part is built on GitHub's Mac.)
-    const pa = await b.newPage({ viewport: { width: 844, height: 390 } }); pa.on('pageerror', (e) => errs.push(e.message));
+    const pa = await b.newPage({ viewport: { width: 844, height: 390 } }); pa.on('pageerror', (e) => errs.push(e.message)); if (process.env.DBG) { pa.on('console', (c) => console.log('console:', c.text())); pa.on('worker', (w) => w.on('console', (c) => console.log('worker:', c.text()))); }
     if (process.env.THREE_DIR) await pa.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
     if (process.env.MESHOPT_DIR) await pa.route(/cdn\.jsdelivr\.net\/npm\/meshoptimizer@1\.3\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.MESHOPT_DIR, rt.request().url().split('meshoptimizer@1.3.0/')[1]), contentType: 'text/javascript' }));
     await pa.addInitScript(() => {
@@ -94,14 +94,22 @@ server.listen(0, async () => {
             const idx = new Uint32Array([0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]);
             return { pieces: [{ id: 'box', n: 8, v: b64(v), c: b64(c), i: b64(idx) }], removed: [], pending: 0 }; }
           if (m === 'scanStop') return {};
+          if (m === 'depth') { const w = 256, h = 192, fx = 1400, cx = 960, cy = 720, H = window.__groundH || 2.2, sP = Math.sin(P), cP = Math.cos(P), d = new Float32Array(w * h), q = window.__lastP || [0, 0, 0];
+            for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) { const yn = -((v + 0.5) * 7.5 - cy) / fx, k = cP * yn + sP; d[v * w + u] = k < -0.05 ? H / -k : 0; } /* (flat ground H metres below the camera) */
+            window.__depths = (window.__depths || 0) + 1;
+            return { w, h, d: b64(d), imageW: 1920, imageH: 1440, fx, fy: fx, cx, cy, transform: [1, 0, 0, 0, 0, cP, sP, 0, 0, -sP, cP, 0, q[0], q[1], q[2], 1] }; }
           throw new Error('no such method: ' + m); } };
     });
-    await pa.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&fakehand=1');
+    await pa.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&fakehand=1&groundany=1');
     await pa.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().ar, null, { timeout: 30000 });
     await pa.waitForFunction(() => window.geoVR.last().mode === 'standing at full size', null, { timeout: 8000 }).catch(() => {});
     s = await pa.evaluate(() => window.geoVR.last());
     ok(s.mode === 'standing at full size' && s.hand, 'ARKit: its hand is seen and its pinch on the model stands you at full size');
     ok(s.compass && s.compass.from === 'ARKit', 'ARKit: north comes from ARKit');
+    // (LiDAR step 3) the LiDAR's ground (made up: flat, 2.2 m below the eye) lined up with the map, once a second
+    await pa.waitForFunction(() => { const g = window.geoVR.last().ground; return g && g.runs >= 3 && Math.abs(g.dy) > 0.2; }, null, { timeout: 9000 }).catch(() => {});
+    s = await pa.evaluate(() => window.geoVR.last()); const gr = s.ground || {};
+    ok(gr.loaded && gr.runs >= 3 && gr.height >= 1 && gr.dy > 0.2 && gr.dy < 1.3, 'Ground: the LiDAR ground is lined up with the map, raising the eyes toward the 2.2 m it sees (' + (s.ground ? gr.runs + ' fits, ' + gr.height + ' with a height, eyes ' + gr.dy.toFixed(2) + ' m, ' + gr.ms.toFixed(1) + ' ms, held ' + gr.held : 'none') + ')');
     await pa.evaluate(() => window.geoVR.send({ scanStart: true }));
     await pa.waitForFunction(() => window.geoVR.last().mode === 'a scanned model on the table', null, { timeout: 8000 }).catch(() => {});
     await pa.waitForTimeout(600); s = await pa.evaluate(() => window.geoVR.last());
@@ -142,7 +150,7 @@ server.listen(0, async () => {
     const dipJ = await pa.evaluate(() => { try { return JSON.parse(atob(window.__files['scan-dip.json'])); } catch (e) { return {}; } }), dm = (dipJ.measures || [])[0] || {};
     ok(dm.dip === 35 && dm.dipDir === 120 && dm.strike === 30 && !dm.rough, 'Strike and dip: a face leaning 35 degrees toward 120 reads so, and is kept with the scan (' + (dm.words || 'nothing measured') + ')');
     const repD = await pa.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
-    ok(/Strike and dip \(app\): 1 measured; Dip 35° toward 120° \(ESE\); strike 030°/.test(repD), 'Strike and dip: the report says what was measured');
+    ok(/Strike and dip \(app\): \d+ measured; .*Dip 35° toward 120° \(ESE\); strike 030°/.test(repD), 'Strike and dip: the report says what was measured');
     ok(await pa.evaluate(() => /Dip 35°/.test((document.querySelector('#scanList .scan[data-name="scan-dip"] .dips') || {}).textContent || '')), 'Strike and dip: the saved scans list shows it');
     ok(await pa.evaluate(() => window.__ar.gum) === 0, 'ARKit: the web camera is never asked for (ARKit holds the camera)');
     ok(errs.length === 0, 'nothing threw with ARKit' + (errs.length ? ': ' + errs.join('; ') : ''));

@@ -31,9 +31,29 @@ async function finish(geo) {
   const info = scanInfo(mesh, geo); if (mesh.why) info.simplified = mesh.why; const glb = toGlb(mesh, info);
   self.postMessage({ file: { info, glb } }, [glb.buffer]);
 }
+// (LiDAR step 3) the LiDAR's distances (ARKit's depth map, 256 by 192) made into points round you, as offsets from the
+// camera in the view's frame, for the view's ground snap: every 4th pixel, 0.3 to 5 m off, and only those at least
+// 40 cm below the eye (the ground, not a wall or a tree beside you)
+export function depthPoints(r, yaw) {
+  const d = unb64(r.d, Float32Array), w = r.w, h = r.h, T = r.transform, sx = r.imageW / w, sy = r.imageH / h, c = Math.cos(-yaw), s = Math.sin(-yaw), out = [];
+  for (let v = 0; v < h; v += 4) for (let u = 0; u < w; u += 4) { const z = d[v * w + u]; if (!(z > 0.3 && z < 5)) continue;
+    const xc = ((u + 0.5) * sx - r.cx) / r.fx * z, yc = -((v + 0.5) * sy - r.cy) / r.fy * z, zc = -z; /* (the camera's own frame: x right, y up, looking down -z) */
+    const wx = T[0] * xc + T[4] * yc + T[8] * zc, wy = T[1] * xc + T[5] * yc + T[9] * zc, wz = T[2] * xc + T[6] * yc + T[10] * zc; /* (turned to ARKit's world, from the camera) */
+    if (wy > -0.4) continue; out.push(c * wx + s * wz, wy, -s * wx + c * wz); }
+  return new Float32Array(out);
+}
+// (step 3) the ground fit itself, asked for by the view's thread (it sends the points and the map's heights round you)
+let snapW = null; const snapReady = fetch(new URL('../wasm/ground_snap.wasm', import.meta.url)).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, {})).then(({ instance }) => { snapW = instance.exports; }, () => {});
+async function groundFit(f) {
+  await snapReady; if (!snapW) { toDraw.postMessage({ groundDone: { error: 'the fitting part did not load' } }); return; } const t0 = performance.now();
+  const pp = snapW.pts_ptr(f.n); new Float32Array(snapW.memory.buffer, pp, f.n * 3).set(f.pts.subarray(0, f.n * 3)); /* (the room first: making it can grow the memory, which replaces its buffer) */
+  const gp = snapW.grid_ptr(f.G); new Float32Array(snapW.memory.buffer, gp, f.G * f.G).set(f.grid);
+  const r = snapW.snap(f.n, f.G, f.cell, f.gx0, f.gz0, f.ex, f.ey, f.ez, f.sig), o = Array.from(new Float64Array(snapW.memory.buffer, snapW.out_ptr(), 6));
+  toDraw.postMessage({ groundDone: { r, o, ms: performance.now() - t0 } });
+}
 self.onmessage = (e) => { const m = e.data;
   try {
-    if (m.port) toDraw = m.port;
+    if (m.port) { toDraw = m.port; toDraw.onmessage = (ev) => { if (ev.data.groundFit) groundFit(ev.data.groundFit).catch((er) => toDraw.postMessage({ groundDone: { error: (er && er.message) || String(er) } })); }; }
     if (m.start) { rawClear(); live.clear(); stats(); }
     if (m.read) { const r = m.read;
       const ps = (r.pieces || []).map((p) => ({ id: p.id, pos: unb64(p.v, Float32Array), col: unb64(p.c, Uint8Array), idx: unb64(p.i, Uint32Array) }));
@@ -42,6 +62,7 @@ self.onmessage = (e) => { const m = e.data;
       const views = ps.map((p) => forView(p.id, p.pos, p.col, p.idx, r.yaw || 0));
       send({ scanPieces: views, removed: r.removed || [], done: !!r.done, north: -(r.yaw || 0) }, views); stats();
       if (r.done) finish(r.geo); }
+    if (m.ground) { const p = depthPoints(m.ground, m.ground.yaw || 0); if (toDraw) toDraw.postMessage({ groundPts: p }, [p.buffer]); }
     if (m.model) { const g = fromGlb(m.model.glb), v = forView('saved', g.pos, g.col, g.idx, 0); send({ scanPieces: [v], model: m.model.name, north: 0 }, [v]); }
   } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
 };

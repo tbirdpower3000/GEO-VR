@@ -57,6 +57,8 @@ export function arPinch(j) {
 // (the pieces come as text, and are unpacked in a thread of their own, src/scan-worker.js, which also counts them)
 export async function arScanStart() { Object.assign(ar.scan, { on: true, t0: performance.now(), err: '' }); await call('scanStart'); }
 export async function arScanRead() { return call('scanRead', { budget: 60000 }); }
+// (step 3) the LiDAR's distances now: { w, h, d (base64 Float32), imageW, imageH, fx, fy, cx, cy, transform (16, by columns) }
+export async function arDepth() { return call('depth'); }
 export async function arScanStop() { ar.scan.on = false; ar.scan.ms = performance.now() - ar.scan.t0; await call('scanStop').catch(() => {}); }
 
 // ---------- the report ----------

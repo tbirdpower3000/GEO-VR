@@ -164,11 +164,39 @@ function setMode(m, x, z) {
 // (after the review, 7 Dec 2026) The lift is switched on only 2 m past the GPS's error and off only below it, so a
 // height near its error does not flicker you up and down; and the lift itself is eased at 1 m a second.
 let gpsAbove = null, liftOn = false, lift = 0, liftTarget = 0; /* (gpsAbove: how far above the ground the GPS puts you, in metres, for the report) */
-function standY(g) { if (!(following && geo && geo.alt != null && siteKey === 'here')) { liftTarget = 0; return g + lift; }
+function standY(g) { if (!(following && siteKey === 'here') && !groundAny) lidarTarget = 0; if (!(following && geo && geo.alt != null && siteKey === 'here')) { liftTarget = 0; return g + lift + lidarDy; }
   gpsAbove = geo.alt - (g + base); const err = Math.max(3, geo.altAcc || 99);
   if (!liftOn && gpsAbove > err + 2) liftOn = true; else if (liftOn && gpsAbove < err) liftOn = false;
-  liftTarget = liftOn ? gpsAbove : 0; return g + lift; }
-function standHere() { if (!here || !geo) return; const p = hereXZ(geo.lat, geo.lon); following = true; gpsF = null; gpsFilter(); gpsAt = gpsF ? { x: gpsF.x, z: gpsF.z } : p; setMode('stand', gpsAt.x, gpsAt.z); standY(hAt(gpsAt.x, gpsAt.z)); lift = liftTarget; setMode('stand', gpsAt.x, gpsAt.z); makePanels(); }
+  liftTarget = liftOn ? gpsAbove : 0; return g + lift + lidarDy; }
+function standHere() { if (!here || !geo) return; const p = hereXZ(geo.lat, geo.lon); following = true; snapOff.x = snapOff.z = 0; gpsF = null; gpsFilter(); gpsAt = gpsF ? { x: gpsF.x, z: gpsF.z } : p; setMode('stand', gpsAt.x, gpsAt.z); standY(hAt(gpsAt.x, gpsAt.z)); lift = liftTarget; setMode('stand', gpsAt.x, gpsAt.z); makePanels(); }
+// (LiDAR step 3, the iPhone app) The LiDAR's ground lined up with the map. About once a second, standing at Where I
+// am, the page sends the LiDAR's points round you (out to about 5 m, as offsets from your eye); wasm/ground_snap.wasm
+// (rust/ground-snap, the terrain demo's snap in Rust, run in the scan's thread) slides and turns them a little until they sit best on the map's
+// ground. The height it finds is eased in at half a metre a second (your eyes at your true height over the map, not an
+// assumed 1.6 m); sideways, only on clear evidence (steep or uneven ground), a third of the way each time, as an
+// offset to where the GPS puts you, never more than one and a half times the GPS's error.
+let snapPort = null, snapBusy = false, lidarDy = 0, lidarTarget = 0, groundAny = false; /* (groundAny: for the checks, any place's map stands in for Where I am) */
+const snapOff = { x: 0, z: 0 }, snapSt = { runs: 0, height: 0, side: 0, held: 0, few: 0, ms: [], lastDy: 0, lastSide: 0, lastYaw: 0, loaded: true };
+// here: the points turned to the map's frame and the map's heights round you (61 by 61, half a metre apart), sent to
+// the scan's thread, which runs the fit (a few milliseconds of sums that must not hold up a picture) and sends it back
+function groundSnap(pts) {
+  if (!snapPort || snapBusy || mode !== 'stand' || !((following && here && siteKey === 'here') || groundAny)) return; const n = Math.min(4000, pts.length / 3);
+  if (n < 30) { snapSt.few++; return; }
+  const c = Math.cos(-northYaw), sn = Math.sin(-northYaw), P = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const x = pts[i * 3], z = pts[i * 3 + 2]; P[i * 3] = c * x + sn * z; P[i * 3 + 1] = pts[i * 3 + 1]; P[i * 3 + 2] = -sn * x + c * z; } /* (the view's frame to the map's) */
+  const G = 61, cell = 0.5, gx0 = spot.x - 15, gz0 = spot.z - 15, H = new Float32Array(G * G);
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) H[j * G + i] = hAt(gx0 + i * cell, gz0 + j * cell);
+  const eyeY = hAt(spot.x, spot.z) + lift + lidarDy + EYE_H + cam.position.y; snapBusy = true;
+  snapPort.postMessage({ groundFit: { pts: P, grid: H, n, G, cell, gx0, gz0, ex: spot.x, ey: eyeY, ez: spot.z, sig: Math.max(2, (geo && geo.acc) || 5) } }, [P.buffer, H.buffer]);
+}
+// the fit's answer: r 0 (nothing to go on, or a change underfoot), 1 (the height), 2 (the height and sideways)
+function groundDone(d) {
+  snapBusy = false; if (d.error) { snapSt.loaded = false; return; } const o = d.o; snapSt.runs++; snapSt.ms.push(d.ms); if (snapSt.ms.length > 60) snapSt.ms.shift();
+  if (mode !== 'stand') return; if (d.r === 0) { snapSt.held++; return; }
+  snapSt.height++; snapSt.lastDy = o[3]; lidarTarget = Math.max(-5, Math.min(5, lidarTarget + 0.5 * o[3]));
+  if (d.r === 2) { snapSt.side++; snapSt.lastSide = Math.hypot(o[0], o[1]); snapSt.lastYaw = o[2]; const lim = 1.5 * Math.max(3, (geo && geo.acc) || 5);
+    snapOff.x += o[0] / 3; snapOff.z += o[1] / 3; const l = Math.hypot(snapOff.x, snapOff.z); if (l > lim) { snapOff.x *= lim / l; snapOff.z *= lim / l; } }
+}
 // (after the review) The GPS, steadied: each fix is weighed by its own error against the running estimate (a small
 // Kalman filter, its doubt growing faster when the GPS says you are walking), and your spot moves only when that
 // estimate has left a circle round where you stand, of about half the GPS's error (at least 3 m). Standing still,
@@ -186,8 +214,9 @@ function settle(dt) {
   // (after the review) a big turn (over 20 degrees) while you stand in the world is made inside a blink, not as a spin round you; on the table it turns quickly; small ones at 3 degrees a second
   if (Math.abs(d) > 20 * D && mode === 'stand') { if (!fadeAct) { note('turning to north'); blink(() => { northYaw = northTarget; setMode('stand', spot.x, spot.z); }); } }
   else { const step = Math.min(Math.abs(d), (Math.abs(d) > 20 * D ? 90 : 3) * D * dt); if (step > 1e-5) { northYaw += Math.sign(d) * step; moved = true; } }
-  if (following && here && gpsAt && mode === 'stand' && siteKey === 'here') { const dx = gpsAt.x - spot.x, dz = gpsAt.z - spot.z, dist = Math.hypot(dx, dz);
+  if (following && here && gpsAt && mode === 'stand' && siteKey === 'here') { const dx = gpsAt.x + snapOff.x - spot.x, dz = gpsAt.z + snapOff.z - spot.z, dist = Math.hypot(dx, dz); /* (snapOff: the LiDAR's sideways correction, below) */
     if (dist > 0.05) { const k = Math.min(1, dt * (arOn && dist < 50 ? 0.08 : 1.5)); /* (with ARKit, which follows your steps itself, the GPS only corrects its slow drift) */ spot.x += dx * k; spot.z += dz * k; moved = true; } }
+  if (Math.abs(lidarTarget - lidarDy) > 0.005) { lidarDy += Math.sign(lidarTarget - lidarDy) * Math.min(Math.abs(lidarTarget - lidarDy), 0.5 * dt); moved = moved || mode === 'stand'; }
   if (Math.abs(liftTarget - lift) > 0.01) { lift += Math.sign(liftTarget - lift) * Math.min(Math.abs(liftTarget - lift), 1 * dt); moved = moved || mode === 'stand'; }
   if (moved) { if (mode === 'stand') setMode('stand', spot.x, spot.z); else if (mode === 'table') setMode('table'); }
 }
@@ -331,6 +360,8 @@ function scanPiece(p) {
 // pieces from the scan's own thread: a scan in progress, or (model) a saved scan to show on the table
 let pendingModel = null, scanNorth = 0;
 function onScan(m) {
+  if (m.groundPts) { groundSnap(m.groundPts); return; }
+  if (m.groundDone) { groundDone(m.groundDone); return; }
   if (m.north !== undefined) scanNorth = m.north;
   if (m.model) { if (!ready) { pendingModel = m; return; } scanClear(); for (const p of m.scanPieces) scanPiece(p); scanToTable(); hint(m.model, 'A saved scan. Lean in to look; at your feet, back to the terrain.'); return; }
   if (mode !== 'scan') return;
@@ -544,7 +575,7 @@ function draw(now) {
   if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips }, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -570,11 +601,12 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.pos) { arPos.fromArray(m.pos); if (!arOn) { arOn = true; arBase.copy(arPos); } else if (arPos.distanceTo(arPrev) > 0.3) { arBase.add(arOff.subVectors(arPos, arPrev)); arJumps++; } arPrev.copy(arPos); arTrack = m.track || ''; }
     if (m.arkit) { arkit = m.arkit; if (ready) makePanels(); }
     if (m.hand3 !== undefined) { if (m.hand3) { handRel = m.hand3; handSeen = performance.now(); pinch = !!m.pinch; } else pinch = false; }
-    if (m.scanPort) m.scanPort.onmessage = (ev) => onScan(ev.data);
+    if (m.scanPort) { snapPort = m.scanPort; m.scanPort.onmessage = (ev) => onScan(ev.data); }
     if (m.scanSaved) hint('Scan saved', m.scanSaved + ': on the start page, and in the Files app (GEO-VR, Scans)');
     if (m.scanSaveErr) hint('The scan was not saved', m.scanSaveErr);
     if (m.scanErr) { scanErr = m.scanErr; if (mode === 'scan') { setMode('table'); makePanels(); hint('The scan stopped', scanErr); } }
     if (m.scanStart) scanStart(); /* (for the checks) */
+    if (m.groundAny) groundAny = true;
     if (m.dipTest && mode === 'model') { scanG.updateMatrixWorld(true); box3.setFromObject(scanG); box3.getCenter(bc); cam.getWorldPosition(rayO); rayD.copy(bc).sub(rayO).normalize(); measureDip(); } /* (for the checks: the ring on the model's middle) */
     if (m.cam) { if (m.cam.w && m.cam.h) picAspect = Math.min(m.cam.w, m.cam.h) / Math.max(m.cam.w, m.cam.h); if (m.cam.across) camAcross = m.cam.across; }
     if (m.size && m.size.rot != null) rot = m.size.rot;
