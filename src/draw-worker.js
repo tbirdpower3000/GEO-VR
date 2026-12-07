@@ -121,6 +121,18 @@ async function loadSite(k, keep) {
 // ground laid over the place. Under a patch the coarse ground is let down out of sight. Up to three patches are kept.
 const PM = 257, DETAIL_Z = 15, SINK = 400; let patchIdx = null, patchUv = null, patches = [], pinchBuilds = false, building = false, patchMs = 0, patchesBuilt = 0, patchErr = '', tilesOnly = false, patchSrc = { '3DEP': 0, tiles: 0 }, patchWhy = '', patchLast = '';
 function clearPatches() { for (const p of patches) { world.remove(p.mesh); p.mesh.geometry.dispose(); p.tex.dispose(); p.mesh.material.dispose(); } patches = []; }
+// (0.8.18, memory) a patch's picture is sent to the graphics chip at once, and the page's own copy of it (up to 9 MB a
+// patch with photos on) is let go: three.js reads it again only if the picture is marked changed, and a patch's picture
+// never is (a layer switch makes a new one). The place's own picture keeps its copy: it is refilled for each place.
+function gpuOnly(tex) { try { renderer.initTexture(tex); const im = tex.image; tex.image = { width: im.width, height: im.height, data: null }; } catch (e) {} return tex; }
+// (0.8.18) what is held, worked out from the sizes (a guess at the bytes, not read from the phone): the map pictures (with
+// their smaller copies for distance, a third more), the shapes, the LiDAR scan and the eyes' pictures, in MB
+function memNow() { const MB = 1048576, pic = (t) => (t && t.image ? t.image.width * t.image.height * 4 * 4 / 3 : 0), grid = (m) => m * m * 20 + (m - 1) * (m - 1) * 24;
+  let eyes = 0; for (const e of (lens.eyes || [])) if (e.rt) eyes += e.rt.width * e.rt.height * (4 + 4) * Math.max(1, e.rt.samples || 0) + (e.rt.samples ? e.rt.width * e.rt.height * 4 : 0);
+  const inf = renderer && renderer.info && renderer.info.memory;
+  return { map: Math.round((pic(terrainTex) + patches.reduce((a, p) => a + pic(p.tex), 0)) / MB), shapes: Math.round((grid(M) + patches.length * grid(PM)) / MB), scan: Math.round((scanPts * 24 + scanTris * 12) / MB * 10) / 10,
+    eyes: Math.round(eyes / MB), pictures: inf ? inf.textures : 0, geometries: inf ? inf.geometries : 0, patches: patches.length }; }
+setInterval(() => { if (renderer) self.postMessage({ mem: memNow() }); }, 1000); /* (0.8.18: the Memory figures, once a second, as a message of their own) */
 function coarseHeights() { if (!terrain) return; const pos = terrain.geometry.attributes.position.array;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k2 = j * M + i, x = (i / (M - 1) - 0.5) * size, z = (j / (M - 1) - 0.5) * size, edge = (size / (M - 1)) * 1.01;
     const under = patches.some((p) => x > p.x0 + edge && x < p.x0 + p.size - edge && z > p.z0 + edge && z < p.z0 + p.size - edge); pos[k2 * 3 + 1] = heights[k2] - (under ? SINK : 0); }
@@ -128,7 +140,7 @@ function coarseHeights() { if (!terrain) return; const pos = terrain.geometry.at
 // a patch's picture again, after a layer was switched (its heights and place stay)
 async function restylePatch(p) { const sig = layerSig(), r = await tileJob({ ...p.job, drape: drapeOf(p.fr, DETAIL_Z + 1) }); drapeCount(r); if (!patches.includes(p)) return; p.sig = sig;
   const t2 = new THREE.DataTexture(r.img, r.N, r.N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) t2[k2] = terrainTex[k2]; t2.needsUpdate = true;
-  p.mesh.material.map = t2; p.mesh.material.needsUpdate = true; p.tex.dispose(); p.tex = t2; }
+  gpuOnly(t2); p.mesh.material.map = t2; p.mesh.material.needsUpdate = true; p.tex.dispose(); p.tex = t2; }
 // the layers changed: the place's picture, then each patch's, one after another (so the tile thread is never flooded)
 async function restyle() { const my = ++restyling;
   try { if (siteKey) await loadSite(siteKey, true); for (const p of patches.slice()) { if (my !== restyling) return; await restylePatch(p); } creditNow(false); if (!anyLayer()) hint('Map layers', 'Back to the plain relief.'); }
@@ -159,7 +171,7 @@ async function buildPatch(x, z) {
     const geo2 = new THREE.BufferGeometry(), pos = new Float32Array(PM * PM * 3);
     for (let j = 0; j < PM; j++) for (let i = 0; i < PM; i++) { const k2 = j * PM + i; pos[k2 * 3] = pxs + (i / (PM - 1)) * psize; pos[k2 * 3 + 1] = ph[k2]; pos[k2 * 3 + 2] = pzs + (j / (PM - 1)) * psize; }
     geo2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo2.setAttribute('uv', patchUv.clone()); geo2.setIndex(patchIdx.clone()); /* (copies: a patch's buffers are freed with it) */ geo2.computeBoundingSphere();
-    const tex = new THREE.DataTexture(r.img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) tex[k2] = terrainTex[k2]; tex.needsUpdate = true;
+    const tex = new THREE.DataTexture(r.img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) tex[k2] = terrainTex[k2]; tex.needsUpdate = true; gpuOnly(tex);
     const mesh = new THREE.Mesh(geo2, looks.terrainMaterial(tex)); mesh.frustumCulled = false;
     try { if (renderer.compileAsync) await renderer.compileAsync(mesh, cam, scene); } catch (e) {} /* (its graphics-chip program made before it is shown, not in the middle of a picture) */
     world.add(mesh);
@@ -419,7 +431,7 @@ const menu = new THREE.Group();
 function makePanels() {
   for (const p of panels) { menu.remove(p); p.geometry.dispose(); p.material.map.dispose(); p.material.dispose(); } panels = [];
   const items = [];
-  if (geo && !(siteKey === 'here' && following)) items.push({ icon: 'locate', lines: ['Where I am', 'Within ' + Math.round(geo.acc) + ' m'], act: () => blink(() => { if (siteKey === 'here' && here && Math.hypot(hereXZ(geo.lat, geo.lon).x, hereXZ(geo.lat, geo.lon).z) < here.size * 0.35) standHere(); else loadSite('here').catch((e) => { self.postMessage({ error: e.message }); hint('Where you are', e.message); }); }) });
+  if (geo && !(siteKey === 'here' && following)) items.push({ icon: 'locate', lines: ['Where I am', 'Within ' + Math.round(geo.acc) + ' m'], act: () => blink(() => { if (siteKey === 'here' && here && Math.hypot(hereXZ(geo.lat, geo.lon).x, hereXZ(geo.lat, geo.lon).z) < here.size * 0.35) standHere(); else return loadSite('here').catch((e) => { self.postMessage({ error: e.message }); hint('Where you are', e.message); }); }, 'Where you are') });
   // (0.8.15) one pick: A (or a pinch) always does what the ring is on, so there is no pick mode to set here. Detail is
   // the controller's X; with hands, standing, it is this tile, round where you stand. Rocks are named wherever you go.
   if (ctl.with !== 'pad' && mode === 'stand') items.push({ icon: 'layers', lines: ['Build detail', 'Round where you stand'], act: () => { if (building) return; hint('Building detail', 'Fetching the elevation round where you stand...'); buildPatch(spot.x, spot.z); } });
@@ -429,7 +441,7 @@ function makePanels() {
   if (mode === 'model') items.push({ icon: 'back', lines: ['Back to the terrain'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
   if (mode === 'stand') items.push({ icon: 'back', lines: ['Back to the table'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
   if (wxQuiet) items.push({ icon: 'cloud', lines: ['Weather', wxQuiet.short || wxQuiet.title], act: () => { hint(wxQuiet.title, wxQuiet.line); } }); /* (0.8.9: calm weather waits here; a pick shows the full line) */
-  for (const [k, s] of Object.entries(SITES)) items.push({ icon: 'mountain', sel: k === siteKey, lines: [s.name.split(',')[0], k === siteKey ? 'Here now' : (s.name.split(',')[1] || '').trim()], act: () => { if (k !== siteKey) blink(() => loadSite(k).catch((e) => self.postMessage({ error: e.message }))); } });
+  for (const [k, s] of Object.entries(SITES)) items.push({ icon: 'mountain', sel: k === siteKey, lines: [s.name.split(',')[0], k === siteKey ? 'Here now' : (s.name.split(',')[1] || '').trim()], act: () => { if (k !== siteKey) blink(() => loadSite(k).catch((e) => self.postMessage({ error: e.message })), s.name.split(',')[0]); } });
   items.forEach((it, q) => { const p = textPanel(it.lines, 0.34, 0.16, { big: 46, small: 34, icon: it.icon, sel: it.sel }); p.userData.act = it.act; p.userData.title = it.lines[0]; p.userData.row = Math.floor(q / 3); p.userData.col = q % 3; p.userData.inRow = Math.min(3, items.length - p.userData.row * 3); panels.push(p); menu.add(p); });
   placeMenu();
 }
@@ -606,11 +618,25 @@ function guideStep(now) {
   if (gGlide) { gYaw += dy * 0.08; guidePlace(gYaw); } }
 
 // ---------- moving: a short blink to black, the move, and back (a glide at this scale would make you sick) ----------
-let afterMove = 0, moveMs = 0, fade = null, fadeT = 0, fadeAct = null, moves = 0, picks = 0, missed = 0; const missWhy = { sky: 0, edge: 0, face: 0 }; /* (0.8.11: why a pick found nothing, for the report) */
-function blink(act) { if (fadeAct) return; fadeAct = act; fadeT = performance.now(); }
-function fadeStep(now) { if (!fadeAct && fade.material.opacity === 0) return; const e = now - fadeT, half = 140;
-  if (fadeAct && e >= half) { const a = fadeAct; fadeAct = null; fadeT = now; note('moving'); const tm = performance.now(); try { a(); } catch (er) { self.postMessage({ error: er.message }); } moveMs = performance.now() - tm; if (moveMs > 30) note('moving (the move itself took ' + Math.round(moveMs) + ' ms)'); fade.material.opacity = 1; return; }
-  fade.material.opacity = fadeAct ? Math.min(1, e / half) : Math.max(0, 1 - e / half); fade.visible = fade.material.opacity > 0; }
+// (0.8.16) Eased both ways (smoothstep): out in 0.16 s, back in 0.28 s. A move that has to wait for something (a new
+// place's terrain, Where I am) holds the dark until it is ready, so the old place never shows again and the new one never
+// pops in half made; after 0.3 s in the dark a card says what is coming. If it takes over 12 s, the view comes back anyway.
+let afterMove = 0, moveMs = 0, fade = null, fadeT = 0, fadeAct = null, moves = 0, picks = 0, missed = 0, fadeWhat = '', holdT = 0, holds = 0, holdMs = 0, loadMesh = null; const missWhy = { sky: 0, edge: 0, face: 0 }; /* (0.8.11: why a pick found nothing, for the report) */
+const FADE_OUT = 160, FADE_IN = 280, HOLD = () => {}, ease = (t) => t * t * (3 - 2 * t);
+function blink(act, what) { if (fadeAct) return; fadeAct = act; fadeWhat = what || ''; fadeT = performance.now(); }
+function loadCard(on) {
+  if (!on) { if (loadMesh) loadMesh.visible = false; return; }
+  if (!loadMesh || loadMesh.userData.what !== fadeWhat) { if (loadMesh) { scene.remove(loadMesh); loadMesh.material.map.dispose(); loadMesh.material.dispose(); loadMesh.geometry.dispose(); }
+    loadMesh = textPanel([fadeWhat || 'Getting ready', 'Getting the terrain ready'], 0.56, 0.14, { icon: 'mountain', big: 44, small: 30 }); loadMesh.userData.what = fadeWhat; loadMesh.renderOrder = 52; scene.add(loadMesh); }
+  fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-30, Math.min(30, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D)) * D, o = cam.position; /* (where you look, in the dark) */
+  loadMesh.position.set(o.x - Math.sin(hy) * Math.cos(hp) * 1.4, o.y + Math.sin(hp) * 1.4, o.z - Math.cos(hy) * Math.cos(hp) * 1.4); loadMesh.rotation.set(hp, hy, 0, 'YXZ'); loadMesh.visible = true;
+  loadMesh.material.opacity = 0.55 + 0.45 * ease(0.5 + 0.5 * Math.sin(performance.now() / 260)); } /* (it breathes while it waits) */
+function fadeStep(now) { if (!fadeAct && fade.material.opacity === 0) return; const t = performance.now(), e = t - fadeT;
+  if (fadeAct === HOLD) { fade.material.opacity = 1; fade.visible = true; loadCard(t - holdT > 300); if (t - holdT > 12000) { fadeAct = null; fadeT = t; loadCard(false); } return; }
+  if (fadeAct && e >= FADE_OUT) { const a = fadeAct; fadeAct = null; fadeT = t; note('moving'); const tm = performance.now(); let r = null; try { r = a(); } catch (er) { self.postMessage({ error: er.message }); } moveMs = performance.now() - tm; if (moveMs > 30) note('moving (the move itself took ' + Math.round(moveMs) + ' ms)'); fade.material.opacity = 1;
+    if (r && typeof r.then === 'function') { fadeAct = HOLD; holdT = t; holds++; const done = () => { if (fadeAct !== HOLD) return; holdMs = performance.now() - holdT; fadeAct = null; fadeT = performance.now(); loadCard(false); }; r.then(done, done); } /* (held in the dark until it is ready) */
+    return; }
+  fade.material.opacity = fadeAct ? ease(Math.min(1, e / FADE_OUT)) : ease(Math.max(0, 1 - e / FADE_IN)); fade.visible = fade.material.opacity > 0; }
 
 // (0.7.5) the rock under a spot: Macrostrat's map, asked for the latitude and longitude of the spot (10 s, then it gives up)
 async function rockAt(x, z, quiet) {
@@ -773,8 +799,8 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
   if (c === 'rock') { if (aimed && layerOn.geology) { hint('Naming the rock', 'Asking the rock map about that spot...'); rockAt(aimed.x, aimed.z, false); } else if (!layerOn.geology) hint('Geology is off', 'Turn it on under Map layers in Settings.'); return; }
   // (Brian, 7 Dec) one press starts a LiDAR scan and the next finishes it (the controller's right bumper)
   if (c === 'scan') { if (mode === 'scan') scanEnd(); else if (arkit && arkit.lidar) blink(scanStart); else hint('No LiDAR scan here', 'Scanning needs the iPhone app, with Use ARKit on, on a phone with LiDAR.'); return; }
-  if (c === 'here') { if (geo) blink(() => loadSite('here').catch((e) => hint('Where you are', e.message))); return; }
-  if (c === 'site' && SITES[arg] && arg !== siteKey) blink(() => loadSite(arg).catch((e) => self.postMessage({ error: e.message })));
+  if (c === 'here') { if (geo) blink(() => loadSite('here').catch((e) => hint('Where you are', e.message)), 'Where you are'); return; }
+  if (c === 'site' && SITES[arg] && arg !== siteKey) blink(() => loadSite(arg).catch((e) => self.postMessage({ error: e.message })), SITES[arg].name.split(',')[0]);
 }
 let voiceCmds = 0;
 
@@ -976,7 +1002,7 @@ function draw(now) {
   looks.follow(cam); renderer.info.reset(); if (lens.on) lensRender(); else plainRender(); chipCount();
   drawMs.push(performance.now() - t0); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now; eyesPace(pictures, late, now);
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed }, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, pulses, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed }, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, pulses, moving: { holds, holdMs: Math.round(holdMs), held: fadeAct === HOLD }, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -991,9 +1017,9 @@ self.onmessage = async (e) => { const m = e.data;
       renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); build();
       await loadSite(m.site); await warm(); ready = true; if (pendingModel) { const pm = pendingModel; pendingModel = null; onScan(pm); } if (pendingSite && pendingSite !== siteKey) { const k = pendingSite; pendingSite = null; await loadSite(k); } if (layerSig() !== drapedSig) restyle(); if (wantGo) { going = true; last = 0; raf(draw); } }
     if (m.site && !m.canvas) { if (!ready) pendingSite = m.site; else if (m.site !== siteKey) await loadSite(m.site); }
-    if (m.go) { if (m.size) { W = m.size.w; H = m.size.h; if (renderer) { renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; } }
+    if (m.go) { if (m.size) { W = m.size.w; H = m.size.h; if (renderer && cam) { /* (0.8.19: cam too: a Start that comes while WebGPU is still starting, before the scene is built, threw here and the view never began) */ renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; } }
       if (ready) { if (!going) { going = true; last = 0; raf(draw); } } else wantGo = true; gaps = []; runT0 = performance.now(); }
-    if (m.size && !m.go && renderer) { W = m.size.w; H = m.size.h; renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; }
+    if (m.size && !m.go && renderer && cam) { W = m.size.w; H = m.size.h; renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; }
     if (m.hidden) note('the page was out of sight (another app, a notice or the lock screen)');
     if (m.away) note(m.away);
     if (m.tick) { ticks.push([m.tick, m.tickGap || 0]); while (ticks.length && m.tick - ticks[0][0] > 20000) ticks.shift(); }

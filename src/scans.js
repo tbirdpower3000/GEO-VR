@@ -67,9 +67,14 @@ export function toGlb(m, extras) {
 export function fromGlb(u8) {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('Not a glTF binary file.');
   const jl = dv.getUint32(12, true), json = JSON.parse(new TextDecoder().decode(u8.subarray(20, 20 + jl))), bin = u8.subarray(28 + jl), pr = json.meshes[0].primitives[0];
-  const view = (a, T) => { const ac = json.accessors[a], bv = json.bufferViews[ac.bufferView], size = { SCALAR: 1, VEC3: 3, VEC4: 4 }[ac.type];
+  const view = (a, T) => { const ac = json.accessors[a], bv = json.bufferViews[ac.bufferView], size = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[ac.type];
     return new T(bin.slice(bv.byteOffset + (ac.byteOffset || 0), bv.byteOffset + (ac.byteOffset || 0) + ac.count * size * T.BYTES_PER_ELEMENT).buffer); };
-  return { pos: view(pr.attributes.POSITION, Float32Array), col: view(pr.attributes.COLOR_0, Uint8Array), idx: view(pr.indices, Uint32Array), dif: pr.attributes._MAPDIFF != null ? view(pr.attributes._MAPDIFF, Float32Array) : null, extras: json.asset.extras || {} };
+  const pos = view(pr.attributes.POSITION, Float32Array), n = pos.length / 3;
+  let col = pr.attributes.COLOR_0 != null ? view(pr.attributes.COLOR_0, Uint8Array) : null;
+  if (!col) { col = new Uint8Array(n * 4); for (let i = 0; i < n; i++) col.set([150, 148, 145, 255], i * 4); } /* (a photo scan has a picture instead of colours: grey where only colours are drawn) */
+  const im = json.images && json.images[0], bv = im && json.bufferViews[im.bufferView];
+  return { pos, col, idx: view(pr.indices, Uint32Array), dif: pr.attributes._MAPDIFF != null ? view(pr.attributes._MAPDIFF, Float32Array) : null, extras: json.asset.extras || {},
+    uv: pr.attributes.TEXCOORD_0 != null ? view(pr.attributes.TEXCOORD_0, Float32Array) : null, image: bv ? { bytes: bin.slice(bv.byteOffset || 0, (bv.byteOffset || 0) + bv.byteLength), type: im.mimeType || 'image/jpeg' } : null };
 }
 
 // ---------- on the phone ----------
@@ -97,6 +102,8 @@ export async function listScans() {
     out.push({ ...info, name: base, bytes: f.bytes, time: info.time || new Date(f.time).toISOString() }); }
   return out;
 }
+// (a photo scan, Apple's Object Capture) the app writes the .glb and .usdz itself; the page adds the .json beside them
+export async function saveInfo(info) { await call('save', { name: info.name + '.json', data: b64(new TextEncoder().encode(JSON.stringify(info, null, 1))) }); return info; }
 export async function readScan(name) { return unb64((await call('read', { name: name + '.glb' })).data); } /* (the file's bytes: src/scan-worker.js reads them) */
 export async function setNote(info, note) { const i = { ...info, note }; delete i.bytes; await call('save', { name: info.name + '.json', data: b64(new TextEncoder().encode(JSON.stringify(i, null, 1))) }); }
 // (LiDAR step 2) a strike and dip measured on the scan, added to its .json under "measures"
