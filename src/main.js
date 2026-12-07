@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.8.11';
+const VERSION = '0.8.13';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -227,7 +227,7 @@ function drawStart() {
     if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
     if (m.peakArea) { const a = m.peakArea; peaksFor(a).then((r) => { peakInfo = r; if (worker) worker.postMessage({ peaks: { key: a.key, list: r.list } }); }); } /* (0.9.1: peak names, src/peaks.js) */
     if (m.handSeen) handSeenAt = performance.now();
-    if (m.feel) rumble(m.feel); /* (0.8.4: a pick made with the controller, felt in it) */
+    if (m.feel) rumble(m.feel, m.by); /* (0.8.4: a pick made with the controller, felt in it; 0.8.12: in the app, any pick) */
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
@@ -350,10 +350,21 @@ let padOn = false, padRaf = 0, padSeen = '', padWas = [], padWalk = [0, 0], padP
 // (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
 const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 5: 'RB', 8: 'View', 9: 'Menu', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 function padHit(i) { padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padBtn[n] = (padBtn[n] || 0) + 1; }
-function rumble(kind) { const g = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean)[0] : null, v = g && g.vibrationActuator;
-  padCan = !!(v && v.playEffect); if (!padCan) return;
-  const f = { panel: [0.0, 0.5, 45], move: [0.55, 0.35, 90], miss: [0.0, 0.18, 30], back: [0.0, 0.35, 35] }[kind]; if (!f) return;
-  try { const r = v.playEffect('dual-rumble', { startDelay: 0, duration: f[2], strongMagnitude: f[0], weakMagnitude: f[1] }); padRumbles++; if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+// (0.8.12) Safari on the iPhone has no rumble for a controller (navigator.getGamepads gives no vibrationActuator there;
+// the owner's 0.8.7 report: "this browser cannot rumble the controller"). The iPhone app's native part (number 3 on)
+// can, through Apple's GameController haptics: a pick made with the controller is felt in the controller, and when the
+// controller cannot rumble, or the pick came from the viewer's button, it is felt as a tap of the phone. Where neither
+// can be had, the ring's pulse in the view (drawn by the view itself) is the only sign, and it is there for every pick.
+const RUMBLE = { panel: [0.0, 0.5, 45], move: [0.55, 0.35, 90], miss: [0.0, 0.18, 30], back: [0.0, 0.35, 35] };
+let feltBy = { controller: 0, phone: 0 }, nativeFeel = appNative >= 3;
+function rumble(kind, by = 'pad') { const f = RUMBLE[kind]; if (!f) return;
+  const g = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean)[0] : null, v = g && g.vibrationActuator;
+  if (by === 'pad' && v && v.playEffect) { padCan = true;
+    try { const r = v.playEffect('dual-rumble', { startDelay: 0, duration: f[2], strongMagnitude: f[0], weakMagnitude: f[1] }); padRumbles++; feltBy.controller++; if (r && r.catch) r.catch(() => {}); } catch (e) {} return; }
+  if (nativeFeel && window.Capacitor) { /* (the app: the controller if it was the controller's pick and it can, else the phone) */
+    window.Capacitor.nativePromise('PadHaptics', 'play', { kind, pad: by === 'pad' }).then((r) => { const w = r && r.by; if (w === 'controller') { padCan = true; padRumbles++; feltBy.controller++; } else if (w === 'phone') { if (by === 'pad' && padCan == null) padCan = false; feltBy.phone++; } })
+      .catch(() => { nativeFeel = false; }); return; }
+  if (by === 'pad') padCan = false; }
 const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v) * PAD_DEAD) / (1 - PAD_DEAD));
 function padStart() { padOn = true; padWas = []; cancelAnimationFrame(padRaf); padRaf = requestAnimationFrame(padRead); }
 function padStop() { padOn = false; cancelAnimationFrame(padRaf); }
@@ -442,7 +453,7 @@ async function wxRefresh() {
   finally { wxBusy = false; } }
 
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing
-import { inApp, appLabel, baroStart, baroStop, baroLine, devStart, devStop, devLines } from './barometer.js';
+import { inApp, appLabel, appNative, baroStart, baroStop, baroLine, devStart, devStop, devLines } from './barometer.js';
 // (0.7.5) opened from the Home Screen (the manifest asks for the whole screen) or in Safari, whose bars take some of it
 // (Brian's 0.6.5 report: 852x329, so each eye was 985 pixels tall, not 1186). In Safari on an iPhone, a tip says how.
 const HOME = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
@@ -514,7 +525,7 @@ function reportText() {
   const off = layers.filter((l) => /^[^:]+: off$/.test(l)).map((l) => l.split(':')[0].toLowerCase());
   const pad = padSeen ? padSeen.replace(/\(.*?\)/g, '').replace(/\s*Extended Gamepad.*$/i, '').trim().slice(0, 40) : '';
   const controls = [
-    'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' : 'this browser cannot rumble the controller')),
+    'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' : 'this browser cannot rumble the controller') + (feltBy.phone ? ', ' + feltBy.phone + ' picks felt in the phone' : '') + (stats.pulses ? ', ' + stats.pulses + ' picks shown by the ring' : '')),
     'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') + (CTL.wake ? ' (wake word "' + CTL.wake + '", heard ' + wakes + ' times)' : ' (no wake word)') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + pad + ', ' + padPresses + ' presses' + (padPresses ? ': ' + Object.entries(padBtn).map(([k, n]) => k + ' ' + n).join(', ') : '') + ')' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => ({ tap: 'touch (the viewer\'s button)', key: 'Space key', pad: 'controller A' }[k] || k) + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
     hands ? 'Hand moves: ' + (CTL.hand ? 'on; ' + (stats.handMoves ? stats.handMoves.taps + ' pinches picked, ' + stats.handMoves.drags + ' drags (turned ' + stats.handMoves.turned + ' degrees, zoomed ' + stats.handMoves.zoomed.toFixed(1) + 'x), ' + stats.handMoves.palms + ' open-hand backs, ' + stats.handMoves.saves + ' pinches kept through a lost hand' : 'none yet') : 'off (a pinch picks as the fingers close)') : null,
     arMode || (!hands && !handStats.looks) ? null : 'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + (handStats.looks / secs).toFixed(1) + ' looks a second' + (HAND_FULL ? ' (every picture asked for)' : '') + ', ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),
@@ -558,6 +569,6 @@ if (navigator.share && $('share')) { $('share').hidden = false; $('share').oncli
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('txt').value); $('copy').textContent = 'Copied'; } catch (e) { $('txt').select(); document.execCommand('copy'); $('copy').textContent = 'Copied'; } setTimeout(() => { $('copy').textContent = 'Copy report'; }, 1500); };
 if (AUTO) { const iv = setInterval(() => { if (Object.keys(SITES).length) { clearInterval(iv); start(); } }, 50); }
 // for the checks: the page's state
-window.geoVR = { version: VERSION, hand: (m) => handW && handW.postMessage(m), handSent: () => handSent, setLook, ar, stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, wakeIn, CTL, noPos, LAYERS, quakes: () => quakeLast, fix: () => lastGeo, offline: () => swNow().then(() => swCount),
+window.geoVR = { version: VERSION, hand: (m) => handW && handW.postMessage(m), handSent: () => handSent, handSeenAgo: () => performance.now() - handSeenAt, setLook, ar, stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, wakeIn, CTL, noPos, LAYERS, quakes: () => quakeLast, fix: () => lastGeo, offline: () => swNow().then(() => swCount),
   findMe: () => new Promise((ok) => { if (lastGeo) return ok(lastGeo); if (!navigator.geolocation) return ok(null); navigator.geolocation.getCurrentPosition((p) => { gotGeo(p); ok(lastGeo); }, () => ok(null), { enableHighAccuracy: true, timeout: 20000 }); }) };
 
