@@ -21,3 +21,10 @@ Decided along the way:
   thread starts with the page and draws everything once before Start, so its graphics-chip programs are made then; the
   report now says what the view had just started when its worst gap came. Your hand is drawn as joints and bones (the
   owner asked for it), 45 cm ahead where the camera sees it. In dim light the hand finder finds the hand less often.
+- Step 2 (0.3.0): "Where I am (uses the GPS)" fetches the nine elevation tiles round you (Terrain Tiles on AWS, zoom 12,
+  about 20 to 30 km across) and stands you at your spot; walking moves you in it. The iPhone's compass heading plus the
+  motion sensor's turn says where north is, and the terrain is turned to match (slowly, 3 degrees a second, once close).
+  Height (the owner asked, 7 Dec 2026): you stand on the ground unless the GPS puts you well above it, by more than its
+  own error. The phone's barometer would be better, but Safari does not let a web page read it (checked 7 Dec 2026: no
+  Generic Sensor API on iOS); an app wrapped round this page (Capacitor's barometer plugin, for one) could, later.
+  Not done in step 2: the camera picture of the room behind the table.
