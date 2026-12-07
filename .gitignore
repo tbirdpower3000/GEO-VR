@@ -1,1 +1,6 @@
-rust/*/target/
+# Recordings and scans hold exact positions: never commit them (CLAUDE.md: no location in the repository).
+*.jsonl
+*.glb
+!tests/fixtures/*.glb
+scan-*.json
+node_modules/

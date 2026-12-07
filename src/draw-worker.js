@@ -413,6 +413,7 @@ function makePanels() {
     if (pinchBuilds) { pinchBuilds = false; pinchRock = !!layerOn.geology; } else if (pinchRock) pinchRock = false; else pinchBuilds = true; makePanels(); } });
   items.push({ icon: 'sun', lines: ['Look', looks.label(looks.now)], act: () => { const n = looks.names[(looks.names.indexOf(looks.now) + 1) % looks.names.length]; looks.apply(n); looks.setMode(looks.mode, cam.far, scene.background); self.postMessage({ saveLook: n }); makePanels(); } }); /* (0.7.1: the looks, src/looks.js; each pick, the next) */
   if (arkit && arkit.lidar && mode !== 'scan') items.push({ icon: 'scan', lines: ['Scan with LiDAR', 'What is round you'], act: () => blink(scanStart) });
+  if (mode === 'model' && scanMapped()) items.push({ icon: 'layers', lines: ['Colours', scanCol === 'map' ? 'Against the map' : 'From the camera'], act: () => { scanColours(scanCol === 'map' ? 'cam' : 'map'); makePanels(); mapColourHint(); } });
   if (mode === 'model') items.push({ icon: 'back', lines: ['Back to the terrain'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
   if (mode === 'stand') items.push({ icon: 'back', lines: ['Back to the table'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
   for (const [k, s] of Object.entries(SITES)) items.push({ icon: 'mountain', sel: k === siteKey, lines: [s.name.split(',')[0], k === siteKey ? 'Here now' : (s.name.split(',')[1] || '').trim()], act: () => { if (k !== siteKey) blink(() => loadSite(k).catch((e) => self.postMessage({ error: e.message }))); } });
@@ -485,14 +486,14 @@ function pick(by) {
 // it is, dark where nothing is yet, coloured from the camera where the camera saw it, and growing as you look round.
 // A pinch ends it, and the scan is put on the table as a model to lean in to. The page reads the pieces from ARKit.
 const scanG = new THREE.Group(), scanMeshes = new Map(); let scanMat = null, scanEnding = false, scanErr = '', scanPts = 0, scanTris = 0;
-function scanClear() { for (const m of scanMeshes.values()) { scanG.remove(m); m.geometry.dispose(); } scanMeshes.clear(); scanPts = scanTris = 0; }
+function scanClear() { for (const m of scanMeshes.values()) { scanG.remove(m); m.geometry.dispose(); } scanMeshes.clear(); scanPts = scanTris = 0; bumpClear(); }
 function scanPiece(p) {
   const old = scanMeshes.get(p.id); if (old) { scanG.remove(old); scanPts -= old.userData.n; scanTris -= old.userData.t; old.geometry.dispose(); }
   const n = p.pos.length / 3; if (!n || !p.idx.length) { scanMeshes.delete(p.id); return; }
   // (turned to the view's frame and coloured already, in src/scan-worker.js)
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3)); g.setIndex(new THREE.BufferAttribute(p.idx, 1));
-  g.setAttribute('color', new THREE.BufferAttribute(p.col, 3)); g.computeBoundingSphere();
-  const mesh = new THREE.Mesh(g, scanMat); mesh.frustumCulled = false; mesh.userData = { n, t: p.idx.length / 3 }; scanPts += n; scanTris += mesh.userData.t; scanG.add(mesh); scanMeshes.set(p.id, mesh);
+  g.setAttribute('color', new THREE.BufferAttribute(scanCol === 'map' && p.col2 ? p.col2 : p.col, 3)); g.computeBoundingSphere();
+  const mesh = new THREE.Mesh(g, scanMat); mesh.frustumCulled = false; mesh.userData = { n, t: p.idx.length / 3, cols: { cam: p.col, map: p.col2 || null } }; scanPts += n; scanTris += mesh.userData.t; scanG.add(mesh); scanMeshes.set(p.id, mesh);
 }
 // pieces from the scan's own thread: a scan in progress, or (model) a saved scan to show on the table
 let pendingModel = null, scanNorth = 0;
@@ -500,13 +501,14 @@ function onScan(m) {
   if (m.groundPts) { groundSnap(m.groundPts); return; }
   if (m.groundDone) { groundDone(m.groundDone); return; }
   if (m.north !== undefined) scanNorth = m.north;
-  if (m.model) { if (!ready) { pendingModel = m; return; } scanClear(); for (const p of m.scanPieces) scanPiece(p); scanToTable(); hint(m.model, 'A saved scan. Lean in to look; at your feet, back to the terrain.'); return; }
+  if (m.features) { bumpMarks(m.features); if (!m.model) return; }
+  if (m.model) { if (!ready) { pendingModel = m; return; } scanCol = 'cam'; scanClear(); for (const p of m.scanPieces) scanPiece(p); if (m.features) bumpMarks(m.features); scanToTable(); hint(m.model, 'A saved scan. Lean in to look; at your feet, back to the terrain' + (scanMapped() ? ', or its colours against the map.' : '.')); return; }
   if (mode !== 'scan') return;
   for (const id of m.removed || []) { const o = scanMeshes.get(id); if (o) { scanG.remove(o); scanPts -= o.userData.n; scanTris -= o.userData.t; o.geometry.dispose(); scanMeshes.delete(id); } }
   for (const p of m.scanPieces) scanPiece(p); if (m.done) scanToTable();
 }
 function scanStart() {
-  if (!arkit || !arkit.lidar || mode === 'scan') return; fadeAct = null; /* (a move still waiting in a blink must not take you out of the scan) */ scanClear(); scanErr = ''; scanEnding = false; scanG.scale.setScalar(1); scanG.position.set(0, 0, 0);
+  if (!arkit || !arkit.lidar || mode === 'scan') return; mapRefSend(); scanCol = 'cam'; fadeAct = null; /* (a move still waiting in a blink must not take you out of the scan) */ scanClear(); scanErr = ''; scanEnding = false; scanG.scale.setScalar(1); scanG.position.set(0, 0, 0);
   setMode('scan'); menuOn = false; self.postMessage({ scan: 'start' }); note('starting a scan');
   hint('Scanning with the LiDAR', 'Look over it from a few sides, from about a metre. Pinch to finish.');
 }
@@ -518,8 +520,34 @@ function scanToTable() {
   box3.getCenter(bc); box3.getSize(bs); const k = 0.9 / Math.max(bs.x, bs.z, bs.y * 0.8, 0.05);
   scanG.scale.setScalar(k); scanG.position.set(-k * bc.x, -0.64 - k * box3.min.y, -1.15 - k * bc.z);
   setMode('model'); makePanels(); note('the scan on the table');
-  hint('Your scan, on the table', Math.round(bs.x * 10) / 10 + ' x ' + Math.round(bs.z * 10) / 10 + ' m, ' + Math.round(bs.y * 10) / 10 + ' m high; ' + scanPts + ' points. Pinch on a face for its strike and dip.');
+  hint('Your scan, on the table', Math.round(bs.x * 10) / 10 + ' x ' + Math.round(bs.z * 10) / 10 + ' m, ' + Math.round(bs.y * 10) / 10 + ' m high; ' + scanPts + ' points. Pinch on a face for its strike and dip.' + (scanMapped() ? ' At your feet: its colours against the map.' : ''));
 }
+
+// ---------- (LiDAR step 5) the scan against the map (src/vsmap.js, in the scan's thread) ----------
+// A scan begun standing on the terrain is measured against the map round you: the scan's thread is sent the map's
+// heights (61 by 61, half a metre apart) and where you stood. On the table the scan can then be coloured by how far
+// it stands above or below the map (warm above, cool below, grey on it), and the bumps that rise clearly above it
+// are marked: an amber ball for a rock (a guess), a green one for a plant (a guess, from the camera's green).
+let scanCol = 'cam', bumpG = null, bumpN = { rock: 0, plant: 0 }, scanFromMap = false;
+function mapRefSend() {
+  scanFromMap = mode === 'stand' && !!heights; if (!snapPort) return;
+  if (!scanFromMap) { snapPort.postMessage({ mapRef: null }); return; }
+  const G = 61, cell = 0.5, gx0 = spot.x - 15, gz0 = spot.z - 15, grid = new Float32Array(G * G);
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) grid[j * G + i] = hAt(gx0 + i * cell, gz0 + j * cell);
+  snapPort.postMessage({ mapRef: { grid, G, cell, gx0, gz0, north: northYaw, ox: arPos.x, oy: arPos.y, oz: arPos.z, sx: spot.x, sz: spot.z, eyeY: hAt(spot.x, spot.z) + lift + lidarDy + EYE_H + cam.position.y } }, [grid.buffer]);
+}
+const scanMapped = () => [...scanMeshes.values()].some((m) => m.userData.cols && m.userData.cols.map);
+function scanColours(which) { scanCol = which; for (const m of scanMeshes.values()) { const c = m.userData.cols; if (!c) continue; const a = which === 'map' && c.map ? c.map : c.cam; m.geometry.setAttribute('color', new THREE.BufferAttribute(a, 3)); } if (bumpG) bumpG.visible = which === 'map'; }
+function bumpClear() { if (bumpG) { scanG.remove(bumpG); for (const c of bumpG.children) c.geometry.dispose(); bumpG = null; } bumpN = { rock: 0, plant: 0 }; }
+const bumpMat = {};
+function bumpMarks(list) {
+  bumpClear(); bumpG = new THREE.Group(); bumpG.visible = scanCol === 'map';
+  for (const f of list || []) { const plant = /plant/.test(f.kind); bumpN[plant ? 'plant' : 'rock']++;
+    const mat = bumpMat[plant ? 'p' : 'r'] || (bumpMat[plant ? 'p' : 'r'] = new THREE.MeshBasicMaterial({ color: plant ? 0x4fd08a : 0xf5a524, fog: false }));
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), mat); b.position.set(f.at[0], f.at[1] + 0.08, f.at[2]); bumpG.add(b); }
+  scanG.add(bumpG);
+}
+function mapColourHint() { hint(scanCol === 'map' ? 'Against the map' : 'The camera\'s colours', scanCol === 'map' ? 'Warm: above the map. Cool: below. Grey: on it. ' + bumpN.rock + ' rock? (amber) and ' + bumpN.plant + ' plant? (green) marked: guesses from shape and colour.' : 'As the camera saw it.'); }
 
 // ---------- (LiDAR step 2) strike and dip: pinch on a face of the model (src/dip.js does the sums) ----------
 // The ring's ray is met with the scan; the scan's points within 15 cm of that spot (true size, whatever the model's
@@ -747,7 +775,7 @@ function draw(now) {
   looks.follow(cam); if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: pinchRock }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: pinchRock }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -781,6 +809,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.scanErr) { scanErr = m.scanErr; if (mode === 'scan') { setMode('table'); makePanels(); hint('The scan stopped', scanErr); } }
     if (m.scanStart) scanStart(); /* (for the checks) */
     if (m.groundAny) groundAny = true;
+    if (m.scanColours) { scanColours(m.scanColours); if (mode === 'model') makePanels(); } /* (for the checks) */
     if (m.dipTest && mode === 'model') { scanG.updateMatrixWorld(true); box3.setFromObject(scanG); box3.getCenter(bc); cam.getWorldPosition(rayO); rayD.copy(bc).sub(rayO).normalize(); measureDip(); } /* (for the checks: the ring on the model's middle) */
     if (m.cam) { if (m.cam.w && m.cam.h) picAspect = Math.min(m.cam.w, m.cam.h) / Math.max(m.cam.w, m.cam.h); if (m.cam.across) camAcross = m.cam.across; }
     if (m.size && m.size.rot != null) rot = m.size.rot;

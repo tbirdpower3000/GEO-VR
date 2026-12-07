@@ -5,10 +5,13 @@ on:
   pull_request:
   push:
     branches: [main]
+permissions:
+  contents: read # (read only: the checks change nothing)
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # GitHub's machine draws about 10 pictures a second: the wearer checks took 29 minutes there on 7 Dec 2026
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,7 +19,7 @@ jobs:
           node-version: 22
       - name: Install Playwright and its Chromium
         run: |
-          npm install --no-save playwright@1
+          npm install --no-save playwright@1.65.2 # (an exact version, so a new release cannot slip in unseen)
           npx playwright install --with-deps chromium
       - name: Quick check
         run: node tests/quick.test.cjs
