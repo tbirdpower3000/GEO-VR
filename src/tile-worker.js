@@ -72,11 +72,12 @@ async function drape(layers, relief, N, shade) {
   g.imageSmoothingQuality = 'high'; g.drawImage(rc, 0, 0, S, S);
   let sc = null; if (shade) { sc = new OffscreenCanvas(N, N); const gi = new Uint8ClampedArray(N * N * 4); for (let q = 0; q < N * N; q++) { gi[q * 4] = gi[q * 4 + 1] = gi[q * 4 + 2] = shade[q]; gi[q * 4 + 3] = 255; } sc.getContext('2d').putImageData(new ImageData(gi, N, N), 0, 0); }
   const stats = { asked: 0, got: 0, failed: 0, ms: 0, err: '', by: {} };
-  for (const L of layers) { const k = S / L.S, by = stats.by[L.id] = { asked: 0, got: 0, failed: 0 };
+  for (const L of layers) { const k = S / L.S, by = stats.by[L.id] = { asked: 0, got: 0, failed: 0, ms: 0 }, lt = performance.now(); /* (0.8.8: each layer's time, for the report) */
     const got = await Promise.all(L.tiles.map(async ([url, dx, dy, dw, dh]) => { stats.asked++; by.asked++; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);
       try { const r = await getTile(url, ac.signal); if (!r.ok) throw new Error('a map tile could not load (' + r.status + ')'); const bl = await r.blob(); clearTimeout(tm); return [await createImageBitmap(bl), dx, dy, dw, dh]; }
       catch (e) { clearTimeout(tm); stats.failed++; by.failed++; if (!stats.err) stats.err = e && e.name === 'AbortError' ? 'a map tile did not come in 10 s' : (e && e.message) || 'a map tile failed'; return null; } }));
     g.globalAlpha = L.alpha; g.globalCompositeOperation = L.mode === 'multiply' ? 'multiply' : 'source-over'; const kn = N / S;
+    by.ms = Math.round(performance.now() - lt);
     for (const t of got) if (t) { const dx = t[1] * k, dy = t[2] * k, dw = t[3] * k + 0.5, dh = t[4] * k + 0.5; g.drawImage(t[0], dx, dy, dw, dh); t[0].close(); stats.got++; by.got++;
       if (L.mode === 'photo' && sc && L.shade) { g.globalAlpha = L.shade; g.globalCompositeOperation = 'multiply'; g.drawImage(sc, dx * kn, dy * kn, dw * kn, dh * kn, dx, dy, dw, dh); g.globalAlpha = L.alpha; g.globalCompositeOperation = 'source-over'; } } } /* (+0.5: no hairline between tiles) */
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; stats.ms = performance.now() - t0;

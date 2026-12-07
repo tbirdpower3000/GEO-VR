@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.8.7';
+const VERSION = '0.8.8';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -217,7 +217,8 @@ function drawStart() {
   worker = new Worker(new URL('./draw-worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
-    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
+    if (m.first && stats.firstMs == null && startAt) stats.firstMs = Math.max(0, m.first - startAt);
+    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.scan) scanCmd(m.scan);
     if (m.dip) onDip(m.dip);
@@ -240,7 +241,9 @@ async function quakesAsk() { if (!LAYERS.quakes || !quakeArea || quakeBusy) retu
   try { const q = await quakesFor(a.key, a); if (quakeArea && quakeArea.key === a.key) { quakeLast = q; if (worker) worker.postMessage({ quakes: { key: a.key, list: q.list, at: q.at, cached: !!q.cached } }); } }
   finally { quakeBusy = false; } }
 
+let startAt = 0; /* (0.8.8: when Start was pressed, on the clock the draw thread shares) */
 async function start() {
+  startAt = performance.timeOrigin + performance.now();
   $('msg').textContent = '';
   if (!('transferControlToOffscreen' in HTMLCanvasElement.prototype)) { $('msg').textContent = 'This browser cannot draw in a background thread (no OffscreenCanvas). Use Safari on iOS 17 or later, or a current Chrome.'; return; }
   if (!Object.keys(SITES).length) { $('msg').textContent = 'The list of places has not loaded yet.'; return; }
@@ -470,45 +473,82 @@ const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 
 // (after the review) nothing that looks like a latitude and longitude may leave the page in the report or the bar
 const noPos = (t) => String(t).replace(/-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}/g, '(position left out)');
 function report() { return noPos(reportText()); }
-// (0.8.7) the graphics chip's share: draws and triangles a picture, its time where measured (?gputime=1), the eyes' size
-function chipLine() { const c = stats.chip || [], m = (k) => med(c.map((x) => x[k]).filter((v) => v != null)), L = stats.lens, timed = c.some((x) => x.gpuMs != null);
-  return 'Graphics chip: ' + (c.length ? m('draws') + ' draws and ' + Math.round(m('tris') / 1000) + ' thousand triangles a picture' : 'no figures') + (timed ? '; ' + m('gpuMs').toFixed(2) + ' ms of chip time a picture (middle value)' : Q.get('gputime') === '1' ? '; chip time not offered by this browser' : '') + (L && L.ew ? '; each eye ' + L.ew + 'x' + L.eh + (stats.eyes && (stats.eyes.steps || stats.eyes.scale < 1) ? ', eased to ' + Math.round(stats.eyes.low * 100) + '% across ' + (stats.eyes.eased ? 'for ' + stats.eyes.eased + ' s ' : 'just now ') + 'when pictures came late' + (stats.eyes.scale < 1 ? ' (still eased at the end)' : '') : '') : ''); }
+// (0.8.7) the graphics chip's share: draws and triangles a picture, its time where measured (?gputime=1); each eye's size only when it was eased (the Lens line has it otherwise)
+function chipLine() { const c = stats.chip || [], m = (k) => med(c.map((x) => x[k]).filter((v) => v != null)), L = stats.lens, timed = c.some((x) => x.gpuMs != null), eased = stats.eyes && (stats.eyes.steps || stats.eyes.scale < 1);
+  return 'Graphics chip: ' + (c.length ? m('draws') + ' draws and ' + Math.round(m('tris') / 1000) + ' thousand triangles a picture' : 'no figures') + (timed ? '; ' + m('gpuMs').toFixed(2) + ' ms of chip time a picture (middle value)' : Q.get('gputime') === '1' ? '; chip time not offered by this browser' : '') + (L && L.ew && eased ? '; each eye ' + L.ew + 'x' + L.eh + ', eased to ' + Math.round(stats.eyes.low * 100) + '% across ' + (stats.eyes.eased ? 'for ' + stats.eyes.eased + ' s ' : 'just now ') + 'when pictures came late' + (stats.eyes.scale < 1 ? ' (still eased at the end)' : '') : ''); }
+// (0.8.8) the report in parts: a short summary first, then the lines grouped under headings, then one line for the log.
+// A line for something that was off and did nothing is left out (the layers' are gathered into one "Off:" line).
+const missLine = (w) => { const p = w ? [w.sky && w.sky + ' at the sky', w.edge && w.edge + ' past the edge of the map', w.face && w.face + ' with no face to measure'].filter(Boolean) : []; return p.length ? ' (' + p.join(', ') + ')' : ''; };
+const layMs = (t) => (t && t.ms ? '; the slowest load took ' + (t.ms / 1000).toFixed(1) + ' s' : '');
+const TROUBLE = /last failure|last fallback|last trouble|did not (come|run|answer|load)|failed|no readings \(|not available/;
 function reportText() {
-  const secs = Math.max(1, stats.seconds), L = stats.lens;
-  return [
-    'GEO-VR ' + VERSION + appLabel + ', ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ', ' + secs + ' s',
+  const secs = Math.max(1, stats.seconds), L = stats.lens, fps = stats.pictures / secs, late = Math.round((100 * stats.late) / Math.max(1, stats.pictures)), gap = Math.round(stats.worst);
+  const hands = useHands();
+  const speed = [
     'Drawn with: ' + (stats.backend || '?') + (WEBGL ? ' (WebGL asked for)' : ''),
-    'Pictures a second: ' + (stats.pictures / secs).toFixed(1) + '; late (more than 25 ms after the one before): ' + Math.round((100 * stats.late) / Math.max(1, stats.pictures)) + '%; worst gap after the first 2 s: ' + Math.round(stats.worst) + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value)',
+    'Pictures a second: ' + fps.toFixed(1) + '; late (more than 25 ms after the one before): ' + late + '%; worst gap after the first 2 s: ' + gap + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value; ' + (stats.drawMs.length ? Math.max(...stats.drawMs) : 0).toFixed(1) + ' in the slowest second)' + (stats.firstMs != null ? '; the first picture came ' + (stats.firstMs / 1000).toFixed(1) + ' s after Start' : ''),
     chipLine(),
     'Worst gaps: ' + (stats.gaps && stats.gaps.length ? stats.gaps.map((g) => g.ms + ' ms at ' + g.at + ' s, while ' + g.why + (g.page == null ? '' : g.page ? ', the page stopped too (the phone)' : ', the page kept going (the view)')).join('; ') : 'none over 100 ms'),
-    'Lens: ' + (L && L.fov ? 'fitted to the 2015 Cardboard, picture size ' + L.size + '%; each eye ' + L.ew + 'x' + L.eh + ' pixels, seeing ' + Math.round(L.fov.outer + L.fov.inner) + ' degrees across and ' + Math.round(L.fov.up + L.fov.down) + ' up and down' : 'not fitted (switched off)'),
+  ];
+  const view = [
+    'Lens: ' + (L && L.fov ? 'fitted to the 2015 Cardboard, picture size ' + L.size + '%; each eye ' + L.ew + 'x' + L.eh + ' pixels' + (Math.round(L.fov.outer + L.fov.inner) === 90 && Math.round(L.fov.up + L.fov.down) === 90 ? '' : ', seeing ' + Math.round(L.fov.outer + L.fov.inner) + ' degrees across and ' + Math.round(L.fov.up + L.fov.down) + ' up and down') : 'not fitted (switched off)'),
     'Head: ' + (arMode ? 'ARKit (the camera and the motion sensors), with position' : AUTO ? 'the checks\' made-up head' : sensor ? 'the motion sensor' : 'dragged on the screen') + '; ' + (!stats.predict ? 'not guessed ahead' : !stats.predict.on ? 'not guessed ahead (switched off)' : !stats.predict.loaded ? 'not guessed ahead (the Rust part did not load)' : 'guessed ' + stats.predict.lead + ' ms ahead by the Rust part in ' + Math.round(100 * stats.predict.share) + '% of pictures' + (stats.turnMax ? ', turning at up to ' + stats.turnMax + ' degrees a second' : '')),
+    'Look: ' + LOOK + (LOOK === 'plain' ? ', no smoothing of edges' : ', edges smoothed'),
+    'Screen: ' + innerWidth + 'x' + innerHeight + ' at ' + (devicePixelRatio || 1) + 'x' + (rot ? ', turned ' + rot + ' degrees' : '') + (inApp ? '' : HOME ? '; opened from the Home Screen' : barsTook() > 8 ? '; Safari\'s bars took ' + barsTook() + ' points of the screen\'s height' : ''),
+  ];
+  const layers = [
     'Place: ' + (stats.site || '?') + '; terrain built in ' + Math.round(stats.buildMs || 0) + ' ms; ended ' + (stats.mode || '?'),
-    'Picks: ' + (stats.picks || 0) + ', of which ' + (stats.moves || 0) + ' moved you and ' + (stats.missed || 0) + ' found nothing under the ring',
-    'Look: ' + LOOK + (LOOK === 'plain' ? ', no smoothing of edges' : ', edges smoothed (4 samples a pixel)'),
-    'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') + (CTL.wake ? ' (wake word "' + CTL.wake + '", heard ' + wakes + ' times)' : ' (no wake word)') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + padSeen.replace(/\(.*?\)/g, '').replace(/\s*Extended Gamepad.*$/i, '').trim().slice(0, 40) + ', ' + padPresses + ' presses' + (padPresses ? ': ' + Object.entries(padBtn).map(([k, n]) => k + ' ' + n).join(', ') : '') + ')' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => ({ tap: 'touch (the viewer\'s button)', key: 'Space key', pad: 'controller A' }[k] || k) + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
-    'Control with: ' + (useHands() ? 'hands (the hand finder on)' : 'the controller (the hand finder off); ' + (padSeen ? padPresses + ' presses, ' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' : 'this browser cannot rumble the controller')),
-    'Hand moves: ' + (!useHands() ? 'off (the controller is chosen)' : CTL.hand ? 'on; ' + (stats.handMoves ? stats.handMoves.taps + ' pinches picked, ' + stats.handMoves.drags + ' drags (turned ' + stats.handMoves.turned + ' degrees, zoomed ' + stats.handMoves.zoomed.toFixed(1) + 'x), ' + stats.handMoves.palms + ' open-hand backs, ' + stats.handMoves.saves + ' pinches kept through a lost hand' : 'none yet') : 'off (a pinch picks as the fingers close)'),
-    'Compass: ' + (stats.compass && stats.compass.from === 'ARKit' ? 'north from ARKit, set from the compass as tracking began; how far off is not known (indoors it can be well off)' : stats.compass ? 'north lined up (' + compass.n + ' readings, ' + Math.round(stats.compass.acc) + ' degrees off at worst, as the phone says; ' + (magDecl == null ? 'not corrected for magnetic north: no GPS position' : 'magnetic north corrected by ' + Math.round(magDecl) + ' degrees') + ')' : 'not used (' + (compass.n ? 'no readings in the view' : 'the phone gave no compass heading') + ')'),
-    'GPS: ' + (stats.gps ? gpsFixes + ' fixes, ' + Math.round(stats.gps.acc) + ' m across' + (stats.gps.alt != null ? '; height ' + Math.round(stats.gps.alt) + ' m, to ' + Math.round(stats.gps.altAcc || 0) + ' m' + (stats.gps.above != null ? ', ' + Math.round(stats.gps.above) + ' m above the ground the map shows' : '') : '; no height') + (stats.gps.where ? (stats.gps.following ? '; following you' : '; at Where you are, not following') : '') : 'no position' + (gpsErr ? ' (' + gpsErr + ')' : '')),
+    'Picks: ' + (stats.picks || 0) + ', of which ' + (stats.moves || 0) + ' moved you and ' + (stats.missed || 0) + ' found nothing under the ring' + missLine(stats.missWhy),
     weatherLine(wx),
     'Detail on demand: ' + (stats.detail && stats.detail.built ? stats.detail.built + ' patches built (' + stats.detail.src['3DEP'] + ' from US lidar, ' + stats.detail.src.tiles + ' from standard tiles), the last in ' + (stats.detail.ms / 1000).toFixed(1) + ' s from the pinch' + (stats.detail.why ? '; last fallback: ' + stats.detail.why : '') : 'none built') + (stats.detail && stats.detail.err ? '; last failure: ' + stats.detail.err : ''),
     quakesLine(LAYERS.quakes, quakeLast, stats.quakes && stats.quakes.picked),
-    'Geology: ' + (stats.geology && stats.geology.on ? 'on, ' + stats.geology.tiles.got + ' of ' + stats.geology.tiles.asked + ' map tiles drawn; ' + stats.geology.picks + ' rocks named' + (stats.geology.lastErr ? '; last failure: ' + stats.geology.lastErr : '') : 'off'),
-    'Photos: ' + (stats.imagery && stats.imagery.on ? 'on, ' + stats.imagery.tiles.got + ' of ' + stats.imagery.tiles.asked + ' photo tiles drawn' + (stats.imagery.tiles.failed ? ' (' + stats.imagery.tiles.failed + ' did not come)' : '') : 'off'),
+    'Geology: ' + (stats.geology && stats.geology.on ? 'on, ' + stats.geology.tiles.got + ' of ' + stats.geology.tiles.asked + ' map tiles drawn; ' + stats.geology.picks + ' rocks named' + layMs(stats.geology.tiles) + (stats.geology.lastErr ? '; last failure: ' + stats.geology.lastErr : '') : 'off'),
+    'Photos: ' + (stats.imagery && stats.imagery.on ? 'on, ' + stats.imagery.tiles.got + ' of ' + stats.imagery.tiles.asked + ' photo tiles drawn' + (stats.imagery.tiles.failed ? ' (' + stats.imagery.tiles.failed + ' did not come)' : '') + layMs(stats.imagery.tiles) : 'off'),
     offlineLine(offlineOk() ? swCount : null),
-    arMode ? null : 'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + (handStats.looks / secs).toFixed(1) + ' looks a second' + (HAND_FULL ? ' (every picture asked for)' : '') + ', ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),
+  ];
+  const off = layers.filter((l) => /^[^:]+: off$/.test(l)).map((l) => l.split(':')[0].toLowerCase());
+  const pad = padSeen ? padSeen.replace(/\(.*?\)/g, '').replace(/\s*Extended Gamepad.*$/i, '').trim().slice(0, 40) : '';
+  const controls = [
+    'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' : 'this browser cannot rumble the controller')),
+    'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') + (CTL.wake ? ' (wake word "' + CTL.wake + '", heard ' + wakes + ' times)' : ' (no wake word)') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + pad + ', ' + padPresses + ' presses' + (padPresses ? ': ' + Object.entries(padBtn).map(([k, n]) => k + ' ' + n).join(', ') : '') + ')' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => ({ tap: 'touch (the viewer\'s button)', key: 'Space key', pad: 'controller A' }[k] || k) + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
+    hands ? 'Hand moves: ' + (CTL.hand ? 'on; ' + (stats.handMoves ? stats.handMoves.taps + ' pinches picked, ' + stats.handMoves.drags + ' drags (turned ' + stats.handMoves.turned + ' degrees, zoomed ' + stats.handMoves.zoomed.toFixed(1) + 'x), ' + stats.handMoves.palms + ' open-hand backs, ' + stats.handMoves.saves + ' pinches kept through a lost hand' : 'none yet') : 'off (a pinch picks as the fingers close)') : null,
+    arMode || (!hands && !handStats.looks) ? null : 'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + (handStats.looks / secs).toFixed(1) + ' looks a second' + (HAND_FULL ? ' (every picture asked for)' : '') + ', ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),
+  ];
+  const sensors = [
+    'Compass: ' + (stats.compass && stats.compass.from === 'ARKit' ? 'north from ARKit, set from the compass as tracking began; how far off is not known (indoors it can be well off)' : stats.compass ? 'north lined up (' + compass.n + ' readings, ' + Math.round(stats.compass.acc) + ' degrees off at worst, as the phone says; ' + (magDecl == null ? 'not corrected for magnetic north: no GPS position' : 'magnetic north corrected by ' + Math.round(magDecl) + ' degrees') + ')' : 'not used (' + (compass.n ? 'no readings in the view' : 'the phone gave no compass heading') + ')'),
+    'GPS: ' + (stats.gps ? gpsFixes + ' fixes, ' + Math.round(stats.gps.acc) + ' m across' + (stats.gps.alt != null ? '; height ' + Math.round(stats.gps.alt) + ' m, to ' + Math.round(stats.gps.altAcc || 0) + ' m' + (stats.gps.above != null ? ', ' + Math.round(stats.gps.above) + ' m above the ground the map shows' : '') : '; no height') + (stats.gps.where ? (stats.gps.following ? '; following you' : '; at Where you are, not following') : '') : 'no position' + (gpsErr ? ' (' + gpsErr + ')' : '')),
     baroLine(),
     ...arLines(),
     ...(stats.ground ? [groundLine(stats.ground)] : []),
     ...(stats.scanVs && stats.scanVs.mapped ? ['Scan against the map (app): measured; ' + stats.scanVs.rocks + ' rock? and ' + stats.scanVs.plants + ' plant? marked (guesses from shape and colour); colours ended ' + (stats.scanVs.colours === 'map' ? 'against the map' : 'from the camera')] : []),
     streamLine(),
-    'Screen: ' + innerWidth + 'x' + innerHeight + ' at ' + (devicePixelRatio || 1) + 'x' + (rot ? ', turned ' + rot + ' degrees' : '') + (inApp ? '' : HOME ? '; opened from the Home Screen' : barsTook() > 8 ? '; Safari\'s bars took ' + barsTook() + ' points of the screen\'s height' : ''),
-  ].filter((l) => l !== null).join('\n');
+  ];
+  const parts = [['SPEED', speed], ['VIEW', view], ['PLACE AND MAP LAYERS', layers.filter((l) => !/^[^:]+: off$/.test(l)).concat(off.length ? ['Off: ' + off.join(', ')] : [])], ['CONTROLS', controls], ['SENSORS', sensors]]
+    .map(([h, ls]) => [h, ls.filter((l) => l != null && l !== '')]).filter(([, ls]) => ls.length);
+  const all = parts.flatMap(([, ls]) => ls);
+  // what to look at: any line with a failure or a fallback in it, by its label and the part that says so
+  const look = all.filter((l) => TROUBLE.test(l)).map((l) => { const i = l.indexOf(': '), part = l.slice(i + 2).split('; ').find((c) => TROUBLE.test(c)) || ''; return l.slice(0, i).toLowerCase() + ': ' + part.replace(/^last fallback: /, 'fell back, ').replace(/^last failure: /, 'failed, ').replace(/^last trouble: /, ''); });
+  const smooth = late <= 2 && gap < 100 ? 'smooth' : late <= 5 && gap < 250 ? 'mostly smooth' : 'not smooth';
+  const bad = (name) => look.some((x) => x.startsWith(name));
+  const worked = [
+    padSeen && padPresses && !hands && 'controller', hands && handStats.found && 'hands', stats.voiceCmds && 'voice', arMode && ar.poses && 'ARKit',
+    stats.compass && 'compass', stats.gps && 'GPS', wx && !wx.failed && !bad('weather') && 'weather',
+    stats.detail && stats.detail.built && !bad('detail') && 'detail', LAYERS.quakes && quakeLast && !quakeLast.failed && 'quakes',
+    stats.geology && stats.geology.on && stats.geology.tiles.got && !bad('geology') && 'geology', stats.imagery && stats.imagery.on && stats.imagery.tiles.got && !bad('photos') && 'photos',
+  ].filter(Boolean);
+  const short = 'In short: ' + smooth + ' (' + fps.toFixed(1) + ' pictures a second, ' + late + '% late, worst gap ' + gap + ' ms)' + (worked.length ? '. Worked: ' + worked.join(', ') : '') + '. ' + (look.length ? 'To look at: ' + look.join('; ') + '.' : 'Nothing failed.');
+  // one line a script can read (scripts/report-row.cjs turns it into a REPORTS.md row); no position, as in every line
+  const log = { v: VERSION, ran: inApp ? 'app' : HOME ? 'home screen' : 'safari', s: secs, gpu: stats.backend || '?', fps: +fps.toFixed(1), late, gap, drawMs: +med(stats.drawMs).toFixed(1),
+    firstMs: stats.firstMs != null ? Math.round(stats.firstMs) : null, place: stats.site || '?', ended: stats.mode || '?', picks: stats.picks || 0, moved: stats.moves || 0, lens: !!(L && L.fov), look: LOOK, with: hands ? 'hands' : 'controller',
+    hand: handStats.looks ? { found: Math.round((100 * handStats.found) / handStats.looks), pinches: handStats.pinches } : null, detail: (stats.detail && stats.detail.built) || 0, worked, trouble: look.length };
+  return ['GEO-VR ' + VERSION + appLabel + ', ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ', ' + secs + ' s', short]
+    .concat(...parts.map(([h, ls]) => ['', h, ...ls]), '', 'For the log: ' + JSON.stringify(log)).join('\n');
 }
 addEventListener('resize', () => worker && running && worker.postMessage({ size: fit() })); /* (once, at load: not one more each Start) */
 $('go').onclick = () => start();
 $('stop').onclick = stop;
+// (0.8.8) Share: the phone's share sheet (Messages, Mail, the Claude app), where the browser has one
+if (navigator.share && $('share')) { $('share').hidden = false; $('share').onclick = () => navigator.share({ title: 'GEO-VR run report', text: $('txt').value }).catch(() => {}); }
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('txt').value); $('copy').textContent = 'Copied'; } catch (e) { $('txt').select(); document.execCommand('copy'); $('copy').textContent = 'Copied'; } setTimeout(() => { $('copy').textContent = 'Copy report'; }, 1500); };
 if (AUTO) { const iv = setInterval(() => { if (Object.keys(SITES).length) { clearInterval(iv); start(); } }, 50); }
 // for the checks: the page's state

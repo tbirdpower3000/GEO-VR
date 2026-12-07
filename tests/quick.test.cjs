@@ -7,6 +7,7 @@
 // MESHOPT_DIR to one holding meshoptimizer@1.3.0 (its package folder).
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
+const window_v = (rep) => (/^GEO-VR (\d+\.\d+\.\d+)/.exec(rep) || [])[1];
 const root = path.join(__dirname, '..');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.tif': 'image/tiff', '.wasm': 'application/wasm' };
 const server = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); const p = f.endsWith('/') ? f + 'index.html' : f;
@@ -85,6 +86,12 @@ server.listen(0, async () => {
     ok(errs.length === 0, 'nothing threw' + (errs.length ? ': ' + errs.join('; ') : ''));
     const rep = await p.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Pictures a second/.test(rep) && /Picks: \d+/.test(rep), 'Stop makes a report');
+    { const ln = rep.split('\n'), lg = (/^For the log: (\{.*\})$/m.exec(rep) || [])[1]; let j = null; try { j = JSON.parse(lg); } catch (e) {}
+      ok(/^In short: (smooth|mostly smooth|not smooth) \(\d+\.\d pictures a second, \d+% late, worst gap \d+ ms\)/.test(ln[1]) && ['SPEED', 'VIEW', 'PLACE AND MAP LAYERS', 'CONTROLS', 'SENSORS'].every((h) => ln.includes(h)) && ln.indexOf('SPEED') < ln.indexOf('CONTROLS'), 'the report opens with a short summary, then its lines under headings (' + ln[1] + ')');
+      ok(j && j.v === window_v(rep) && typeof j.fps === 'number' && typeof j.late === 'number' && typeof j.gap === 'number' && Array.isArray(j.worked) && !/\d+\.\d{3,}\s*,/.test(lg), 'the report ends with one line for the log that a script can read, with no position (' + (lg || 'none').slice(0, 80) + ')');
+      { const row = require('child_process').execFileSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'report-row.cjs')], { input: rep }).toString().trim();
+        ok(/^\| \d+ \w{3} \d{4} \| \d+\.\d+\.\d+ \| [^|]+ \| [^|]+ \| \d+\.\d \| \d+% \| \d+ ms \| \d+ \(\d+\) \| [^|]+ \| [^|]* \|$/.test(row) && !/\d+\.\d{3,}\s*,/.test(row), 'scripts/report-row.cjs turns the report into a REPORTS.md row (' + row.slice(0, 90) + ')'); }
+      ok(/To look at: [^\n]*detail on demand: fell back, /.test(ln[1]) || !/last fallback/.test(rep), 'a fallback or a failure further down is named in the summary'); }
     ok(/Graphics chip: \d+ draws and \d+ thousand triangles a picture; each eye \d+x\d+, eased to 85% across for \d+ s/.test(rep) && /\d+\.\d looks a second/.test(rep), 'the report gives the graphics chip\'s share, the eyes\' size and the hand finder\'s looks a second (' + (rep.match(/Graphics chip: .*/) || [''])[0] + ')');
     const man = await p.evaluate(async () => { const l = document.querySelector('link[rel=manifest]'); if (!l) return null; const r = await fetch(l.href); return r.ok ? (await r.json()).display : null; });
     ok(man === 'fullscreen' && await p.evaluate(() => document.getElementById('homeTip').hidden), 'the page can be added to the Home Screen for the whole screen (the tip shows only on an iPhone in Safari)');
@@ -109,7 +116,7 @@ server.listen(0, async () => {
     ok(pts.length >= 2 && pts.every((m) => !/\.\d{4}/.test(m[1]) && !/\.\d{4}/.test(m[2])), 'the weather service is asked for the GPS spot, rounded to 3 decimals at most');
     const repW = await p2.evaluate(() => window.geoVR.report());
     const wl = (repW.match(/Weather: .*/) || [''])[0];
-    ok(/for the GPS spot; 1 alert \(Winter Storm Warning, Severe\); 4 °C, light rain/.test(wl), 'the report has the weather (' + wl + ')');
+    ok(/for the GPS spot; 1 alert \(Winter Storm Warning, Severe\); reading observed /.test(wl), 'the report has the weather (' + wl + ')');
     ok(!/TST|Test County|46\.2|122\.2/.test(wl), 'the report\'s weather line holds no station, area or position');
     // (0.6.0) standing still, a GPS that wanders by 8 m leaves you where you are; a real 60 m move still moves you
     const at2 = s.spot;
@@ -310,7 +317,7 @@ server.listen(0, async () => {
     s = await p4.evaluate(() => window.geoVR.last());
     ok(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z) > 10, 'the controller\'s left stick walks you (' + Math.round(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z)) + ' m)');
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
-    ok(/Control with: the controller \(the hand finder off\); \d+ presses, button card shown \d+ times, \d+ rumbles/.test(rep4) && /Hand moves: off \(the controller is chosen\)/.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');
+    ok(/Control with: the controller \(the hand finder and hand moves off\); button card shown \d+ times, \d+ rumbles/.test(rep4) && !/^Hand moves: /m.test(rep4) && !/^Hand: /m.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');
     // choosing Hands on the start page starts the hand finder; choosing the controller again ends it, and it is kept
     await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 5000); const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
     await p4.click('.dock [data-cw="pad"]'); const back = await p4.evaluate(() => [window.geoVR.handStats.delegate, localStorage.getItem('geoControlWith'), document.querySelector('#ctlBox [data-cw="pad"]').getAttribute('aria-pressed')]);
