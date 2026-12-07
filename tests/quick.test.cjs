@@ -61,13 +61,15 @@ server.listen(0, async () => {
     const lk = []; for (const L of ['survey', 'dusk', 'plain', 'clear']) { await p.evaluate((l) => window.geoVR.setLook(l), L); await p.waitForFunction((l) => window.geoVR.last().look === l && window.geoVR.last().pictures > 0, L, { timeout: 10000 }).catch(() => {}); const q = await p.evaluate(() => window.geoVR.last()); lk.push(q.look + ':' + q.pictures); }
     ok(lk.every((x, i) => x.startsWith(['survey', 'dusk', 'plain', 'clear'][i] + ':') && +x.split(':')[1] > 0), 'every look can be chosen and the view keeps drawing (' + lk.join(', ') + ')');
     // (0.10.1) the hand finder's pace: every picture while a hand is seen, ten looks a second at most while none is
-    const rate = async (ms) => { const a = await p.evaluate(() => window.geoVR.handStats.looks), t0 = Date.now(); await p.waitForTimeout(ms); return ((await p.evaluate(() => window.geoVR.handStats.looks)) - a) / ((Date.now() - t0) / 1000); };
+    const rate = async (ms) => { const a = await p.evaluate(() => [window.geoVR.handSent(), performance.now()]); await p.waitForTimeout(ms); const b2 = await p.evaluate(() => [window.geoVR.handSent(), performance.now()]); return (b2[0] - a[0]) / ((b2[1] - a[1]) / 1000); }; /* (pictures handed to the finder, counted on the page) */
     const withHand = await rate(2500); await p.evaluate(() => window.geoVR.hand({ fakeOff: true })); await p.waitForTimeout(2500); const noHand = await rate(3000); await p.evaluate(() => window.geoVR.hand({ fakeOn: true }));
     ok(withHand >= 15 && noHand >= 4 && noHand <= 12, 'the hand finder looks at every picture while a hand is seen, ten times a second at most while none is (' + withHand.toFixed(1) + ' and ' + noHand.toFixed(1) + ' looks a second)');
     // (0.10.1) smooth before sharp: late pictures two seconds running make each eye's picture smaller; 20 clean seconds give it back
     const ew0 = (await p.evaluate(() => window.geoVR.last().lens.ew));
     await p.evaluate(() => window.geoVR.send({ eyesFeed: [[60, 10], [60, 10]] }));
     await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.eyes && l.eyes.scale < 1 && l.lens.ew < e0; }, ew0, { timeout: 10000 }).catch(() => {}); let ey = await p.evaluate(() => window.geoVR.last());
+    const repEased = (await p.evaluate(() => window.geoVR.report())).match(/Graphics chip: .*/) || [''];
+    ok(/eased to 85% across (just now|for \d+ s) when pictures came late \(still eased at the end\)/.test(repEased[0]), 'a report made just after the eyes are made smaller says so (' + repEased[0] + ')');
     const ewLow = ey.lens.ew; ok(ey.eyes.scale === 0.85 && ewLow < ew0 && Math.abs(ewLow / ew0 - 0.85) < 0.02, 'with pictures late two seconds running, each eye\'s picture is made smaller (' + ew0 + ' to ' + ewLow + ' across)');
     await p.evaluate(() => window.geoVR.send({ eyesFeed: Array.from({ length: 20 }, () => [60, 0]) }));
     await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.eyes && l.eyes.scale === 1 && l.lens.ew === e0; }, ew0, { timeout: 10000 }).catch(() => {}); ey = await p.evaluate(() => window.geoVR.last());
@@ -76,7 +78,7 @@ server.listen(0, async () => {
     ok(errs.length === 0, 'nothing threw' + (errs.length ? ': ' + errs.join('; ') : ''));
     const rep = await p.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Pictures a second/.test(rep) && /Picks: \d+/.test(rep), 'Stop makes a report');
-    ok(/Graphics chip: \d+ draws and \d+ thousand triangles a picture; each eye \d+x\d+, eased to 85% for \d+ s/.test(rep) && /\d+\.\d looks a second/.test(rep), 'the report gives the graphics chip\'s share, the eyes\' size and the hand finder\'s looks a second (' + (rep.match(/Graphics chip: .*/) || [''])[0] + ')');
+    ok(/Graphics chip: \d+ draws and \d+ thousand triangles a picture; each eye \d+x\d+, eased to 85% across for \d+ s/.test(rep) && /\d+\.\d looks a second/.test(rep), 'the report gives the graphics chip\'s share, the eyes\' size and the hand finder\'s looks a second (' + (rep.match(/Graphics chip: .*/) || [''])[0] + ')');
     const man = await p.evaluate(async () => { const l = document.querySelector('link[rel=manifest]'); if (!l) return null; const r = await fetch(l.href); return r.ok ? (await r.json()).display : null; });
     ok(man === 'fullscreen' && await p.evaluate(() => document.getElementById('homeTip').hidden), 'the page can be added to the Home Screen for the whole screen (the tip shows only on an iPhone in Safari)');
     ok(/Detail on demand: \d+ patches built \(\d+ from US lidar, [1-9]\d* from standard tiles\)/.test(rep), 'the report says which source built each patch');

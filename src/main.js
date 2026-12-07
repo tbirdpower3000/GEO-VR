@@ -78,9 +78,9 @@ const toView = (x, y, z) => { const c = Math.cos(-yaw0), s = Math.sin(-yaw0); re
 // while none has; five after 30 s with none. Each look costs the graphics chip 10 to 16 ms on the phone, and most of the
 // time no hand is up: a raised hand is still found within a tenth (or a fifth) of a second, then followed at full speed.
 // ?handpace=full looks at every picture, as before, to compare.
-let handSeenAt = 0, handLastLook = 0; const HAND_FULL = Q.get('handpace') === 'full';
+let handSeenAt = 0, handLastLook = 0, handSent = 0; const HAND_FULL = Q.get('handpace') === 'full';
 function handDue() { const now = performance.now(), since = now - handSeenAt, gap = HAND_FULL || since < 2000 ? 0 : since < 30000 ? 100 : 200;
-  if (now - handLastLook < gap - 8) return false; handLastLook = now; return true; }
+  if (now - handLastLook < gap - 8) return false; handLastLook = now; handSent++; return true; }
 let handW = null, handBusy = false; const handStats = { ready: false, delegate: 'not started', looks: 0, found: 0, ms: [], pinches: 0, rust: false };
 function handStart() {
   handW = new Worker('src/hand-worker.js');
@@ -433,7 +433,7 @@ const noPos = (t) => String(t).replace(/-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,
 function report() { return noPos(reportText()); }
 // (0.10.1) the graphics chip's share: draws and triangles a picture, its time where measured (?gputime=1), the eyes' size
 function chipLine() { const c = stats.chip || [], m = (k) => med(c.map((x) => x[k]).filter((v) => v != null)), L = stats.lens, timed = c.some((x) => x.gpuMs != null);
-  return 'Graphics chip: ' + (c.length ? m('draws') + ' draws and ' + Math.round(m('tris') / 1000) + ' thousand triangles a picture' : 'no figures') + (timed ? '; ' + m('gpuMs').toFixed(2) + ' ms of chip time a picture (middle value)' : Q.get('gputime') === '1' ? '; chip time not offered by this browser' : '') + (L && L.ew ? '; each eye ' + L.ew + 'x' + L.eh + (stats.eyes && stats.eyes.eased ? ', eased to ' + Math.round(stats.eyes.low * 100) + '% for ' + stats.eyes.eased + ' s when pictures came late' : '') : ''); }
+  return 'Graphics chip: ' + (c.length ? m('draws') + ' draws and ' + Math.round(m('tris') / 1000) + ' thousand triangles a picture' : 'no figures') + (timed ? '; ' + m('gpuMs').toFixed(2) + ' ms of chip time a picture (middle value)' : Q.get('gputime') === '1' ? '; chip time not offered by this browser' : '') + (L && L.ew ? '; each eye ' + L.ew + 'x' + L.eh + (stats.eyes && (stats.eyes.steps || stats.eyes.scale < 1) ? ', eased to ' + Math.round(stats.eyes.low * 100) + '% across ' + (stats.eyes.eased ? 'for ' + stats.eyes.eased + ' s ' : 'just now ') + 'when pictures came late' + (stats.eyes.scale < 1 ? ' (still eased at the end)' : '') : '') : ''); }
 function reportText() {
   const secs = Math.max(1, stats.seconds), L = stats.lens;
   return [
@@ -471,4 +471,4 @@ $('stop').onclick = stop;
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('txt').value); $('copy').textContent = 'Copied'; } catch (e) { $('txt').select(); document.execCommand('copy'); $('copy').textContent = 'Copied'; } setTimeout(() => { $('copy').textContent = 'Copy report'; }, 1500); };
 if (AUTO) { const iv = setInterval(() => { if (Object.keys(SITES).length) { clearInterval(iv); start(); } }, 50); }
 // for the checks: the page's state
-window.geoVR = { version: VERSION, hand: (m) => handW && handW.postMessage(m), setLook, ar, stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, wakeIn, CTL, noPos, LAYERS, quakes: () => quakeLast };
+window.geoVR = { version: VERSION, hand: (m) => handW && handW.postMessage(m), handSent: () => handSent, setLook, ar, stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, wakeIn, CTL, noPos, LAYERS, quakes: () => quakeLast };

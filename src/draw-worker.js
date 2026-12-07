@@ -707,14 +707,15 @@ function lensFit(w, h) {
 }
 const eyeM = new THREE.Matrix4();
 // (0.10.1) smooth before sharp: when pictures keep coming late (more than 5% of them, two seconds running, with nothing
-// just built or moved, at 30 or more pictures a second), each eye's picture is made smaller a step at a time (85%, then
+// just built or moved, at 15 or more pictures a second, so a hot phone down at 20 to 30 still gets help; a
+// software stand-in drawing a few a second is left alone), each eye's picture is made smaller a step at a time (85%, then
 // 70% of the pixels across: 72% and 49% of the pixels), and given back a step after 20 s with none late (twice as long
 // each time it has to come straight down again, up to 160 s). A phone that has grown hot slows its graphics chip; this
 // keeps the head's turn smooth then, and costs nothing while the chip keeps up. ?eyes=full keeps them full size;
 // ?eyes=0.85 holds them at that size (for measuring).
 const eyes = { scale: 1, strained: 0, clean: 0, lastChange: -1e9, lastUp: -1e9, wait: 20, eased: 0, low: 1, steps: 0, fixed: false };
 function eyesPace(pics, lateN, now) {
-  if (!lens.on || mono || eyes.fixed || pics < 30) { eyes.strained = 0; return; }
+  if (!lens.on || mono || eyes.fixed || pics < 15) { eyes.strained = 0; return; }
   if (eyes.scale < 1) eyes.eased++;
   const quiet = now - lastEvent.t > 1500; /* (a build, a move or a page away just now explains late pictures by itself) */
   eyes.strained = lateN / pics > 0.05 && quiet ? eyes.strained + 1 : 0; eyes.clean = lateN === 0 ? eyes.clean + 1 : 0;

@@ -209,7 +209,7 @@ Decided along the way:
   picture only while a hand has been seen in the last 2 s; with none it looks ten times a second, and five after 30 s
   (a raised hand is still found within a tenth or a fifth of a second, then followed at full speed; ?handpace=full looks
   at every picture, to compare). Smooth before sharp: when pictures keep coming late (over 5% two seconds running, with
-  nothing just built or moved), each eye's picture is made smaller a step (85%, then 70% across) and given back after
+  nothing just built or moved, at 15 or more pictures a second), each eye's picture is made smaller a step (85%, then 70% across) and given back after
   20 s with none late, so a phone that grows hot on a long walk keeps the head smooth (?eyes=full holds them full size).
   The report gets a Graphics chip line (draws and triangles a picture, each eye's size, any easing; with ?gputime=1 the
   chip's own time a picture where the browser offers it) and the hand finder's looks a second.
