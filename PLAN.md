@@ -73,7 +73,12 @@ Decided along the way:
   words larger (54 and 38 pixels on a 512 one), the floating line wraps instead of squeezing and sits where you look,
   the ring is thicker, the hand is glacier blue and flashes amber on a pinch, and the speed figures show only when
   Settings asks. Not yet tried on the phone.
-- 0.6.3, an earthquake layer (the owner's geology sketch: "on-demand EQ epicenter and focus"): the earthquakes of the
+- 0.6.4, after the first report from the iPhone app (0.6.0, 7 Dec 2026: 60.7 pictures a second, 0% late, one gap of
+  455 ms while moving): the fog was taken away on the table and put back at full size, and each change rebuilt the
+  terrain's graphics-chip program. Now the fog stays and is only pushed out of reach on the table. On the cloud
+  desktop the moves' gaps (130 to 200 ms each) went, and the slowest picture after a move fell from 45 to 17 ms. A
+  move's own work, if over 30 ms, is now named in the report's gaps.
+- 0.6.5, an earthquake layer (the owner's geology sketch: "on-demand EQ epicenter and focus"): the earthquakes of the
   last 30 days inside the place, magnitude 1.5 and up, from USGS's catalogue (src/quakes.js, on the page), drawn by the
   view's thread as a ring on the ground at the epicentre, a dot at the true depth of the focus (seen through the
   ground; on the table the depths are drawn 1.5 times, like the heights), and a line between. Size by magnitude, colour by
