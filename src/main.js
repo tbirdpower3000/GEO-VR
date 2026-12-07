@@ -12,7 +12,7 @@ $('ver2').textContent = VERSION; /* (in Settings > About, as on an iPhone) */
 
 // (0.7.5) map layers (Settings > Map layers), kept as one object under geoLayers, such as {"geology":true}. Keys this page
 // does not own (another layer added by another change) are kept as they are. The view thread is told at start and on each change.
-const LAYERS = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} v = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; return { ...v, quakes: v.quakes !== false, imagery: v.imagery != null ? !!v.imagery : Q.get('photos') !== '0' }; })(); /* (earthquakes on unless switched off; (0.9.1) aerial photos too, where they are available (US only): the standing view is a bare slope without them. ?photos=0 starts without them unless they were switched on, for the checks) */
+const LAYERS = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} v = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; return { ...v, quakes: v.quakes !== false, imagery: v.imagery != null ? !!v.imagery : Q.get('photos') !== '0' }; })(); /* (earthquakes on unless switched off; (0.9.0) aerial photos too, where they are available (US only): the standing view is a bare slope without them. ?photos=0 starts without them unless they were switched on, for the checks) */
 const LAYER_IDS = { imagery: 'layImagery', geology: 'layGeology' };
 function layerLines() { const n = $('layerNote'); if (!n) return; if (!n.dataset.was) n.dataset.was = n.textContent; const cr = Object.keys(LAYER_IDS).filter((k) => LAYERS[k]).map((k) => layerDefs[k].credit); n.textContent = n.dataset.was + (cr.length ? ' ' + cr.join('. ') + '.' : ''); } /* (the credits of the layers that are on, under the switches) */
 for (const [k, id] of Object.entries(LAYER_IDS)) { $(id).checked = !!LAYERS[k]; $(id).onchange = () => { LAYERS[k] = $(id).checked; let all = {}; try { all = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} all[k] = LAYERS[k]; try { localStorage.setItem('geoLayers', JSON.stringify(all)); } catch (e) {} layerLines(); if (worker) worker.postMessage({ layers: { ...LAYERS } }); }; }
@@ -225,7 +225,7 @@ function drawStart() {
     if (m.saveLook) { LOOK = m.saveLook; try { localStorage.setItem('geoLook', m.saveLook); } catch (e) {} }
     if (m.quakeLook) window.__quakeLook = m.quakeLook;
     if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
-    if (m.peakArea) { const a = m.peakArea; peaksFor(a).then((r) => { peakInfo = r; if (worker) worker.postMessage({ peaks: { key: a.key, list: r.list } }); }); } /* (0.9.1: peak names, src/peaks.js) */
+    if (m.peakArea) { const a = m.peakArea; peaksFor(a).then((r) => { peakInfo = r; if (worker) worker.postMessage({ peaks: { key: a.key, list: r.list } }); }); } /* (0.9.0: peak names, src/peaks.js) */
     if (m.handSeen) handSeenAt = performance.now();
     if (m.feel) rumble(m.feel, m.by); /* (0.8.4: a pick made with the controller, felt in it; 0.8.12: in the app, any pick) */
     if (m.guideAt != null) guideAt = m.guideAt;

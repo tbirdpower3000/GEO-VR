@@ -1,4 +1,4 @@
-// (0.9.1) What makes the full-size view worth standing in, besides the ground itself: a compass band round you a little
+// (0.9.0) What makes the full-size view worth standing in, besides the ground itself: a compass band round you a little
 // above the horizon, the names of the peaks in sight, and labels for the distance rings drawn on the ground (the rings
 // themselves are in the terrain's shader, src/looks.js). Everything here shows only standing at full size.
 //   const st = makeStanding(THREE, { scene, world, hAt })

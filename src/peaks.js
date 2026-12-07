@@ -1,4 +1,4 @@
-// (0.9.1) The names of the peaks round a place, for the full-size view (drawn in src/standing.js). For the bundled
+// (0.9.0) The names of the peaks round a place, for the full-size view (drawn in src/standing.js). For the bundled
 // places they come with the app (demo/sites/<place>-peaks.json, from OpenStreetMap); for Where I am they are asked of
 // OpenStreetMap's Overpass service: every named peak and volcano inside the place's edges (sent rounded to 2 decimals,
 // about 1 km; nothing about the place goes in the report). The last answer for each place is kept on the phone, so with

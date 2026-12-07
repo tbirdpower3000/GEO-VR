@@ -13,7 +13,7 @@ import { fitPlane, strikeDip, dipWords } from './dip.js';
 import { makeGuide, GUIDE_STEPS } from './guide.js'; /* (the guided first 30 s) */
 import { makeGridLod } from './lod.js';
 import { makeStanding } from './standing.js';
-let standing = null; /* (0.9.1: the compass band, peak names and ring labels, src/standing.js) */
+let standing = null; /* (0.9.0: the compass band, peak names and ring labels, src/standing.js) */
 
 const D = Math.PI / 180;
 const raf = typeof self.requestAnimationFrame === 'function' ? (f) => self.requestAnimationFrame(f) : (f) => setTimeout(() => f(performance.now()), 16);
@@ -210,7 +210,7 @@ function sharpen(pp, a, lj, sig, t0) {
   lidarMs = performance.now() - t0; const pic = Math.round((pp.size / r.N) * 10) / 10;
   hint('Detail sharpened', 'USGS lidar map (3DEP) came in: heights every ' + pic + ' m in the picture, ' + (lidarMs / 1000).toFixed(1) + ' s from the pinch'); creditNow(true);
   if (sig !== layerSig()) restylePatch(pp).catch(() => {}); }
-// (0.9.1) detail by itself: standing at full size with no detail patch round you (you are in none, or near its edge), one
+// (0.9.0) detail by itself: standing at full size with no detail patch round you (you are in none, or near its edge), one
 // is built where you stand, at most every 4 s, without a pinch, so the ground at your feet is sharp when you arrive and
 // stays sharp as you walk. ?autodetail=0 leaves it to the pinch (the checks).
 let autoOn = true, autoNext = 0, autoBuilt = 0;
@@ -1119,7 +1119,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.guide === 'start') guideWant = true; else if (m.guide === 'stop') { guide.stop(performance.now()); guideWant = false; }
     if (m.layers) { quakesOn = m.layers.quakes !== false; if (quakeGroup) quakeGroup.visible = quakesOn; if (!quakesOn) aimedQuake = null; }
     if (m.quakes) quakesSet(m.quakes);
-    if (m.peaks && m.peaks.key === siteKey && frame && standing && m.peaks.list && m.peaks.list.length) standing.setPeaks(m.peaks.list, (lat, lon) => { const t = mercator(lat, lon, frame.z); return { x: ((t.x - frame.x0) / 3 - 0.5) * frame.size, z: ((t.y - frame.y0) / 3 - 0.5) * frame.size }; }); /* (0.9.1: named peaks, src/peaks.js on the page) */
+    if (m.peaks && m.peaks.key === siteKey && frame && standing && m.peaks.list && m.peaks.list.length) standing.setPeaks(m.peaks.list, (lat, lon) => { const t = mercator(lat, lon, frame.z); return { x: ((t.x - frame.x0) / 3 - 0.5) * frame.size, z: ((t.y - frame.y0) / 3 - 0.5) * frame.size }; }); /* (0.9.0: named peaks, src/peaks.js on the page) */
     if (m.quakeLook != null) { const q = quakes[m.quakeLook]; if (q) { world.updateMatrixWorld(true); qv.set(q.x, m.quakeAt === 'focus' ? q.fy : q.gy, q.z).applyMatrix4(world.matrixWorld).sub(rayO.setFromMatrixPosition(cam.matrixWorld)); const l = qv.length();
       self.postMessage({ quakeLook: [Math.atan2(-qv.x, -qv.z) / D, Math.asin(qv.y / l) / D] }); } } /* (for the checks: which way to look to see one) */
     if (m.look) { looks.apply(m.look); if (scene) looks.setMode(looks.mode, cam.far, scene.background); }
