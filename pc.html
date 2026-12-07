@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GEO-VR on the computer</title>
+<meta name="description" content="See what the GEO-VR phone sees, live, and record it to a file on this computer." />
+<meta name="theme-color" content="#0d1316" />
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+<style>
+  /* The computer's page (0.7.9), in the app's look: basalt ground, slate cards, one glacier-blue button, green for live. */
+  @font-face { font-family: 'Space Grotesk'; font-weight: 600; font-display: swap; src: url(assets/fonts/space-grotesk-latin-600-normal.woff2) format('woff2'); }
+  @font-face { font-family: 'Space Grotesk'; font-weight: 700; font-display: swap; src: url(assets/fonts/space-grotesk-latin-700-normal.woff2) format('woff2'); }
+  :root { --ground: #0d1316; --raised: #131b20; --card: #18222a; --line: #24313a; --text: #e8edf0; --soft: #c9d3d9; --muted: #a7b4bd; --faint: #8695a0;
+    --amber: #5cb8e0; --amber-ink: #04121a; --glacier: #6cc4e6; --ember: #f08466; --head: 'Space Grotesk', system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--ground); color: var(--text); font: 15px/1.5 system-ui, 'Segoe UI', -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--glacier); outline-offset: 2px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; font: 700 19px var(--head); }
+  .brand i { font-style: normal; color: var(--amber); }
+  .brand small { font: 500 14px system-ui, sans-serif; color: var(--muted); margin-left: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--raised); color: var(--soft); font-size: 13px; }
+  .chip::before { content: ''; width: 8px; height: 8px; border-radius: 4px; background: var(--faint); }
+  .chip.on::before { background: #4fd08a; } .chip.off::before { background: var(--ember); } .chip.wait::before { animation: pulse 1.2s ease-in-out infinite; }
+  .chip.rec::before { background: var(--ember); animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+  main { display: grid; grid-template-columns: 330px 1fr; gap: 18px; padding: 18px 22px 26px; max-width: 1500px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  aside { display: flex; flex-direction: column; gap: 14px; }
+  .card { background: var(--card); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .label { font-size: 12px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--faint); }
+  h2 { margin: 0; font: 600 18px var(--head); }
+  p { margin: 0; color: var(--muted); font-size: 14px; }
+  #code { font: 700 40px/1 var(--head); letter-spacing: 8px; color: var(--text); user-select: all; }
+  #qr { width: 168px; height: 168px; background: #e8edf0; border-radius: 10px; padding: 8px; display: grid; place-items: center; color: #0d1316; font-size: 12px; text-align: center; }
+  #qr img, #qr svg { width: 100%; height: 100%; image-rendering: pixelated; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .primary { min-height: 46px; padding: 0 18px; border-radius: 12px; background: var(--amber); color: var(--amber-ink); font-weight: 600; }
+  .secondary { min-height: 42px; padding: 0 14px; border-radius: 12px; background: #2e3b44; font-weight: 600; font-size: 14px; }
+  .link { background: none; color: var(--amber); padding: 6px 0; font-size: 14px; }
+  input[type=text] { flex: 1; min-width: 0; height: 42px; border-radius: 10px; border: 1px solid var(--line); background: var(--ground); color: var(--text); padding: 0 10px; font: inherit; }
+  .stage { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  #viewBox { position: relative; height: 430px; border-radius: 16px; overflow: hidden; background: #0b1013; border: 1px solid var(--line); }
+  #view3d { width: 100%; height: 100%; display: block; touch-action: none; }
+  #viewNote { position: absolute; left: 14px; bottom: 12px; font-size: 13px; color: var(--muted); background: rgba(13, 19, 22, 0.75); padding: 5px 10px; border-radius: 999px; }
+  #compass { position: absolute; right: 14px; top: 12px; width: 54px; height: 54px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .tile { background: var(--card); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-height: 84px; }
+  .tile b { font: 600 24px var(--head); font-variant-numeric: tabular-nums; }
+  .tile span { font-size: 12px; color: var(--faint); text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+  .tile small { font-size: 12px; color: var(--muted); }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 1100px) { .charts { grid-template-columns: 1fr; } }
+  .chart { background: var(--card); border-radius: 14px; padding: 12px 14px; }
+  .chart canvas { width: 100%; height: 110px; display: block; }
+  .chart .k { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
+  .chart .k i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+  #log { background: var(--card); border-radius: 14px; padding: 10px 14px; font: 12px/1.6 ui-monospace, Consolas, monospace; color: var(--soft); height: 150px; overflow: auto; white-space: pre-wrap; }
+  #report { background: var(--ground); border: 1px solid var(--line); border-radius: 10px; padding: 8px; font: 12px/1.45 ui-monospace, Consolas, monospace; color: var(--soft); max-height: 160px; overflow: auto; white-space: pre-wrap; margin: 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="assets/icon.svg" alt="" width="30" height="30" /><span>GEO<i>·</i>VR</span><small>on the computer</small></div>
+  <div class="row"><span class="chip" id="recChip" hidden>Recording</span><span class="chip wait" id="state" role="status" aria-live="polite">Starting</span></div>
+</header>
+<main>
+  <aside>
+    <div class="card">
+      <div class="label">Link the phone</div>
+      <div id="code" aria-label="The code">------</div>
+      <p>On the phone: Settings, <b>Send to a computer</b>, type this code, press Link. Or scan this with the iPhone's camera to open GEO-VR in Safari, already linking.</p>
+      <div id="qr">QR code loading</div>
+      <p id="match" style="color: var(--soft)" aria-live="polite"></p>
+      <div class="row"><button class="link" id="newCode">Make a new code</button></div>
+      <p style="font-size: 13px">Phone and computer on the same Wi-Fi. What the phone sends comes straight here, scrambled, and is kept only if you record it, in a file on this computer.</p>
+    </div>
+    <div class="card">
+      <div class="label">Record</div>
+      <p id="recText">Keeps everything the phone sends in a file (.jsonl) in your Downloads. A recording holds your exact position: keep it to yourself.</p>
+      <div class="row"><button class="primary" id="rec">Start recording</button></div>
+    </div>
+    <div class="card">
+      <div class="label">Play back a recording</div>
+      <p>Shows a saved walk here as if the phone were sending it.</p>
+      <div class="row"><button class="secondary" id="openRec">Open a recording</button><button class="secondary" id="stopPlay" hidden>Stop</button><input type="file" id="file" accept=".jsonl,.json,.txt" hidden /></div>
+      <p id="playText"></p>
+    </div>
+    <div class="card">
+      <div class="label">Send to the phone</div>
+      <p>A short note, shown in the viewer's bottom bar.</p>
+      <div class="row"><input type="text" id="note" maxlength="120" placeholder="A note" aria-label="A note for the phone" /><button class="secondary" id="sendNote">Send</button></div>
+    </div>
+  </aside>
+  <section class="stage">
+    <div id="viewBox"><canvas id="view3d" aria-label="Where the phone is and where it looks"></canvas>
+      <svg id="compass" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="25" fill="rgba(13,19,22,0.75)" stroke="#24313a" /><g id="needle"><path d="M27 6l5 21h-10z" fill="#f08466" /><path d="M27 48l5-21h-10z" fill="#8695a0" /></g><text x="27" y="15" fill="#e8edf0" font-size="9" text-anchor="middle" font-family="system-ui" id="nLetter">N</text></svg>
+      <span id="viewNote">Drag to look round, wheel to zoom. Grid squares are 10 m.</span></div>
+    <div class="tiles">
+      <div class="tile"><span>Pictures a second</span><b id="tFps">-</b><small id="tLate">late -</small></div>
+      <div class="tile"><span>Worst gap</span><b id="tWorst">-</b><small id="tMode">-</small></div>
+      <div class="tile"><span>GPS</span><b id="tGps">-</b><small id="tGpsMore">no fix yet</small></div>
+      <div class="tile"><span>Moved</span><b id="tDist">-</b><small id="tSpeed">from the first fix</small></div>
+      <div class="tile"><span>Compass</span><b id="tHeading">-</b><small id="tCompass">-</small></div>
+      <div class="tile"><span>Barometer</span><b id="tBaro">-</b><small id="tBaroMore">in the iPhone app only</small></div>
+      <div class="tile"><span>Hand</span><b id="tHand">-</b><small id="tHandMore">-</small></div>
+      <div class="tile"><span>Link</span><b id="tRtt">-</b><small id="tRate">-</small></div>
+    </div>
+    <div class="charts">
+      <div class="chart"><div class="k"><span><i style="background: #6cc4e6"></i>pictures a second</span><span><i style="background: #f08466"></i>worst gap (ms, ÷10)</span></div><canvas id="cFps"></canvas></div>
+      <div class="chart"><div class="k"><span><i style="background: #e8edf0"></i>GPS height (m)</span><span><i style="background: #6cc4e6"></i>barometer height (m)</span></div><canvas id="cHeight"></canvas></div>
+    </div>
+    <div class="card" id="reportBox" hidden><div class="label">The phone's last report</div><pre id="report"></pre></div>
+    <div id="log" aria-label="What happened" role="log"></div>
+  </section>
+</main>
+<script type="module" src="src/pc.js"></script>
+</body>
+</html>
