@@ -65,7 +65,7 @@ self.onmessage = (e) => { const m = e.data;
   try {
     if (m.port) { toDraw = m.port; toDraw.onmessage = (ev) => { if (ev.data.mapRef !== undefined) { mapRef = ev.data.mapRef; sample = []; med = 0; } if (ev.data.groundFit) groundFit(ev.data.groundFit).catch((er) => toDraw.postMessage({ groundDone: { error: (er && er.message) || String(er) } })); }; }
     if (m.start) { rawClear(); live.clear(); Object.assign(sent, { blobs: 0, blobBytes: 0, blobMs: [], textBytes: 0 }); stats(); if (m.probe) probe(m.probe); else self.postMessage({ route: 'text', why: 'this app sends text only (app 3 or older)' }); }
-    if (m.read) { const r = m.read; reads = reads.then(() => onRead(r)).catch((er) => self.postMessage({ error: (er && er.message) || String(er) })); }
+    if (m.read) { const r = m.read; reads = reads.then(() => onRead(r)).catch((er) => self.postMessage({ error: (er && er.message) || String(er) })).then(() => self.postMessage({ readDone: true })); }
     if (m.ground) { const p = depthPoints(m.ground, m.ground.yaw || 0); if (toDraw) toDraw.postMessage({ groundPts: p }, [p.buffer]); }
     if (m.model) { const g = fromGlb(m.model.glb), v = forView('saved', g.pos, g.col, g.idx, 0); let features = null; if (g.dif) { v.col2 = diffColours(g.dif, 0); features = bumps(g.pos, g.col, g.dif, 0); } send({ scanPieces: [v], model: m.model.name, north: 0, features }, [v]); }
   } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
