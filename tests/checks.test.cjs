@@ -17,7 +17,7 @@ server.listen(0, async () => {
   if (THREE_DIR) await p.route('https://cdn.jsdelivr.net/npm/three@0.178.0/**', (r) => r.fulfill({ path: path.join(THREE_DIR, new URL(r.request().url()).pathname.replace('/npm/three@0.178.0/', '')), contentType: 'text/javascript' }));
   await p.route('https://fonts.**', (r) => r.abort());
   // the software WebGPU in headless Chromium loses its device, so the checks draw with WebGL 2
-  await p.goto(`http://localhost:${server.address().port}/#webgl`); await p.waitForTimeout(6000);
+  await p.goto(`http://localhost:${server.address().port}/?nosw=1#webgl`); await p.waitForTimeout(6000);
   const t0 = Date.now(), rows = await p.evaluate(() => window.__geo.runChecks());
   for (const r of rows) console.log(`${r.pass ? 'PASS' : known(r) ? 'KNOWN FAIL' : 'FAIL'}  ${r.scenario} | ${r.meas}: ${r.result} (mark ${r.mark})`);
   console.log(`${rows.filter((r) => r.pass).length} of ${rows.length} passed in ${Math.round((Date.now() - t0) / 1000)} s`);

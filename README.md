@@ -103,7 +103,7 @@ then the command while a blue Listening sign shows in the viewer), so talk near 
 word, or clear it to turn it off, in Settings under Pick and move. The phone's own speech recogniser does the hearing;
 in Safari, what it hears may be sent to Apple to turn it into words. Checked in a desktop browser with typed-in words;
 not yet on a phone.
-**Version 0.10.1** asks less of the phone's graphics chip. The hand finder looks at every camera picture only while a
+**Version 0.8.4** asks less of the phone's graphics chip. The hand finder looks at every camera picture only while a
 hand is in view; with none it looks ten times a second (five after 30 s), so a raised hand is still found within a
 fraction of a second. If pictures keep coming late, for example when the phone is hot after a long time outdoors, each
 eye's picture is made a little smaller until the phone catches up, then given back. The report has a new Graphics chip
@@ -147,3 +147,11 @@ LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a m
   hand pinch and drawing thread from.
 - [Waves-and-Particles](https://github.com/tbirdpower3000/Waves-and-Particles): a browser wave and radio lab, a later
   source of simulated sensors.
+
+## Offline
+
+Settings has an Offline section: pick a place on the start page, choose a detail size (1, 3 or 5 km round its middle) and
+which layers to keep, and press Save for offline while you have signal. The terrain, photos and geology are then kept on
+the phone and used with no signal; Delete takes a saved place off again. It works in the browser version (a service worker),
+not yet in the iPhone app. A phone may clear a site's saved data if the site is not used for a while. Checked in a desktop
+browser only, with made-up map tiles; not yet tried on a phone.
