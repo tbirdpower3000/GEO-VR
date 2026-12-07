@@ -27,6 +27,22 @@ export function rawMesh() {
   return { pos, col, idx, size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]] };
 }
 
+// ---------- (step 4) smaller files: meshoptimizer ----------
+// ARKit's mesh has many points where a surface is flat and a seam of doubled points between its pieces. The scan is
+// welded along those seams and simplified by meshoptimizer (Arseny Kapoulkine's library, its own small wasm build,
+// pinned) to within 5 mm of the scan's shape, keeping the colours. If the library cannot load (no signal), the whole
+// mesh is kept.
+export const MESHOPT = 'https://cdn.jsdelivr.net/npm/meshoptimizer@1.3.0/meshopt_simplifier.js';
+export async function decimate(m, errM = 0.005) {
+  const { MeshoptSimplifier: S } = await import(MESHOPT); await S.ready;
+  const n = m.pos.length / 3, remap = S.generatePositionRemap(m.pos, 3), welded = m.idx.map((v) => remap[v]);
+  const attr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { attr[i * 3] = m.col[i * 4] / 255; attr[i * 3 + 1] = m.col[i * 4 + 1] / 255; attr[i * 3 + 2] = m.col[i * 4 + 2] / 255; }
+  const [idx, err] = S.simplifyWithAttributes(welded, m.pos, 3, attr, 3, [0.02, 0.02, 0.02], null, 0, errM, ['ErrorAbsolute']);
+  const [rm, k] = S.compactMesh(idx); const pos = new Float32Array(k * 3), col = new Uint8Array(k * 4);
+  for (let i = 0; i < n; i++) { const j = rm[i]; if (j === 0xffffffff || j >= k) continue; pos[j * 3] = m.pos[i * 3]; pos[j * 3 + 1] = m.pos[i * 3 + 1]; pos[j * 3 + 2] = m.pos[i * 3 + 2]; col.set(m.col.subarray(i * 4, i * 4 + 4), j * 4); }
+  return { pos, col, idx, size: m.size, err, before: { points: n, triangles: m.idx.length / 3 } };
+}
+
 // ---------- glTF binary ----------
 export function toGlb(m, extras) {
   const n = m.pos.length / 3, pad = (x) => (x + 3) & ~3;
@@ -62,7 +78,7 @@ export const scansHere = () => inApp;
 // what is kept beside a scan: its name (from the time), the GPS position, its size and a note
 export function scanInfo(m, geo, note) {
   const now = new Date(), g = geo;
-  return { name: 'scan-' + stamp(now), time: now.toISOString(), points: m.pos.length / 3, triangles: m.idx.length / 3, size: m.size.map((v) => Math.round(v * 100) / 100), units: 'metres; y up; -z toward true north',
+  return { name: 'scan-' + stamp(now), time: now.toISOString(), points: m.pos.length / 3, triangles: m.idx.length / 3, ...(m.before ? { simplified: { from: m.before, toWithinMm: 5 } } : {}), size: m.size.map((v) => Math.round(v * 100) / 100), units: 'metres; y up; -z toward true north',
     gps: g ? { lat: g.lat, lon: g.lon, acc: g.acc, alt: g.alt, altAcc: g.altAcc } : null, note: note || '' };
 }
 // saves a finished scan (made into a .glb by src/scan-worker.js) and its .json

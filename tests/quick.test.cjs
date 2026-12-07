@@ -2,7 +2,8 @@
 // head, the terrain is built, pictures are drawn, a pick on the model stands you at full size, the places show at your
 // feet, and nothing throws; then, with a made-up GPS position, Where I am fetches its tiles and stands you there. It does not show that anything works on a phone.
 //   node tests/quick.test.cjs
-// Where jsDelivr cannot be reached, set THREE_DIR to a folder holding three@0.178.0 (its package folder).
+// Where jsDelivr cannot be reached, set THREE_DIR to a folder holding three@0.178.0 (its package folder), and
+// MESHOPT_DIR to one holding meshoptimizer@1.3.0 (its package folder).
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const root = path.join(__dirname, '..');
@@ -67,6 +68,7 @@ server.listen(0, async () => {
     // for the web camera, and still draw. (It shows the page's side only: the native part is built on GitHub's Mac.)
     const pa = await b.newPage({ viewport: { width: 844, height: 390 } }); pa.on('pageerror', (e) => errs.push(e.message));
     if (process.env.THREE_DIR) await pa.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    if (process.env.MESHOPT_DIR) await pa.route(/cdn\.jsdelivr\.net\/npm\/meshoptimizer@1\.3\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.MESHOPT_DIR, rt.request().url().split('meshoptimizer@1.3.0/')[1]), contentType: 'text/javascript' }));
     await pa.addInitScript(() => {
       try { localStorage.setItem('geoSite', 'st-helens'); } catch (e) {}
       window.__ar = { gum: 0 }; const md = navigator.mediaDevices; if (md && md.getUserMedia) { const g = md.getUserMedia.bind(md); md.getUserMedia = (...a) => { window.__ar.gum++; return g(...a); }; }
@@ -111,6 +113,12 @@ server.listen(0, async () => {
     const saved = await pa.evaluate(() => Object.keys(window.__files));
     const glbOk = await pa.evaluate(async () => { const n = Object.keys(window.__files).find((k) => k.endsWith('.glb')); if (!n) return 'no file'; const m = await import('./src/scans.js'); const b = atob(window.__files[n]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); const g = m.fromGlb(u); return g.pos.length / 3 + ' points, ' + g.idx.length / 3 + ' triangles, ' + (g.extras.size || []).join(' x '); });
     ok(saved.length === 2 && saved.some((n) => /^scan-\d{8}-\d{6}\.glb$/.test(n)) && glbOk === '8 points, 12 triangles, 0.5 x 0.5 x 0.5', 'Scan a rock: the scan is kept as a true-size .glb and a .json (' + saved.join(', ') + '; ' + glbOk + ')');
+    // (step 4) a flat 50 x 50 grid in two pieces, doubled along their seam, is welded and simplified to a small share of its triangles
+    const dec = await pa.evaluate(async () => { const m = await import('./src/scans.js'); const N = 50, pos = [], idx = [];
+      for (let q = 0; q < 2; q++) { const b0 = pos.length / 3; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) pos.push(i * 0.02 + q * (N - 1) * 0.02, 0, j * 0.02);
+        for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = b0 + j * N + i; idx.push(a, a + N, a + 1, a + 1, a + N, a + N + 1); } }
+      const col = new Uint8Array(pos.length / 3 * 4).fill(200); try { const d = await m.decimate({ pos: new Float32Array(pos), col, idx: new Uint32Array(idx), size: [2, 0, 1] }); return [d.before.triangles, d.idx.length / 3, d.pos.length / 3]; } catch (e) { return String(e.message || e); } });
+    ok(Array.isArray(dec) && dec[0] === 9604 && dec[1] <= 200 && dec[1] >= 2, 'Scan a rock: a flat scan is welded and simplified by meshoptimizer (' + (Array.isArray(dec) ? dec[0] + ' triangles to ' + dec[1] + ', ' + dec[2] + ' points' : dec) + ')');
     await pa.waitForFunction(() => document.querySelectorAll('#scanList .scan').length === 1, null, { timeout: 5000 }).catch(() => {});
     ok(await pa.evaluate(() => document.querySelectorAll('#scanList .scan').length) === 1, 'Scan a rock: the saved scan is listed on the start page');
     await pa.evaluate(() => { const t = document.querySelector('#scanList .note'); t.value = 'basalt, columnar'; t.dispatchEvent(new Event('change')); });
