@@ -58,7 +58,16 @@ function onLens() { const on = $('lensOn').checked; $('lensChip').className = 'c
 $('lensOn').addEventListener('change', onLens); setTimeout(onLens, 0);
 
 // ---------- the settings sheet ----------
-const sheet = (id, on) => { $(id).hidden = !on; };
+// a sheet is a dialog: focus goes into it, stays in it, Escape closes it, and focus goes back where it was
+let opener = null, openSheet = null;
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
+const sheet = (id, on) => { const el = $(id); if (on === !el.hidden) return; el.hidden = !on; $('panel').inert = on;
+  if (on) { opener = document.activeElement; openSheet = el; const f = el.querySelector(FOCUSABLE); if (f) f.focus({ preventScroll: true }); }
+  else { openSheet = null; if (opener && opener.focus) opener.focus({ preventScroll: true }); opener = null; } };
+document.addEventListener('keydown', (e) => { if (!openSheet) return;
+  if (e.key === 'Escape') { e.preventDefault(); if (openSheet.id === 'intro') introDone(); else sheet(openSheet.id, false); return; }
+  if (e.key === 'Tab') { const f = [...openSheet.querySelectorAll(FOCUSABLE)].filter((x) => x.offsetParent !== null); if (!f.length) return;
+    const first = f[0], last = f[f.length - 1]; if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } } });
 $('openSettings').onclick = () => { $('ver2').textContent = $('ver').textContent.replace(/^Version /, ''); sheet('settings', true); };
 $('closeSettings').onclick = () => sheet('settings', false);
 $('settings').addEventListener('click', (e) => { if (e.target === $('settings')) sheet('settings', false); });
@@ -76,7 +85,7 @@ const STEPS = [
 let step = 0;
 function intro(n) {
   step = n; const s = STEPS[n]; sheet('intro', true);
-  $('introTitle').textContent = s.title; $('introText').textContent = s.text; $('introArt').innerHTML = s.art;
+  $('introTitle').textContent = s.title; $('introDots').setAttribute('aria-label', 'Step ' + (n + 1) + ' of ' + STEPS.length); $('introText').textContent = s.text; $('introArt').innerHTML = s.art;
   [...$('introDots').children].forEach((d, i) => { d.className = i === n ? 'now' : i < n ? 'done' : ''; });
   $('introSteps').textContent = '';
   STEPS.forEach((t, i) => { const li = document.createElement('li'); li.className = i === n ? 'now' : i < n ? 'done' : ''; const k = document.createElement('span'); k.className = 'n';
