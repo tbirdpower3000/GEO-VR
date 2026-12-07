@@ -48,7 +48,14 @@ with a made-up controller; not yet on a phone.
 **Version 0.6.1** turns on VR Portal's head prediction (its Rust part, already shipped here for the hand): each picture
 is drawn for where your head will be 25 ms on, when it reaches the screen. Add `?nopredict=1` to compare without it.
 
-**Version 0.7.1** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
+**Version 0.7.1** adds looks, chosen at your feet (the "Look" panel: each pick, the next; not in a LiDAR scan, which keeps its dark room) or with the L key: **Clear day**
+(the first look: a daylight sky, blue haze that thickens with distance, smoothed edges, a fine grain on the ground near
+you), **Dusk** (VR Portal's Sky colours round the table and over the land, with sharp stars, the land in cool moonlight),
+**Survey lines** (Clear day with height lines every 100 m, heavier every 500 m) and **Plain** (as before). Every look
+but Plain draws each eye with 4 samples a pixel. All four share one terrain shader and one sky shader (src/looks.js),
+so changing look does not pause the view. Screenshots in a desktop browser only; the cost on the phone is not yet measured.
+
+**Version 0.7.2** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
 the phone's Settings (or scan its QR code), and the computer shows the phone's head, position, compass, barometer,
 hand and speed figures live, records them to a file, and plays recordings back. The phone works the same without it.
 See [docs/STREAM.md](docs/STREAM.md) for how it works, what is private, the file format, and the plan for the
