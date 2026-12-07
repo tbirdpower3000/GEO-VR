@@ -2,7 +2,8 @@
 // head, the terrain is built, pictures are drawn, a pick on the model stands you at full size, the places show at your
 // feet, and nothing throws; then, with a made-up GPS position, Where I am fetches its tiles and stands you there. It does not show that anything works on a phone.
 //   node tests/quick.test.cjs
-// Where jsDelivr cannot be reached, set THREE_DIR to a folder holding three@0.178.0 (its package folder).
+// Where jsDelivr cannot be reached, set THREE_DIR to a folder holding three@0.178.0 (its package folder), and
+// MESHOPT_DIR to one holding meshoptimizer@1.3.0 (its package folder).
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const root = path.join(__dirname, '..');
@@ -23,7 +24,7 @@ server.listen(0, async () => {
     ok(s.pictures > 0, 'pictures are drawn (' + s.pictures + ' in the last second, ' + s.backend + ')');
     ok(/St\. Helens|Canyon|Yosemite/.test(s.site) && s.buildMs > 0, 'the terrain is built (' + s.site + ', ' + Math.round(s.buildMs) + ' ms)');
     ok(s.lens && s.lens.ew > 0, 'each eye is fitted to the lenses');
-    // (0.6.6) hand moves, on by default: the made-up hand pinches while it circles, so each pinch is a drag that turns
+    // (0.7.1) hand moves, on by default: the made-up hand pinches while it circles, so each pinch is a drag that turns
     // and zooms the table and moves nobody; with hand moves off, the same pinch stands you at full size
     await p.waitForFunction(() => { const l = window.geoVR.last(); return l && l.handMoves && l.handMoves.drags >= 1 && (l.tableView.yaw !== 0 || l.tableView.zoom !== 1); }, null, { timeout: 12000 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
     ok(s.mode === 'on the table' && s.handMoves && s.handMoves.drags >= 1 && (s.tableView.yaw !== 0 || s.tableView.zoom !== 1), 'hand moves: a pinch that moves turns or zooms the table and does not move you (' + (s.handMoves && s.handMoves.drags) + ' drags, turned ' + s.tableView.yaw + ' degrees, zoom ' + s.tableView.zoom.toFixed(2) + ')');
@@ -68,6 +69,98 @@ server.listen(0, async () => {
     ok(/Worst gaps:/.test(rep2), 'the report lists the worst gaps');
     ok(/GPS: \d+ fixes/.test(rep2) && /Compass:/.test(rep2), 'the report has the GPS and the compass');
     ok(errs.length === 0, 'nothing threw with the GPS' + (errs.length ? ': ' + errs.join('; ') : ''));
+    // (0.7.0) the iPhone app with ARKit, faked: a head looking 30 degrees down that sways and steps, a hand 40 cm ahead
+    // that pinches every other second, and a LiDAR scan of one box. The page must take all three from ARKit, never ask
+    // for the web camera, and still draw. (It shows the page's side only: the native part is built on GitHub's Mac.)
+    const pa = await b.newPage({ viewport: { width: 844, height: 390 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GEO-VR-app/2' }); /* (the app's native part, number 2: ARKit and the scan files) */ pa.on('pageerror', (e) => errs.push(e.message)); if (process.env.DBG) { pa.on('console', (c) => console.log('console:', c.text())); pa.on('worker', (w) => w.on('console', (c) => console.log('worker:', c.text()))); }
+    if (process.env.THREE_DIR) await pa.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    if (process.env.MESHOPT_DIR) await pa.route(/cdn\.jsdelivr\.net\/npm\/meshoptimizer@1\.3\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.MESHOPT_DIR, rt.request().url().split('meshoptimizer@1.3.0/')[1]), contentType: 'text/javascript' }));
+    await pa.addInitScript(() => {
+      try { localStorage.setItem('geoSite', 'st-helens'); } catch (e) {}
+      window.__ar = { gum: 0 }; const md = navigator.mediaDevices; if (md && md.getUserMedia) { const g = md.getUserMedia.bind(md); md.getUserMedia = (...a) => { window.__ar.gum++; return g(...a); }; }
+      const L = {}; let iv = 0, t0 = 0, sent = false; const P = -30 * Math.PI / 180, fwd = [0, Math.sin(P), -Math.cos(P)];
+      const b64 = (a) => { const u = new Uint8Array(a.buffer); let s = ''; for (const x of u) s += String.fromCharCode(x); return btoa(s); };
+      const files = window.__files = {};
+      window.Capacitor = { getPlatform: () => 'ios', addListener: (pl, ev, cb) => { L[ev] = cb; return { remove() { delete L[ev]; } }; },
+        nativePromise: async (pl, m, o) => {
+          if (pl === 'Altimeter') return m === 'start' ? { available: false } : {};
+          if (pl === 'ScanFiles') { if (m === 'save') { files[o.name] = o.data; return { name: o.name }; } if (m === 'list') return { files: Object.keys(files).map((name, i) => ({ name, bytes: files[name].length, time: 1e12 + i })) };
+            if (m === 'read') { if (!(o.name in files)) throw new Error('no file'); return { data: files[o.name] }; } if (m === 'remove') { delete files[o.name]; return {}; } return {}; }
+          if (m === 'available') return { supported: true, lidar: true, depth: true };
+          if (m === 'start') { t0 = performance.now(); let n = 0; clearInterval(iv); iv = setInterval(() => { const t = (performance.now() - t0) / 1000, p = [0.15 * Math.sin(t), 0.02 * Math.sin(2 * t), -0.05 * Math.min(t, 4)];
+            if (L.pose) L.pose({ q: [Math.sin(P / 2), 0, 0, Math.cos(P / 2)], p, t, s: t < 0.5 ? 'starting' : 'normal', w: Date.now() });
+            if (++n % 2 === 0 && L.hand) { const pinch = Math.floor(t) % 2 === 1, c = [p[0] + 0.4 * fwd[0], p[1] + 0.4 * fwd[1], p[2] + 0.4 * fwd[2]], j = [];
+              for (let i = 0; i < 21; i++) { const f = Math.floor((i - 1) / 4), k = (i - 1) % 4; j.push(c[0] + (i ? (f - 2) * 0.02 : 0), c[1] + (i ? 0.01 + k * 0.015 : -0.05), c[2]); }
+              j[27] = c[0]; j[28] = c[1]; j[29] = c[2]; j[12] = c[0] - 0.04; j[13] = c[1] + 0.02; j[24] = c[0] - 0.04 + (pinch ? 0.005 : 0.06); j[25] = c[1] + 0.03; j[26] = c[2];
+              L.hand({ j, c: p, d: 0.4, lidar: true, ms: 4 }); } }, 16); return { started: true, lidar: true, depth: true }; }
+          if (m === 'stop') { clearInterval(iv); return {}; }
+          if (m === 'scanStart') { sent = false; return { scanning: true }; }
+          if (m === 'scanRead') { if (sent) return { pieces: [], removed: [], pending: 0 }; sent = true;
+            const v = new Float32Array(24), c = new Uint8Array(32); for (let i = 0; i < 8; i++) { v[i * 3] = (i & 1 ? 0.25 : -0.25); v[i * 3 + 1] = (i & 2 ? 0 : -0.5); v[i * 3 + 2] = -1.5 + (i & 4 ? 0.25 : -0.25); if (i < 4) { c[i * 4] = 180; c[i * 4 + 1] = 120; c[i * 4 + 2] = 90; c[i * 4 + 3] = 255; } }
+            const idx = new Uint32Array([0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]);
+            return { pieces: [{ id: 'box', n: 8, v: b64(v), c: b64(c), i: b64(idx) }], removed: [], pending: 0 }; }
+          if (m === 'scanStop') return {};
+          if (m === 'depth') { const w = 256, h = 192, fx = 1400, cx = 960, cy = 720, H = window.__groundH || 2.2, sP = Math.sin(P), cP = Math.cos(P), d = new Float32Array(w * h), q = window.__lastP || [0, 0, 0];
+            for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) { const yn = -((v + 0.5) * 7.5 - cy) / fx, k = cP * yn + sP; d[v * w + u] = k < -0.05 ? H / -k : 0; } /* (flat ground H metres below the camera) */
+            window.__depths = (window.__depths || 0) + 1;
+            return { w, h, d: b64(d), imageW: 1920, imageH: 1440, fx, fy: fx, cx, cy, transform: [1, 0, 0, 0, 0, cP, sP, 0, 0, -sP, cP, 0, q[0], q[1], q[2], 1] }; }
+          throw new Error('no such method: ' + m); } };
+    });
+    await pa.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&fakehand=1&groundany=1');
+    await pa.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().ar, null, { timeout: 30000 });
+    await pa.waitForFunction(() => window.geoVR.last().mode === 'standing at full size', null, { timeout: 8000 }).catch(() => {});
+    s = await pa.evaluate(() => window.geoVR.last());
+    ok(s.mode === 'standing at full size' && s.hand, 'ARKit: its hand is seen and its pinch on the model stands you at full size');
+    ok(s.compass && s.compass.from === 'ARKit', 'ARKit: north comes from ARKit');
+    // (LiDAR step 3) the LiDAR's ground (made up: flat, 2.2 m below the eye) lined up with the map, once a second
+    await pa.waitForFunction(() => { const g = window.geoVR.last().ground; return g && g.runs >= 3 && Math.abs(g.dy) > 0.2; }, null, { timeout: 9000 }).catch(() => {});
+    s = await pa.evaluate(() => window.geoVR.last()); const gr = s.ground || {};
+    ok(gr.loaded && gr.runs >= 3 && gr.height >= 1 && gr.dy > 0.2 && gr.dy < 1.3, 'Ground: the LiDAR ground is lined up with the map, raising the eyes toward the 2.2 m it sees (' + (s.ground ? gr.runs + ' fits, ' + gr.height + ' with a height, eyes ' + gr.dy.toFixed(2) + ' m, ' + gr.ms.toFixed(1) + ' ms, held ' + gr.held : 'none') + ')');
+    await pa.evaluate(() => window.geoVR.send({ scanStart: true }));
+    await pa.waitForFunction(() => window.geoVR.last().mode === 'a scanned model on the table', null, { timeout: 8000 }).catch(() => {});
+    await pa.waitForTimeout(600); s = await pa.evaluate(() => window.geoVR.last());
+    ok(s.mode === 'a scanned model on the table' && s.scan.points === 8 && s.scan.tris === 12, 'ARKit: a LiDAR scan is shown, and a pinch puts it on the table (' + s.mode + ', ' + s.scan.points + ' points)');
+    ok(s.pictures > 0 && Math.hypot(s.ar.x, s.ar.z) > 0.005, 'ARKit: pictures are drawn and the view moves with the head (' + s.pictures + ' a second, ' + Math.round(Math.hypot(s.ar.x, s.ar.z) * 100) + ' cm from the last move)');
+    const repA = await pa.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/Head: ARKit/.test(repA) && /Tracking \(app\): ARKit, \d+(\.\d)? poses a second/.test(repA) && /Hand \(app\).*[1-9]\d* pinches/.test(repA) && /Scan \(app\): 1 mesh piece, 8 points/.test(repA) && !/^Hand: /m.test(repA), 'ARKit: the report has the tracking, the hand and the scan');
+    // Scan a rock: the scan was kept as a .glb with its .json, it is listed on the start page, and View puts it on the table
+    const saved = await pa.evaluate(() => Object.keys(window.__files));
+    const glbOk = await pa.evaluate(async () => { const n = Object.keys(window.__files).find((k) => k.endsWith('.glb')); if (!n) return 'no file'; const m = await import('./src/scans.js'); const b = atob(window.__files[n]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); const g = m.fromGlb(u); return g.pos.length / 3 + ' points, ' + g.idx.length / 3 + ' triangles, ' + (g.extras.size || []).join(' x '); });
+    ok(saved.length === 2 && saved.some((n) => /^scan-\d{8}-\d{6}\.glb$/.test(n)) && glbOk === '8 points, 12 triangles, 0.5 x 0.5 x 0.5', 'Scan a rock: the scan is kept as a true-size .glb and a .json (' + saved.join(', ') + '; ' + glbOk + ')');
+    // (step 4) a flat 50 x 50 grid in two pieces, doubled along their seam, is welded and simplified to a small share of its triangles
+    const dec = await pa.evaluate(async () => { const m = await import('./src/scans.js'); const N = 50, pos = [], idx = [];
+      for (let q = 0; q < 2; q++) { const b0 = pos.length / 3; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) pos.push(i * 0.02 + q * (N - 1) * 0.02, 0, j * 0.02);
+        for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = b0 + j * N + i; idx.push(a, a + N, a + 1, a + 1, a + N, a + N + 1); } }
+      const col = new Uint8Array(pos.length / 3 * 4).fill(200); try { const d = await m.decimate({ pos: new Float32Array(pos), col, idx: new Uint32Array(idx), size: [2, 0, 1] }); return [d.before.triangles, d.idx.length / 3, d.pos.length / 3]; } catch (e) { return String(e.message || e); } });
+    ok(Array.isArray(dec) && dec[0] === 9604 && dec[1] <= 200 && dec[1] >= 2, 'Scan a rock: a flat scan is welded and simplified by meshoptimizer (' + (Array.isArray(dec) ? dec[0] + ' triangles to ' + dec[1] + ', ' + dec[2] + ' points' : dec) + ')');
+    await pa.waitForFunction(() => document.querySelectorAll('#scanList .scan').length === 1, null, { timeout: 5000 }).catch(() => {});
+    ok(await pa.evaluate(() => document.querySelectorAll('#scanList .scan').length) === 1, 'Scan a rock: the saved scan is listed on the start page');
+    await pa.evaluate(() => { const t = document.querySelector('#scanList .note'); t.value = 'basalt, columnar'; t.dispatchEvent(new Event('change')); });
+    await pa.waitForTimeout(300); ok(/basalt, columnar/.test(await pa.evaluate(() => { const n = Object.keys(window.__files).find((k) => k.endsWith('.json')); return atob(window.__files[n]); })), 'Scan a rock: a note is kept with it');
+    await pa.evaluate(() => [...document.querySelectorAll('#scanList button')].find((b) => /View/.test(b.textContent)).click());
+    await pa.waitForFunction(() => window.geoVR.last() && window.geoVR.last().mode === 'a scanned model on the table' && window.geoVR.last().scan.points === 8 && !document.getElementById('bar').hidden, null, { timeout: 8000 }).catch(() => {});
+    s = await pa.evaluate(() => window.geoVR.last()); ok(s.mode === 'a scanned model on the table' && s.scan.points === 8, 'Scan a rock: View on the table shows the saved scan (' + s.mode + ', ' + s.scan.points + ' points)');
+    // (LiDAR step 2) strike and dip: a saved scan of a flat face leaning 35 degrees toward 120 (ESE); the ring on it
+    await pa.evaluate(async () => { const m = await import('./src/scans.js'), d = 35 * Math.PI / 180, az = 120 * Math.PI / 180, nrm = [Math.sin(d) * Math.sin(az), Math.cos(d), -Math.sin(d) * Math.cos(az)];
+      const s = [Math.cos(az), 0, Math.sin(az)], e2 = [nrm[1] * s[2] - nrm[2] * s[1], nrm[2] * s[0] - nrm[0] * s[2], nrm[0] * s[1] - nrm[1] * s[0]], N = 25, pos = [], col = [], idx = [];
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const u = (i / (N - 1) - 0.5) * 0.8, v = (j / (N - 1) - 0.5) * 0.8; for (let k = 0; k < 3; k++) pos.push(u * s[k] + v * e2[k] + (k === 1 ? 0.5 : 0)); col.push(150, 140, 130, 255); }
+      for (let i = 0; i < N - 1; i++) for (let j = 0; j < N - 1; j++) { const a = i * N + j; idx.push(a, a + 1, a + N + 1, a, a + N + 1, a + N); }
+      const glb = m.toGlb({ pos: new Float32Array(pos), col: new Uint8Array(col), idx: new Uint32Array(idx) }, {}), b = (u) => { let x = ''; for (const c of u) x += String.fromCharCode(c); return btoa(x); };
+      window.__files['scan-dip.glb'] = b(glb); window.__files['scan-dip.json'] = btoa(JSON.stringify({ name: 'scan-dip', time: new Date().toISOString(), points: N * N })); });
+    await pa.evaluate(() => window.geoVR.stop());
+    await pa.waitForFunction(() => document.querySelector('#scanList .scan[data-name="scan-dip"]'), null, { timeout: 5000 }).catch(() => {});
+    await pa.evaluate(() => [...document.querySelectorAll('#scanList .scan[data-name="scan-dip"] button')].find((b) => /View/.test(b.textContent)).click());
+    await pa.waitForFunction(() => window.geoVR.last() && window.geoVR.last().mode === 'a scanned model on the table' && window.geoVR.last().scan.points === 625, null, { timeout: 15000 }).catch(() => {});
+    await pa.evaluate(() => window.geoVR.send({ dipTest: true }));
+    await pa.waitForFunction(() => window.geoVR.ar.scan.dips.length && /measures/.test(atob(window.__files['scan-dip.json'] || '')), null, { timeout: 5000 }).catch(() => {});
+    const dipJ = await pa.evaluate(() => { try { return JSON.parse(atob(window.__files['scan-dip.json'])); } catch (e) { return {}; } }), dm = (dipJ.measures || [])[0] || {};
+    ok(dm.dip === 35 && dm.dipDir === 120 && dm.strike === 30 && !dm.rough, 'Strike and dip: a face leaning 35 degrees toward 120 reads so, and is kept with the scan (' + (dm.words || 'nothing measured') + ')');
+    const repD = await pa.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/Strike and dip \(app\): \d+ measured; .*Dip 35° toward 120° \(ESE\); strike 030°/.test(repD), 'Strike and dip: the report says what was measured');
+    ok(await pa.evaluate(() => /Dip 35°/.test((document.querySelector('#scanList .scan[data-name="scan-dip"] .dips') || {}).textContent || '')), 'Strike and dip: the saved scans list shows it');
+    ok(await pa.evaluate(() => window.__ar.gum) === 0, 'ARKit: the web camera is never asked for (ARKit holds the camera)');
+    ok(errs.length === 0, 'nothing threw with ARKit' + (errs.length ? ': ' + errs.join('; ') : ''));
+    if (fails) console.log(repA);
     // location refused: the page says how to allow it
     const p3 = await b.newPage({ viewport: { width: 844, height: 390 } });
     await p3.addInitScript(() => { try { localStorage.setItem('geoSite', 'here'); } catch (e) {} navigator.geolocation.watchPosition = (ok, bad) => { setTimeout(() => bad({ code: 1, message: 'User denied Geolocation' }), 30); return 7; }; navigator.geolocation.clearWatch = () => {}; });

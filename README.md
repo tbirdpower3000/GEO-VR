@@ -48,7 +48,7 @@ with a made-up controller; not yet on a phone.
 **Version 0.6.1** turns on VR Portal's head prediction (its Rust part, already shipped here for the hand): each picture
 is drawn for where your head will be 25 ms on, when it reaches the screen. Add `?nopredict=1` to compare without it.
 
-**Version 0.6.6: hand moves**, chosen from a ranking of the moves in the hand control training games (a short pinch
+**Version 0.7.1: hand moves**, chosen from a ranking of the moves in the hand control training games (a short pinch
 was the most reliable: 85% of pinches hit in the bubble game). On by default, switched in Settings: a short pinch
 picks, as the fingers open; pinch, hold and move turns the table model side to side (about 90 degrees for a
 hand-length) and zooms it up and down; an open hand, fingers spread, held still for 0.6 s goes back to the table, or on
@@ -73,8 +73,12 @@ python3 -m http.server 8000
 ## The iPhone app
 
 `app/` wraps the same page in a small iPhone app, built by GitHub in the cloud and put on the phone from a Windows PC
-with Sideloadly and a free Apple ID. The app can read the phone's barometer, which Safari cannot. See
-[app/README.md](app/README.md). It has not yet been tried on a phone.
+with Sideloadly and a free Apple ID. The app can do things Safari cannot: read the phone's barometer, follow the head's
+position in metres with Apple's ARKit (with Apple's hand finder on ARKit's camera), and on phones with LiDAR scan what is
+round you into a coloured mesh. A finished scan is saved on the phone as a true-size .glb (smaller files: meshoptimizer
+simplifies it to within 5 mm), and a pinch on a face of a scan on the table reads its strike and dip against true
+north, kept with the scan. See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
+LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a made-up ARKit.
 
 ## Related work
 
