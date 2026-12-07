@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.4.2';
+const VERSION = '0.4.3';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -127,6 +127,7 @@ async function start() {
     onFrame(); }
   else if (FAKE_HAND && handW) { timer = timer || 0; const iv = setInterval(() => { if (!running) { clearInterval(iv); return; } if (!handBusy) { handBusy = true; handW.postMessage({ frame: {} }); } }, 33); }
 }
+document.addEventListener('visibilitychange', () => { if (worker && running && document.hidden) worker.postMessage({ hidden: true }); }); /* (a long gap while out of sight is put down to that in the report) */
 function onTurn(e) { if (e.alpha == null) return; sensor = true; if (worker && running) { worker.postMessage({ head: turnOf(e), t: abs() }); compassFrom(e); } }
 // with no motion sensor (a desktop), the view is turned by dragging
 let mouse = null;
