@@ -121,3 +121,14 @@ Decided along the way:
   shape clearly decides it, and nothing when you are far above the map (a roof, a bridge). Next: (5) the ground
   coloured above or below the map. Measured by: a strike and dip on a known face (a ramp, a roof) against a
   compass-clinometer or a phone level app; the report's Ground line standing on a slope.
+- 0.7.1, the looks (the owner asked, 7 Dec 2026, to bring VR Portal's styles across and improve the picture):
+  src/looks.js holds one terrain shader and one sky shader, set by numbers per look (Plain, Clear day, Dusk, Survey
+  lines), so no new graphics-chip program is built on a change; both ways of smoothing edges are drawn once before
+  Start. The fog is now the terrain shader's own (real air's 1 - e^-d/L, or Plain's straight line
+  from 4 to 40 km), and scene.fog is never set, so 0.6.4's aim (no program rebuilt on a move) holds.
+  Dusk's sky is VR Portal's Sky colours, painted by the same code; its stars are drawn by the shader instead (painted
+  into a 1024-wide picture they spread to soft blobs), and the land is greyed and cooled to moonlight (the owner asked
+  for a better dark look). Edge smoothing is 4 samples a pixel on each eye's picture;
+  with it the depth is the chip's 24-bit kind, since a 32-bit depth picture with 4 samples drew nothing in a desktop
+  browser. Plain keeps the 32-bit one. Measured by: pictures a second, late share and worst gap with each look, and
+  whether far ground ever shows through near ground with smoothing on (the reason for the 32-bit depth in step 1).
