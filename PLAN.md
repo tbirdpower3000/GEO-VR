@@ -35,3 +35,7 @@ Decided along the way:
 - Step 4: phone reports are logged in REPORTS.md, a row for each. A demo film for showing people on a screen is made by
   `node scripts/demo-video.cjs` (one picture, `?mono=1`, a made-up head, in a desktop browser: what the viewer shows, not
   how it feels in one). The high, flat ground no longer shows as snow: grey-white only above 2700 m.
+- 0.4.3, after the first Where I am report (7 Dec 2026: 55.1 pictures a second, 7% late, one gap of 5 s): the tiles are
+  now fetched, read and coloured in a thread of their own (src/tile-worker.js), and a patch's graphics-chip program is
+  made before it shows, so the view's thread does not wait for either. The 5 s gap was put down to nothing the view
+  had started; a gap while the page is out of sight (another app, a notice, the lock screen) is now named as that.
