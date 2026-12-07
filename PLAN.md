@@ -78,6 +78,23 @@ Decided along the way:
   terrain's graphics-chip program. Now the fog stays and is only pushed out of reach on the table. On the cloud
   desktop the moves' gaps (130 to 200 ms each) went, and the slowest picture after a move fell from 45 to 17 ms. A
   move's own work, if over 30 ms, is now named in the report's gaps.
+- 0.6.5, glass and blue (the owner, 7 Dec 2026: "more professional", then "I don't like that yellow", "gradients and
+  shading", "a liquid glass look"): a second design pass, written as a spec against Apple's guidelines and map apps,
+  with a before-and-after mockup first. The action colour is glacier blue (the owner picked it from four) in place of
+  amber, in the page, the viewer, the hand, the ring and the icon's summit. The start page is "Places": the chosen
+  place as a large picture with its size and relief, Where I am as a row, the rest two across, and the last run as a
+  card. Tapping a place opens a sheet with its size, lowest and highest point and relief (from sites.json). Start, the
+  hand and lens status and any problem sit in a floating glass dock that never scrolls away. Settings is an
+  iPhone-style list with an icon on each row, the full controls folded behind one row. One icon set (Lucide, ISC
+  licence). Glass: the chosen place's picture, blurred, lies under the page; cards, sheets, the dock and buttons are
+  frosted over it, lit along the top edge and shaded below; none of it is drawn while the viewer runs. Sheets rise on a
+  spring and can be pulled down to close; loading shows the shapes to come; reduced motion gets fades only. The app's
+  icon and splash were redrawn but reach the phone only with a reinstall (iPhone builds are on hold). Not yet tried on
+  the phone. Then ("make the ui like the tiles in the vr portal") places and settings became tiles drawn as VR
+  Portal's Glass style draws its home tiles: tinted glass, lit rim, sheen, the tile's colour pooling at its foot, and
+  its sign on a raised plate with a bevel and gloss; a chosen place or a setting that is on gets a blue outline and a
+  tick. In the viewer the panels became glass too, with an icon each, a blue outline when aimed at, a blue flash on a
+  pick, and a tick on the place you are at.
 - 0.7.0, sharper detail (the owner asked for more detailed open data, 7 Dec 2026): a detail patch now asks the USGS 3DEP elevation service (1 m lidar where it
   exists in the US) for one 1024 x 1024 picture of heights over the same nine zoom-15 tiles' area, read by src/tiff.js.
   The colour picture shows about 2.5 m detail while the mesh stays 257 x 257 (smooth before sharp). Where 3DEP does not
