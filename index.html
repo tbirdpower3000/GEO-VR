@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<title>GEO-VR</title>
+<meta name="description" content="Real terrain as a 3D model, seen through a phone VR viewer and moved with a pinch." />
+<meta name="theme-color" content="#0d1117" />
+<link rel="icon" href="data:," />
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #e9eef5; font: 16px/1.5 system-ui, -apple-system, sans-serif; overflow: hidden; }
+  #view { position: fixed; left: 50%; top: 50%; width: 100vw; height: 100vh; transform: translate(-50%, -50%); display: block; touch-action: none; }
+  #panel { position: fixed; inset: 0; overflow: auto; padding: 28px max(22px, env(safe-area-inset-left)); background: radial-gradient(120% 80% at 50% 0%, #1d3346 0%, #0d1117 70%); }
+  h1 { font-size: 28px; margin: 0 0 10px; }
+  p { margin: 0 0 12px; color: #c3cdd7; max-width: 36em; }
+  button { font: 600 17px system-ui, sans-serif; padding: 12px 22px; border: 0; border-radius: 10px; background: #ffd88a; color: #1b1300; margin: 6px 8px 6px 0; }
+  button.quiet { background: rgba(255,255,255,0.14); color: #e9eef5; }
+  select { font: 16px system-ui, sans-serif; padding: 8px; border-radius: 8px; }
+  #msg { color: #ffb4a8; font-weight: 600; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; align-items: center; padding: 8px max(12px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,0.6)); }
+  #live { flex: 1; font: 600 13px system-ui, sans-serif; text-shadow: 0 1px 2px #000; }
+  textarea { width: 100%; max-width: 40em; height: 190px; background: #0b1117; color: #e9eef5; border: 1px solid #2c3a47; border-radius: 8px; font: 12px ui-monospace, Menlo, monospace; }
+  a { color: #ffd88a; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<section id="panel">
+  <h1>GEO-VR</h1>
+  <p>Real terrain, built into a 3D model from elevation data, seen through a Cardboard viewer. It starts as a model on a table in front of you. Look at a spot on it and pinch to stand there at full size. Look down at your feet for the places and the way back to the table.</p>
+  <p>Pick in either of two ways: pinch with a hand the phone's camera can see, held low and in front of you, or press the viewer's button. When you are done, take the phone out and press Stop, then Copy report.</p>
+  <p><label>Start at <select id="site"></select></label></p>
+  <button id="go">Start</button> <span id="handNote" style="color:#9fb0c0">Getting the hand finder ready...</span>
+  <p><label><input type="checkbox" id="lensOn" checked /> Fit the picture to the Cardboard's lenses</label><br />
+  <label>Picture size <output id="lensSizeO">100%</output><br /><input type="range" id="lensSize" min="80" max="125" step="1" value="100" style="width: 100%; max-width: 22em" /></label></p>
+  <p id="msg"></p>
+  <div id="out" hidden><button id="copy">Copy report</button><p></p><textarea id="txt" readonly></textarea></div>
+  <p style="margin-top:18px"><span id="ver"></span> · <a href="https://github.com/tbirdpower3000/GEO-VR">Source and plan</a> · <a href="demo/">The terrain demo on a flat screen</a></p>
+</section>
+<div id="bar" hidden><span id="live">Starting...</span><button class="quiet" id="stop">Stop</button></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
