@@ -267,7 +267,7 @@ async function start() {
   } catch (e) { $('msg').textContent = (e && e.message) || String(e); return; }
   for (const k of Object.keys(stats)) delete stats[k]; Object.assign(stats, { seconds: 0, pictures: 0, late: 0, worst: 0, drawMs: [] });
   Object.assign(handStats, { looks: 0, found: 0, ms: [], pinches: 0 }); handSeenAt = performance.now() - 2000; handLastLook = 0;
-  baroStart(); /* (in the iPhone app only) */ swNow();
+  baroStart(); devStart(); /* (in the iPhone app only) */ swNow();
   $('panel').hidden = true; $('bar').hidden = false; $('out').hidden = true; running = true; startedAt = performance.now(); recenter(); groundStart();
   if (!worker) drawStart(); if (lastGeo) worker.postMessage({ geo: lastGeo }); if ($('site').value !== siteSent) { siteSent = $('site').value; worker.postMessage({ site: siteSent }); }
   worker.postMessage({ go: true, size: fit() }); worker.postMessage({ ctl: ctlOut() }); if (GROUND_ANY) worker.postMessage({ groundAny: true });
@@ -441,7 +441,7 @@ async function wxRefresh() {
   finally { wxBusy = false; } }
 
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing
-import { inApp, appLabel, baroStart, baroStop, baroLine } from './barometer.js';
+import { inApp, appLabel, baroStart, baroStop, baroLine, devStart, devStop, devLines } from './barometer.js';
 // (0.7.5) opened from the Home Screen (the manifest asks for the whole screen) or in Safari, whose bars take some of it
 // (Brian's 0.6.5 report: 852x329, so each eye was 985 pixels tall, not 1186). In Safari on an iPhone, a tip says how.
 const HOME = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
@@ -468,7 +468,7 @@ function stop() {
   if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video = null;
   clearInterval(groundTimer); groundTimer = 0;
   if (arMode) { clearInterval(scanTimer); scanTimer = 0; if (ar.scan.on) arScanStop(); arStop(); }
-  if (worker) worker.postMessage({ stop: true }); baroStop(); if (gpsWatch != null && navigator.geolocation) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } /* (the GPS off between runs: battery and heat) */ padStop(); clearInterval(tickIv); clearInterval(quakeIv); voiceStop(); $('stick').hidden = true; keysDown.clear();
+  if (worker) worker.postMessage({ stop: true }); baroStop(); devStop(); if (gpsWatch != null && navigator.geolocation) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } /* (the GPS off between runs: battery and heat) */ padStop(); clearInterval(tickIv); clearInterval(quakeIv); voiceStop(); $('stick').hidden = true; keysDown.clear();
   $('panel').hidden = false; $('bar').hidden = true; $('out').hidden = false; $('txt').value = report(); streamPut('run', { on: false, report: $('txt').value }); showScans(); swNow().then(() => { $('txt').value = report(); });
 }
 const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
@@ -482,7 +482,7 @@ function chipLine() { const c = stats.chip || [], m = (k) => med(c.map((x) => x[
 // A line for something that was off and did nothing is left out (the layers' are gathered into one "Off:" line).
 const missLine = (w) => { const p = w ? [w.sky && w.sky + ' at the sky', w.edge && w.edge + ' past the edge of the map', w.face && w.face + ' with no face to measure'].filter(Boolean) : []; return p.length ? ' (' + p.join(', ') + ')' : ''; };
 const layMs = (t) => (t && t.ms ? '; the slowest load took ' + (t.ms / 1000).toFixed(1) + ' s' : '');
-const TROUBLE = /last failure|last fallback|last trouble|did not (come|run|answer|load)|failed|no readings \(|not available/;
+const TROUBLE = /\b(serious|critical) \d+ s|Low Power Mode on|last failure|last fallback|last trouble|did not (come|run|answer|load)|failed|no readings \(|not available/;
 function reportText() {
   const secs = Math.max(1, stats.seconds), L = stats.lens, fps = stats.pictures / secs, late = Math.round((100 * stats.late) / Math.max(1, stats.pictures)), gap = Math.round(stats.worst);
   const hands = useHands();
@@ -520,6 +520,7 @@ function reportText() {
     'Compass: ' + (stats.compass && stats.compass.from === 'ARKit' ? 'north from ARKit, set from the compass as tracking began; how far off is not known (indoors it can be well off)' : stats.compass ? 'north lined up (' + compass.n + ' readings, ' + Math.round(stats.compass.acc) + ' degrees off at worst, as the phone says; ' + (magDecl == null ? 'not corrected for magnetic north: no GPS position' : 'magnetic north corrected by ' + Math.round(magDecl) + ' degrees') + ')' : 'not used (' + (compass.n ? 'no readings in the view' : 'the phone gave no compass heading') + ')'),
     'GPS: ' + (stats.gps ? gpsFixes + ' fixes, ' + Math.round(stats.gps.acc) + ' m across' + (stats.gps.alt != null ? '; height ' + Math.round(stats.gps.alt) + ' m, to ' + Math.round(stats.gps.altAcc || 0) + ' m' + (stats.gps.above != null ? ', ' + Math.round(stats.gps.above) + ' m above the ground the map shows' : '') : '; no height') + (stats.gps.where ? (stats.gps.following ? '; following you' : '; at Where you are, not following') : '') : 'no position' + (gpsErr ? ' (' + gpsErr + ')' : '')),
     baroLine(),
+    ...devLines(),
     ...arLines(),
     ...(stats.ground ? [groundLine(stats.ground)] : []),
     ...(stats.scanVs && stats.scanVs.mapped ? ['Scan against the map (app): measured; ' + stats.scanVs.rocks + ' rock? and ' + stats.scanVs.plants + ' plant? marked (guesses from shape and colour); colours ended ' + (stats.scanVs.colours === 'map' ? 'against the map' : 'from the camera')] : []),
