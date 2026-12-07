@@ -270,17 +270,22 @@ function pick(by) {
 // it is, dark where nothing is yet, coloured from the camera where the camera saw it, and growing as you look round.
 // A pinch ends it, and the scan is put on the table as a model to lean in to. The page reads the pieces from ARKit.
 const scanG = new THREE.Group(), scanMeshes = new Map(); let scanMat = null, scanEnding = false, scanErr = '', scanPts = 0, scanTris = 0;
-const LIN = new Float32Array(256); for (let i = 0; i < 256; i++) { const c = i / 255; LIN[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; } /* (the camera's colours are sRGB; the view's sums are in linear light) */
 function scanClear() { for (const m of scanMeshes.values()) { scanG.remove(m); m.geometry.dispose(); } scanMeshes.clear(); scanPts = scanTris = 0; }
 function scanPiece(p) {
   const old = scanMeshes.get(p.id); if (old) { scanG.remove(old); scanPts -= old.userData.n; scanTris -= old.userData.t; old.geometry.dispose(); }
   const n = p.pos.length / 3; if (!n || !p.idx.length) { scanMeshes.delete(p.id); return; }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3)); g.setIndex(new THREE.BufferAttribute(p.idx, 1)); g.computeVertexNormals();
-  const nr = g.attributes.normal.array, col = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { if (p.col[i * 4 + 3]) { col[i * 3] = LIN[p.col[i * 4]]; col[i * 3 + 1] = LIN[p.col[i * 4 + 1]]; col[i * 3 + 2] = LIN[p.col[i * 4 + 2]]; }
-    else { const sh = 0.05 + 0.12 * Math.abs(nr[i * 3 + 1]) + 0.05 * Math.abs(nr[i * 3]); col[i * 3] = sh; col[i * 3 + 1] = sh * 1.1; col[i * 3 + 2] = sh * 1.3; } } /* (unseen: a dim blue-grey, shaded by which way it faces) */
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeBoundingSphere();
+  // (turned to the view's frame and coloured already, in src/scan-worker.js)
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3)); g.setIndex(new THREE.BufferAttribute(p.idx, 1));
+  g.setAttribute('color', new THREE.BufferAttribute(p.col, 3)); g.computeBoundingSphere();
   const mesh = new THREE.Mesh(g, scanMat); mesh.frustumCulled = false; mesh.userData = { n, t: p.idx.length / 3 }; scanPts += n; scanTris += mesh.userData.t; scanG.add(mesh); scanMeshes.set(p.id, mesh);
+}
+// pieces from the scan's own thread: a scan in progress, or (model) a saved scan to show on the table
+let pendingModel = null;
+function onScan(m) {
+  if (m.model) { if (!ready) { pendingModel = m; return; } scanClear(); for (const p of m.scanPieces) scanPiece(p); scanToTable(); hint(m.model, 'A saved scan. Lean in to look; at your feet, back to the terrain.'); return; }
+  if (mode !== 'scan') return;
+  for (const id of m.removed || []) { const o = scanMeshes.get(id); if (o) { scanG.remove(o); scanPts -= o.userData.n; scanTris -= o.userData.t; o.geometry.dispose(); scanMeshes.delete(id); } }
+  for (const p of m.scanPieces) scanPiece(p); if (m.done) scanToTable();
 }
 function scanStart() {
   if (!arkit || !arkit.lidar || mode === 'scan') return; scanClear(); scanErr = ''; scanEnding = false; scanG.scale.setScalar(1); scanG.position.set(0, 0, 0);
@@ -471,7 +476,7 @@ self.onmessage = async (e) => { const m = e.data;
       renderer.onDeviceLost = (info) => self.postMessage({ error: 'The graphics chip was lost: ' + ((info && info.message) || '') });
       await renderer.init(); backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
       renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); build();
-      await loadSite(m.site); await warm(); ready = true; if (pendingSite && pendingSite !== siteKey) { const k = pendingSite; pendingSite = null; await loadSite(k); } if (wantGo) { going = true; last = 0; raf(draw); } }
+      await loadSite(m.site); await warm(); ready = true; if (pendingModel) { const pm = pendingModel; pendingModel = null; onScan(pm); } if (pendingSite && pendingSite !== siteKey) { const k = pendingSite; pendingSite = null; await loadSite(k); } if (wantGo) { going = true; last = 0; raf(draw); } }
     if (m.site && !m.canvas) { if (!ready) pendingSite = m.site; else if (m.site !== siteKey) await loadSite(m.site); }
     if (m.go) { if (m.size) { W = m.size.w; H = m.size.h; if (renderer) { renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; } }
       if (ready) { if (!going) { going = true; last = 0; raf(draw); } } else wantGo = true; }
@@ -483,7 +488,9 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.pos) { arPos.fromArray(m.pos); if (!arOn) { arOn = true; arBase.copy(arPos); } else if (arPos.distanceTo(arPrev) > 0.3) { arBase.add(arOff.subVectors(arPos, arPrev)); arJumps++; } arPrev.copy(arPos); arTrack = m.track || ''; }
     if (m.arkit) { arkit = m.arkit; if (ready) makePanels(); }
     if (m.hand3 !== undefined) { if (m.hand3) { handRel = m.hand3; handSeen = performance.now(); pinch = !!m.pinch; } else pinch = false; }
-    if (m.scanPieces) { if (mode === 'scan') { for (const id of m.removed || []) { const o = scanMeshes.get(id); if (o) { scanG.remove(o); scanPts -= o.userData.n; scanTris -= o.userData.t; o.geometry.dispose(); scanMeshes.delete(id); } } for (const p of m.scanPieces) scanPiece(p); if (m.done) scanToTable(); } }
+    if (m.scanPort) m.scanPort.onmessage = (ev) => onScan(ev.data);
+    if (m.scanSaved) hint('Scan saved', m.scanSaved + ': on the start page, and in the Files app (GEO-VR, Scans)');
+    if (m.scanSaveErr) hint('The scan was not saved', m.scanSaveErr);
     if (m.scanErr) { scanErr = m.scanErr; if (mode === 'scan') { setMode('table'); makePanels(); hint('The scan stopped', scanErr); } }
     if (m.scanStart) scanStart(); /* (for the checks) */
     if (m.cam) { if (m.cam.w && m.cam.h) picAspect = Math.min(m.cam.w, m.cam.h) / Math.max(m.cam.w, m.cam.h); if (m.cam.across) camAcross = m.cam.across; }

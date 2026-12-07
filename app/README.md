@@ -24,6 +24,11 @@ Status: the app is built by GitHub on a Mac in the cloud. It has not yet been in
 - **Scan with LiDAR (iPhone Pro models).** Among the choices at your feet. It shows ARKit's LiDAR mesh of what is round
   you at full size, growing as you look round, coloured from the camera where the camera saw it. A pinch ends the scan
   and puts it on the table as a model. The report's "Scan (app)" line gives its size.
+- **Scan a rock: saved scans.** Each scan is kept on the phone at true size as a .glb file (metres, y up, -z toward
+  true north), with a .json beside it holding the time, the GPS position, the size and a note. They show in the Files
+  app under On My iPhone, GEO-VR, Scans, and on the start page under Saved scans, where each can take a note, be put
+  back on the table in the viewer, shared (AirDrop, Mail, Save to Files) or deleted. Blender and most 3D tools open
+  .glb files. Nothing is sent anywhere.
 - The native part can also hand the page the LiDAR's raw distances and a camera picture, for later page features
   that then need no new install.
 - **No status bar or home bar**, and the screen stays awake while the app is open (the phone is in a viewer).

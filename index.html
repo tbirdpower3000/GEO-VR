@@ -24,6 +24,9 @@
   #stick { position: fixed; left: max(24px, env(safe-area-inset-left)); bottom: 70px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.35); touch-action: none; }
   #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,216,138,0.8); pointer-events: none; }
   details summary { cursor: pointer; color: #ffd88a; margin: 0 0 8px; }
+  .scan { margin: 10px 0 16px; padding: 10px 12px; border: 1px solid #2c3a47; border-radius: 10px; max-width: 40em; }
+  .scanHead { font: 600 14px system-ui, sans-serif; color: #e9eef5; margin-bottom: 6px; }
+  .note { height: 54px; font: 14px system-ui, sans-serif; margin-bottom: 4px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -46,6 +49,7 @@
   <label><input type="checkbox" id="cTouch" checked /> On a plain screen (one picture, ?mono=1): a stick to walk or slide the model, two fingers to zoom and turn</label></p>
   <p style="color:#9fb0c0">On a computer: drag to look, click or Space to pick, arrow keys or W A S D to walk, + and - to zoom, Q and E to turn.</p></details>
   <p id="msg"></p>
+  <div id="scans" hidden><h2 style="font-size:20px;margin:18px 0 6px">Saved scans</h2><p>Each LiDAR scan is kept on this phone at true size, with the GPS position and the time: in the Files app under On My iPhone, GEO-VR, Scans, as .glb files that Blender and most 3D tools open. Nothing is sent anywhere.</p><div id="scanList"></div></div>
   <div id="out" hidden><button id="copy">Copy report</button><p></p><textarea id="txt" readonly></textarea></div>
   <p style="margin-top:18px"><span id="ver"></span> · <a href="https://github.com/tbirdpower3000/GEO-VR">Source and plan</a> · <a href="demo/">The terrain demo on a flat screen</a></p>
 </section>

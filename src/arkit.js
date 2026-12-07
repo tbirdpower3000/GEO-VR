@@ -8,7 +8,7 @@ import { inApp } from './barometer.js';
 const cap = typeof window !== 'undefined' ? window.Capacitor : null;
 const call = (m, o) => cap.nativePromise('ARTracking', m, o || {});
 
-export const ar = { avail: null, on: false, why: '', poses: 0, secs: 0, states: {}, path: 0, jumps: 0, prev: null, t0: 0,
+export const ar = { avail: null, on: false, why: '', poses: 0, secs: 0, states: {}, path: 0, jumps: 0, prev: null, t0: 0, lag: [],
   hand: { looks: 0, found: 0, ms: [], pinches: 0, lidar: 0, d: [], pinch: false },
   scan: { on: false, pieces: 0, points: 0, tris: 0, coloured: 0, ms: 0, t0: 0, err: '' } };
 
@@ -23,11 +23,11 @@ let subs = [];
 // Starts ARKit. onPose gets { q, p, t, s } about 60 times a second, onHand { j, c, d, lidar, ms } up to 30.
 export async function arStart(onPose, onHand, onTrouble) {
   arStop(true);
-  Object.assign(ar, { on: false, why: '', poses: 0, secs: 0, states: {}, path: 0, jumps: 0, prev: null, t0: performance.now() });
+  Object.assign(ar, { on: false, why: '', poses: 0, secs: 0, states: {}, path: 0, jumps: 0, prev: null, t0: performance.now(), lag: [] });
   Object.assign(ar.hand, { looks: 0, found: 0, ms: [], pinches: 0, lidar: 0, d: [], pinch: false });
   Object.assign(ar.scan, { on: false, pieces: 0, points: 0, tris: 0, coloured: 0, ms: 0, t0: 0, err: '' });
   subs = [
-    cap.addListener('ARTracking', 'pose', (d) => { if (!d || !d.q) return; ar.poses++; ar.states[d.s] = (ar.states[d.s] || 0) + 1;
+    cap.addListener('ARTracking', 'pose', (d) => { if (!d || !d.q) return; ar.poses++; if (d.w && ar.poses % 6 === 0) ar.lag.push(Date.now() - d.w); /* (how long the bridge took, 10 a second) */ ar.states[d.s] = (ar.states[d.s] || 0) + 1;
       if (ar.prev) { const step = Math.hypot(d.p[0] - ar.prev[0], d.p[1] - ar.prev[1], d.p[2] - ar.prev[2]); if (step > 0.3) ar.jumps++; else ar.path += step; } ar.prev = d.p; onPose(d); }),
     cap.addListener('ARTracking', 'hand', (d) => { if (!d) return; ar.hand.looks++; if (d.ms != null) ar.hand.ms.push(d.ms);
       if (d.j) { ar.hand.found++; if (d.lidar) { ar.hand.lidar++; ar.hand.d.push(d.d); } } onHand(d); }),
@@ -54,16 +54,9 @@ export function arPinch(j) {
 }
 
 // ---------- the LiDAR scan ----------
-const unb64 = (s, T) => { const b = atob(s || ''), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); };
+// (the pieces come as text, and are unpacked in a thread of their own, src/scan-worker.js, which also counts them)
 export async function arScanStart() { Object.assign(ar.scan, { on: true, t0: performance.now(), err: '' }); await call('scanStart'); }
-// the mesh pieces changed since the last read: { pieces: [{ id, pos (Float32Array), col (Uint8Array, r g b a), idx (Uint32Array) }], removed, pending }
-export async function arScanRead() {
-  const r = await call('scanRead', { budget: 60000 });
-  const pieces = (r.pieces || []).map((p) => { const pos = unb64(p.v, Float32Array), col = unb64(p.c, Uint8Array), idx = unb64(p.i, Uint32Array);
-    ar.scan.pieces++; ar.scan.points += pos.length / 3; ar.scan.tris += idx.length / 3; for (let i = 3; i < col.length; i += 4) if (col[i]) ar.scan.coloured++;
-    return { id: p.id, pos, col, idx }; });
-  return { pieces, removed: r.removed || [], pending: r.pending || 0 };
-}
+export async function arScanRead() { return call('scanRead', { budget: 60000 }); }
 export async function arScanStop() { ar.scan.on = false; ar.scan.ms = performance.now() - ar.scan.t0; await call('scanStop').catch(() => {}); }
 
 // ---------- the report ----------
@@ -75,9 +68,9 @@ export function arLines() {
   const secs = Math.max(1, ar.secs || (performance.now() - ar.t0) / 1000), n = Object.values(ar.states).reduce((a, b) => a + b, 0) || 1;
   const states = Object.entries(ar.states).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + Math.round((100 * v) / n) + '%').join(', ');
   const h = ar.hand, out = [
-    'Tracking (app): ARKit, ' + (ar.poses / secs).toFixed(1) + ' poses a second; ' + states + '; moved ' + ar.path.toFixed(1) + ' m in all' + (ar.jumps ? '; ' + ar.jumps + ' jumps over 30 cm (left out)' : '') + (ar.why ? '; last trouble: ' + ar.why : ''),
+    'Tracking (app): ARKit, ' + (ar.poses / secs).toFixed(1) + ' poses a second; ' + states + '; moved ' + ar.path.toFixed(1) + ' m in all' + (ar.lag.length ? '; each reached the page ' + Math.round(med(ar.lag)) + ' ms after ARKit sent it (middle value; worst ' + Math.round(Math.max(...ar.lag)) + ' ms)' : '') + (ar.jumps ? '; ' + ar.jumps + ' jumps over 30 cm (left out)' : '') + (ar.why ? '; last trouble: ' + ar.why : ''),
     'Hand (app): Apple\'s hand finder on ARKit\'s camera; ' + (h.looks ? 'found in ' + Math.round((100 * h.found) / h.looks) + '% of ' + h.looks + ' looks, ' + med(h.ms).toFixed(1) + ' ms a look, ' + h.pinches + ' pinches' + (h.found ? '; distance from the LiDAR in ' + Math.round((100 * h.lidar) / h.found) + '%' + (h.d.length ? ' (middle ' + Math.round(med(h.d) * 100) + ' cm)' : '') : '') : 'no looks'),
   ];
-  const s = ar.scan; if (s.pieces || s.err) out.push('Scan (app): ' + (s.pieces ? s.pieces + (s.pieces === 1 ? ' mesh piece' : ' mesh pieces') + ' sent, ' + s.points + ' points, ' + s.tris + ' triangles, ' + Math.round((100 * s.coloured) / Math.max(1, s.points)) + '% coloured from the camera, over ' + (s.ms / 1000).toFixed(1) + ' s' : 'none') + (s.err ? '; last failure: ' + s.err : ''));
+  const s = ar.scan; if (s.pieces || s.err) out.push('Scan (app): ' + (s.pieces ? s.pieces + (s.pieces === 1 ? ' mesh piece, ' : ' mesh pieces, ') + s.points + ' points, ' + s.tris + ' triangles, ' + Math.round((100 * s.coloured) / Math.max(1, s.points)) + '% coloured from the camera, over ' + (s.ms / 1000).toFixed(1) + ' s' : 'none') + (s.err ? '; last failure: ' + s.err : ''));
   return out;
 }

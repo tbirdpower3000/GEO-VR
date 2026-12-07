@@ -72,14 +72,14 @@ handStart();
 
 // ---------- ARKit, in the iPhone app (src/arkit.js) ----------
 let arMode = false, arNorthSent = 0;
-arAvailable().then((a) => { if (!a || !a.supported) return; $('arRow').hidden = false; $('arLidar').textContent = a.lidar ? ' This iPhone has LiDAR: Scan with LiDAR is among the choices at your feet.' : '';
+arAvailable().then((a) => { if (!a || !a.supported) return; showScans(); $('arRow').hidden = false; $('arLidar').textContent = a.lidar ? ' This iPhone has LiDAR: Scan with LiDAR is among the choices at your feet.' : '';
   try { $('arOn').checked = localStorage.getItem('geoARKit') !== 'off'; } catch (e) {} $('arOn').onchange = () => { try { localStorage.setItem('geoARKit', $('arOn').checked ? 'on' : 'off'); } catch (e) {} }; });
 function onArPose(d) {
   if (!running || !worker) return;
   const head = screenFix(d.q), pos = toView(d.p[0], d.p[1], d.p[2]);
   worker.postMessage({ head, pos, track: d.s, t: abs() });
   // ARKit's world has true north at -z (it sets it from the compass as it starts): north lies at -yaw0 in the view's
-  const now = performance.now(); if (now - arNorthSent > 500) { arNorthSent = now; worker.postMessage({ north: -yaw0, northAcc: 0, northFrom: 'ARKit' }); }
+  const now = performance.now(); if (now - arNorthSent > 500) { arNorthSent = now; worker.postMessage({ north: -yaw0, northAcc: -1, northFrom: 'ARKit' }); }
 }
 function onArHand(d) {
   if (!running || !worker) return;
@@ -92,14 +92,45 @@ function onArHand(d) {
 let scanTimer = 0, scanBusy = false;
 async function scanPass(final) {
   if (scanBusy && !final) return; scanBusy = true;
-  try { const r = await arScanRead(); const pieces = r.pieces.map((p) => { for (let i = 0; i < p.pos.length; i += 3) { const v = toView(p.pos[i], p.pos[i + 1], p.pos[i + 2]); p.pos[i] = v[0]; p.pos[i + 1] = v[1]; p.pos[i + 2] = v[2]; } return p; });
-    if (worker && (pieces.length || r.removed.length || final)) worker.postMessage({ scanPieces: pieces, removed: r.removed, done: !!final }, pieces.flatMap((p) => [p.pos.buffer, p.col.buffer, p.idx.buffer])); }
+  try { const r = await arScanRead(); /* (passed on as it came: src/scan-worker.js unpacks it, off this thread) */
+    if (scanW && ((r.pieces || []).length || (r.removed || []).length || final)) scanW.postMessage({ read: { pieces: r.pieces || [], removed: r.removed || [], done: !!final, yaw: yaw0 || 0, geo: lastGeo } }); }
   catch (e) { ar.scan.err = (e && e.message) || String(e); if (worker) worker.postMessage({ scanErr: ar.scan.err }); }
   scanBusy = false;
 }
 async function scanCmd(what) {
-  if (what === 'start') { try { await arScanStart(); clearInterval(scanTimer); scanTimer = setInterval(() => scanPass(false), 500); } catch (e) { ar.scan.err = (e && e.message) || String(e); worker.postMessage({ scanErr: ar.scan.err }); } }
-  if (what === 'stop') { clearInterval(scanTimer); scanTimer = 0; while (scanBusy) await new Promise((r) => setTimeout(r, 30)); await scanPass(true); await arScanStop(); }
+  if (what === 'start') { if (scanW) scanW.postMessage({ start: true }); try { await arScanStart(); clearInterval(scanTimer); scanTimer = setInterval(() => scanPass(false), 500); } catch (e) { ar.scan.err = (e && e.message) || String(e); worker.postMessage({ scanErr: ar.scan.err }); } }
+  if (what === 'stop') { clearInterval(scanTimer); scanTimer = 0; while (scanBusy) await new Promise((r) => setTimeout(r, 30)); await scanPass(true); await arScanStop(); } /* (the scan worker then sends the finished file, below) */
+}
+// the scan's own thread (the app only): it tells the view the pieces directly, and the page the counts and the file
+let scanW = null;
+function scanStartW() {
+  if (!inApp || scanW) return; scanW = new Worker(new URL('./scan-worker.js', import.meta.url), { type: 'module' });
+  const ch = new MessageChannel(); scanW.postMessage({ port: ch.port1 }, [ch.port1]); worker.postMessage({ scanPort: ch.port2 }, [ch.port2]);
+  scanW.onmessage = (e) => { const m = e.data;
+    if (m.stats) Object.assign(ar.scan, m.stats);
+    if (m.error) { ar.scan.err = m.error; if (worker) worker.postMessage({ scanErr: m.error }); }
+    // Scan a rock: kept on the phone as a true-size 3D file, with the GPS position and the time
+    if (m.file) saveScan(m.file.info, m.file.glb).then((i) => worker && worker.postMessage({ scanSaved: i.name })).catch((er) => worker && worker.postMessage({ scanSaveErr: (er && er.message) || String(er) })); };
+}
+// ---------- the saved scans, on the start page (iPhone app) ----------
+let viewName = null;
+async function showScans() {
+  if (!scansHere() || !(ar.avail && ar.avail.lidar)) return; let list = [];
+  try { list = await listScans(); } catch (e) { $('scanList').textContent = 'The saved scans could not be read: ' + ((e && e.message) || e); $('scans').hidden = false; return; }
+  $('scans').hidden = false; const box = $('scanList'); box.textContent = '';
+  if (!list.length) { box.textContent = 'None yet. In the viewer, look down at your feet and pick Scan with LiDAR; a pinch ends the scan and keeps it here.'; return; }
+  for (const f of list) {
+    const d = document.createElement('div'); d.className = 'scan';
+    const h = document.createElement('div'); h.className = 'scanHead';
+    const when = new Date(f.time), sz = f.size ? f.size.map((v) => v.toFixed(1)).join(' x ') + ' m' : '', g = f.gps;
+    h.textContent = when.toLocaleString() + (sz ? ' · ' + sz : '') + (f.points ? ' · ' + f.points + ' points' : '') + (g ? ' · ' + g.lat.toFixed(5) + ', ' + g.lon.toFixed(5) + ' (to ' + Math.round(g.acc) + ' m)' : ' · no GPS position');
+    const note = document.createElement('textarea'); note.className = 'note'; note.placeholder = 'A note: what it is, the rock, the layer...'; note.value = f.note || '';
+    note.onchange = () => setNote(f, note.value).catch((e) => { $('msg').textContent = 'The note was not saved: ' + e.message; });
+    const bt = (label, fn, quiet) => { const b = document.createElement('button'); b.textContent = label; if (quiet) b.className = 'quiet'; b.onclick = fn; return b; };
+    d.append(h, note, bt('View on the table', () => { viewName = f.name; start(); }), bt('Share', () => shareScan(f.name).catch((e) => { $('msg').textContent = e.message; }), true),
+      bt('Delete', () => { if (confirm('Delete this scan for good?')) removeScan(f.name).then(showScans).catch((e) => { $('msg').textContent = e.message; }); }, true));
+    box.appendChild(d);
+  }
 }
 
 // ---------- the view's thread ----------
@@ -130,6 +161,7 @@ function drawStart() {
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
   worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO }, [off]); worker.postMessage({ ctl: { ...CTL } });
+  scanStartW(); /* (in the iPhone app: the LiDAR scan's thread) */
 }
 
 async function start() {
@@ -157,7 +189,8 @@ async function start() {
   baroStart(); /* (in the iPhone app only) */
   $('panel').hidden = true; $('bar').hidden = false; $('out').hidden = true; running = true; startedAt = performance.now(); recenter();
   if (!worker) drawStart(); if (lastGeo) worker.postMessage({ geo: lastGeo }); if ($('site').value !== siteSent) { siteSent = $('site').value; worker.postMessage({ site: siteSent }); }
-  worker.postMessage({ go: true, size: fit() }); worker.postMessage({ ctl: { ...CTL } });
+  worker.postMessage({ go: true, size: fit() });
+  if (viewName) { const n = viewName; viewName = null; readScan(n).then((glb) => scanW.postMessage({ model: { glb, name: n } }, [glb.buffer])).catch((e) => worker.postMessage({ scanErr: 'could not read ' + n + ': ' + e.message })); } worker.postMessage({ ctl: { ...CTL } });
   if (CTL.voice) voiceStart(); $('stick').hidden = !(MONO && CTL.touch);
   if (video) worker.postMessage({ cam: { w: video.videoWidth, h: video.videoHeight } }); /* (the hand is drawn where the camera sees it: its picture's shape) */
   // the hand thread talks to the view through a channel of its own
@@ -240,13 +273,14 @@ function voiceHeard(text) { heard = text.trim(); const c = voiceCommand(heard); 
 
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing
 import { inApp, baroStart, baroStop, baroLine } from './barometer.js';
+import { saveScan, scansHere, listScans, readScan, setNote, removeScan, shareScan } from './scans.js';
 import { ar, arAvailable, arStart, arStop, arPinch, arScanStart, arScanRead, arScanStop, arLines } from './arkit.js';
 function stop() {
   running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn);
   if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video = null;
   if (worker) worker.postMessage({ stop: true }); baroStop(); voiceStop(); $('stick').hidden = true; keysDown.clear();
   if (arMode) { clearInterval(scanTimer); scanTimer = 0; if (ar.scan.on) arScanStop(); arStop(); }
-  $('panel').hidden = false; $('bar').hidden = true; $('out').hidden = false; $('txt').value = report();
+  $('panel').hidden = false; $('bar').hidden = true; $('out').hidden = false; $('txt').value = report(); showScans();
 }
 const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
 function report() {
@@ -260,7 +294,7 @@ function report() {
     'Place: ' + (stats.site || '?') + '; terrain built in ' + Math.round(stats.buildMs || 0) + ' ms; ended ' + (stats.mode || '?'),
     'Picks: ' + (stats.picks || 0) + ', of which ' + (stats.moves || 0) + ' moved you and ' + (stats.missed || 0) + ' found nothing under the ring',
     'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => k + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
-    'Compass: ' + (stats.compass && stats.compass.from === 'ARKit' ? 'north from ARKit (set from the compass as tracking began)' : stats.compass ? 'north lined up (' + compass.n + ' readings, ' + Math.round(stats.compass.acc) + ' degrees off at worst, as the phone says)' : 'not used (' + (compass.n ? 'no readings in the view' : 'the phone gave no compass heading') + ')'),
+    'Compass: ' + (stats.compass && stats.compass.from === 'ARKit' ? 'north from ARKit, set from the compass as tracking began; how far off is not known (indoors it can be well off)' : stats.compass ? 'north lined up (' + compass.n + ' readings, ' + Math.round(stats.compass.acc) + ' degrees off at worst, as the phone says)' : 'not used (' + (compass.n ? 'no readings in the view' : 'the phone gave no compass heading') + ')'),
     'GPS: ' + (stats.gps ? gpsFixes + ' fixes, ' + Math.round(stats.gps.acc) + ' m across' + (stats.gps.alt != null ? '; height ' + Math.round(stats.gps.alt) + ' m, to ' + Math.round(stats.gps.altAcc || 0) + ' m' + (stats.gps.above != null ? ', ' + Math.round(stats.gps.above) + ' m above the ground the map shows' : '') : '; no height') + (stats.gps.where ? (stats.gps.following ? '; following you' : '; at Where you are, not following') : '') : 'no position' + (gpsErr ? ' (' + gpsErr + ')' : '')),
     'Detail on demand: ' + (stats.detail && stats.detail.built ? stats.detail.built + ' patches built, the last in ' + (stats.detail.ms / 1000).toFixed(1) + ' s from the pinch' : 'none built') + (stats.detail && stats.detail.err ? '; last failure: ' + stats.detail.err : ''),
     arMode ? null : 'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),

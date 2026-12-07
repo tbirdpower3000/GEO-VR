@@ -147,6 +147,10 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
 
     private let q = DispatchQueue(label: "geovr.arkit")
     private let handQ = DispatchQueue(label: "geovr.hand")
+    // The scan's heavy work (making the small pictures, colouring and packing the mesh) runs here, never on q, so ARKit's
+    // next pictures, and with them the head's turn, never wait behind it. `snaps` is touched on packQ only.
+    private let packQ = DispatchQueue(label: "geovr.scanpack", qos: .utility)
+    private var snapBusy = false // (touched on q only)
     private var session: ARSession?
     private var config: ARWorldTrackingConfiguration?
     private var startCall: CAPPluginCall?
@@ -215,7 +219,8 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
     @objc func stop(_ call: CAPPluginCall) {
         q.async {
             self.session?.pause()
-            self.scanning = false; self.snaps = []; self.dirty = []; self.removed = []
+            self.scanning = false; self.dirty = []; self.removed = []
+            self.packQ.async { self.snaps = [] }
             call.resolve()
         }
     }
@@ -242,10 +247,11 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
             }
         @unknown default: state = "unknown"
         }
-        let data: [String: Any] = ["q": [Double(qv.x), Double(qv.y), Double(qv.z), Double(qv.w)], "p": [Double(t.x), Double(t.y), Double(t.z)], "t": frame.timestamp, "s": state]
+        let data: [String: Any] = ["q": [Double(qv.x), Double(qv.y), Double(qv.z), Double(qv.w)], "p": [Double(t.x), Double(t.y), Double(t.z)], "t": frame.timestamp, "s": state,
+                                   "w": Date().timeIntervalSince1970 * 1000] // (the wall clock as it leaves, so the page can say how long the bridge took)
         DispatchQueue.main.async { self.notifyListeners("pose", data: data) }
         if hands && !handBusy && frames % 2 == 0 { look(frame) }
-        if scanning && frame.timestamp - lastSnap > 0.5 { lastSnap = frame.timestamp; snap(frame) }
+        if scanning && !snapBusy && frame.timestamp - lastSnap > 0.5 { lastSnap = frame.timestamp; snap(frame) }
     }
 
     public func session(_ session: ARSession, didFailWithError error: Error) {
@@ -350,7 +356,8 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
         q.async {
             guard Self.lidar, let s = self.session, let c = self.config else { call.reject(Self.lidar ? "ARKit is not running." : "This phone has no LiDAR."); return }
             c.sceneReconstruction = .mesh
-            self.dirty = []; self.removed = []; self.snaps = []; self.lastSnap = 0
+            self.dirty = []; self.removed = []; self.lastSnap = 0
+            self.packQ.async { self.snaps = [] }
             self.scanning = true
             s.run(c) // (no reset: the tracking carries on where it was)
             call.resolve(["scanning": true])
@@ -360,7 +367,8 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
     @objc func scanStop(_ call: CAPPluginCall) {
         q.async {
             guard let s = self.session, let c = self.config else { call.resolve(); return }
-            self.scanning = false; self.snaps = []
+            self.scanning = false
+            self.packQ.async { self.snaps = [] }
             c.sceneReconstruction = []
             s.run(c)
             call.resolve()
@@ -374,30 +382,35 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
         let budget = call.getInt("budget", 60000)
         q.async {
             guard let frame = self.session?.currentFrame else { call.resolve(["pieces": [Any](), "removed": [Any](), "pending": 0]); return }
-            var pieces = [[String: Any]](); var used = 0; var done = [UUID]()
+            // on q, only a plain copy of each changed piece (its points already in ARKit's world)
+            var raws = [RawPiece](); var used = 0
             for a in frame.anchors {
                 guard let m = a as? ARMeshAnchor, self.dirty.contains(m.identifier) else { continue }
-                let g = m.geometry, n = g.vertices.count
+                let n = m.geometry.vertices.count
                 if used > 0 && used + n > budget { continue }
-                used += n; done.append(m.identifier)
-                pieces.append(self.piece(m, g))
+                used += n; self.dirty.remove(m.identifier)
+                raws.append(Self.copy(m))
             }
-            for id in done { self.dirty.remove(id) }
             let gone = self.removed.map { $0.uuidString }; self.removed = []
-            call.resolve(["pieces": pieces, "removed": gone, "pending": self.dirty.count])
+            let pending = self.dirty.count
+            // the colouring and packing, on packQ
+            self.packQ.async {
+                let pieces = raws.map { self.pack($0) }
+                call.resolve(["pieces": pieces, "removed": gone, "pending": pending])
+            }
         }
     }
 
-    private func piece(_ m: ARMeshAnchor, _ g: ARMeshGeometry) -> [String: Any] {
-        let n = g.vertices.count, T = m.transform
+    private struct RawPiece { let id: String; let pos: [Float32]; let idx: [UInt32] }
+
+    private static func copy(_ m: ARMeshAnchor) -> RawPiece {
+        let g = m.geometry, n = g.vertices.count, T = m.transform
         var pos = [Float32](repeating: 0, count: n * 3)
-        var col = [UInt8](repeating: 0, count: n * 4)
         let vb = g.vertices.buffer.contents().advanced(by: g.vertices.offset), stride = g.vertices.stride
         for i in 0..<n {
             let v = vb.advanced(by: i * stride).assumingMemoryBound(to: Float32.self)
             let w = T * SIMD4<Float>(v[0], v[1], v[2], 1)
             pos[i * 3] = w.x; pos[i * 3 + 1] = w.y; pos[i * 3 + 2] = w.z
-            if let c = colour(SIMD4<Float>(w.x, w.y, w.z, 1)) { col[i * 4] = c.0; col[i * 4 + 1] = c.1; col[i * 4 + 2] = c.2; col[i * 4 + 3] = 255 }
         }
         let f = g.faces, tri = f.count, per = f.indexCountPerPrimitive, bpi = f.bytesPerIndex
         var idx = [UInt32](repeating: 0, count: tri * 3)
@@ -406,12 +419,21 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
             let t = k / 3, c = k % 3, at = (t * per + c) * bpi
             idx[k] = bpi == 4 ? fb.advanced(by: at).assumingMemoryBound(to: UInt32.self).pointee : UInt32(fb.advanced(by: at).assumingMemoryBound(to: UInt16.self).pointee)
         }
-        let b64 = { (p: UnsafeRawBufferPointer) in Data(p).base64EncodedString() }
-        return ["id": m.identifier.uuidString, "n": n,
-                "v": pos.withUnsafeBytes(b64), "c": col.withUnsafeBytes(b64), "i": idx.withUnsafeBytes(b64)]
+        return RawPiece(id: m.identifier.uuidString, pos: pos, idx: idx)
     }
 
-    // a point's colour from the newest small picture that saw it (and, with the LiDAR, saw it unhidden)
+    // (on packQ) a colour for each point, and everything packed as text for the page
+    private func pack(_ r: RawPiece) -> [String: Any] {
+        let n = r.pos.count / 3
+        var col = [UInt8](repeating: 0, count: n * 4)
+        for i in 0..<n {
+            if let c = colour(SIMD4<Float>(r.pos[i * 3], r.pos[i * 3 + 1], r.pos[i * 3 + 2], 1)) { col[i * 4] = c.0; col[i * 4 + 1] = c.1; col[i * 4 + 2] = c.2; col[i * 4 + 3] = 255 }
+        }
+        let b64 = { (p: UnsafeRawBufferPointer) in Data(p).base64EncodedString() }
+        return ["id": r.id, "n": n, "v": r.pos.withUnsafeBytes(b64), "c": col.withUnsafeBytes(b64), "i": r.idx.withUnsafeBytes(b64)]
+    }
+
+    // (on packQ) a point's colour from the newest small picture that saw it (and, with the LiDAR, saw it unhidden)
     private func colour(_ w: SIMD4<Float>) -> (UInt8, UInt8, UInt8)? {
         for s in snaps.reversed() {
             let c = s.camFromWorld * w
@@ -429,10 +451,20 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
         return nil
     }
 
-    // keeps a small copy of the camera's picture (and the LiDAR's distances), twice a second while scanning; the last 8
+    // keeps a small copy of the camera's picture (and the LiDAR's distances), twice a second while scanning; the last 8.
+    // Taken on q, made on packQ.
     private func snap(_ frame: ARFrame) {
         let pb = frame.capturedImage
         guard CVPixelBufferGetPlaneCount(pb) == 2 else { return }
+        snapBusy = true
+        let dm = frame.sceneDepth?.depthMap, camT = frame.camera.transform, K = frame.camera.intrinsics
+        packQ.async {
+            self.makeSnap(pb, dm, camT, K)
+            self.q.async { self.snapBusy = false }
+        }
+    }
+
+    private func makeSnap(_ pb: CVPixelBuffer, _ depthMap: CVPixelBuffer?, _ camT: simd_float4x4, _ K: simd_float3x3) {
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
         let W = CVPixelBufferGetWidthOfPlane(pb, 0), H = CVPixelBufferGetHeightOfPlane(pb, 0)
@@ -453,7 +485,7 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
             }
         }
         var depth = [Float32](); var dw = 0, dh = 0
-        if let dm = frame.sceneDepth?.depthMap {
+        if let dm = depthMap {
             CVPixelBufferLockBaseAddress(dm, .readOnly)
             dw = CVPixelBufferGetWidth(dm); dh = CVPixelBufferGetHeight(dm)
             let row = CVPixelBufferGetBytesPerRow(dm)
@@ -463,8 +495,8 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
             } else { dw = 0; dh = 0 }
             CVPixelBufferUnlockBaseAddress(dm, .readOnly)
         }
-        let K = frame.camera.intrinsics, sc = Float(w) / Float(W)
-        snaps.append(Snap(rgb: rgb, w: w, h: h, depth: depth, dw: dw, dh: dh, camFromWorld: simd_inverse(frame.camera.transform),
+        let sc = Float(w) / Float(W)
+        snaps.append(Snap(rgb: rgb, w: w, h: h, depth: depth, dw: dw, dh: dh, camFromWorld: simd_inverse(camT),
                           fx: K.columns.0.x * sc, fy: K.columns.1.y * sc, cx: K.columns.2.x * sc, cy: K.columns.2.y * sc))
         if snaps.count > 8 { snaps.removeFirst() }
     }

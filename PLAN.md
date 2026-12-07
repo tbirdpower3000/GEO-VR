@@ -53,4 +53,9 @@ Decided along the way:
   Scan with LiDAR, at your feet, shows ARKit's LiDAR mesh round you as it grows, coloured from the camera, and a pinch
   puts it on the table as a model: the first piece of on-demand modelling from the phone's own sensors. Safari is
   unchanged. Measured by: the report's Tracking, Hand and Scan lines on the phone.
+  Scan a rock (the owner asked, 7 Dec 2026): each finished scan is saved on the phone as a true-size .glb, with the
+  time, GPS position, size and a note in a .json beside it; listed on the start page, viewable on the table again, and
+  shown in the Files app. Coordinates stay on the phone. After a review: the scan's colouring and packing run on a
+  queue of their own in the app, and its unpacking in a thread of its own on the page, so the head's turn never waits
+  behind a scan; the report says north from ARKit has no known accuracy, and how long each pose took over the bridge.
 
