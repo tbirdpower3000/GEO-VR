@@ -797,7 +797,17 @@ function build() {
   scene.add(world);
   // the room the table stands in: the table, and a floor round you 1.6 m down
   tableTop = new THREE.Group(); scene.add(tableTop);
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.04, 64), new THREE.MeshBasicMaterial({ color: 0x3a2f26 })); top.position.set(0, -0.66, -1.15); tableTop.add(top);
+  // (native polish) the model stands on a stone pedestal, lighter in the middle where the model sits and darker to its
+  // rounded rim, with a soft shadow on the floor under it, so the terrain looks set down rather than cut out and floating
+  const shade = (px, stops) => { const c = new OffscreenCanvas(px, px), g = c.getContext('2d'), r = g.createRadialGradient(px / 2, px / 2, 0, px / 2, px / 2, px / 2);
+    for (const [at, col] of stops) r.addColorStop(at, col); g.fillStyle = r; g.fillRect(0, 0, px, px); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const stoneTop = shade(256, [[0, '#6a625a'], [0.62, '#5a534c'], [0.9, '#433d38'], [1, '#2f2b27']]);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.88, 0.14, 64), [new THREE.MeshBasicMaterial({ color: 0x3e3935 }), new THREE.MeshBasicMaterial({ map: stoneTop }), new THREE.MeshBasicMaterial({ color: 0x1e1b19 })]);
+  top.position.set(0, -0.71, -1.15); tableTop.add(top); /* (side, top, bottom: the top face sits where the old table top did) */
+  const lip = new THREE.Mesh(new THREE.RingGeometry(0.925, 0.95, 64), new THREE.MeshBasicMaterial({ color: 0x766d65 })); lip.rotation.x = -Math.PI / 2; lip.position.set(0, -0.6395, -1.15); tableTop.add(lip); /* (light catching the rounded edge) */
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.62, EYE_H - 0.78, 48), new THREE.MeshBasicMaterial({ color: 0x2a2623 })); stem.position.set(0, (-EYE_H - 0.78) / 2, -1.15); tableTop.add(stem);
+  const contact = new THREE.Mesh(new THREE.CircleGeometry(1.5, 64), new THREE.MeshBasicMaterial({ map: shade(128, [[0, 'rgba(0,0,0,0.62)'], [0.45, 'rgba(0,0,0,0.42)'], [1, 'rgba(0,0,0,0)']]), transparent: true, depthWrite: false }));
+  contact.rotation.x = -Math.PI / 2; contact.position.set(0, -EYE_H + 0.003, -1.15); tableTop.add(contact);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshBasicMaterial({ color: 0x232c38 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -EYE_H; tableTop.add(floor);
   ring = new THREE.Mesh(new THREE.RingGeometry(0.011, 0.016, 48), new THREE.MeshBasicMaterial({ color: 0xe8edf0, depthTest: false, transparent: true, fog: false })); ring.renderOrder = 31; ring.position.z = -1.25; cam.add(ring); ringFill = new THREE.Mesh(new THREE.CircleGeometry(0.0095, 32), new THREE.MeshBasicMaterial({ color: 0x5cb8e0, depthTest: false, transparent: true, opacity: 0.85, fog: false })); ringFill.renderOrder = 32; ringFill.scale.setScalar(0.001); ring.add(ringFill); /* (fills as a rest counts) */
   { const edge = new THREE.Mesh(new THREE.RingGeometry(0.0102, 0.0168, 48), new THREE.MeshBasicMaterial({ color: 0x000000, depthTest: false, transparent: true, opacity: 0.45, fog: false })); edge.renderOrder = 30; edge.position.z = -0.0001; ring.add(edge); /* (a soft dark edge, so the ring reads on snow and on sky) */

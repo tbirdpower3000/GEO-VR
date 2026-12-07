@@ -127,7 +127,7 @@ for (const id of ['settings', 'detail']) { const sh = $(id).querySelector('.shee
   sh.addEventListener('touchmove', (e) => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transform = dy ? 'translateY(' + dy + 'px)' : ''; sh.style.transition = 'none'; }, { passive: true });
   sh.addEventListener('touchend', () => { if (y0 == null) return; const flick = dy > 40 && dy / (performance.now() - t0) > 0.6; sh.style.transition = 'transform 0.35s cubic-bezier(.32,.72,0,1)'; sh.style.transform = '';
     if (dy > 120 || flick) sheet(id, false); y0 = null; }); }
-$('openSettings').onclick = () => { $('ver2').textContent = $('ver').textContent.replace(/^Version /, ''); sheet('settings', true); };
+$('openSettings').onclick = () => sheet('settings', true);
 $('closeSettings').onclick = () => sheet('settings', false);
 $('introAgain').onclick = (e) => { e.preventDefault(); sheet('settings', false, true); intro(0); };
 // (the slider's filled part)
