@@ -59,7 +59,21 @@ Decided along the way:
   JavaScript (a colour table, a square root for Math.hypot): 49 ms to 11 ms for a 768 by 768 place on the cloud
   desktop, the same colours to within one step. No new Rust and no build step. Measured by: the phone's feel when
   turning, and the late pictures in the report, with and without ?nopredict=1.
-- 0.6.2, weather alerts (the owner asked, 7 Dec 2026; plan requirements R17 and R19): the alerts in force and the latest
+- 0.6.2, the look (the owner, 7 Dec 2026: make the app look professional): a design direction was shown first, then
+  built. The start page is a card for each place (shaded relief made from the place's own elevation tile by
+  `scripts/place-pictures.py`), a settings sheet for the lens settings, three short first-run steps instead of the
+  paragraphs, and a problem box that names what went wrong and offers a way on (src/ui.js, which only watches what
+  src/main.js writes). In the viewer the ring is chalk with a soft dark edge and a dot, amber while a hand is seen and
+  glacier blue on a pinch; the panels at your feet use the same colours. Headings use Space Grotesk (OFL, in
+  assets/fonts). Then a design review against industry practice (Apple's guidelines; the owner asked for one, and to
+  keep the slate): buttons at least 44 points, the iPhone's own type steps, a tick on the chosen place, the report folded
+  to one line, the location problem as one line with the steps behind "How to turn it on", sheets in slate with their
+  title fixed, first-run steps with Back and one picture style. In the viewer the panels at your feet are in rows of
+  three on one board square to your look 56 degrees down (about 20 degrees each side at most, words level), their
+  words larger (54 and 38 pixels on a 512 one), the floating line wraps instead of squeezing and sits where you look,
+  the ring is thicker, the hand is glacier blue and flashes amber on a pinch, and the speed figures show only when
+  Settings asks. Not yet tried on the phone.
+- 0.6.3, weather alerts (the owner asked, 7 Dec 2026; plan requirements R17 and R19): the alerts in force and the latest
   station reading from the US National Weather Service, for the GPS spot (or the middle of the place in view), at Start
   and every 10 minutes; a banner in the viewer when they come or change, a word on the top bar, a Weather line in the
   report (no station, area or position), and the last answer kept on the phone for when there is no signal. Measured
