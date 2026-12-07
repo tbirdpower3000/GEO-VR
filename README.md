@@ -7,7 +7,7 @@ On-demand 3D models of the ground around you, built in a phone VR headset from c
 Early work in progress. Nothing here has been tried on a phone yet: so far it has been checked only in a desktop
 browser, with a made-up head and hand.
 
-Site: open `index.html` over HTTP (below), or on GitHub Pages once it is switched on for this repository.
+Site: https://tbirdpower3000.github.io/GEO-VR/ (open it in Safari on the phone), or open `index.html` over HTTP (below).
 
 **Step 1 (version 0.2.0)** puts the terrain in a Cardboard viewer. Press Start, put the phone in the viewer, and a
 place (Mount St. Helens, the Grand Canyon or Yosemite Valley) lies as a model on a table in front of you. Look at a spot
