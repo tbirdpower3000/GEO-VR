@@ -60,7 +60,7 @@ export function makeLooks(THREE) {
     // shape, about two pixels wide at any distance, in chalk
     const rd = length(positionLocal.xz.sub(U.ringAt)), rw = max(fwidth(rd), 0.01);
     let ring = float(0); for (const R of [1000, 2000, 5000, 10000]) ring = max(ring, float(1).sub(smoothstep(rw.mul(0.4), rw.mul(1.3), abs(rd.sub(R)))));
-    // (0.9.2) only where the ground faces you: seen edge-on (far flat ground, the top of a ridge) a ring was a thin pale
+    // (0.9.0) only where the ground faces you: seen edge-on (far flat ground, the top of a ridge) a ring was a thin pale
     // line along the skyline that read as a crack (the RTX 3060 shots, 7 Dec); on slopes turned toward you it stays
     const fn = normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), facing = abs(dot(fn, normalize(cameraPosition.sub(positionWorld))));
     ring = ring.mul(smoothstep(0.08, 0.25, facing));

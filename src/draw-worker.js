@@ -86,7 +86,7 @@ const anyLayer = () => Object.keys(LAYERS).some((id) => layerOn[id]), layerSig =
 function drapeOf(fr, zWant) { return anyLayer() && fr ? drapeFor(layerOn, { z: fr.z, x0: fr.x0, y0: fr.y0, n: 3 }, zWant) : undefined; }
 function drapeCount(r) { const d = r.drapeStats; if (!d) return; for (const id in d.by) { for (const k of ['asked', 'got', 'failed']) layStats[id][k] += d.by[id][k]; layStats[id].ms = Math.max(layStats[id].ms || 0, d.by[id].ms || 0); } if (d.err) rockErr = d.err; }
 function creditNow(quiet) {
-  // (0.9.2) standing, the credits are in the compass band (src/standing.js), not a card in the middle of the view
+  // (0.9.0) standing, the credits are in the compass band (src/standing.js), not a card in the middle of the view
   if (standing) standing.mapCredit(Object.keys(LAYERS).filter((id) => layerOn[id] && layStats[id].got > 0).map((id) => LAYERS[id].credit.replace(/ \(.*$/, '')).join(' \u00b7 '));
   for (const id of Object.keys(LAYERS)) if (layerOn[id] && !creditSeen[id] && layStats[id].got > 0) { if (mode === 'stand') continue; creditSeen[id] = 1; if (quiet) hintLater = ['Map data', LAYERS[id].credit]; else hint('Map data', LAYERS[id].credit); } }
 function siteFrame(k, s) { if (k === 'here') return here ? { z: here.z, x0: here.x0, y0: here.y0, size: s.sizeM } : null;
