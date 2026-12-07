@@ -60,11 +60,11 @@ server.listen(0, async () => {
     // (0.7.1) the looks: each one chosen (waited for: the view reports once a second, slower on GitHub's machines) while standing, the view keeps drawing, and none throws
     const lk = []; for (const L of ['survey', 'dusk', 'plain', 'clear']) { await p.evaluate((l) => window.geoVR.setLook(l), L); await p.waitForFunction((l) => window.geoVR.last().look === l && window.geoVR.last().pictures > 0, L, { timeout: 10000 }).catch(() => {}); const q = await p.evaluate(() => window.geoVR.last()); lk.push(q.look + ':' + q.pictures); }
     ok(lk.every((x, i) => x.startsWith(['survey', 'dusk', 'plain', 'clear'][i] + ':') && +x.split(':')[1] > 0), 'every look can be chosen and the view keeps drawing (' + lk.join(', ') + ')');
-    // (0.8.4) the hand finder's pace: every picture while a hand is seen, ten looks a second at most while none is
+    // (0.8.5) the hand finder's pace: every picture while a hand is seen, ten looks a second at most while none is
     const rate = async (ms) => { const a = await p.evaluate(() => [window.geoVR.handSent(), performance.now()]); await p.waitForTimeout(ms); const b2 = await p.evaluate(() => [window.geoVR.handSent(), performance.now()]); return (b2[0] - a[0]) / ((b2[1] - a[1]) / 1000); }; /* (pictures handed to the finder, counted on the page) */
     const withHand = await rate(2500); await p.evaluate(() => window.geoVR.hand({ fakeOff: true })); await p.waitForTimeout(2500); const noHand = await rate(3000); await p.evaluate(() => window.geoVR.hand({ fakeOn: true }));
     ok(withHand >= 15 && noHand >= 4 && noHand <= 12, 'the hand finder looks at every picture while a hand is seen, ten times a second at most while none is (' + withHand.toFixed(1) + ' and ' + noHand.toFixed(1) + ' looks a second)');
-    // (0.8.4) smooth before sharp: late pictures two seconds running make each eye's picture smaller; 20 clean seconds give it back
+    // (0.8.5) smooth before sharp: late pictures two seconds running make each eye's picture smaller; 20 clean seconds give it back
     const ew0 = (await p.evaluate(() => window.geoVR.last().lens.ew));
     await p.evaluate(() => window.geoVR.send({ eyesFeed: [[60, 10], [60, 10]] }));
     await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.eyes && l.eyes.scale < 1 && l.lens.ew < e0; }, ew0, { timeout: 10000 }).catch(() => {}); let ey = await p.evaluate(() => window.geoVR.last());
@@ -240,11 +240,16 @@ server.listen(0, async () => {
     // (0.5.0) the easier controls, on a plain screen (?mono=1) with no hand: zoom, turn, voice, rest, the stick, tilt
     const p4 = await b.newPage({ viewport: { width: 844, height: 390 } }); p4.on('pageerror', (e) => errs.push(e.message));
     if (process.env.THREE_DIR) await p4.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
-    await p4.addInitScript(() => { window.__pad = { id: 'Xbox Wireless Controller (test)', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.__pad]; try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoControls', JSON.stringify({ rest: true, restGround: false, tilt: true, voice: false, touch: true })); } catch (e) {} });
+    await p4.addInitScript(() => { window.__pad = { id: 'Xbox Wireless Controller (test)', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), vibrationActuator: { playEffect: (t, o) => { (window.__rumbles = window.__rumbles || []).push([t, o.strongMagnitude, o.weakMagnitude]); return Promise.resolve('complete'); } } }; navigator.getGamepads = () => [window.__pad]; try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoControls', JSON.stringify({ rest: true, restGround: false, tilt: true, voice: false, touch: true })); } catch (e) {} });
     await nws(p4, 'outside'); await p4.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&mono=1');
     await p4.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
     // waits are for the state, not a fixed time: GitHub's machines draw only about 10 pictures a second
     const until = (f, ms) => p4.waitForFunction(f, null, { timeout: ms || 10000 }).catch(() => {});
+    // (0.8.4) the controller is the default: the hand finder never starts, and the button card shows at Start
+    const cw = await p4.evaluate(() => ({ pressed: document.querySelector('.dock [data-cw="pad"]').getAttribute('aria-pressed'), hand: window.geoVR.handStats.delegate, ready: window.geoVR.handStats.ready }));
+    ok(cw.pressed === 'true' && cw.hand === 'not started' && !cw.ready, 'Control with: the controller is chosen by default, and the hand finder is not started (' + JSON.stringify(cw) + ')');
+    await until(() => window.geoVR.last().padCard && window.geoVR.last().padCard.on); s = await p4.evaluate(() => window.geoVR.last());
+    ok(s.padCard && s.padCard.on, 'the controller\'s button card shows in the viewer at Start');
     await p4.evaluate(() => window.geoVR.look(0, -32)); await until(() => window.geoVR.last().mode === 'on the table');
     await p4.evaluate(() => window.geoVR.send({ zoomBy: 2 })); await until(() => Math.abs(window.geoVR.last().tableView.zoom - 2) < 0.01);
     s = await p4.evaluate(() => window.geoVR.last());
@@ -287,10 +292,22 @@ server.listen(0, async () => {
     await btn(1); await p4.waitForTimeout(1200); s = await p4.evaluate(() => window.geoVR.last()); const padTable = s.mode === 'on the table';
     await p4.evaluate(() => window.geoVR.look(0, -32)); await p4.waitForTimeout(500); await btn(0); await p4.waitForTimeout(1500); s = await p4.evaluate(() => window.geoVR.last());
     ok(padTable && s.mode === 'standing at full size' && s.pickedBy.pad === 1, 'a game controller: B goes back to the table, A picks');
+    const rum = await p4.evaluate(() => window.__rumbles || []);
+    ok(rum.some((r) => r[0] === 'dual-rumble' && r[1] > 0.3) && rum.some((r) => r[1] === 0 && r[2] > 0), 'the controller rumbles: firmly when A moves you, lightly for B (' + JSON.stringify(rum) + ')');
+    // (its 12 s at Start may be over by now: each press of View turns it the other way)
+    const card0 = await p4.evaluate(() => window.geoVR.last().padCard.on); await btn(8); await p4.waitForFunction((c) => window.geoVR.last().padCard.on !== c, card0, { timeout: 10000 }).catch(() => {}); const card1 = await p4.evaluate(() => window.geoVR.last().padCard.on);
+    await btn(8); await p4.waitForFunction((c) => window.geoVR.last().padCard.on !== c, card1, { timeout: 10000 }).catch(() => {}); s = await p4.evaluate(() => window.geoVR.last());
+    ok(card1 !== card0 && s.padCard.on === card0, 'the View button hides and shows the button card (' + JSON.stringify([card0, card1, s.padCard]) + ')');
+    if (s.padCard.on) { await btn(8); await until(() => !window.geoVR.last().padCard.on); }
     const at4 = s.spot; await p4.evaluate(() => { window.__pad.axes = [0, -1, 0, 0]; }); await p4.waitForTimeout(700); await p4.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; }); await p4.waitForTimeout(1100);
     s = await p4.evaluate(() => window.geoVR.last());
     ok(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z) > 10, 'the controller\'s left stick walks you (' + Math.round(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z)) + ' m)');
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/Control with: the controller \(the hand finder off\); \d+ presses, button card shown \d+ times, \d+ rumbles/.test(rep4) && /Hand moves: off \(the controller is chosen\)/.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');
+    // choosing Hands on the start page starts the hand finder; choosing the controller again ends it, and it is kept
+    await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 5000); const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
+    await p4.click('.dock [data-cw="pad"]'); const back = await p4.evaluate(() => [window.geoVR.handStats.delegate, localStorage.getItem('geoControlWith'), document.querySelector('#ctlBox [data-cw="pad"]').getAttribute('aria-pressed')]);
+    ok(hd !== 'not started' && /^off/.test(back[0]) && back[1] === 'pad' && back[2] === 'true', 'Hands starts the hand finder; Controller ends it, and the choice is kept (' + JSON.stringify([hd, back]) + ')');
     ok(/Weather: outside the US for the middle of the place/.test(rep4), 'outside the US the weather says US only, with no error');
     ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
     ok(/; 2 spoken commands/.test(rep4), /* (0.8.1: "Geo" ... "zoom in", then "Geo, go there"; "Geo" alone and talk without it are not commands) */ 'the controller\'s buttons are not counted as spoken commands (' + (/\d+ spoken commands/.exec(rep4) || ['none'])[0] + ')');

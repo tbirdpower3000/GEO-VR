@@ -220,7 +220,14 @@ Decided along the way:
   once, the answer is not shown); the hand finder works offline only after it has run once with signal; the tile hosts'
   terms for bulk saving of imagery. The checks use made-up tiles, cut the network by routes and check the cache's contents
   and the page's own report. Not tried on a phone.
-- 0.8.4, better use of the graphics chip and the processor (the owner, 7 Dec 2026: "look into better gpu and cpu
+- 0.8.4, the controller first (the owner asked, 7 Dec 2026: "the option between a controller or hand control", then
+  "focus on the controller now"): a Control with choice, Controller by default or Hands, kept between visits. With the
+  controller the hand thread is not started, the camera is not opened, and ARKit is asked for no hand (its Swift part
+  already had the switch), so the phone does less. A button card in the viewer (12 s at Start, View button to show or
+  hide), rumble on picks where the browser offers it (Chrome does; Safari is not known), and a Control with line in the
+  report. Settings shows the hand moves switch only with Hands. Measured by: on the phone with the controller, the
+  report's pictures a second and late share against a run with Hands, and whether the card and the rumble are there.
+- 0.8.5, better use of the graphics chip and the processor (the owner, 7 Dec 2026: "look into better gpu and cpu
   usage"): the hand finder, which costs the graphics chip 10 to 16 ms a look on the phone, now looks at every camera
   picture only while a hand has been seen in the last 2 s; with none it looks ten times a second, and five after 30 s
   (a raised hand is still found within a tenth or a fifth of a second, then followed at full speed; ?handpace=full looks

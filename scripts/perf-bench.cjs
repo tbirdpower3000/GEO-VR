@@ -4,7 +4,7 @@
 //   node scripts/perf-bench.cjs --chrome        the installed Chrome with WebGPU (on a computer with a graphics card)
 //   node scripts/perf-bench.cjs --seconds 15 --label before --out bench.json
 //   node scripts/perf-bench.cjs --look plain --query '&eyes=0.7'   (a look, and eyes held at 70% across)
-//   node scripts/perf-bench.cjs --query '&handpace=full&eyes=full'   (0.8.4's savings switched off, to compare)
+//   node scripts/perf-bench.cjs --query '&handpace=full&eyes=full'   (0.8.5's savings switched off, to compare)
 // Each part runs for the given seconds (default 10): on the table with a hand in view, on the table with no hand, and
 // standing at full size with no hand. Printed for each: pictures a second, late share, the view thread's time a picture,
 // draws and triangles a picture, the chip's time a picture (WebGPU only, where the browser offers timestamp queries),
