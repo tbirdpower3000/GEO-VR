@@ -226,7 +226,7 @@ function drawStart() {
     if (m.quakeLook) window.__quakeLook = m.quakeLook;
     if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
     if (m.handSeen) handSeenAt = performance.now();
-    if (m.feel) rumble(m.feel, m.by); /* (0.8.4: a pick made with the controller, felt in it; 0.8.10: in the app, any pick) */
+    if (m.feel) rumble(m.feel, m.by); /* (0.8.4: a pick made with the controller, felt in it; 0.8.12: in the app, any pick) */
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
@@ -349,7 +349,7 @@ let padOn = false, padRaf = 0, padSeen = '', padWas = [], padWalk = [0, 0], padP
 // (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
 const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 5: 'RB', 8: 'View', 9: 'Menu', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 function padHit(i) { padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padBtn[n] = (padBtn[n] || 0) + 1; }
-// (0.8.10) Safari on the iPhone has no rumble for a controller (navigator.getGamepads gives no vibrationActuator there;
+// (0.8.12) Safari on the iPhone has no rumble for a controller (navigator.getGamepads gives no vibrationActuator there;
 // the owner's 0.8.7 report: "this browser cannot rumble the controller"). The iPhone app's native part (number 3 on)
 // can, through Apple's GameController haptics: a pick made with the controller is felt in the controller, and when the
 // controller cannot rumble, or the pick came from the viewer's button, it is felt as a tap of the phone. Where neither

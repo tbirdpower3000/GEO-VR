@@ -322,7 +322,7 @@ function showQuake(q) { quakePicks++; const d = new Date(q.t);
 // The ring in the middle of the view; where its line meets the ground, a marker. The line is followed through the
 // terrain's grid in steps, then narrowed down, so no triangle by triangle search is needed (fast enough for each picture).
 let ringFill = null, ring = null, marker = null, aimed = null, aimedPanel = null;
-// (0.8.10) every pick is seen: a ring that swells out from the aiming ring and fades in a quarter second, glacier blue
+// (0.8.12) every pick is seen: a ring that swells out from the aiming ring and fades in a quarter second, glacier blue
 // when something happened, faint chalk when nothing was under the ring. It is drawn with the aiming ring (it moves
 // with the head), so it never needs a new picture of its own.
 let pulseMesh = null, pulseT = -1e9, pulseK = '', pulses = 0, missHinted = 0;
@@ -576,7 +576,7 @@ async function rockAt(x, z, quiet) {
 const pickedBy = { tap: 0, key: 0, pinch: 0, rest: 0, voice: 0, pad: 0 }; /* (tap: a touch on the screen, which is what the viewer's button does; key: Space on a keyboard) */
 function pick(by) {
   if (!ready || fadeAct) return; picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
-  const feel = (k) => { pulse(k); self.postMessage({ feel: k, by }); }; /* (0.8.4: felt in the controller, where it can rumble; 0.8.10: every pick, by any means, is also seen as a pulse of the ring, and in the iPhone app felt in the phone when no controller can rumble) */
+  const feel = (k) => { pulse(k); self.postMessage({ feel: k, by }); }; /* (0.8.4: felt in the controller, where it can rumble; 0.8.12: every pick, by any means, is also seen as a pulse of the ring, and in the iPhone app felt in the phone when no controller can rumble) */
   if (aimedPanel) { feel('panel'); const ap = aimedPanel; ap.userData.draw('picked'); ap.userData.lit = 'picked'; ap.userData.pickedUntil = performance.now() + 160; ap.userData.act(); return; } /* (a blue flash as it is picked) */
   if (aimedQuake && mode !== 'scan' && mode !== 'model') { feel('panel'); showQuake(aimedQuake); return; } /* (a pick on an earthquake says what it was; it does not move you) */
   if (mode === 'scan') { feel('move'); scanEnd(); return; }
