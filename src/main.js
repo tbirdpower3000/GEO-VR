@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.5.1';
+const VERSION = '0.6.2';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -12,8 +12,8 @@ $('ver').textContent = 'Version ' + VERSION;
 
 // (0.5.0) the easier ways to pick and move, each switched on or off on the start page and kept for next time
 const MONO = Q.get('mono') === '1';
-const CTL = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoControls') || '{}') || {}; } catch (e) {} return { rest: v.rest !== false, restGround: !!v.restGround, tilt: !!v.tilt, voice: !!v.voice, touch: v.touch !== false }; })();
-const CTL_IDS = { rest: 'cRest', restGround: 'cRestGround', tilt: 'cTilt', voice: 'cVoice', touch: 'cTouch' };
+const CTL = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoControls') || '{}') || {}; } catch (e) {} return { rest: v.rest !== false, restGround: !!v.restGround, tilt: !!v.tilt, voice: !!v.voice, touch: v.touch !== false, pad: v.pad !== false }; })();
+const CTL_IDS = { rest: 'cRest', restGround: 'cRestGround', tilt: 'cTilt', voice: 'cVoice', touch: 'cTouch', pad: 'cPad' };
 for (const [k, id] of Object.entries(CTL_IDS)) { $(id).checked = CTL[k]; $(id).onchange = () => { CTL[k] = $(id).checked; try { localStorage.setItem('geoControls', JSON.stringify(CTL)); } catch (e) {} if (worker) worker.postMessage({ ctl: { ...CTL } }); }; }
 
 // the lens settings are VR Portal's own: the same site, so the same saved settings
@@ -37,7 +37,7 @@ const fromEuler = (x, y, z) => { const c1 = Math.cos(x / 2), c2 = Math.cos(y / 2
 const mul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
 const screenAngle = () => ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * D;
 let yaw0 = null;
-function recenter() { yaw0 = null; }
+function recenter() { yaw0 = null; if (worker) worker.postMessage({ headReset: true }); }
 // With rotation lock on, the page stays upright when the phone goes sideways into the viewer; the sensors show which
 // way it was turned, and the whole view is drawn a quarter turn round to match (as in VR Portal).
 const TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0; let rot = 0;
@@ -73,12 +73,17 @@ let siteSent = '';
 // (step 2) the GPS and the compass
 let gpsDenied = false, gpsWatch = null, gpsErr = '', lastGeo = null, gpsFixes = 0, compass = { n: 0, s: 0, c: 0, acc: -1, sent: 0 };
 const GEO_FAKE = Q.get('geo'); /* (for the checks: ?geo=lat,lon,alt) */
-function gotGeo(p) { const c = p.coords; gpsFixes++; lastGeo = { lat: c.latitude, lon: c.longitude, acc: c.accuracy, alt: c.altitude, altAcc: c.altitudeAccuracy, t: p.timestamp }; if (worker) worker.postMessage({ geo: lastGeo }); if (running && wx && wx.by !== 'gps' && !wxBusy) wxRefresh(); }
+function gotGeo(p) { const c = p.coords; gpsFixes++; lastGeo = { lat: c.latitude, lon: c.longitude, acc: c.accuracy, alt: c.altitude, altAcc: c.altitudeAccuracy, speed: c.speed, t: p.timestamp };
+  try { magDecl = declination(c.latitude, c.longitude, c.altitude || 0); } catch (e) {} if (worker) worker.postMessage({ geo: lastGeo }); if (running && wx && wx.by !== 'gps' && !wxBusy) wxRefresh(); }
+// (after the review, 7 Dec 2026) Safari's compass heading is measured from magnetic north (WebKit passes Core
+// Location's magneticHeading on), so the magnetic difference where you are (the World Magnetic Model, src/wmm.js,
+// worked out here on the phone) is added to make it true north. Before the first GPS fix it is 0, and the report says so.
+let magDecl = null;
 if (GEO_FAKE) { const [la, lo, al] = GEO_FAKE.split(',').map(Number); navigator.geolocation.watchPosition = (ok) => { setTimeout(() => ok({ coords: { latitude: la, longitude: lo, accuracy: 5, altitude: al == null || Number.isNaN(al) ? null : al, altitudeAccuracy: 4 }, timestamp: Date.now() }), 50); return 1; }; }
-// iPhone's compass: webkitCompassHeading is the true heading of the same axis whose turn is alpha (counted the other
+// iPhone's compass: webkitCompassHeading (made true by adding magDecl) is the heading of the same axis whose turn is alpha (counted the other
 // way), so heading + alpha stays the same however the phone turns: where north lies in the motion sensor's own frame.
 // Averaged over the readings, then put in the view's frame (less the straight ahead set at Start).
-function compassFrom(e) { if (e.webkitCompassHeading == null || !(e.webkitCompassAccuracy >= 0)) return; const c = (e.webkitCompassHeading + e.alpha) * D;
+function compassFrom(e) { if (e.webkitCompassHeading == null || !(e.webkitCompassAccuracy >= 0)) return; const c = (e.webkitCompassHeading + (magDecl || 0) + e.alpha) * D;
   compass.s = compass.s * 0.97 + Math.sin(c); compass.c = compass.c * 0.97 + Math.cos(c); compass.n++; compass.acc = e.webkitCompassAccuracy;
   const now = performance.now(); if (worker && yaw0 !== null && now - compass.sent > 500) { compass.sent = now; worker.postMessage({ north: Math.atan2(compass.s, compass.c) - yaw0, northAcc: compass.acc }); } }
 let worker = null, running = false, video = null, stream = null, sensor = false, timer = 0, startedAt = 0;
@@ -88,12 +93,12 @@ function drawStart() {
   worker = new Worker(new URL('./draw-worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
-    if (m.stats) { const s = m.stats; lastStats = s; stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView;
-      $('live').textContent = s.pictures + ' pictures a second · ' + s.mode + ' · ' + (s.site || '') + (s.hand ? ' · hand seen' : ''); }
+    if (m.stats) { const s = m.stats; lastStats = s; stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
+      $('live').textContent = noPos(s.pictures + ' pictures a second · ' + s.mode + ' · ' + (s.site || '') + (s.hand ? ' · hand seen' : '')); }
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
-  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO }, [off]); worker.postMessage({ ctl: { ...CTL } });
+  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO }, [off]); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: { ...CTL } });
 }
 
 async function start() {
@@ -119,11 +124,10 @@ async function start() {
   $('panel').hidden = true; $('bar').hidden = false; $('out').hidden = true; running = true; startedAt = performance.now(); recenter();
   if (!worker) drawStart(); if (lastGeo) worker.postMessage({ geo: lastGeo }); if ($('site').value !== siteSent) { siteSent = $('site').value; worker.postMessage({ site: siteSent }); }
   worker.postMessage({ go: true, size: fit() }); worker.postMessage({ ctl: { ...CTL } });
-  if (CTL.voice) voiceStart(); $('stick').hidden = !(MONO && CTL.touch);
+  if (CTL.voice) voiceStart(); if (CTL.pad) padStart(); tickStart(); $('stick').hidden = !(MONO && CTL.touch);
   if (video) worker.postMessage({ cam: { w: video.videoWidth, h: video.videoHeight } }); /* (the hand is drawn where the camera sees it: its picture's shape) */
   // the hand thread talks to the view through a channel of its own
   if (handW) { const ch = new MessageChannel(); handW.postMessage({ port: ch.port1 }, [ch.port1]); worker.postMessage({ handPort: ch.port2 }, [ch.port2]); }
-  addEventListener('resize', () => worker && worker.postMessage({ size: fit() }));
   // the head: the motion sensor, or for the checks a head that looks slowly round (?auto=1)
   if (AUTO) { const t0 = abs(); timer = setInterval(() => { const t = (abs() - t0) / 1000; worker.postMessage({ head: fixedLook ? lookQ(fixedLook[0], fixedLook[1], fixedLook[2] || 0) : lookQ(20 * Math.sin(t * 0.6), -22 + 10 * Math.sin(t * 0.4)), t: abs() }); }, 16); }
   else { addEventListener('deviceorientation', onTurn); setTimeout(() => { if (!sensor) mouseLook(); }, 800); }
@@ -134,13 +138,19 @@ async function start() {
     onFrame(); }
   else if (FAKE_HAND && handW) { timer = timer || 0; const iv = setInterval(() => { if (!running) { clearInterval(iv); return; } if (!handBusy) { handBusy = true; handW.postMessage({ frame: {} }); } }, 33); }
 }
-document.addEventListener('visibilitychange', () => { if (worker && running && document.hidden) worker.postMessage({ hidden: true }); }); /* (a long gap while out of sight is put down to that in the report) */
+document.addEventListener('visibilitychange', () => { if (worker && running && document.hidden) worker.postMessage({ hidden: true }); });
+// (after the review) losing focus without being hidden: the notice shade, Control Centre, a call coming in
+addEventListener('blur', () => { if (worker && running) worker.postMessage({ away: 'the page lost focus (the notice shade, Control Centre or a call)' }); });
+// the page's own tick, five times a second: when the view has a long gap, a gap in these says the page stopped too
+let tickIv = 0, lastTick = 0;
+function tickStart() { clearInterval(tickIv); lastTick = Date.now(); tickIv = setInterval(() => { const t = Date.now(); if (worker && running) worker.postMessage({ tick: t, tickGap: t - lastTick }); lastTick = t; }, 200); } /* (a long gap while out of sight is put down to that in the report) */
 function onTurn(e) { if (e.alpha == null) return; sensor = true; if (worker && running) { worker.postMessage({ head: turnOf(e), t: abs() }); compassFrom(e); } }
 // with no motion sensor (a desktop), the view is turned by dragging
 let mouse = null;
-function mouseLook() { let yaw = 0, pitch = -20; const v = $('view'); v.onpointerdown = (e) => { mouse = [e.clientX, e.clientY, false]; };
-  v.onpointermove = (e) => { if (!mouse) return; const dx = e.clientX - mouse[0], dy = e.clientY - mouse[1]; if (Math.abs(dx) + Math.abs(dy) > 4) mouse[2] = true; mouse[0] = e.clientX; mouse[1] = e.clientY; yaw += dx * 0.25; pitch = Math.max(-85, Math.min(85, pitch + dy * 0.25)); worker.postMessage({ head: lookQ(yaw, pitch), t: abs() }); };
-  worker.postMessage({ head: lookQ(yaw, pitch), t: abs() }); }
+const lookYP = { yaw: 0, pitch: -20 }; let dragLook = false;
+function mouseLook() { dragLook = true; const v = $('view'); v.onpointerdown = (e) => { mouse = [e.clientX, e.clientY, false]; };
+  v.onpointermove = (e) => { if (!mouse) return; const dx = e.clientX - mouse[0], dy = e.clientY - mouse[1]; if (Math.abs(dx) + Math.abs(dy) > 4) mouse[2] = true; mouse[0] = e.clientX; mouse[1] = e.clientY; lookYP.yaw += dx * 0.25; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + dy * 0.25)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); };
+  worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); }
 // the viewer's button touches the screen: a pick, the same as a pinch (a drag on a desktop is a look, not a pick)
 $('view').addEventListener('pointerup', (e) => { const dragged = mouse && mouse[2]; mouse = null; const multi = touches.size > 1 || (twoUsed && touches.size > 0); touchEnd(e); if (!touches.size && twoUsed) { twoUsed = false; return; } if (!dragged && !multi && running && worker) worker.postMessage({ tap: true }); });
 // keys, on a computer: Space picks; arrows or W A S D walk (or slide the table); + and - zoom; Q and E turn the table
@@ -174,6 +184,31 @@ $('view').addEventListener('pointermove', (e) => { if (!touches.has(e.pointerId)
 const touchEnd = (e) => { touches.delete(e.pointerId); if (touches.size < 2) two = null; };
 $('view').addEventListener('pointercancel', touchEnd);
 
+// (0.6.0) a game controller (an Xbox one, paired with the phone over Bluetooth, shows up as a standard gamepad in
+// Safari and in the app): read here each picture, while running. Left stick walks (or slides the table model); right
+// stick turns the table model, or looks round where there is no motion sensor; A picks (the same as a pinch); B goes
+// back to the table; X builds detail where the ring is; Y goes to Where I am; the triggers zoom; the D-pad's up and
+// down step through the places and its left and right turn the model; Menu stops and shows the start page.
+let padOn = false, padRaf = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0;
+const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v) * PAD_DEAD) / (1 - PAD_DEAD));
+function padStart() { padOn = true; padWas = []; cancelAnimationFrame(padRaf); padRaf = requestAnimationFrame(padRead); }
+function padStop() { padOn = false; cancelAnimationFrame(padRaf); }
+function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationFrame(padRead);
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller';
+  const ax = g.axes || [], bt = g.buttons || [], down = (i) => !!(bt[i] && (bt[i].pressed || bt[i].value > 0.5)), press = (i) => down(i) && !padWas[i];
+  const lx = dz(ax[0] || 0), ly = -dz(ax[1] || 0), rx = dz(ax[2] || 0), ry = dz(ax[3] || 0);
+  if (Math.abs(lx - padWalk[0]) > 0.02 || Math.abs(ly - padWalk[1]) > 0.02) { padWalk = [lx, ly]; worker.postMessage({ walk: { x: lx, y: ly } }); }
+  if (rx || ry) { if (dragLook) { lookYP.yaw += rx * 2.5; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 2)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 1.5 * D }); }
+  const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (rt > 0.1 || lt > 0.1) worker.postMessage({ zoomBy: 1 + (rt - lt) * 0.025 });
+  if (press(0)) { padPresses++; worker.postMessage({ tap: true, by: 'pad' }); }
+  if (press(1)) { padPresses++; worker.postMessage({ cmd: 'table' }); }
+  if (press(2)) { padPresses++; worker.postMessage({ cmd: 'detail' }); }
+  if (press(3)) { padPresses++; worker.postMessage({ cmd: 'here' }); }
+  if (press(14)) { padPresses++; worker.postMessage({ cmd: 'turnLeft' }); } if (press(15)) { padPresses++; worker.postMessage({ cmd: 'turnRight' }); }
+  if (press(12) || press(13)) { padPresses++; const ks = Object.keys(SITES), i = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((i < 0 ? 0 : i) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k }); }
+  if (press(9)) { padPresses++; padWas = []; stop(); return; }
+  padWas = bt.map((b, i) => down(i)); }
+
 // the voice (Safari and Chrome have a speech recogniser built in; the phone asks once for the microphone). What it
 // hears is turned into one of a few commands for the view; it keeps listening until Stop.
 let rec = null, voiceOn = false, heard = '', voiceErr = '';
@@ -188,17 +223,18 @@ function voiceStop() { voiceOn = false; if (rec) { try { rec.stop(); } catch (e)
 function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ') + ' ';
   for (const [k, s] of Object.entries(SITES)) { const name = s.name.split(',')[0].toLowerCase(); if (t.includes(' ' + name + ' ') || (name.length > 6 && t.includes(name.replace(/^(mount|mt) /, '')))) return ['site', k]; }
   const has = (...w) => w.some((x) => t.includes(' ' + x + ' '));
-  if (has('zoom in', 'closer', 'bigger')) return ['zoomIn']; if (has('zoom out', 'further', 'farther', 'smaller')) return ['zoomOut'];
-  if (has('turn left', 'left')) return ['turnLeft']; if (has('turn right', 'right')) return ['turnRight'];
-  if (has('reset')) return ['reset']; if (has('detail', 'details', 'sharper')) return ['detail'];
-  if (has('where am i', 'where i am', 'here i am', 'my place')) return ['here'];
-  if (has('table', 'back', 'go back', 'model')) return ['table'];
-  if (has('go', 'go here', 'go there', 'select', 'pick', 'there', 'okay', 'ok')) return ['go'];
+  // (after the review) two words each, so a single "left", "back" or "OK" in talk near you does nothing
+  if (has('zoom in')) return ['zoomIn']; if (has('zoom out')) return ['zoomOut'];
+  if (has('turn left')) return ['turnLeft']; if (has('turn right')) return ['turnRight'];
+  if (has('reset view', 'reset map', 'reset table')) return ['reset']; if (has('more detail', 'build detail', 'add detail')) return ['detail'];
+  if (has('where am i', 'where i am')) return ['here'];
+  if (has('show table', 'back to table', 'back to the table', 'the table')) return ['table'];
+  if (has('go here', 'go there', 'pick this', 'pick that')) return ['go'];
   return null; }
 function voiceHeard(text) { heard = text.trim(); const c = voiceCommand(heard); if (c && worker) worker.postMessage({ cmd: c[0], arg: c[1] });
   $('live').textContent = 'Heard "' + heard + '"' + (c ? ': ' + c[0] : ' (not a command)'); }
 
-// (0.5.1) weather alerts and the latest weather, from the US National Weather Service (src/weather.js): asked for when
+// (0.6.2) weather alerts and the latest weather, from the US National Weather Service (src/weather.js): asked for when
 // the viewer starts and every 10 minutes while it runs, for the GPS spot (or, with no fix, the middle of the place in
 // view); shown as a banner in the viewer when it comes or changes, on the bar at the top, and as a line in the report.
 // It hangs off the view's messages, so the rest of this page needs no change for it.
@@ -221,25 +257,30 @@ async function wxRefresh() {
 
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing
 import { inApp, baroStart, baroStop, baroLine } from './barometer.js';
+import { declination } from './wmm.js';
 function stop() {
   running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn);
   if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video = null;
-  if (worker) worker.postMessage({ stop: true }); baroStop(); voiceStop(); $('stick').hidden = true; keysDown.clear();
+  if (worker) worker.postMessage({ stop: true }); baroStop(); if (gpsWatch != null && navigator.geolocation) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } /* (the GPS off between runs: battery and heat) */ padStop(); clearInterval(tickIv); voiceStop(); $('stick').hidden = true; keysDown.clear();
   $('panel').hidden = false; $('bar').hidden = true; $('out').hidden = false; $('txt').value = report();
 }
 const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
-function report() {
+// (after the review) nothing that looks like a latitude and longitude may leave the page in the report or the bar
+const noPos = (t) => String(t).replace(/-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}/g, '(position left out)');
+function report() { return noPos(reportText()); }
+function reportText() {
   const secs = Math.max(1, stats.seconds), L = stats.lens;
   return [
     'GEO-VR ' + VERSION + (inApp ? ' (iPhone app)' : '') + ', ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ', ' + secs + ' s',
     'Drawn with: ' + (stats.backend || '?') + (WEBGL ? ' (WebGL asked for)' : ''),
     'Pictures a second: ' + (stats.pictures / secs).toFixed(1) + '; late (more than 25 ms after the one before): ' + Math.round((100 * stats.late) / Math.max(1, stats.pictures)) + '%; worst gap after the first 2 s: ' + Math.round(stats.worst) + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value)',
+    'Worst gaps: ' + (stats.gaps && stats.gaps.length ? stats.gaps.map((g) => g.ms + ' ms at ' + g.at + ' s, while ' + g.why + (g.page == null ? '' : g.page ? ', the page stopped too (the phone)' : ', the page kept going (the view)')).join('; ') : 'none over 100 ms'),
     'Lens: ' + (L && L.fov ? 'fitted to the 2015 Cardboard, picture size ' + L.size + '%; each eye ' + L.ew + 'x' + L.eh + ' pixels, seeing ' + Math.round(L.fov.outer + L.fov.inner) + ' degrees across and ' + Math.round(L.fov.up + L.fov.down) + ' up and down' : 'not fitted (switched off)'),
-    'Head: ' + (AUTO ? 'the checks\' made-up head' : sensor ? 'the motion sensor' : 'dragged on the screen'),
+    'Head: ' + (AUTO ? 'the checks\' made-up head' : sensor ? 'the motion sensor' : 'dragged on the screen') + '; ' + (!stats.predict ? 'not guessed ahead' : !stats.predict.on ? 'not guessed ahead (switched off)' : !stats.predict.loaded ? 'not guessed ahead (the Rust part did not load)' : 'guessed ' + stats.predict.lead + ' ms ahead by the Rust part in ' + Math.round(100 * stats.predict.share) + '% of pictures' + (stats.turnMax ? ', turning at up to ' + stats.turnMax + ' degrees a second' : '')),
     'Place: ' + (stats.site || '?') + '; terrain built in ' + Math.round(stats.buildMs || 0) + ' ms; ended ' + (stats.mode || '?'),
     'Picks: ' + (stats.picks || 0) + ', of which ' + (stats.moves || 0) + ' moved you and ' + (stats.missed || 0) + ' found nothing under the ring',
-    'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => k + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
-    'Compass: ' + (stats.compass ? 'north lined up (' + compass.n + ' readings, ' + Math.round(stats.compass.acc) + ' degrees off at worst, as the phone says)' : 'not used (' + (compass.n ? 'no readings in the view' : 'the phone gave no compass heading') + ')'),
+    'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + padSeen.replace(/\(.*?\)/g, '').trim().slice(0, 40) + ', ' + padPresses + ' presses)' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => k + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
+    'Compass: ' + (stats.compass ? 'north lined up (' + compass.n + ' readings, ' + Math.round(stats.compass.acc) + ' degrees off at worst, as the phone says; ' + (magDecl == null ? 'not corrected for magnetic north: no GPS position' : 'magnetic north corrected by ' + Math.round(magDecl) + ' degrees') + ')' : 'not used (' + (compass.n ? 'no readings in the view' : 'the phone gave no compass heading') + ')'),
     'GPS: ' + (stats.gps ? gpsFixes + ' fixes, ' + Math.round(stats.gps.acc) + ' m across' + (stats.gps.alt != null ? '; height ' + Math.round(stats.gps.alt) + ' m, to ' + Math.round(stats.gps.altAcc || 0) + ' m' + (stats.gps.above != null ? ', ' + Math.round(stats.gps.above) + ' m above the ground the map shows' : '') : '; no height') + (stats.gps.where ? (stats.gps.following ? '; following you' : '; at Where you are, not following') : '') : 'no position' + (gpsErr ? ' (' + gpsErr + ')' : '')),
     weatherLine(wx),
     'Detail on demand: ' + (stats.detail && stats.detail.built ? stats.detail.built + ' patches built, the last in ' + (stats.detail.ms / 1000).toFixed(1) + ' s from the pinch' : 'none built') + (stats.detail && stats.detail.err ? '; last failure: ' + stats.detail.err : ''),
@@ -248,9 +289,10 @@ function report() {
     'Screen: ' + innerWidth + 'x' + innerHeight + ' at ' + (devicePixelRatio || 1) + 'x' + (rot ? ', turned ' + rot + ' degrees' : ''),
   ].filter((l) => l !== null).join('\n');
 }
+addEventListener('resize', () => worker && running && worker.postMessage({ size: fit() })); /* (once, at load: not one more each Start) */
 $('go').onclick = () => start();
 $('stop').onclick = stop;
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('txt').value); $('copy').textContent = 'Copied'; } catch (e) { $('txt').select(); document.execCommand('copy'); $('copy').textContent = 'Copied'; } setTimeout(() => { $('copy').textContent = 'Copy report'; }, 1500); };
 if (AUTO) { const iv = setInterval(() => { if (Object.keys(SITES).length) { clearInterval(iv); start(); } }, 50); }
 // for the checks: the page's state
-window.geoVR = { stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, CTL };
+window.geoVR = { stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, CTL, noPos };

@@ -29,13 +29,26 @@ detail". Then look at an area and pinch, and finer elevation for that patch is f
 
 **Easier controls (version 0.5.0)**, each switched on or off under "Easier ways to pick and move" on the start page:
 rest the ring on a menu panel for a second to pick it (and, if chosen, on the ground for 1.5 seconds to go there); tip
-your head to one side to turn the table model; spoken commands ("go", "zoom in", "zoom out", "turn left", "turn right",
-"table", "reset", "detail", "where am I", or a place's name); and, on a plain screen (`?mono=1`), a stick to walk or
+your head to one side to turn the table model; spoken commands ("go there", "zoom in", "zoom out", "turn left", "turn right",
+"show table", "reset view", "more detail", "where am I", or a place's name); and, on a plain screen (`?mono=1`), a stick to walk or
 slide the model and two fingers to zoom and turn it. On a computer: drag to look, click or Space to pick, arrow keys or
 W A S D to walk, + and - to zoom, Q and E to turn. The report says which were on and what each pick came from. These
 have been checked in a desktop browser only, with a made-up head and with spoken words typed in by the check.
 
-**Weather alerts (version 0.5.1)**: at Start, and every 10 minutes after, the app asks the US National Weather Service
+**Version 0.6.0** adds a game controller (an Xbox one paired with the phone over Bluetooth): left stick walks, right
+stick turns the model, A picks, B goes back to the table, X builds detail, Y goes to Where I am, the triggers zoom, the
+D-pad steps through the places and turns, Menu stops. It also takes in a review's first fixes: the report and the live
+bar never hold your position; the compass is corrected from magnetic to true north with the World Magnetic Model
+(Safari's compass heading is magnetic); standing still, a wandering GPS no longer slides you, and the GPS height and
+the edge of a detail patch no longer make you jump; a tile download gives up after 10 seconds with "No signal"; a
+north correction over 20 degrees happens inside a blink; spoken commands need two words ("go there", "zoom in"); and
+the report lists the three worst gaps and whether the whole page stopped during each. Checked in a desktop browser,
+with a made-up controller; not yet on a phone.
+
+**Version 0.6.1** turns on VR Portal's head prediction (its Rust part, already shipped here for the hand): each picture
+is drawn for where your head will be 25 ms on, when it reaches the screen. Add `?nopredict=1` to compare without it.
+
+**Weather alerts (version 0.6.2)**: at Start, and every 10 minutes after, the app asks the US National Weather Service
 (api.weather.gov, free) for the alerts in force and the latest reading at the nearest weather station. It asks for the
 spot the GPS gives, or, with no GPS fix, the middle of the place in view. An alert shows as a red banner ahead of you in
 the viewer, and the bar at the top names it; with none, the banner gives the temperature and the sky. The last answer is

@@ -44,7 +44,22 @@ Decided along the way:
   commands (the browser's own speech recogniser), and on a plain screen a stick, two-finger zoom and turn, and keys.
   The table model can now be zoomed (0.5x to 8x, round the spot under the ring), turned and slid. Measured by: picks by
   each way, in the report, and which the owner finds easiest in the viewer.
-- 0.5.1, weather alerts (the owner asked, 7 Dec 2026; plan requirements R17 and R19): the alerts in force and the latest
+- 0.6.0, after a code review (7 Dec 2026) and the owner's ask for an Xbox controller: the position is never written
+  into the report or the bar; north is made true (WMM2025 in src/wmm.js; WebKit passes Core Location's magneticHeading
+  as webkitCompassHeading); the GPS is steadied (each fix weighed by its error; you move only when the estimate leaves
+  a circle of about half the error); the GPS lift switches with a 2 m margin and eases at 1 m a second; a patch's
+  edge blends into the coarse ground; tile downloads give up after 10 s; rest still picks panels while detail builds;
+  the GPS stops at Stop; a big north correction happens in a blink; tile pixels are read with no colour change; the
+  report keeps the three worst gaps and whether the page's thread stopped too (a tick from the page five times a
+  second), and names lost focus. Still to check on the phone: north outdoors against a landmark, with the phone level
+  and looking down (the review asks whether heading plus alpha holds with the phone on its side).
+- 0.6.1, the review's Rust advice: VR Portal's head prediction (head_push and head_at in wasm/portal_core.wasm, the
+  copy the hand thread already loads) now guesses the head 25 ms ahead in the view, as VR Portal does; the report's
+  Head line says in how many pictures, and ?nopredict=1 turns it off to compare. The tile colouring was tidied in plain
+  JavaScript (a colour table, a square root for Math.hypot): 49 ms to 11 ms for a 768 by 768 place on the cloud
+  desktop, the same colours to within one step. No new Rust and no build step. Measured by: the phone's feel when
+  turning, and the late pictures in the report, with and without ?nopredict=1.
+- 0.6.2, weather alerts (the owner asked, 7 Dec 2026; plan requirements R17 and R19): the alerts in force and the latest
   station reading from the US National Weather Service, for the GPS spot (or the middle of the place in view), at Start
   and every 10 minutes; a banner in the viewer when they come or change, a word on the top bar, a Weather line in the
   report (no station, area or position), and the last answer kept on the phone for when there is no signal. Measured
