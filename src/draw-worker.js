@@ -5,6 +5,8 @@
 // model on a table or at full size around you, and draws both eyes, fitted to the Cardboard's lenses, as often as the
 // screen allows. Once a second it tells the page how it is going.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
+import { makeLooks } from './looks.js';
+const looks = makeLooks(THREE); /* (0.6.1: the looks, src/looks.js) */
 
 const D = Math.PI / 180;
 const raf = typeof self.requestAnimationFrame === 'function' ? (f) => self.requestAnimationFrame(f) : (f) => setTimeout(() => f(performance.now()), 16);
@@ -53,7 +55,7 @@ async function loadSite(k) {
   else { if (!s) return; tiles = [[new URL('../demo/sites/' + k + '.png', import.meta.url).href, 0, 0]]; }
   const r = await tileJob({ tiles, n: k === 'here' ? 3 : 1, M, sizeM: s.sizeM, what: 'The terrain' }); note('placing the new place');
   const N = r.N, img = r.img, lo = r.lo, hi = r.hi;
-  siteKey = k; site = s; size = s.sizeM; gpsF = null; gpsAt = null; base = lo; loHi = { lo, hi }; clearPatches(); Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 });
+  siteKey = k; site = s; size = s.sizeM; gpsF = null; gpsAt = null; base = lo; looks.U.base.value = lo; loHi = { lo, hi }; clearPatches(); Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 });
   if (k === 'here') frame = { z: here.z, x0: here.x0, y0: here.y0, size };
   else { const t = /^(\d+)\/(\d+)-\d+\/(\d+)-\d+$/.exec(s.tiles || ''); frame = t ? { z: +t[1], x0: +t[2], y0: +t[3], size } : null; }
   heights = r.grid; /* (the grid's heights, in metres above the lowest point) */
@@ -64,9 +66,9 @@ async function loadSite(k) {
     for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k2 = j * M + i; uvs[k2 * 2] = i / (M - 1); uvs[k2 * 2 + 1] = j / (M - 1); }
     g2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g2.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); g2.setIndex(new THREE.BufferAttribute(idx, 1));
     terrainTex = new THREE.DataTexture(img, N, N, THREE.RGBAFormat); terrainTex.flipY = false; terrainTex.colorSpace = THREE.SRGBColorSpace; terrainTex.magFilter = THREE.LinearFilter; terrainTex.minFilter = THREE.LinearMipmapLinearFilter; terrainTex.generateMipmaps = true; terrainTex.anisotropy = 4; terrainTex.needsUpdate = true;
-    terrainMat = new THREE.MeshBasicNodeMaterial({ map: terrainTex }); terrain = new THREE.Mesh(g2, terrainMat); terrain.frustumCulled = false; world.add(terrain);
+    terrainMat = looks.terrainMaterial(terrainTex); terrain = new THREE.Mesh(g2, terrainMat); terrain.frustumCulled = false; world.add(terrain);
   } else if (terrainTex.image.width === N) { terrainTex.image.data.set(img); terrainTex.needsUpdate = true; }
-  else { const t2 = new THREE.DataTexture(img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) t2[k2] = terrainTex[k2]; t2.needsUpdate = true; terrainTex.dispose(); terrainTex = t2; terrainMat.map = t2; terrainMat.needsUpdate = true; } /* (a picture of another size: Where you are's is 768 across) */
+  else { const t2 = new THREE.DataTexture(img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) t2[k2] = terrainTex[k2]; t2.needsUpdate = true; terrainTex.dispose(); terrainTex = t2; looks.setTexture(terrainMat, t2); } /* (a picture of another size: Where you are's is 768 across) */
   const pos = terrain.geometry.attributes.position.array;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k2 = j * M + i; pos[k2 * 3] = (i / (M - 1) - 0.5) * size; pos[k2 * 3 + 1] = heights[k2]; pos[k2 * 3 + 2] = (j / (M - 1) - 0.5) * size; }
   terrain.geometry.attributes.position.needsUpdate = true; terrain.geometry.computeBoundingSphere();
@@ -101,7 +103,7 @@ async function buildPatch(x, z) {
     for (let j = 0; j < PM; j++) for (let i = 0; i < PM; i++) { const k2 = j * PM + i; pos[k2 * 3] = pxs + (i / (PM - 1)) * psize; pos[k2 * 3 + 1] = ph[k2]; pos[k2 * 3 + 2] = pzs + (j / (PM - 1)) * psize; }
     geo2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo2.setAttribute('uv', patchUv.clone()); geo2.setIndex(patchIdx.clone()); /* (copies: a patch's buffers are freed with it) */ geo2.computeBoundingSphere();
     const tex = new THREE.DataTexture(r.img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) tex[k2] = terrainTex[k2]; tex.needsUpdate = true;
-    const mesh = new THREE.Mesh(geo2, new THREE.MeshBasicNodeMaterial({ map: tex })); mesh.frustumCulled = false;
+    const mesh = new THREE.Mesh(geo2, looks.terrainMaterial(tex)); mesh.frustumCulled = false;
     try { if (renderer.compileAsync) await renderer.compileAsync(mesh, cam, scene); } catch (e) {} /* (its graphics-chip program made before it is shown, not in the middle of a picture) */
     world.add(mesh);
     patches.push({ mesh, tex, x0: pxs, z0: pzs, size: psize, h: ph }); if (patches.length > 3) { const o = patches.shift(); world.remove(o.mesh); o.mesh.geometry.dispose(); o.tex.dispose(); o.mesh.material.dispose(); }
@@ -133,9 +135,9 @@ const UP = new THREE.Vector3(0, 1, 0), wp = new THREE.Vector3();
 const tv = { yaw: 0, zoom: 1, cx: 0, cz: 0 }, TABLE_AT = new THREE.Vector3(0, -0.62, -1.15);
 function setMode(m, x, z) {
   mode = m; world.rotation.y = northYaw + (m === 'table' ? tv.yaw : 0);
-  if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * TABLE_EX, s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = null; scene.background.set(0x1b2430); }
-  else { spot = { x, z }; const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; scene.background.set(0x9cc0e0); }
-  world.updateMatrixWorld(true); setCam();
+  if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * TABLE_EX, s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; }
+  else { spot = { x, z }; const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; }
+  world.updateMatrixWorld(true); setCam(); looks.setMode(m === 'table' ? 'table' : 'stand', cam.far, scene.background); /* (the sky, the air and the background for this way of seeing it) */
 }
 // Your height: on the ground, unless you are following the GPS and it says you are well above the ground (a tower, a
 // bridge, a plane), by more than its own error. The phone's barometer would say it better, but Safari does not let a
@@ -238,10 +240,12 @@ function makePanels() {
   if (mode === 'stand') items.push({ lines: ['Back to the table'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
   for (const [k, s] of Object.entries(SITES)) items.push({ lines: [s.name.split(',')[0], k === siteKey ? 'here now' : (s.name.split(',')[1] || '').trim()], act: () => { if (k !== siteKey) blink(() => loadSite(k).catch((e) => self.postMessage({ error: e.message }))); } });
   items.forEach((it, q) => { const p = textPanel(it.lines, 0.3, 0.13); p.userData.act = it.act; p.userData.slot = q - (items.length - 1) / 2; panels.push(p); menu.add(p); });
+  { const p = textPanel(['Look: ' + looks.label(looks.now), 'pick for the next'], 0.3, 0.13); p.userData.row = 1; p.userData.slot = 0; panels.push(p); menu.add(p); /* (0.6.1: the looks, src/looks.js; a row of its own, under the middle of the first) */
+    p.userData.act = () => { const n = looks.names[(looks.names.indexOf(looks.now) + 1) % looks.names.length]; looks.apply(n); looks.setMode(looks.mode, cam.far, scene.background); self.postMessage({ saveLook: n }); makePanels(); }; }
   placeMenu();
 }
-function placeMenu() { const y = menuYaw * D, pitch = -56 * D, r = 1.05, cx = -Math.sin(y) * Math.cos(pitch) * r, cy = Math.sin(pitch) * r, cz = -Math.cos(y) * Math.cos(pitch) * r;
-  for (const p of panels) { const off = p.userData.slot * 0.33; p.position.set(cx + Math.cos(y) * off, cy, cz - Math.sin(y) * off); p.lookAt(0, 0, 0); } } /* (in a row across the way you faced, 33 cm apart, each turned to you) */
+function placeMenu() { const y = menuYaw * D, r = 1.05;
+  for (const p of panels) { const pitch = (p.userData.row ? -71 : -56) * D, cx = -Math.sin(y) * Math.cos(pitch) * r, cy = Math.sin(pitch) * r, cz = -Math.cos(y) * Math.cos(pitch) * r, off = p.userData.slot * 0.33; p.position.set(cx + Math.cos(y) * off, cy, cz - Math.sin(y) * off); p.lookAt(0, 0, 0); } } /* (in a row across the way you faced, 33 cm apart, each turned to you) */
 const fwd = new THREE.Vector3(); const plane = new THREE.Plane(), hitP = new THREE.Vector3(), lp = new THREE.Vector3(), r3 = new THREE.Ray();
 function panelHit() { if (!menuOn) return null; r3.set(rayO, rayD); let best = null, bt = 1e9;
   for (const p of panels) { p.updateMatrixWorld(); plane.setFromNormalAndCoplanarPoint(fwd.set(0, 0, 1).applyQuaternion(p.quaternion), p.position); if (!r3.intersectPlane(plane, hitP)) continue;
@@ -371,7 +375,7 @@ function lensFit(w, h) {
 const eyeM = new THREE.Matrix4();
 function lensRender() {
   lensFit(W, H); const half = stereo.eyeSep / 2;
-  lens.eyes.forEach((e) => {
+  lens.eyes.forEach((e) => { if (e.rt.samples !== looks.samples) { e.rt.samples = looks.samples; e.dt = e.dt || e.rt.depthTexture; e.rt.depthTexture = looks.samples ? null : e.dt; e.rt.dispose(); } /* (the look's smoothing of edges: 4 samples a pixel, or none. With 4, the depth is the chip's own 24-bit kind: a 32-bit depth picture with 4 samples drew nothing at all in a desktop browser, 7 Dec 2026) */
     e.cam.matrix.copy(cam.matrixWorld).multiply(eyeM.makeTranslation(e.side * half, 0, 0)); e.cam.matrixWorld.copy(e.cam.matrix); e.cam.matrixWorldInverse.copy(e.cam.matrixWorld).invert();
     renderer.setRenderTarget(e.rt); renderer.clear(); renderer.render(scene, e.cam); });
   renderer.setRenderTarget(null); renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); renderer.render(lensScene, lensCam);
@@ -385,7 +389,7 @@ function plainRender() { // each eye's plain view, side by side, when the lens f
 
 // ---------- building the scene ----------
 function build() {
-  scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b2430); fog = new THREE.Fog(0x9cc0e0, 4000, 40000);
+  scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b2430); /* (the fog is the terrain shader's own: src/looks.js) */ scene.add(looks.dome);
   cam = new THREE.PerspectiveCamera(80, W / 2 / H, 0.05, 60); scene.add(cam);
   stereo = new THREE.StereoCamera(); stereo.eyeSep = 0.064;
   scene.add(world);
@@ -427,10 +431,10 @@ function draw(now) {
   ring.material.color.set(pinch ? 0x7fe08a : performance.now() - handSeen < 400 ? 0xffd88a : 0xffffff);
   if (hintMesh) hintMesh.visible = performance.now() < hintUntil && !menuOn;
   placeHand(performance.now()); fadeStep(now);
-  if (lens.on) lensRender(); else plainRender();
+  looks.follow(cam); if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: mode === 'table' ? 'on the table' : 'standing at full size', site: site ? site.name : '', siteKey, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: mode === 'table' ? 'on the table' : 'standing at full size', site: site ? site.name : '', siteKey, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -459,6 +463,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.head) head.fromArray(m.head);
     if (m.tap) pick(m.by || 'tap');
     if (m.ctl) Object.assign(ctl, m.ctl);
+    if (m.look) { looks.apply(m.look); if (scene) looks.setMode(looks.mode, cam.far, scene.background); }
     if (m.cmd) command(m.cmd, m.arg);
     if (m.walk) walkIn = m.walk;
     if (m.zoomBy) zoomTable(m.zoomBy);
@@ -475,6 +480,7 @@ async function warm() {
   const was = [menu.visible, marker.visible, fade.visible, fade.material.opacity, hintMesh ? hintMesh.visible : false];
   menu.visible = true; marker.visible = true; handJoints.visible = handBones.visible = true; fade.visible = true; fade.material.opacity = 0.01; if (hintMesh) hintMesh.visible = true;
   try { if (renderer.compileAsync) await renderer.compileAsync(scene, cam); } catch (e) {}
+  { const lw = looks.now; looks.apply(lw === 'plain' ? 'clear' : 'plain'); if (lens.on) lensRender(); else plainRender(); looks.apply(lw); } /* (0.6.1: both ways of smoothing edges drawn once, so a change of look does not pause) */
   if (lens.on) lensRender(); else plainRender();
   for (const p of panels) { p.userData.draw(true); } if (lens.on) lensRender(); for (const p of panels) { p.userData.draw(false); p.userData.lit = false; }
   [menu.visible, marker.visible, fade.visible, fade.material.opacity] = was; handJoints.visible = handBones.visible = false; if (hintMesh) hintMesh.visible = was[4];
