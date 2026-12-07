@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.9.3';
+const VERSION = '0.9.4';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -175,6 +175,42 @@ function scanStartW() {
     // Scan a rock: kept on the phone as a true-size 3D file, with the GPS position and the time
     if (m.file) saveScan(m.file.info, m.file.glb).then((i) => { scanName = i.name; if (worker) worker.postMessage({ scanSaved: i.name }); }).catch((er) => worker && worker.postMessage({ scanSaveErr: (er && er.message) || String(er) })); };
 }
+// ---------- field notes (src/notes.js): dropped in the viewer, kept on this phone, listed on the start page ----------
+import { listNotes, addNote, updateNote, removeNote, pinsOf, memoOk, memoStart, memoStop, memoBusy, memoPut, memoGet, exportNotes, notesLine } from './notes.js';
+const notesRun = { dropped: 0, memos: 0, memoErr: '' }; let rbDown = 0, rbRec = false, memoWait = null;
+function notesToView() { if (worker) worker.postMessage({ notesHere: pinsOf(listNotes()) }); }
+// the right bumper: a short press drops a note; held past 0.4 s it records a voice memo until let go, then drops it
+function noteButton(isDown, pressed) {
+  if (pressed) { rbDown = performance.now(); padHit(5); }
+  if (isDown && rbDown && !rbRec && performance.now() - rbDown > 400) { rbRec = true;
+    if (!memoOk()) { notesRun.memoErr = 'this browser cannot record'; } else memoStart().then((ok) => { if (!ok) notesRun.memoErr = 'the microphone was not allowed'; else if (worker) worker.postMessage({ noteRec: true }); }); }
+  if (!isDown && rbDown) { rbDown = 0; if (rbRec) { rbRec = false; memoWait = memoStop(); } else memoWait = null; worker.postMessage({ cmd: 'note', by: 'pad' }); } }
+async function noteKeep(f) {
+  const dips = (ar.scan && ar.scan.dips) || [], d = dips[dips.length - 1], recent = d && Date.now() - Date.parse(d.time) < 120000;
+  const n = addNote({ place: f.place, lat: f.lat, lon: f.lon, elev: f.elev, text: f.text || '', standing: !!f.standing, dip: recent ? { words: d.words, rough: !!d.rough } : null, scan: f.onScan ? scanName || 'the scan on the table' : '' });
+  notesRun.dropped++; const w = memoWait; memoWait = null;
+  if (w) { const r = await w; if (r && r.blob) { try { await memoPut(n.id, r.blob); updateNote(n.id, { memo: r.secs }); notesRun.memos++; } catch (e) { notesRun.memoErr = 'the memo was not saved: ' + ((e && e.message) || e); } } }
+  notesToView(); showNotes(); }
+function showNotes() {
+  const list = listNotes(), box = $('noteList'); if (!box) return; $('notes').hidden = !list.length; box.textContent = ''; $('noteCount').textContent = list.length ? '(' + list.length + ')' : '';
+  for (const n of list) {
+    const d = document.createElement('div'); d.className = 'fnote glassrow'; d.dataset.id = n.id;
+    const h = document.createElement('div'); h.className = 'fnHead'; const b = document.createElement('b'); b.textContent = n.place || 'A note';
+    const meta = document.createElement('span'); meta.className = 'fnMeta'; meta.textContent = new Date(n.time).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + (n.elev != null ? ' · ' + n.elev.toLocaleString('en-US') + ' m' : '') + (n.lat != null ? ' · ' + n.lat.toFixed(5) + ', ' + n.lon.toFixed(5) : '');
+    h.append(b, meta);
+    const tags = document.createElement('div'); tags.className = 'fnTags';
+    for (const t of [n.dip ? 'Strike and dip: ' + n.dip.words + (n.dip.rough ? ' (rough)' : '') : '', n.scan ? 'Scan: ' + n.scan : '', n.memo ? 'Voice memo, ' + n.memo + ' s' : '']) if (t) { const s = document.createElement('span'); s.textContent = t; tags.appendChild(s); }
+    const ta = document.createElement('textarea'); ta.className = 'fnText'; ta.rows = 2; ta.placeholder = 'Add words: the rock, the layer, what you saw...'; ta.value = n.text || ''; ta.onchange = () => updateNote(n.id, { text: ta.value });
+    const acts = document.createElement('div'); acts.className = 'acts';
+    const bt = (label, fn, cls) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = label; x.className = 'btn2' + (cls ? ' ' + cls : ''); x.onclick = fn; return x; };
+    if (n.memo) acts.appendChild(bt('Play memo', async () => { const blob = await memoGet(n.id).catch(() => null); if (!blob) { $('msg').textContent = 'That voice memo is not on this phone any more.'; return; } const a = new Audio(URL.createObjectURL(blob)); a.play().catch(() => {}); }));
+    acts.appendChild(bt('Delete', () => { if (confirm('Delete this note for good?')) removeNote(n.id).then(() => { showNotes(); notesToView(); }); }, 'del'));
+    d.append(h, tags, ta, acts); box.appendChild(d);
+  }
+}
+if ($('noteExport')) $('noteExport').onclick = () => exportNotes().then((how) => { $('noteHow').textContent = how === 'downloaded' ? 'Saved as a .geojson file in Downloads (Files app, Downloads).' : how === 'shared' ? 'Shared.' : ''; }).catch((e) => { $('msg').textContent = 'The notes could not be exported: ' + e.message; });
+showNotes();
+
 // ---------- the saved scans, on the start page (iPhone app) ----------
 let viewName = null;
 async function showScans() {
@@ -240,11 +276,13 @@ function drawStart() {
     if (m.handSeen) handSeenAt = performance.now();
     if (m.feel) rumble(m.feel, m.by, m.guideAt != null ? 'guide' : 'pick'); /* (0.8.4: a pick made with the controller, felt in it; 0.8.12: in the app, any pick) */
     if (m.guideAt != null) guideAt = m.guideAt;
+    if (m.fieldNote) noteKeep(m.fieldNote);
     if (m.guide) { guideLine = m.guide; if (m.guideDone) { try { localStorage.setItem('geoGuide', 'done'); } catch (e) {} } } /* (the guided first 30 s, src/guide.js: shown once) */
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.addEventListener('message', (e) => { const m = e.data; if (m && m.mem) { stats.mem = m.mem; stats.memTop = Math.max(stats.memTop || 0, m.mem.map + m.mem.shapes + m.mem.scan + m.mem.eyes); } }); /* (0.8.18) the Memory figures */
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
+  setTimeout(notesToView, 0);
   worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO, detail: Q.get('detail'), lod: Q.get('lod'), skirt: Q.get('skirt'), autoDetail: Q.get('autodetail') !== '0', gputime: Q.get('gputime') === '1', eyes: Q.get('eyes'), layers: { ...LAYERS } }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: ctlOut() }); worker.postMessage({ layers: { ...LAYERS } });
   scanStartW(); /* (in the iPhone app: the LiDAR scan's thread) */
   city.tell();
@@ -369,7 +407,7 @@ const rumbleSplit = () => { const n = { pick: 'picks', B: 'B (back to the table)
 const guideWanted = () => { if (Q.get('guide') === '1') return true; if (Q.get('guide') === '0' || Q.get('auto') === '1') return false; try { return localStorage.getItem('geoGuide') !== 'done'; } catch (e) { return false; } };
 let padOn = false, padRaf = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0, padRumbles = 0, padCan = null, padCards = 0, padBtn = {};
 // (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
-const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 8: 'View', 9: 'Menu', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 8: 'View', 9: 'Menu', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 function padHit(i) { padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padBtn[n] = (padBtn[n] || 0) + 1; }
 // (0.8.12) Safari on the iPhone has no rumble for a controller (navigator.getGamepads gives no vibrationActuator there;
 // the owner's 0.8.7 report: "this browser cannot rumble the controller"). The iPhone app's native part (number 3 on)
@@ -405,6 +443,7 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
   if (press(2)) { padHit(2); worker.postMessage({ cmd: 'detail', by: 'pad' }); }
   if (press(3)) { padHit(3); worker.postMessage({ cmd: 'here', by: 'pad' }); }
   if (press(4)) { padHit(4); worker.postMessage({ cmd: 'scan', by: 'pad' }); } /* (the left bumper: a LiDAR scan starts, and the next press finishes it) */
+  noteButton(down(5), press(5)); /* (the right bumper: a field note; held, with a voice memo) */
   if (press(14)) { padHit(14); worker.postMessage({ cmd: 'turnLeft', by: 'pad' }); } if (press(15)) { padHit(15); worker.postMessage({ cmd: 'turnRight', by: 'pad' }); }
   if (press(12) || press(13)) { padHit(press(13) ? 13 : 12); const ks = Object.keys(SITES), i = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((i < 0 ? 0 : i) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k, by: 'pad' }); }
   if (press(9)) { padHit(9); padWas = []; stop(); return; }
@@ -436,6 +475,7 @@ function wakeIn(text) { const t = plain(text), forms = wakeForms(); if (!forms.l
 function listen(on) { const now = performance.now(); if (on && now >= wakeUntil) wakes++; wakeUntil = on ? now + WAKE_MS : 0;
   if (worker) worker.postMessage({ listen: { on, ms: WAKE_MS } }); if (on) $('live').textContent = 'Listening for a command'; }
 function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ') + ' ';
+  { const m = t.match(/^ (?:take a |make a |drop a )?note (?:that |saying )?(.*)$/); if (m) return ['note', m[1].trim()]; } /* (field notes: "note ..." keeps the words) */
   for (const [k, s] of Object.entries(SITES)) { const name = s.name.split(',')[0].toLowerCase(); if (t.includes(' ' + name + ' ') || (name.length > 6 && t.includes(name.replace(/^(mount|mt) /, '')))) return ['site', k]; }
   const has = (...w) => w.some((x) => t.includes(' ' + x + ' '));
   // (after the review) two words each, so a single "left", "back" or "OK" in talk near you does nothing
@@ -547,6 +587,7 @@ function reportText() {
   ];
   const layers = [
     'Place: ' + (stats.site || '?') + '; terrain built in ' + Math.round(stats.buildMs || 0) + ' ms; ended ' + (stats.mode || '?'),
+    notesLine(notesRun),
     'Picks: ' + (stats.picks || 0) + ', of which ' + (stats.moves || 0) + ' moved you and ' + (stats.missed || 0) + ' found nothing under the ring' + missLine(stats.missWhy),
     weatherLine(wx),
     'Detail on demand: ' + (stats.detail && stats.detail.built ? stats.detail.built + ' patches built' + (stats.detail.autoBuilt ? ', ' + stats.detail.autoBuilt + ' of them by themselves on arrival' : '') + ' (' + stats.detail.src['3DEP'] + ' from USGS lidar map, ' + stats.detail.src.tiles + ' from standard tiles), the last in ' + (stats.detail.ms / 1000).toFixed(1) + ' s' + (stats.detail.lidarMs ? '; USGS lidar map sharpened one in ' + (stats.detail.lidarMs / 1000).toFixed(1) + ' s' : '') + (stats.detail.why ? '; last fallback: ' + stats.detail.why : '') : 'none built') + (stats.detail && stats.detail.err ? '; last failure: ' + stats.detail.err : ''),
