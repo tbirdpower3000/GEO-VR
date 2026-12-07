@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.8.4';
+const VERSION = '0.8.7';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -23,10 +23,16 @@ const MONO = Q.get('mono') === '1';
 const LOOKS = ['plain', 'clear', 'dusk', 'survey']; let LOOK = (() => { let v = Q.get('look'); if (!LOOKS.includes(v)) try { v = localStorage.getItem('geoLook'); } catch (e) {} return LOOKS.includes(v) ? v : 'clear'; })();
 function setLook(v) { if (!LOOKS.includes(v)) return; LOOK = v; try { localStorage.setItem('geoLook', v); } catch (e) {} if (worker) worker.postMessage({ look: v }); }
 const CTL = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoControls') || '{}') || {}; } catch (e) {} return { rest: v.rest !== false, restGround: !!v.restGround, tilt: !!v.tilt, voice: !!v.voice, wake: typeof v.wake === 'string' ? v.wake.slice(0, 30) : 'Geo', touch: v.touch !== false, pad: v.pad !== false, hand: v.hand !== false }; })();
+// (0.8.4) Control with: the game controller (the default) or your hands. With the controller the hand finder never
+// starts: no camera, no hand thread, no hand from ARKit, so the graphics chip and the battery do less. The made-up hand
+// of the checks (?fakehand=1) means hands for that visit.
+let controlWith = (() => { if (FAKE_HAND) return 'hands'; try { return localStorage.getItem('geoControlWith') === 'hands' ? 'hands' : 'pad'; } catch (e) { return 'pad'; } })();
+const useHands = () => controlWith === 'hands';
+const ctlOut = () => ({ ...CTL, hand: CTL.hand && useHands(), with: controlWith }); /* (what the view is told: hand moves only with hands) */
 const CTL_IDS = { rest: 'cRest', restGround: 'cRestGround', tilt: 'cTilt', voice: 'cVoice', touch: 'cTouch', pad: 'cPad', hand: 'cHand' };
 // (0.8.1) the wake word: voice commands run only after it ("Geo, zoom in"); changed in Settings, blank for none
 $('cWake').value = CTL.wake; $('cWake').onchange = () => { CTL.wake = $('cWake').value.trim().slice(0, 30); $('cWake').value = CTL.wake; try { localStorage.setItem('geoControls', JSON.stringify(CTL)); } catch (e) {} };
-for (const [k, id] of Object.entries(CTL_IDS)) { $(id).checked = CTL[k]; $(id).onchange = () => { CTL[k] = $(id).checked; try { localStorage.setItem('geoControls', JSON.stringify(CTL)); } catch (e) {} if (worker) worker.postMessage({ ctl: { ...CTL } }); }; }
+for (const [k, id] of Object.entries(CTL_IDS)) { $(id).checked = CTL[k]; $(id).onchange = () => { CTL[k] = $(id).checked; try { localStorage.setItem('geoControls', JSON.stringify(CTL)); } catch (e) {} if (worker) worker.postMessage({ ctl: ctlOut() }); }; }
 
 // (0.7.4) the map layers, each switched on or off in Settings and kept for next time (one saved object, geoLayers,
 // shared with the other layers); the view's thread is told at once
@@ -85,7 +91,18 @@ function handStart() {
   handW.onerror = (e) => { handStats.delegate = 'not running: ' + (e.message || 'it stopped'); $('handNote').textContent = 'Hand pinch off: use the viewer button'; };
   handW.postMessage({ start: { fake: FAKE_HAND } });
 }
-handStart();
+function handEnd() { if (!handW) return; handW.terminate(); handW = null; handBusy = false; handStats.ready = false; handStats.delegate = 'off (the controller is chosen)'; }
+// the note on the start page: the hand finder's, or with the controller, whether one is connected
+function padNote() { if (useHands()) return; const g = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean)[0] : null;
+  $('handNote').textContent = g ? 'Controller ready' : 'Controller: press any button on it'; }
+function setControlWith(v) { controlWith = v === 'hands' ? 'hands' : 'pad'; try { localStorage.setItem('geoControlWith', controlWith); } catch (e) {}
+  for (const b of document.querySelectorAll('[data-cw]')) { const on = b.dataset.cw === controlWith; b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  document.body.dataset.cw = controlWith; /* (Settings shows the hand switch only with hands) */
+  if (useHands()) { if (!handW) { $('handNote').textContent = 'Getting hand pinch ready'; handStart(); } }
+  else { handEnd(); if (!CTL.pad) { CTL.pad = true; $('cPad').checked = true; try { localStorage.setItem('geoControls', JSON.stringify(CTL)); } catch (e) {} } padNote(); }
+  if (worker) worker.postMessage({ ctl: ctlOut() }); }
+for (const b of document.querySelectorAll('[data-cw]')) b.onclick = () => setControlWith(b.dataset.cw);
+addEventListener('gamepadconnected', () => { padNote(); }); addEventListener('gamepaddisconnected', () => { padNote(); });
 
 // ---------- ARKit, in the iPhone app (src/arkit.js) ----------
 let arMode = false, arNorthSent = 0;
@@ -186,13 +203,14 @@ function compassFrom(e) { if (e.webkitCompassHeading == null || !(e.webkitCompas
   streamPut('heading', { deg: (e.webkitCompassHeading + (magDecl || 0) + 360) % 360, acc: e.webkitCompassAccuracy, decl: magDecl }, true); compass.s = compass.s * 0.97 + Math.sin(c); compass.c = compass.c * 0.97 + Math.cos(c); compass.n++; compass.acc = e.webkitCompassAccuracy;
   const now = performance.now(); if (worker && yaw0 !== null && now - compass.sent > 500) { compass.sent = now; worker.postMessage({ north: Math.atan2(compass.s, compass.c) - yaw0, northAcc: compass.acc }); streamPut('north', { rad: Math.atan2(compass.s, compass.c) - yaw0, acc: compass.acc }); } }
 let worker = null, running = false, video = null, stream = null, sensor = false, timer = 0, startedAt = 0;
+setControlWith(controlWith); /* (here, once the view's names exist: it starts the hand finder only with hands) */
 const stats = {}; let lastStats = null;
 function drawStart() {
   const off = $('view').transferControlToOffscreen(), f = fit();
   worker = new Worker(new URL('./draw-worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
-    if (m.mem) { stats.mem = m.mem; stats.memTop = Math.max(stats.memTop || 0, m.mem.map + m.mem.shapes + m.mem.scan + m.mem.eyes); } /* (0.8.4) */
+    if (m.mem) { stats.mem = m.mem; stats.memTop = Math.max(stats.memTop || 0, m.mem.map + m.mem.shapes + m.mem.scan + m.mem.eyes); } /* (0.8.7) */
     if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.ground = s.ground; stats.scanVs = s.scan; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.scan) scanCmd(m.scan);
@@ -200,10 +218,11 @@ function drawStart() {
     if (m.saveLook) { LOOK = m.saveLook; try { localStorage.setItem('geoLook', m.saveLook); } catch (e) {} }
     if (m.quakeLook) window.__quakeLook = m.quakeLook;
     if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
+    if (m.feel) rumble(m.feel); /* (0.8.4: a pick made with the controller, felt in it) */
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
-  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO, detail: Q.get('detail'), layers: { ...LAYERS } }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: { ...CTL } }); worker.postMessage({ layers: { ...LAYERS } });
+  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO, detail: Q.get('detail'), layers: { ...LAYERS } }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: ctlOut() }); worker.postMessage({ layers: { ...LAYERS } });
   scanStartW(); /* (in the iPhone app: the LiDAR scan's thread) */
 }
 
@@ -221,9 +240,9 @@ async function start() {
   try {
     arMode = false;
     if (ar.avail && ar.avail.supported && $('arOn').checked) { $('msg').textContent = 'Starting ARKit...';
-      try { await arStart(onArPose, onArHand); arMode = true; $('msg').textContent = ''; ar.groundErr = ''; } catch (e) { $('msg').textContent = 'ARKit did not start (' + ((e && e.message) || e) + '): using the motion sensor and the web camera.'; } }
+      try { await arStart(onArPose, onArHand, undefined, useHands()); arMode = true; $('msg').textContent = ''; ar.groundErr = ''; } catch (e) { $('msg').textContent = 'ARKit did not start (' + ((e && e.message) || e) + '): using the motion sensor and the web camera.'; } }
     if (!arMode && !AUTO && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') throw new Error('The view follows your head with the motion sensor. Press Start again and choose Allow. If the question does not come up, close GEO-VR (or the Safari tab) and open it again.'); }
-    if (!arMode && !FAKE_HAND && navigator.mediaDevices && handW && !/^not running/.test(handStats.delegate)) {
+    if (!arMode && !FAKE_HAND && useHands() && navigator.mediaDevices && handW && !/^not running/.test(handStats.delegate)) {
       try { video = document.createElement('video'); video.playsInline = true; video.muted = true;
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
         video.srcObject = stream; await video.play(); } catch (e) { video = null; $('handNote').textContent = 'No camera: use the viewer button'; handStats.delegate = 'no camera: ' + ((e && e.message) || e); } }
@@ -241,10 +260,10 @@ async function start() {
   baroStart(); /* (in the iPhone app only) */ swNow();
   $('panel').hidden = true; $('bar').hidden = false; $('out').hidden = true; running = true; startedAt = performance.now(); recenter(); groundStart();
   if (!worker) drawStart(); if (lastGeo) worker.postMessage({ geo: lastGeo }); if ($('site').value !== siteSent) { siteSent = $('site').value; worker.postMessage({ site: siteSent }); }
-  worker.postMessage({ go: true, size: fit() }); worker.postMessage({ ctl: { ...CTL } }); if (GROUND_ANY) worker.postMessage({ groundAny: true });
+  worker.postMessage({ go: true, size: fit() }); worker.postMessage({ ctl: ctlOut() }); if (GROUND_ANY) worker.postMessage({ groundAny: true });
   clearInterval(quakeIv); quakeIv = setInterval(quakesAsk, 10 * 60 * 1000); quakesAsk();
   if (viewName) { const n = viewName; viewName = null; scanName = n; readScan(n).then((glb) => scanW.postMessage({ model: { glb, name: n } }, [glb.buffer])).catch((e) => worker.postMessage({ scanErr: 'could not read ' + n + ': ' + e.message })); }
-  if (CTL.voice) voiceStart(); if (CTL.pad) padStart(); tickStart(); streamPut('run', { on: true, site: $('site').value, mono: MONO, arkit: arMode }); $('stick').hidden = !(MONO && CTL.touch);
+  if (CTL.voice) voiceStart(); if (CTL.pad) padStart(); if (!useHands()) { padCards++; worker.postMessage({ padCard: 'show' }); } tickStart(); streamPut('run', { on: true, site: $('site').value, mono: MONO, arkit: arMode }); $('stick').hidden = !(MONO && CTL.touch);
   if (video) worker.postMessage({ cam: { w: video.videoWidth, h: video.videoHeight } }); /* (the hand is drawn where the camera sees it: its picture's shape) */
   // the hand thread talks to the view through a channel of its own
   if (handW) { const ch = new MessageChannel(); handW.postMessage({ port: ch.port1 }, [ch.port1]); worker.postMessage({ handPort: ch.port2 }, [ch.port2]); }
@@ -279,7 +298,7 @@ const keysDown = new Set();
 function keyWalk() { if (!worker) return; const x = (keysDown.has('right') ? 1 : 0) - (keysDown.has('left') ? 1 : 0), y = (keysDown.has('up') ? 1 : 0) - (keysDown.has('down') ? 1 : 0); worker.postMessage({ walk: { x, y } }); }
 const KEYDIR = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 addEventListener('keydown', (e) => { if (!running || !worker) return;
-  if (e.code === 'Space') { e.preventDefault(); worker.postMessage({ tap: true }); }
+  if (e.code === 'Space') { e.preventDefault(); worker.postMessage({ tap: true, by: 'key' }); } /* (0.8.6: counted apart from a touch on the screen) */
   else if (KEYDIR[e.code]) { e.preventDefault(); if (!keysDown.has(KEYDIR[e.code])) { keysDown.add(KEYDIR[e.code]); keyWalk(); } }
   else if (e.key === 'l' || e.key === 'L') setLook(LOOKS[(LOOKS.indexOf(LOOK) + 1) % LOOKS.length]);
   else if (e.key === '+' || e.key === '=') worker.postMessage({ zoomBy: 1.25 });
@@ -311,7 +330,18 @@ $('view').addEventListener('pointercancel', touchEnd);
 // stick turns the table model, or looks round where there is no motion sensor; A picks (the same as a pinch); B goes
 // back to the table; X builds detail where the ring is; Y goes to Where I am; the triggers zoom; the D-pad's up and
 // down step through the places and its left and right turn the model; Menu stops and shows the start page.
-let padOn = false, padRaf = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0;
+// (0.8.4) The View button (the small one left of the Xbox button) shows or hides a card of what each button does; it
+// shows by itself for 12 s at Start with the controller chosen. Picks are felt where the browser can rumble the
+// controller (Chrome can; where it cannot, nothing happens): a short tap for a panel, a firmer one when it moves you, a
+// faint one when nothing was under the ring.
+let padOn = false, padRaf = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0, padRumbles = 0, padCan = null, padCards = 0, padBtn = {};
+// (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
+const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 8: 'View', 9: 'Menu', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+function padHit(i) { padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padBtn[n] = (padBtn[n] || 0) + 1; }
+function rumble(kind) { const g = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean)[0] : null, v = g && g.vibrationActuator;
+  padCan = !!(v && v.playEffect); if (!padCan) return;
+  const f = { panel: [0.0, 0.5, 45], move: [0.55, 0.35, 90], miss: [0.0, 0.18, 30], back: [0.0, 0.35, 35] }[kind]; if (!f) return;
+  try { const r = v.playEffect('dual-rumble', { startDelay: 0, duration: f[2], strongMagnitude: f[0], weakMagnitude: f[1] }); padRumbles++; if (r && r.catch) r.catch(() => {}); } catch (e) {} }
 const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v) * PAD_DEAD) / (1 - PAD_DEAD));
 function padStart() { padOn = true; padWas = []; cancelAnimationFrame(padRaf); padRaf = requestAnimationFrame(padRead); }
 function padStop() { padOn = false; cancelAnimationFrame(padRaf); }
@@ -322,13 +352,14 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
   if (Math.abs(lx - padWalk[0]) > 0.02 || Math.abs(ly - padWalk[1]) > 0.02) { padWalk = [lx, ly]; worker.postMessage({ walk: { x: lx, y: ly } }); }
   if (rx || ry) { if (dragLook) { lookYP.yaw += rx * 2.5; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 2)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 1.5 * D }); }
   const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (rt > 0.1 || lt > 0.1) worker.postMessage({ zoomBy: 1 + (rt - lt) * 0.025 });
-  if (press(0)) { padPresses++; worker.postMessage({ tap: true, by: 'pad' }); }
-  if (press(1)) { padPresses++; worker.postMessage({ cmd: 'table', by: 'pad' }); }
-  if (press(2)) { padPresses++; worker.postMessage({ cmd: 'detail', by: 'pad' }); }
-  if (press(3)) { padPresses++; worker.postMessage({ cmd: 'here', by: 'pad' }); }
-  if (press(14)) { padPresses++; worker.postMessage({ cmd: 'turnLeft', by: 'pad' }); } if (press(15)) { padPresses++; worker.postMessage({ cmd: 'turnRight', by: 'pad' }); }
-  if (press(12) || press(13)) { padPresses++; const ks = Object.keys(SITES), i = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((i < 0 ? 0 : i) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k, by: 'pad' }); }
-  if (press(9)) { padPresses++; padWas = []; stop(); return; }
+  if (press(0)) { padHit(0); worker.postMessage({ tap: true, by: 'pad' }); }
+  if (press(1)) { padHit(1); worker.postMessage({ cmd: 'table', by: 'pad' }); rumble('back'); }
+  if (press(8)) { padHit(8); padCards++; worker.postMessage({ padCard: 'toggle' }); }
+  if (press(2)) { padHit(2); worker.postMessage({ cmd: 'detail', by: 'pad' }); }
+  if (press(3)) { padHit(3); worker.postMessage({ cmd: 'here', by: 'pad' }); }
+  if (press(14)) { padHit(14); worker.postMessage({ cmd: 'turnLeft', by: 'pad' }); } if (press(15)) { padHit(15); worker.postMessage({ cmd: 'turnRight', by: 'pad' }); }
+  if (press(12) || press(13)) { padHit(press(13) ? 13 : 12); const ks = Object.keys(SITES), i = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((i < 0 ? 0 : i) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k, by: 'pad' }); }
+  if (press(9)) { padHit(9); padWas = []; stop(); return; }
   padWas = bt.map((b, i) => down(i)); }
 
 // the voice (Safari and Chrome have a speech recogniser built in; the phone asks once for the microphone). What it
@@ -431,7 +462,7 @@ function stop() {
 const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
 // (after the review) nothing that looks like a latitude and longitude may leave the page in the report or the bar
 const noPos = (t) => String(t).replace(/-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}/g, '(position left out)');
-// (0.8.4) what the view holds, worked out from sizes (a guess, not read from the phone), and the page's own JavaScript
+// (0.8.7) what the view holds, worked out from sizes (a guess, not read from the phone), and the page's own JavaScript
 // memory where the browser tells it (desktop Chrome does; Safari does not)
 function memLine(m) { if (!m) return 'Memory: not known';
   const js = performance.memory ? '; page scripts ' + Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB' : '';
@@ -449,8 +480,9 @@ function reportText() {
     'Place: ' + (stats.site || '?') + '; terrain built in ' + Math.round(stats.buildMs || 0) + ' ms; ended ' + (stats.mode || '?'),
     'Picks: ' + (stats.picks || 0) + ', of which ' + (stats.moves || 0) + ' moved you and ' + (stats.missed || 0) + ' found nothing under the ring',
     'Look: ' + LOOK + (LOOK === 'plain' ? ', no smoothing of edges' : ', edges smoothed (4 samples a pixel)'),
-    'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') + (CTL.wake ? ' (wake word "' + CTL.wake + '", heard ' + wakes + ' times)' : ' (no wake word)') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + padSeen.replace(/\(.*?\)/g, '').replace(/\s*Extended Gamepad.*$/i, '').trim().slice(0, 40) + ', ' + padPresses + ' presses)' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => k + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
-    'Hand moves: ' + (CTL.hand ? 'on; ' + (stats.handMoves ? stats.handMoves.taps + ' pinches picked, ' + stats.handMoves.drags + ' drags (turned ' + stats.handMoves.turned + ' degrees, zoomed ' + stats.handMoves.zoomed.toFixed(1) + 'x), ' + stats.handMoves.palms + ' open-hand backs, ' + stats.handMoves.saves + ' pinches kept through a lost hand' : 'none yet') : 'off (a pinch picks as the fingers close)'),
+    'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') + (CTL.wake ? ' (wake word "' + CTL.wake + '", heard ' + wakes + ' times)' : ' (no wake word)') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + padSeen.replace(/\(.*?\)/g, '').replace(/\s*Extended Gamepad.*$/i, '').trim().slice(0, 40) + ', ' + padPresses + ' presses' + (padPresses ? ': ' + Object.entries(padBtn).map(([k, n]) => k + ' ' + n).join(', ') : '') + ')' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => ({ tap: 'touch (the viewer\'s button)', key: 'Space key', pad: 'controller A' }[k] || k) + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
+    'Control with: ' + (useHands() ? 'hands (the hand finder on)' : 'the controller (the hand finder off); ' + (padSeen ? padPresses + ' presses, ' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' : 'this browser cannot rumble the controller')),
+    'Hand moves: ' + (!useHands() ? 'off (the controller is chosen)' : CTL.hand ? 'on; ' + (stats.handMoves ? stats.handMoves.taps + ' pinches picked, ' + stats.handMoves.drags + ' drags (turned ' + stats.handMoves.turned + ' degrees, zoomed ' + stats.handMoves.zoomed.toFixed(1) + 'x), ' + stats.handMoves.palms + ' open-hand backs, ' + stats.handMoves.saves + ' pinches kept through a lost hand' : 'none yet') : 'off (a pinch picks as the fingers close)'),
     'Compass: ' + (stats.compass && stats.compass.from === 'ARKit' ? 'north from ARKit, set from the compass as tracking began; how far off is not known (indoors it can be well off)' : stats.compass ? 'north lined up (' + compass.n + ' readings, ' + Math.round(stats.compass.acc) + ' degrees off at worst, as the phone says; ' + (magDecl == null ? 'not corrected for magnetic north: no GPS position' : 'magnetic north corrected by ' + Math.round(magDecl) + ' degrees') + ')' : 'not used (' + (compass.n ? 'no readings in the view' : 'the phone gave no compass heading') + ')'),
     'GPS: ' + (stats.gps ? gpsFixes + ' fixes, ' + Math.round(stats.gps.acc) + ' m across' + (stats.gps.alt != null ? '; height ' + Math.round(stats.gps.alt) + ' m, to ' + Math.round(stats.gps.altAcc || 0) + ' m' + (stats.gps.above != null ? ', ' + Math.round(stats.gps.above) + ' m above the ground the map shows' : '') : '; no height') + (stats.gps.where ? (stats.gps.following ? '; following you' : '; at Where you are, not following') : '') : 'no position' + (gpsErr ? ' (' + gpsErr + ')' : '')),
     weatherLine(wx),

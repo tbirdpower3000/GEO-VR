@@ -59,13 +59,14 @@ export async function savePack(place, opts, onProgress, signal) {
   const plan = planPack(place, opts), urls = plan.urls, c = await caches.open(TILES), key = place.key === 'here' ? 'here' : place.key;
   const name = place.key === 'here' ? 'Where I am, ' + new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : (place.name || key).split(',')[0];
   if (!listPacks().length && navigator.storage && navigator.storage.persist && !localStorage.getItem('geoPersist')) { try { localStorage.setItem('geoPersist', '1'); navigator.storage.persist(); } catch (e) {} } /* (asked once, for the first pack) */
-  let done = 0, failed = 0, bytes = 0, next = 0; const added = [];
+  let done = 0, failed = 0, bytes = 0, next = 0, full = null; const added = [];
   const one = async (u) => { for (let t = 0; t < 2; t++) { if (signal && signal.aborted) return; try { if (await c.match(u)) return 'had'; const r = await fetch(u, { signal }); if (!r.ok) continue; const b = await r.blob();
-        await c.put(u, new Response(b, { status: 200, headers: { 'Content-Type': r.headers.get('Content-Type') || b.type || 'application/octet-stream' } })); added.push(u); bytes += b.size; return 'ok'; } catch (e) { if (signal && signal.aborted) return; } } failed++; };
-  const lane = async () => { while (next < urls.length && !(signal && signal.aborted)) { const u = urls[next++]; await one(u); done++; onProgress && onProgress({ done, total: urls.length, failed }); } };
+        await c.put(u, new Response(b, { status: 200, headers: { 'Content-Type': r.headers.get('Content-Type') || b.type || 'application/octet-stream' } })); added.push(u); bytes += b.size; return 'ok'; } catch (e) { if (signal && signal.aborted) return; if (e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || ''))) { full = full || e; return; } } } failed++; }; /* (a full store stops the whole save: trying the rest would only fail the same way) */
+  const lane = async () => { while (next < urls.length && !full && !(signal && signal.aborted)) { const u = urls[next++]; await one(u); done++; onProgress && onProgress({ done, total: urls.length, failed }); } };
   onProgress && onProgress({ done: 0, total: urls.length, failed: 0 });
   await Promise.all(Array.from({ length: 6 }, lane));
   if (signal && signal.aborted) { await dropTiles(added, null); return null; }
+  if (full) { await dropTiles(added, null); const er = new Error('the phone\'s storage for this site is full'); er.name = 'QuotaExceededError'; throw er; } /* (what this run added is taken back, so no half pack is left) */
   const old = await addressesOf(key), all = [...new Set([...old, ...urls])]; /* (a place saved again keeps what it held before) */
   await (await caches.open(LISTS)).put(listKey(key), new Response(JSON.stringify(all), { headers: { 'Content-Type': 'application/json' } }));
   const prev = listPacks().find((p) => p.key === key), entry = { key, name, when: Date.now(), tiles: urls.length - failed, bytes: bytes + (prev ? prev.bytes : 0), failed, layers: (opts.layers || []).filter((id) => LAYERS[id]), detailKm: +opts.detailKm || 0 };
