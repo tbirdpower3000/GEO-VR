@@ -37,7 +37,7 @@ Status: the app is built by GitHub on a Mac in the cloud. It has not yet been in
   slowly round it. A few times a second the page takes the LiDAR's distances and a camera picture (the two methods
   above, so it needed no new install) and merges them into one closed, coloured shape in 2.5 mm cubes (6 mm for a
   bigger rock): the table is cut away and the unseen underside filled flat, so the size and volume are measured. The
-  right bumper (or A) on a controller starts and finishes. Saved scans gain "Turn it round", which shows one turning.
+  left bumper (or A) on a controller starts and finishes. Saved scans gain "Turn it round", which shows one turning.
   Limits: the iPhone's LiDAR measures to about 1 cm, and published tests found it poor below about 10 cm, so a
   pebble comes out as a smooth lump with the right colours; a fist-sized rock or larger shows its shape. Fine detail
   comes from Photo scan, below. Not yet tried on a phone.

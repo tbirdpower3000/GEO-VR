@@ -49,10 +49,10 @@ view.addEventListener('touchmove', (e) => { if (e.touches.length === 2 && pinch0
 function draw(t) { const dt = Math.min(0.1, (t - lastT) / 1000); lastT = t; if (!dragging) yaw += dt * 0.45; turn.rotation.y = yaw; frameCamera(); renderer.render(scene, camera); pad(); requestAnimationFrame(draw); }
 requestAnimationFrame(draw);
 
-// ---------- the controller: the right bumper (or A) starts and finishes ----------
+// ---------- the controller: the left bumper (or A) starts and finishes ----------
 const was = {};
 function pad() { for (const gp of (navigator.getGamepads ? navigator.getGamepads() : [])) { if (!gp) continue;
-  for (const b of [5, 0]) { const down = !!(gp.buttons[b] && gp.buttons[b].pressed), k = gp.index + ':' + b; if (down && !was[k] && !$('go').disabled) $('go').click(); was[k] = down; } } }
+  for (const b of [4, 0]) { const down = !!(gp.buttons[b] && gp.buttons[b].pressed), k = gp.index + ':' + b; if (down && !was[k] && !$('go').disabled) $('go').click(); was[k] = down; } } }
 
 // ---------- the scan ----------
 const W = new Worker(new URL('./rock-worker.js', import.meta.url), { type: 'module' });
