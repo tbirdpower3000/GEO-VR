@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.8.7';
+const VERSION = '0.8.8';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -80,6 +80,13 @@ const lookQ = (yawDeg, pitchDeg, rollDeg = 0) => mul(mul([0, Math.sin((yawDeg * 
 const toView = (x, y, z) => { const c = Math.cos(-yaw0), s = Math.sin(-yaw0); return [c * x + s * z, y, -s * x + c * z]; };
 
 // ---------- the hand finder: VR Portal's own thread (src/hand-worker.js), started with the page ----------
+// (0.8.7) the hand finder's pace: every camera picture while a hand has been seen in the last 2 s; ten looks a second
+// while none has; five after 30 s with none. Each look costs the graphics chip 10 to 16 ms on the phone, and most of the
+// time no hand is up: a raised hand is still found within a tenth (or a fifth) of a second, then followed at full speed.
+// ?handpace=full looks at every picture, as before, to compare.
+let handSeenAt = 0, handLastLook = 0, handSent = 0; const HAND_FULL = Q.get('handpace') === 'full';
+function handDue() { const now = performance.now(), since = now - handSeenAt, gap = HAND_FULL || since < 2000 ? 0 : since < 30000 ? 100 : 200;
+  if (now - handLastLook < gap - 8) return false; handLastLook = now; handSent++; return true; }
 let handW = null, handBusy = false; const handStats = { ready: false, delegate: 'not started', looks: 0, found: 0, ms: [], pinches: 0, rust: false };
 function handStart() {
   handW = new Worker('src/hand-worker.js');
@@ -210,19 +217,20 @@ function drawStart() {
   worker = new Worker(new URL('./draw-worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
-    if (m.mem) { stats.mem = m.mem; stats.memTop = Math.max(stats.memTop || 0, m.mem.map + m.mem.shapes + m.mem.scan + m.mem.eyes); } /* (0.8.7) */
-    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.ground = s.ground; stats.scanVs = s.scan; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
+    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.scan) scanCmd(m.scan);
     if (m.dip) onDip(m.dip);
     if (m.saveLook) { LOOK = m.saveLook; try { localStorage.setItem('geoLook', m.saveLook); } catch (e) {} }
     if (m.quakeLook) window.__quakeLook = m.quakeLook;
     if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
+    if (m.handSeen) handSeenAt = performance.now();
     if (m.feel) rumble(m.feel); /* (0.8.4: a pick made with the controller, felt in it) */
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
+  worker.addEventListener('message', (e) => { const m = e.data; if (m && m.mem) { stats.mem = m.mem; stats.memTop = Math.max(stats.memTop || 0, m.mem.map + m.mem.shapes + m.mem.scan + m.mem.eyes); } }); /* (0.8.8) the Memory figures */
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
-  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO, detail: Q.get('detail'), layers: { ...LAYERS } }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: ctlOut() }); worker.postMessage({ layers: { ...LAYERS } });
+  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO, detail: Q.get('detail'), gputime: Q.get('gputime') === '1', eyes: Q.get('eyes'), layers: { ...LAYERS } }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: ctlOut() }); worker.postMessage({ layers: { ...LAYERS } });
   scanStartW(); /* (in the iPhone app: the LiDAR scan's thread) */
 }
 
@@ -256,7 +264,7 @@ async function start() {
           : 'The GPS gave no position yet' + (gpsErr ? ' (' + gpsErr + ')' : '') + '. Try outdoors with a clear view of the sky, or choose a place instead.'); } }
   } catch (e) { $('msg').textContent = (e && e.message) || String(e); return; }
   for (const k of Object.keys(stats)) delete stats[k]; Object.assign(stats, { seconds: 0, pictures: 0, late: 0, worst: 0, drawMs: [] });
-  Object.assign(handStats, { looks: 0, found: 0, ms: [], pinches: 0 });
+  Object.assign(handStats, { looks: 0, found: 0, ms: [], pinches: 0 }); handSeenAt = performance.now() - 2000; handLastLook = 0;
   baroStart(); /* (in the iPhone app only) */ swNow();
   $('panel').hidden = true; $('bar').hidden = false; $('out').hidden = true; running = true; startedAt = performance.now(); recenter(); groundStart();
   if (!worker) drawStart(); if (lastGeo) worker.postMessage({ geo: lastGeo }); if ($('site').value !== siteSent) { siteSent = $('site').value; worker.postMessage({ site: siteSent }); }
@@ -273,10 +281,10 @@ async function start() {
   else { addEventListener('deviceorientation', onTurn); setTimeout(() => { if (!sensor) mouseLook(); }, 800); }
   // each camera picture, as it comes, to the hand finder (one at a time)
   if (video && handW) { const canFrame = typeof VideoFrame !== 'undefined';
-    const onFrame = () => { if (!running) return; try { if (!handBusy) { const f = canFrame ? new VideoFrame(video) : null; if (f) { handBusy = true; handW.postMessage({ frame: f }, [f]); } } } catch (e) {}
+    const onFrame = () => { if (!running) return; try { if (!handBusy && handDue()) { const f = canFrame ? new VideoFrame(video) : null; if (f) { handBusy = true; handW.postMessage({ frame: f }, [f]); } } } catch (e) {}
       if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(onFrame); else setTimeout(onFrame, 33); };
     onFrame(); }
-  else if (FAKE_HAND && handW && !arMode) { timer = timer || 0; const iv = setInterval(() => { if (!running) { clearInterval(iv); return; } if (!handBusy) { handBusy = true; handW.postMessage({ frame: {} }); } }, 33); }
+  else if (FAKE_HAND && handW && !arMode) { timer = timer || 0; const iv = setInterval(() => { if (!running) { clearInterval(iv); return; } if (!handBusy && handDue()) { handBusy = true; handW.postMessage({ frame: {} }); } }, 33); }
 }
 document.addEventListener('visibilitychange', () => { if (worker && running && document.hidden) worker.postMessage({ hidden: true }); });
 // (after the review) losing focus without being hidden: the notice shade, Control Centre, a call coming in
@@ -462,18 +470,22 @@ function stop() {
 const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
 // (after the review) nothing that looks like a latitude and longitude may leave the page in the report or the bar
 const noPos = (t) => String(t).replace(/-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}/g, '(position left out)');
-// (0.8.7) what the view holds, worked out from sizes (a guess, not read from the phone), and the page's own JavaScript
+// (0.8.8) what the view holds, worked out from sizes (a guess, not read from the phone), and the page's own JavaScript
 // memory where the browser tells it (desktop Chrome does; Safari does not)
 function memLine(m) { if (!m) return 'Memory: not known';
   const js = performance.memory ? '; page scripts ' + Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB' : '';
   return 'Memory (worked out from sizes): map pictures ' + m.map + ' MB (' + m.patches + (m.patches === 1 ? ' detail patch' : ' detail patches') + '), shapes ' + m.shapes + ' MB, LiDAR scan ' + m.scan + ' MB, eye pictures ' + m.eyes + ' MB; ' + m.pictures + ' pictures and ' + m.geometries + ' shapes held; the most at once ' + Math.round(stats.memTop || 0) + ' MB' + js; }
 function report() { return noPos(reportText()); }
+// (0.8.7) the graphics chip's share: draws and triangles a picture, its time where measured (?gputime=1), the eyes' size
+function chipLine() { const c = stats.chip || [], m = (k) => med(c.map((x) => x[k]).filter((v) => v != null)), L = stats.lens, timed = c.some((x) => x.gpuMs != null);
+  return 'Graphics chip: ' + (c.length ? m('draws') + ' draws and ' + Math.round(m('tris') / 1000) + ' thousand triangles a picture' : 'no figures') + (timed ? '; ' + m('gpuMs').toFixed(2) + ' ms of chip time a picture (middle value)' : Q.get('gputime') === '1' ? '; chip time not offered by this browser' : '') + (L && L.ew ? '; each eye ' + L.ew + 'x' + L.eh + (stats.eyes && (stats.eyes.steps || stats.eyes.scale < 1) ? ', eased to ' + Math.round(stats.eyes.low * 100) + '% across ' + (stats.eyes.eased ? 'for ' + stats.eyes.eased + ' s ' : 'just now ') + 'when pictures came late' + (stats.eyes.scale < 1 ? ' (still eased at the end)' : '') : '') : ''); }
 function reportText() {
   const secs = Math.max(1, stats.seconds), L = stats.lens;
   return [
     'GEO-VR ' + VERSION + appLabel + ', ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ', ' + secs + ' s',
     'Drawn with: ' + (stats.backend || '?') + (WEBGL ? ' (WebGL asked for)' : ''),
     'Pictures a second: ' + (stats.pictures / secs).toFixed(1) + '; late (more than 25 ms after the one before): ' + Math.round((100 * stats.late) / Math.max(1, stats.pictures)) + '%; worst gap after the first 2 s: ' + Math.round(stats.worst) + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value)',
+    chipLine(),
     'Worst gaps: ' + (stats.gaps && stats.gaps.length ? stats.gaps.map((g) => g.ms + ' ms at ' + g.at + ' s, while ' + g.why + (g.page == null ? '' : g.page ? ', the page stopped too (the phone)' : ', the page kept going (the view)')).join('; ') : 'none over 100 ms'),
     'Lens: ' + (L && L.fov ? 'fitted to the 2015 Cardboard, picture size ' + L.size + '%; each eye ' + L.ew + 'x' + L.eh + ' pixels, seeing ' + Math.round(L.fov.outer + L.fov.inner) + ' degrees across and ' + Math.round(L.fov.up + L.fov.down) + ' up and down' : 'not fitted (switched off)'),
     'Head: ' + (arMode ? 'ARKit (the camera and the motion sensors), with position' : AUTO ? 'the checks\' made-up head' : sensor ? 'the motion sensor' : 'dragged on the screen') + '; ' + (!stats.predict ? 'not guessed ahead' : !stats.predict.on ? 'not guessed ahead (switched off)' : !stats.predict.loaded ? 'not guessed ahead (the Rust part did not load)' : 'guessed ' + stats.predict.lead + ' ms ahead by the Rust part in ' + Math.round(100 * stats.predict.share) + '% of pictures' + (stats.turnMax ? ', turning at up to ' + stats.turnMax + ' degrees a second' : '')),
@@ -491,7 +503,7 @@ function reportText() {
     'Geology: ' + (stats.geology && stats.geology.on ? 'on, ' + stats.geology.tiles.got + ' of ' + stats.geology.tiles.asked + ' map tiles drawn; ' + stats.geology.picks + ' rocks named' + (stats.geology.lastErr ? '; last failure: ' + stats.geology.lastErr : '') : 'off'),
     'Photos: ' + (stats.imagery && stats.imagery.on ? 'on, ' + stats.imagery.tiles.got + ' of ' + stats.imagery.tiles.asked + ' photo tiles drawn' + (stats.imagery.tiles.failed ? ' (' + stats.imagery.tiles.failed + ' did not come)' : '') : 'off'),
     offlineLine(offlineOk() ? swCount : null),
-    arMode ? null : 'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),
+    arMode ? null : 'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + (handStats.looks / secs).toFixed(1) + ' looks a second' + (HAND_FULL ? ' (every picture asked for)' : '') + ', ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),
     baroLine(),
     memLine(stats.mem),
     ...arLines(),
@@ -507,6 +519,6 @@ $('stop').onclick = stop;
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('txt').value); $('copy').textContent = 'Copied'; } catch (e) { $('txt').select(); document.execCommand('copy'); $('copy').textContent = 'Copied'; } setTimeout(() => { $('copy').textContent = 'Copy report'; }, 1500); };
 if (AUTO) { const iv = setInterval(() => { if (Object.keys(SITES).length) { clearInterval(iv); start(); } }, 50); }
 // for the checks: the page's state
-window.geoVR = { version: VERSION, setLook, ar, stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, wakeIn, CTL, noPos, LAYERS, quakes: () => quakeLast, fix: () => lastGeo, offline: () => swNow().then(() => swCount),
+window.geoVR = { version: VERSION, hand: (m) => handW && handW.postMessage(m), handSent: () => handSent, setLook, ar, stats, handStats, report, stop, tap: () => worker && worker.postMessage({ tap: true }), last: () => lastStats, look: (y, p, r) => { fixedLook = y == null ? null : [y, p, r || 0]; }, send: (m) => worker && worker.postMessage(m), voiceCommand, voiceHeard, wakeIn, CTL, noPos, LAYERS, quakes: () => quakeLast, fix: () => lastGeo, offline: () => swNow().then(() => swCount),
   findMe: () => new Promise((ok) => { if (lastGeo) return ok(lastGeo); if (!navigator.geolocation) return ok(null); navigator.geolocation.getCurrentPosition((p) => { gotGeo(p); ok(lastGeo); }, () => ok(null), { enableHighAccuracy: true, timeout: 20000 }); }) };
 
