@@ -73,6 +73,11 @@ Decided along the way:
   words larger (54 and 38 pixels on a 512 one), the floating line wraps instead of squeezing and sits where you look,
   the ring is thicker, the hand is glacier blue and flashes amber on a pinch, and the speed figures show only when
   Settings asks. Not yet tried on the phone.
+- 0.6.4, after the first report from the iPhone app (0.6.0, 7 Dec 2026: 60.7 pictures a second, 0% late, one gap of
+  455 ms while moving): the fog was taken away on the table and put back at full size, and each change rebuilt the
+  terrain's graphics-chip program. Now the fog stays and is only pushed out of reach on the table. On the cloud
+  desktop the moves' gaps (130 to 200 ms each) went, and the slowest picture after a move fell from 45 to 17 ms. A
+  move's own work, if over 30 ms, is now named in the report's gaps.
 - 0.7.0, the iPhone app (the owner has an iPhone 15 Pro, with LiDAR): Apple's ARKit gives the head's position in metres
   as well as its turn. On the table and in a scan the view moves with you; standing on the terrain, steps move your
   spot and crouching lowers your eyes; at Where I am the GPS only corrects ARKit's drift (about 12 s to close a gap,
@@ -92,7 +97,10 @@ Decided along the way:
   floor of thousands of triangles becomes a few hundred; (2) strike and dip: on a scan on the table, a pinch on a face
   fits a plane to the scan's points within 15 cm (least squares) and shows the dip, the dip direction and the strike
   against true north, with a disc on the face (amber, or red when the patch is too rough to be a face); the figures go
-  into the scan's .json under "measures" and the report. Next: (3) the LiDAR ground lined up with the elevation map,
-  (5) the ground coloured above or below the map. Measured by: a strike and dip on a known face (a ramp, a roof) against
-  a compass-clinometer or a phone level app.
-
+  into the scan's .json under "measures" and the report; (3) the LiDAR ground lined up with the elevation map: standing
+  at Where I am, about once a second the LiDAR's ground points (to about 5 m) are slid and turned a little until they
+  sit best on the map (the terrain demo's snap, now in Rust: rust/ground-snap, wasm/ground_snap.wasm, run in the scan's
+  thread); the height found is eased in (your eyes at their true height over the map), sideways only where the ground's
+  shape clearly decides it, and nothing when you are far above the map (a roof, a bridge). Next: (5) the ground
+  coloured above or below the map. Measured by: a strike and dip on a known face (a ramp, a roof) against a
+  compass-clinometer or a phone level app; the report's Ground line standing on a slope.
