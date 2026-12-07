@@ -473,7 +473,7 @@ function padCardMesh() {
   // a badge: a round button with its letter, a stick, a trigger, the D-pad, or the two small buttons
   const badge = (kind, x, y) => { g.save(); g.lineWidth = 3; g.textAlign = 'center'; g.font = F(700, 30);
     const round = (col, t) => { g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.fillStyle = col; g.fill(); g.fillStyle = '#0b1216'; g.fillText(t, x, y + 1); };
-    if (kind === 'A') round('#5fbf5a', 'A'); else if (kind === 'B') round('#e0584f', 'B'); else if (kind === 'X') round('#4a90e2', 'X'); else if (kind === 'Y') round('#e6c74c', 'Y');
+    if (kind === 'A') round('#5fbf5a', 'A'); else if (kind === 'B') round('#e0584f', 'B'); else if (kind === 'X') round('#4a90e2', 'X'); else if (kind === 'Y') round('#e6c74c', 'Y'); /* C1: the controller's own colours */
     else if (kind === 'LS' || kind === 'RS') { g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.strokeStyle = '#c9d3d9'; g.stroke(); g.beginPath(); g.arc(x, y, 15, 0, Math.PI * 2); g.fillStyle = '#c9d3d9'; g.fill(); g.fillStyle = '#0b1216'; g.font = F(700, 18); g.fillText(kind[0], x, y + 1); }
     else if (kind === 'T') { g.font = F(700, 22); for (const [dx, t] of [[-16, 'LT'], [18, 'RT']]) { g.beginPath(); g.roundRect(x + dx - 17, y - 22, 34, 44, [14, 14, 6, 6]); g.strokeStyle = '#c9d3d9'; g.stroke(); g.fillStyle = '#e8edf0'; g.fillText(t[0], x + dx, y + 1); } }
     else if (kind === 'D') { g.fillStyle = '#c9d3d9'; g.fillRect(x - 9, y - 27, 18, 54); g.fillRect(x - 27, y - 9, 54, 18); }

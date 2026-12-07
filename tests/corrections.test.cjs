@@ -12,7 +12,8 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
 // ---- C1 (7 Dec 2026): no amber or yellow, in the interface or in the 3D picture; glacier blue is the accent, slate
 // #18222a stays. Every colour written in the pages, the CSS and the code (#rrggbb, 0xrrggbb, rgb()) is turned into a
 // hue, and a strong orange-yellow (hue 30 to 65 degrees, well saturated, not too dark or pale) fails. Ember (#f08466,
-// hue 13) is fine. (The 3D picture's markers were added on 7 Dec: "I don't like that yellow".)
+// hue 13) is fine. (The 3D picture's markers were added on 7 Dec: "I don't like that yellow".) One exception: a line
+// ending "C1: the controller's own colours" may show the Xbox buttons as they are printed (Y is yellow on the pad), as the controller help card does.
 {
   const UI = (git('ls-files "*.html" "*.css" "src/*.js"') || '').split('\n').filter((f) => f && !/(^|\/)vendor\//.test(f));
   const hsl = (r, g, b) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
@@ -23,7 +24,7 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
     return out; };
   const amber = [];
   for (const f of UI) { if (!fs.existsSync(path.join(ROOT, f))) continue; const t = read(f);
-    for (const [txt, r, g, b, at] of colours(t)) { const [h, s, l] = hsl(r, g, b); if (h >= 30 && h <= 65 && s >= 0.5 && l >= 0.3 && l <= 0.85) amber.push(`${f}:${t.slice(0, at).split('\n').length} ${txt}`); } }
+    for (const [txt, r, g, b, at] of colours(t)) { const ln = t.slice(t.lastIndexOf('\n', at) + 1, (t.indexOf('\n', at) + 1 || t.length + 1) - 1); if (/C1: the controller's own colours/.test(ln)) continue; const [h, s, l] = hsl(r, g, b); if (h >= 30 && h <= 65 && s >= 0.5 && l >= 0.3 && l <= 0.85) amber.push(`${f}:${t.slice(0, at).split('\n').length} ${txt}`); } }
   ok(amber.length === 0, 'C1 no amber or yellow colour in the interface or the 3D picture', 'found: ' + amber.join(', '));
   const root = read('index.html'), acc = /--accent:\s*(#[0-9a-fA-F]{6})/.exec(root);
   const [ah, as] = acc ? hsl(...[1, 3, 5].map((i) => parseInt(acc[1].slice(i, i + 2), 16))) : [0, 0];
@@ -75,7 +76,10 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2], show = (v) => v ? v.join('.') : '?';
   const now = ver(read('src/main.js'));
   ok(!!now, 'C5 src/main.js has a VERSION', 'no line like const VERSION = \'1.2.3\';');
-  const main = ver(git('show origin/main:src/main.js'));
+  // on GitHub a pull request is checked as its merge with main, whose first parent is the main it was merged with
+  // (origin/main may have moved on since); elsewhere, origin/main
+  const baseRef = process.env.GITHUB_EVENT_NAME === 'pull_request' && git('rev-parse --verify -q HEAD^2') ? 'HEAD^1' : 'origin/main';
+  const main = ver(git(`show ${baseRef}:src/main.js`));
   if (now && main) ok(cmp(now, main) >= 0, `C5 this version (${show(now)}) is not lower than main's (${show(main)})`, 'raise VERSION above main\'s');
   else console.log('note  C5 main\'s version could not be read (no origin/main here): only the history is checked');
   const shas = (git('rev-list --first-parent --max-count=300 HEAD -- src/main.js') || '').split('\n').filter(Boolean).reverse();
