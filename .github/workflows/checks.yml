@@ -3,7 +3,7 @@ name: Checks
 # Neither shows that anything works on a phone.
 #
 # Speed (7 Dec 2026): the wearer's five scenarios took about 28 minutes one after another on one machine. They now run
-# side by side on four machines (the two walks are the long ones, about 8 minutes each there), next to the quick check.
+# side by side on four machines (the three walks are the long ones, 11 to 15 minutes each there), next to the quick check.
 # A newer push to the same pull request (or to main) stops the older run, so outdated runs no longer hold up the queue.
 on:
   pull_request:
