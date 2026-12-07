@@ -39,6 +39,8 @@ let lastEvent = { what: '', t: -1e9 }; const note = (what) => { lastEvent = { wh
 // ---------- the terrain ----------
 // Heights come as Terrarium-coded pixels (red x 256 + green + blue / 256 - 32768 metres), 512 across. The model is a
 // grid of 257 x 257 points; its colours (height bands and hill shading) are worked out once, here, into a picture.
+// (sandstone, Brian 7 Dec 20:42 UTC) the action colour, the chalk of the ring at rest, and blue kept only for what is live
+const ACCENT = 0xc9854a, CHALK = 0xf0ebe4, LIVE = 0x6cc4e6;
 const M = 257, TABLE_W = 1.4, TABLE_EX = 1.5, EYE_H = 1.6;
 let loHi = { lo: 0, hi: 1 }, SITES = {}, siteKey = '', site = null, size = 20000, base = 0, heights = null, terrain = null, terrainMat = null, terrainTex = null, buildMs = 0;
 const world = new THREE.Group(); // the terrain's own place: on the table, or round you at full size
@@ -193,8 +195,8 @@ const tv = { yaw: 0, zoom: 1, cx: 0, cz: 0 }, TABLE_AT = new THREE.Vector3(0, -0
 function setMode(m, x, z) {
   if (m !== mode) rebase();
   mode = m; world.rotation.y = northYaw + (m === 'table' ? tv.yaw : 0); world.visible = m === 'table' || m === 'stand'; scanG.visible = m === 'scan' || m === 'model';
-  if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * TABLE_EX, s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; /* (0.6.5: the fog is never taken away, only pushed out of reach: taking it away and back made every move between the table and full size rebuild the terrain's graphics-chip program, a 455 ms stall on the phone) */ scene.background.set(0x1b2430); }
-  else if (m === 'model') { tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x1b2430); }
+  if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * TABLE_EX, s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; /* (0.6.5: the fog is never taken away, only pushed out of reach: taking it away and back made every move between the table and full size rebuild the terrain's graphics-chip program, a 455 ms stall on the phone) */ scene.background.set(0x221c17); }
+  else if (m === 'model') { tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x221c17); }
   else if (m === 'scan') { tableTop.visible = false; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x05080c); }
   else { spot = { x, z }; const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; fog.near = 4000; fog.far = 40000; scene.background.set(0x9cc0e0); }
   if (quakeEx !== (m === 'table' ? TABLE_EX : 1)) quakeLayout();
@@ -272,7 +274,7 @@ function setCam() { const close = mode !== 'stand', near = close ? 0.05 : 0.3, f
 // (each step of one magnitude about 1.6 times wider); colour with age: ember for the past day, amber for the past
 // week, grey before that. On the table the heights are drawn 1.5 times, and so are the depths. Rest the ring on one, or
 // pinch, for its magnitude, time and depth (and USGS's aftershock forecast, for the large ones).
-const QMAX = 300, QCOL = [[86400e3, 0xf08466], [7 * 86400e3, 0xf5a524], [Infinity, 0x8695a0]];
+const QMAX = 300, QCOL = [[86400e3, 0xf08466], [7 * 86400e3, 0xf5a524], [Infinity, 0x958a7e]];
 let quakes = [], quakeGroup = null, qRings = null, qDots = null, qLines = null, qMark = null, quakeEx = 0, quakesOn = true, aimedQuake = null, quakePicks = 0, quakeKey = '';
 const qm = new THREE.Matrix4(), qq = new THREE.Quaternion(), qs = new THREE.Vector3(), qp = new THREE.Vector3(), qc = new THREE.Color(), FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 function makeQuakes() {
@@ -281,7 +283,7 @@ function makeQuakes() {
   qDots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, fog: false }), QMAX);
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(QMAX * 6), 3)); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(QMAX * 6), 3));
   qLines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false, fog: false }));
-  qMark = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshBasicMaterial({ color: 0xe8edf0, wireframe: true, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, fog: false }));
+  qMark = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshBasicMaterial({ color: 0xf0ebe4, wireframe: true, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, fog: false }));
   qRings.renderOrder = 14; qLines.renderOrder = 15; qDots.renderOrder = 16; qMark.renderOrder = 17; /* (under the panels at your feet, 20) */
   for (const o of [qRings, qDots, qLines, qMark]) { o.frustumCulled = false; quakeGroup.add(o); }
   qRings.count = qDots.count = 0; qLines.geometry.setDrawRange(0, 0); qMark.visible = false;
@@ -360,7 +362,7 @@ function placeHand(now) {
     jp[i * 3] = hp.x; jp[i * 3 + 1] = hp.y; jp[i * 3 + 2] = hp.z; mtx.makeTranslation(hp.x, hp.y, hp.z); handJoints.setMatrixAt(i, mtx); }
   const bp = handBones.geometry.attributes.position.array; for (let b = 0; b < BONES.length; b++) { bp[b * 3] = jp[BONES[b] * 3]; bp[b * 3 + 1] = jp[BONES[b] * 3 + 1]; bp[b * 3 + 2] = jp[BONES[b] * 3 + 2]; }
   handBones.geometry.attributes.position.needsUpdate = true; handJoints.instanceMatrix.needsUpdate = true;
-  const col = pinch ? 0x5cb8e0 : 0xe8edf0; /* (chalk, flashing glacier blue at the moment of a pinch: blue is the action, 0.6.5) */ handJoints.material.color.set(col); handBones.material.color.set(col);
+  const col = pinch ? ACCENT : CHALK; /* (chalk, flashing sandstone at the moment of a pinch: sandstone is the action) */ handJoints.material.color.set(col); handBones.material.color.set(col);
 }
 
 // ---------- the panels at your feet: the places, and the way back to the table ----------
@@ -386,19 +388,19 @@ function textPanel(lines, wide, tall, opts = {}) {
   const c = new OffscreenCanvas(px, Math.round((px * tall) / wide)), g = c.getContext('2d');
   const draw = (lit) => { const W = c.width, H = c.height, r = 36, picked = lit === 'picked'; g.clearRect(0, 0, W, H);
     const fill = g.createLinearGradient(0, 0, 0, H);
-    if (picked) { fill.addColorStop(0, 'rgba(143,211,240,0.97)'); fill.addColorStop(1, 'rgba(68,159,202,0.97)'); }
-    else if (lit) { fill.addColorStop(0, 'rgba(58,78,92,0.98)'); fill.addColorStop(1, 'rgba(30,42,50,0.98)'); }
+    if (picked) { fill.addColorStop(0, 'rgba(226,173,126,0.97)'); fill.addColorStop(1, 'rgba(168,105,58,0.97)'); }
+    else if (lit) { fill.addColorStop(0, 'rgba(84,70,56,0.98)'); fill.addColorStop(1, 'rgba(44,37,30,0.98)'); }
     else if (opts.alert) { fill.addColorStop(0, 'rgba(196,84,52,0.96)'); fill.addColorStop(1, 'rgba(122,40,22,0.96)'); } /* (0.7.2: ember, for a weather alert) */
-    else { fill.addColorStop(0, opts.bg ? 'rgba(36,49,58,0.92)' : 'rgba(44,60,71,0.94)'); fill.addColorStop(1, opts.bg ? 'rgba(13,19,22,0.9)' : 'rgba(18,26,32,0.94)'); }
+    else { fill.addColorStop(0, opts.bg ? 'rgba(52,44,36,0.92)' : 'rgba(64,54,44,0.94)'); fill.addColorStop(1, opts.bg ? 'rgba(20,17,14,0.9)' : 'rgba(28,24,20,0.94)'); }
     g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, r); g.fillStyle = fill; g.fill();
     const shine = g.createLinearGradient(0, 0, 0, H * 0.5); shine.addColorStop(0, 'rgba(255,255,255,0.10)'); shine.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = shine; g.fill(); /* (the glass's sheen) */
     const edge = g.createLinearGradient(0, 0, 0, H); edge.addColorStop(0, 'rgba(255,255,255,0.38)'); edge.addColorStop(0.5, 'rgba(255,255,255,0.10)'); edge.addColorStop(1, 'rgba(255,255,255,0.06)');
-    g.lineWidth = lit && !picked ? 6 : 2.5; g.strokeStyle = lit && !picked ? '#5cb8e0' : edge; g.beginPath(); g.roundRect(lit && !picked ? 6 : 5, lit && !picked ? 6 : 5, W - (lit && !picked ? 12 : 10), H - (lit && !picked ? 12 : 10), r - 2); g.stroke();
-    const ink = picked ? '#04141c' : null;
-    if (opts.icon) drawIcon(g, opts.icon, 64, H / 2, 64, ink || (lit ? '#ffffff' : '#a7b4bd'), 1.75);
-    if (opts.sel) { g.beginPath(); g.arc(462, H / 2, 22, 0, Math.PI * 2); g.fillStyle = picked ? '#04141c' : '#5cb8e0'; g.fill(); drawIcon(g, 'check', 462, H / 2, 28, picked ? '#5cb8e0' : '#04141c', 3); }
+    g.lineWidth = lit && !picked ? 6 : 2.5; g.strokeStyle = lit && !picked ? '#c9854a' : edge; g.beginPath(); g.roundRect(lit && !picked ? 6 : 5, lit && !picked ? 6 : 5, W - (lit && !picked ? 12 : 10), H - (lit && !picked ? 12 : 10), r - 2); g.stroke();
+    const ink = picked ? '#1c1008' : null;
+    if (opts.icon) drawIcon(g, opts.icon, 64, H / 2, 64, ink || (lit ? '#ffffff' : '#b8afa4'), 1.75);
+    if (opts.sel) { g.beginPath(); g.arc(462, H / 2, 22, 0, Math.PI * 2); g.fillStyle = picked ? '#1c1008' : '#c9854a'; g.fill(); drawIcon(g, 'check', 462, H / 2, 28, picked ? '#c9854a' : '#1c1008', 3); }
     g.textAlign = opts.icon ? 'left' : 'center'; g.textBaseline = 'middle'; let y = (H - textH) / 2;
-    for (const [l, k] of rows) { g.fillStyle = ink || (k === 0 ? (lit ? '#ffffff' : '#e8edf0') : opts.sel ? '#5cb8e0' : '#c9d3d9'); g.font = fontOf(k); y += lh(k) / 2; g.fillText(l, opts.icon ? ix : W / 2, y, opts.icon ? maxW : W - 40); y += lh(k) / 2; }
+    for (const [l, k] of rows) { g.fillStyle = ink || (k === 0 ? (lit ? '#ffffff' : '#f0ebe4') : opts.sel ? '#c9854a' : '#d9d1c7'); g.font = fontOf(k); y += lh(k) / 2; g.fillText(l, opts.icon ? ix : W / 2, y, opts.icon ? maxW : W - 40); y += lh(k) / 2; }
     tex.needsUpdate = true; };
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
@@ -447,7 +449,7 @@ let hintMesh = null, hintUntil = 0;
 // (0.8.4) with the controller chosen, the words say its buttons, not a pinch
 const padWords = (t) => (ctl.with !== 'pad' ? t : String(t).replace('Pinch and move to turn or zoom it.', 'The right stick turns it; the triggers zoom.').replace(/\bpinch\b/g, 'press A').replace(/\bPinch\b/g, 'Press A'));
 function hint(title, line) { line = padWords(line); if (hintMesh) { scene.remove(hintMesh); hintMesh.material.map.dispose(); hintMesh.material.dispose(); hintMesh.geometry.dispose(); }
-  hintMesh = textPanel([title, line], 0.7, 0.16, { big: 44, small: 32, bg: 'rgba(13,19,22,0.86)', wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-25, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 8)) * D;
+  hintMesh = textPanel([title, line], 0.7, 0.16, { big: 44, small: 32, bg: 'rgba(20,17,14,0.86)', wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-25, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 8)) * D;
   hintMesh.position.set(cam.position.x - Math.sin(hy) * Math.cos(hp) * 1.4, cam.position.y + Math.sin(hp) * 1.4, cam.position.z - Math.cos(hy) * Math.cos(hp) * 1.4); hintMesh.rotation.set(hp, hy, 0, 'YXZ'); scene.add(hintMesh); /* (placed in the world where you look, a little above the ring and never far up or down, not fixed to the head) */ hintUntil = performance.now() + 6000; }
 
 // (0.7.2) the weather banner: alerts from the National Weather Service, worked out on the page (src/weather.js). It
@@ -464,21 +466,21 @@ function showWeather(b) { if (wxMesh) { scene.remove(wxMesh); wxMesh.material.ma
 let padMesh = null, padUntil = 0, padWant = null, padShown = 0, padYaw = 0, padPitch = 0, padGlide = false;
 function padCardMesh() {
   const W = 1024, H = 600, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
-  const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(44,60,71,0.95)'); fill.addColorStop(1, 'rgba(18,26,32,0.95)');
+  const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.95)'); fill.addColorStop(1, 'rgba(28,24,20,0.95)');
   g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 40); g.fillStyle = fill; g.fill();
   const shine = g.createLinearGradient(0, 0, 0, H * 0.4); shine.addColorStop(0, 'rgba(255,255,255,0.10)'); shine.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = shine; g.fill();
   g.lineWidth = 2.5; g.strokeStyle = 'rgba(255,255,255,0.3)'; g.beginPath(); g.roundRect(5, 5, W - 10, H - 10, 38); g.stroke();
   g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 46); g.fillText('Controller', 48, 62);
-  g.fillStyle = '#a7b4bd'; g.font = F(500, 28); g.textAlign = 'right'; g.fillText('View button: show or hide this', W - 48, 64);
+  g.fillStyle = '#b8afa4'; g.font = F(500, 28); g.textAlign = 'right'; g.fillText('View button: show or hide this', W - 48, 64);
   // a badge: a round button with its letter, a stick, a trigger, the D-pad, or the two small buttons
   const badge = (kind, x, y) => { g.save(); g.lineWidth = 3; g.textAlign = 'center'; g.font = F(700, 30);
-    const round = (col, t) => { g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.fillStyle = col; g.fill(); g.fillStyle = '#0b1216'; g.fillText(t, x, y + 1); };
+    const round = (col, t) => { g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.fillStyle = col; g.fill(); g.fillStyle = '#120e0b'; g.fillText(t, x, y + 1); };
     if (kind === 'A') round('#5fbf5a', 'A'); else if (kind === 'B') round('#e0584f', 'B'); else if (kind === 'X') round('#4a90e2', 'X'); else if (kind === 'Y') round('#e6c74c', 'Y');
-    else if (kind === 'LS' || kind === 'RS') { g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.strokeStyle = '#c9d3d9'; g.stroke(); g.beginPath(); g.arc(x, y, 15, 0, Math.PI * 2); g.fillStyle = '#c9d3d9'; g.fill(); g.fillStyle = '#0b1216'; g.font = F(700, 18); g.fillText(kind[0], x, y + 1); }
-    else if (kind === 'T') { g.font = F(700, 22); for (const [dx, t] of [[-16, 'LT'], [18, 'RT']]) { g.beginPath(); g.roundRect(x + dx - 17, y - 22, 34, 44, [14, 14, 6, 6]); g.strokeStyle = '#c9d3d9'; g.stroke(); g.fillStyle = '#e8edf0'; g.fillText(t[0], x + dx, y + 1); } }
-    else if (kind === 'D') { g.fillStyle = '#c9d3d9'; g.fillRect(x - 9, y - 27, 18, 54); g.fillRect(x - 27, y - 9, 54, 18); }
-    else if (kind === 'M') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#c9d3d9'; g.stroke(); g.fillStyle = '#e8edf0'; for (const dy of [-7, 0, 7]) g.fillRect(x - 10, y + dy - 1.5, 20, 3); }
-    else if (kind === 'V') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#c9d3d9'; g.stroke(); g.strokeStyle = '#e8edf0'; g.lineWidth = 2.5; g.strokeRect(x - 10, y - 8, 13, 11); g.strokeRect(x - 4, y - 3, 13, 11); }
+    else if (kind === 'LS' || kind === 'RS') { g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.beginPath(); g.arc(x, y, 15, 0, Math.PI * 2); g.fillStyle = '#d9d1c7'; g.fill(); g.fillStyle = '#120e0b'; g.font = F(700, 18); g.fillText(kind[0], x, y + 1); }
+    else if (kind === 'T') { g.font = F(700, 22); for (const [dx, t] of [[-16, 'LT'], [18, 'RT']]) { g.beginPath(); g.roundRect(x + dx - 17, y - 22, 34, 44, [14, 14, 6, 6]); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; g.fillText(t[0], x + dx, y + 1); } }
+    else if (kind === 'D') { g.fillStyle = '#d9d1c7'; g.fillRect(x - 9, y - 27, 18, 54); g.fillRect(x - 27, y - 9, 54, 18); }
+    else if (kind === 'M') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; for (const dy of [-7, 0, 7]) g.fillRect(x - 10, y + dy - 1.5, 20, 3); }
+    else if (kind === 'V') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.strokeStyle = '#f0ebe4'; g.lineWidth = 2.5; g.strokeRect(x - 10, y - 8, 13, 11); g.strokeRect(x - 4, y - 3, 13, 11); }
     g.restore(); };
   const rows = [
     [['A', 'Pick', 'what the ring is on'], ['B', 'Back', 'to the table']],
@@ -488,7 +490,7 @@ function padCardMesh() {
     [['V', 'View', 'this card'], ['M', 'Menu', 'stop, back to the page']],
   ];
   rows.forEach((r, i) => r.forEach(([k, name, what], j) => { const x = 48 + j * 488, y = 150 + i * 96; badge(k, x + 34, y);
-    g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 32); g.fillText(name, x + 86, y - 15, 380); g.fillStyle = '#c9d3d9'; g.font = F(500, 26); g.fillText(what, x + 86, y + 20, 380); }));
+    g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 32); g.fillText(name, x + 86, y - 15, 380); g.fillStyle = '#d9d1c7'; g.font = F(500, 26); g.fillText(what, x + 86, y + 20, 380); }));
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, (0.8 * H) / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
   m.renderOrder = 21; return m; }
@@ -791,7 +793,7 @@ function plainRender() { // each eye's plain view, side by side, when the lens f
 
 // ---------- building the scene ----------
 function build() {
-  scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b2430); fog = new THREE.Fog(0x9cc0e0, 4000, 40000); scene.add(looks.dome); /* (the terrain's own fog is in its shader, src/looks.js; this one is for the rest) */
+  scene = new THREE.Scene(); scene.background = new THREE.Color(0x221c17); fog = new THREE.Fog(0x9cc0e0, 4000, 40000); scene.add(looks.dome); /* (the terrain's own fog is in its shader, src/looks.js; this one is for the rest) */
   cam = new THREE.PerspectiveCamera(80, W / 2 / H, 0.05, 60); scene.add(cam);
   stereo = new THREE.StereoCamera(); stereo.eyeSep = 0.064;
   scene.add(world);
@@ -808,11 +810,11 @@ function build() {
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.62, EYE_H - 0.78, 48), new THREE.MeshBasicMaterial({ color: 0x2a2623 })); stem.position.set(0, (-EYE_H - 0.78) / 2, -1.15); tableTop.add(stem);
   const contact = new THREE.Mesh(new THREE.CircleGeometry(1.5, 64), new THREE.MeshBasicMaterial({ map: shade(128, [[0, 'rgba(0,0,0,0.62)'], [0.45, 'rgba(0,0,0,0.42)'], [1, 'rgba(0,0,0,0)']]), transparent: true, depthWrite: false }));
   contact.rotation.x = -Math.PI / 2; contact.position.set(0, -EYE_H + 0.003, -1.15); tableTop.add(contact);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshBasicMaterial({ color: 0x232c38 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -EYE_H; tableTop.add(floor);
-  ring = new THREE.Mesh(new THREE.RingGeometry(0.011, 0.016, 48), new THREE.MeshBasicMaterial({ color: 0xe8edf0, depthTest: false, transparent: true, fog: false })); ring.renderOrder = 31; ring.position.z = -1.25; cam.add(ring); ringFill = new THREE.Mesh(new THREE.CircleGeometry(0.0095, 32), new THREE.MeshBasicMaterial({ color: 0x5cb8e0, depthTest: false, transparent: true, opacity: 0.85, fog: false })); ringFill.renderOrder = 32; ringFill.scale.setScalar(0.001); ring.add(ringFill); /* (fills as a rest counts) */
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshBasicMaterial({ color: 0x2a241f })); floor.rotation.x = -Math.PI / 2; floor.position.y = -EYE_H; tableTop.add(floor);
+  ring = new THREE.Mesh(new THREE.RingGeometry(0.011, 0.016, 48), new THREE.MeshBasicMaterial({ color: CHALK, depthTest: false, transparent: true, fog: false })); ring.renderOrder = 31; ring.position.z = -1.25; cam.add(ring); ringFill = new THREE.Mesh(new THREE.CircleGeometry(0.0095, 32), new THREE.MeshBasicMaterial({ color: ACCENT, depthTest: false, transparent: true, opacity: 0.85, fog: false })); ringFill.renderOrder = 32; ringFill.scale.setScalar(0.001); ring.add(ringFill); /* (fills as a rest counts) */
   { const edge = new THREE.Mesh(new THREE.RingGeometry(0.0102, 0.0168, 48), new THREE.MeshBasicMaterial({ color: 0x000000, depthTest: false, transparent: true, opacity: 0.45, fog: false })); edge.renderOrder = 30; edge.position.z = -0.0001; ring.add(edge); /* (a soft dark edge, so the ring reads on snow and on sky) */
     const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0018, 16), ring.material); dot.renderOrder = 31; ring.add(dot); }
-  marker = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0x5cb8e0, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false })); marker.rotation.x = -Math.PI / 2; marker.renderOrder = 25; marker.visible = false; scene.add(marker);
+  marker = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: ACCENT, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false })); marker.rotation.x = -Math.PI / 2; marker.renderOrder = 25; marker.visible = false; scene.add(marker);
   menu.visible = false; scene.add(menu);
   scanMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }); scanG.visible = false; scene.add(scanG);
   fade = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); fade.renderOrder = 50; fade.position.z = -0.33; /* (inside both near planes: 0.05 m on the table, 0.3 m at full size) */ fade.visible = false; cam.add(fade);
@@ -862,7 +864,7 @@ function draw(now) {
   // (0.7.7) with hand moves on, the pick comes as the fingers open, and a pinch that moves turns or zooms the table
   if (ctl.hand) handMoves(now); else if (pinch && !wasPinch) pick('pinch'); wasPinch = pinch;
   controls(now);
-  ring.material.color.set(moves2.dragging ? 0xf5c84a : pinch ? 0x4fd08a : performance.now() - handSeen < 400 ? 0x5cb8e0 : 0xe8edf0); /* (chalk; glacier blue while a hand is seen; green on a pinch; gold while a pinch drags the table) */
+  ring.material.color.set(moves2.dragging ? 0xf5c84a : pinch ? 0x4fd08a : performance.now() - handSeen < 400 ? LIVE : CHALK); /* (chalk; blue while a hand is seen; green on a pinch; gold while a pinch drags the table) */
   if (hintLater && performance.now() > hintUntil && !menuOn) { const h = hintLater; hintLater = null; hint(h[0], h[1]); } /* (the credit, once, after the place's own words) */
   if (hintMesh) hintMesh.visible = performance.now() < hintUntil && !menuOn;
   if (listenMesh) listenMesh.visible = performance.now() < listenUntil;

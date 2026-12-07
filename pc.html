@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>GEO-VR on the computer</title>
 <meta name="description" content="See what the GEO-VR phone sees, live, and record it to a file on this computer." />
-<meta name="theme-color" content="#0d1316" />
+<meta name="theme-color" content="#14110e" />
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
 <style>
-  /* The computer's page (0.7.9), in the app's look: basalt ground, slate cards, one glacier-blue button, green for live. */
+  /* The computer's page (0.7.9), in the app's look: basalt ground, slate cards, one sandstone button, green for live. */
   @font-face { font-family: 'Space Grotesk'; font-weight: 600; font-display: swap; src: url(assets/fonts/space-grotesk-latin-600-normal.woff2) format('woff2'); }
   @font-face { font-family: 'Space Grotesk'; font-weight: 700; font-display: swap; src: url(assets/fonts/space-grotesk-latin-700-normal.woff2) format('woff2'); }
-  :root { --ground: #0d1316; --raised: #131b20; --card: #18222a; --line: #24313a; --text: #e8edf0; --soft: #c9d3d9; --muted: #a7b4bd; --faint: #8695a0;
-    --amber: #5cb8e0; --amber-ink: #04121a; --glacier: #6cc4e6; --ember: #f08466; --head: 'Space Grotesk', system-ui, sans-serif; }
+  :root { --ground: #14110e; --raised: #1c1814; --card: #241e18; --line: #2e2720; --text: #f0ebe4; --soft: #d9d1c7; --muted: #b8afa4; --faint: #958a7e;
+    --amber: #c9854a; --amber-ink: #04121a; --glacier: #6cc4e6; --ember: #f08466; --head: 'Space Grotesk', system-ui, sans-serif; }
   * { box-sizing: border-box; }
   html, body { margin: 0; min-height: 100%; background: var(--ground); color: var(--text); font: 15px/1.5 system-ui, 'Segoe UI', -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
   button { font: inherit; color: inherit; border: 0; cursor: pointer; }
@@ -35,7 +35,7 @@
   h2 { margin: 0; font: 600 18px var(--head); }
   p { margin: 0; color: var(--muted); font-size: 14px; }
   #code { font: 700 40px/1 var(--head); letter-spacing: 8px; color: var(--text); user-select: all; }
-  #qr { width: 168px; height: 168px; background: #e8edf0; border-radius: 10px; padding: 8px; display: grid; place-items: center; color: #0d1316; font-size: 12px; text-align: center; }
+  #qr { width: 168px; height: 168px; background: #f0ebe4; border-radius: 10px; padding: 8px; display: grid; place-items: center; color: #14110e; font-size: 12px; text-align: center; }
   #qr img, #qr svg { width: 100%; height: 100%; image-rendering: pixelated; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .primary { min-height: 46px; padding: 0 18px; border-radius: 12px; background: var(--amber); color: var(--amber-ink); font-weight: 600; }
@@ -45,7 +45,7 @@
   .stage { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
   #viewBox { position: relative; height: 430px; border-radius: 16px; overflow: hidden; background: #0b1013; border: 1px solid var(--line); }
   #view3d { width: 100%; height: 100%; display: block; touch-action: none; }
-  #viewNote { position: absolute; left: 14px; bottom: 12px; font-size: 13px; color: var(--muted); background: rgba(13, 19, 22, 0.75); padding: 5px 10px; border-radius: 999px; }
+  #viewNote { position: absolute; left: 14px; bottom: 12px; font-size: 13px; color: var(--muted); background: rgba(20, 17, 14, 0.75); padding: 5px 10px; border-radius: 999px; }
   #compass { position: absolute; right: 14px; top: 12px; width: 54px; height: 54px; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
   .tile { background: var(--card); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-height: 84px; }
@@ -97,7 +97,7 @@
   </aside>
   <section class="stage">
     <div id="viewBox"><canvas id="view3d" aria-label="Where the phone is and where it looks"></canvas>
-      <svg id="compass" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="25" fill="rgba(13,19,22,0.75)" stroke="#24313a" /><g id="needle"><path d="M27 6l5 21h-10z" fill="#f08466" /><path d="M27 48l5-21h-10z" fill="#8695a0" /></g><text x="27" y="15" fill="#e8edf0" font-size="9" text-anchor="middle" font-family="system-ui" id="nLetter">N</text></svg>
+      <svg id="compass" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="25" fill="rgba(20,17,14,0.75)" stroke="#2e2720" /><g id="needle"><path d="M27 6l5 21h-10z" fill="#f08466" /><path d="M27 48l5-21h-10z" fill="#958a7e" /></g><text x="27" y="15" fill="#f0ebe4" font-size="9" text-anchor="middle" font-family="system-ui" id="nLetter">N</text></svg>
       <span id="viewNote">Drag to look round, wheel to zoom. Grid squares are 10 m.</span></div>
     <div class="tiles">
       <div class="tile"><span>Pictures a second</span><b id="tFps">-</b><small id="tLate">late -</small></div>
@@ -111,7 +111,7 @@
     </div>
     <div class="charts">
       <div class="chart"><div class="k"><span><i style="background: #6cc4e6"></i>pictures a second</span><span><i style="background: #f08466"></i>worst gap (ms, ÷10)</span></div><canvas id="cFps"></canvas></div>
-      <div class="chart"><div class="k"><span><i style="background: #e8edf0"></i>GPS height (m)</span><span><i style="background: #6cc4e6"></i>barometer height (m)</span></div><canvas id="cHeight"></canvas></div>
+      <div class="chart"><div class="k"><span><i style="background: #f0ebe4"></i>GPS height (m)</span><span><i style="background: #6cc4e6"></i>barometer height (m)</span></div><canvas id="cHeight"></canvas></div>
     </div>
     <div class="card" id="reportBox" hidden><div class="label">The phone's last report</div><pre id="report"></pre></div>
     <div id="log" aria-label="What happened" role="log"></div>
