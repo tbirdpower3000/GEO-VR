@@ -2,13 +2,20 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.6.2';
+const VERSION = '0.8.0';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
 const AUTO = Q.get('auto') === '1', FAKE_HAND = Q.get('fakehand') === '1', WEBGL = Q.get('webgl') === '1' || location.hash === '#webgl';
 const abs = () => performance.timeOrigin + performance.now();
 $('ver').textContent = 'Version ' + VERSION;
+
+// (0.8.0) map layers (Settings > Map layers), kept as one object under geoLayers, such as {"geology":true}. Keys this page
+// does not own (another layer added by another change) are kept as they are. The view thread is told at start and on each change.
+const LAYERS = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; })();
+const LAYER_IDS = { geology: 'layGeology' };
+function layerLines() { for (const [k, id] of Object.entries(LAYER_IDS)) { const sm = $(id) && $(id).parentElement.querySelector('small'); if (sm) { if (!sm.dataset.was) sm.dataset.was = sm.textContent; sm.textContent = LAYERS[k] ? layerDefs[k].credit : sm.dataset.was; } } }
+for (const [k, id] of Object.entries(LAYER_IDS)) { $(id).checked = !!LAYERS[k]; $(id).onchange = () => { LAYERS[k] = $(id).checked; let all = {}; try { all = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} all[k] = LAYERS[k]; try { localStorage.setItem('geoLayers', JSON.stringify(all)); } catch (e) {} layerLines(); if (worker) worker.postMessage({ layers: { ...LAYERS } }); }; }
 
 // (0.5.0) the easier ways to pick and move, each switched on or off on the start page and kept for next time
 const MONO = Q.get('mono') === '1';
@@ -93,12 +100,12 @@ function drawStart() {
   worker = new Worker(new URL('./draw-worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
-    if (m.stats) { const s = m.stats; lastStats = s; stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
+    if (m.stats) { const s = m.stats; lastStats = s; stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.geology = s.geology; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
-  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO }, [off]); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: { ...CTL } });
+  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO, layers: { ...LAYERS } }, [off]); worker.postMessage({ layers: { ...LAYERS } }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: { ...CTL } });
 }
 
 async function start() {
@@ -228,7 +235,7 @@ function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0
   // (after the review) two words each, so a single "left", "back" or "OK" in talk near you does nothing
   if (has('zoom in')) return ['zoomIn']; if (has('zoom out')) return ['zoomOut'];
   if (has('turn left')) return ['turnLeft']; if (has('turn right')) return ['turnRight'];
-  if (has('reset view', 'reset map', 'reset table')) return ['reset']; if (has('more detail', 'build detail', 'add detail')) return ['detail'];
+  if (has('reset view', 'reset map', 'reset table')) return ['reset']; if (has('more detail', 'build detail', 'add detail')) return ['detail']; if (has('what rock', 'which rock', 'name the rock')) return ['rock'];
   if (has('where am i', 'where i am')) return ['here'];
   if (has('show table', 'back to table', 'back to the table', 'the table')) return ['table'];
   if (has('go here', 'go there', 'pick this', 'pick that')) return ['go'];
@@ -240,6 +247,8 @@ function voiceHeard(text) { heard = text.trim(); const c = voiceCommand(heard); 
 import { inApp, baroStart, baroStop, baroLine } from './barometer.js';
 import { inApp as inAppUI } from './barometer.js'; /* (the start page's words differ in the app: its own Settings entry) */
 import { declination } from './wmm.js';
+import { LAYERS as layerDefs } from './layers.js';
+layerLines();
 function stop() {
   running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn);
   if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video = null;
@@ -265,6 +274,7 @@ function reportText() {
     'Compass: ' + (stats.compass ? 'north lined up (' + compass.n + ' readings, ' + Math.round(stats.compass.acc) + ' degrees off at worst, as the phone says; ' + (magDecl == null ? 'not corrected for magnetic north: no GPS position' : 'magnetic north corrected by ' + Math.round(magDecl) + ' degrees') + ')' : 'not used (' + (compass.n ? 'no readings in the view' : 'the phone gave no compass heading') + ')'),
     'GPS: ' + (stats.gps ? gpsFixes + ' fixes, ' + Math.round(stats.gps.acc) + ' m across' + (stats.gps.alt != null ? '; height ' + Math.round(stats.gps.alt) + ' m, to ' + Math.round(stats.gps.altAcc || 0) + ' m' + (stats.gps.above != null ? ', ' + Math.round(stats.gps.above) + ' m above the ground the map shows' : '') : '; no height') + (stats.gps.where ? (stats.gps.following ? '; following you' : '; at Where you are, not following') : '') : 'no position' + (gpsErr ? ' (' + gpsErr + ')' : '')),
     'Detail on demand: ' + (stats.detail && stats.detail.built ? stats.detail.built + ' patches built, the last in ' + (stats.detail.ms / 1000).toFixed(1) + ' s from the pinch' : 'none built') + (stats.detail && stats.detail.err ? '; last failure: ' + stats.detail.err : ''),
+    'Geology: ' + (stats.geology && stats.geology.on ? 'on, ' + stats.geology.tiles.got + ' of ' + stats.geology.tiles.asked + ' map tiles drawn; ' + stats.geology.picks + ' rocks named' + (stats.geology.lastErr ? '; last failure: ' + stats.geology.lastErr : '') : 'off'),
     'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),
     baroLine(),
     'Screen: ' + innerWidth + 'x' + innerHeight + ' at ' + (devicePixelRatio || 1) + 'x' + (rot ? ', turned ' + rot + ' degrees' : ''),

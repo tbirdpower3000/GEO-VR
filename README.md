@@ -48,6 +48,13 @@ with a made-up controller; not yet on a phone.
 **Version 0.6.1** turns on VR Portal's head prediction (its Rust part, already shipped here for the hand): each picture
 is drawn for where your head will be 25 ms on, when it reaches the screen. Add `?nopredict=1` to compare without it.
 
+**Version 0.8.0** adds a geology layer: under Settings, Map layers, switch Geology on and the rock map is laid over the
+ground, on the place and on each detail patch. At your feet, "Pinch: moves you" then "Pinch: builds detail" then (with
+geology on) "Pinch: names the rock"; a pinch on the ground then shows the rock unit's name, its age and its main rock
+kind, and saying "what rock" does the same where the ring is. Not yet tried on a phone; it has been checked in a desktop
+browser only, with made-up map tiles and a made-up answer, because the map service could not be reached from where it
+was built.
+
 To show it on a screen without a viewer, add `?mono=1` to the address for one picture, and drag to look round.
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
 
@@ -67,6 +74,11 @@ python3 -m http.server 8000
 `app/` wraps the same page in a small iPhone app, built by GitHub in the cloud and put on the phone from a Windows PC
 with Sideloadly and a free Apple ID. The app can read the phone's barometer, which Safari cannot. See
 [app/README.md](app/README.md). It has not yet been tried on a phone.
+
+## Map data
+
+- Elevation: Terrain Tiles on AWS (Mapzen, USGS, SRTM and others), https://registry.opendata.aws/terrain-tiles/
+- Geology: Macrostrat (CC BY 4.0) and the maps it draws on, https://macrostrat.org
 
 ## Related work
 
