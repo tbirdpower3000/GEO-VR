@@ -1,0 +1,89 @@
+// Brian's corrections, checked on every push (CORRECTIONS.md lists each one, with the date and his words).
+// Plain Node and git, no browser: about a second. Run from the repository folder:  node tests/corrections.test.cjs
+// Exits with 1 when any correction is broken again. A new correction adds a numbered block below and a row in
+// CORRECTIONS.md with the same number.
+const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
+const ROOT = path.join(__dirname, '..');
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const git = (a) => { try { return execSync('git ' + a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).trim(); } catch (e) { return null; } };
+let failed = 0;
+const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c && why ? '\n      ' + why : ''}`); if (!c) failed++; };
+
+// ---- C1 (7 Dec 2026): no amber or yellow accent in the interface; glacier blue is the accent, slate #18222a stays.
+// Every colour written in the interface's own files (the CSS and the drawn icons) is turned into a hue, and a strong
+// orange-yellow (hue 30 to 65 degrees, well saturated, not too dark or pale) fails. Ember (#f08466, hue 13) is fine.
+// The 3D picture's own colours (src/draw-worker.js) are not interface and are not checked here.
+{
+  const UI = ['index.html', 'pc.html', 'src/ui.js'].concat((git('ls-files "*.css"') || '').split('\n').filter(Boolean));
+  const hsl = (r, g, b) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    if (!d) return [0, 0, l]; const s = d / (1 - Math.abs(2 * l - 1)); let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [(h * 60 + 360) % 360, s, l]; };
+  const colours = (text) => { const out = [];
+    for (const m of text.matchAll(/#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g)) { let h = m[1]; if (h.length === 3) h = h.replace(/./g, '$&$&'); out.push([m[0], parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), m.index]); }
+    for (const m of text.matchAll(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/g)) out.push([m[0], +m[1], +m[2], +m[3], m.index]);
+    return out; };
+  const amber = [];
+  for (const f of UI) { if (!fs.existsSync(path.join(ROOT, f))) continue; const t = read(f);
+    for (const [txt, r, g, b, at] of colours(t)) { const [h, s, l] = hsl(r, g, b); if (h >= 30 && h <= 65 && s >= 0.5 && l >= 0.3 && l <= 0.85) amber.push(`${f}:${t.slice(0, at).split('\n').length} ${txt}`); } }
+  ok(amber.length === 0, 'C1 no amber or yellow colour in the interface', 'found: ' + amber.join(', '));
+  const root = read('index.html'), acc = /--accent:\s*(#[0-9a-fA-F]{6})/.exec(root);
+  const [ah, as] = acc ? hsl(...[1, 3, 5].map((i) => parseInt(acc[1].slice(i, i + 2), 16))) : [0, 0];
+  ok(acc && ah >= 185 && ah <= 215 && as >= 0.4, 'C1 the accent is glacier blue', 'index.html --accent is ' + (acc ? acc[1] : 'missing'));
+  ok(/--s2:\s*#18222a\b/i.test(root), 'C1 the slate #18222a is kept', 'index.html --s2 is no longer #18222a');
+}
+
+// ---- C2 (7 Dec 2026): controller presses are never counted as spoken commands. The real check runs in the quick
+// test (since PR 28); this only makes sure that check is still there, so it cannot be dropped without notice.
+{
+  const q = read('tests/quick.test.cjs');
+  ok(/the controller\\'s buttons are not counted as spoken commands/.test(q) && /spoken commands/.test(q), 'C2 the quick test still checks that controller presses are not spoken commands');
+}
+
+// ---- C3 (7 Dec 2026): no location in the repository: no real coordinates, no recordings or scans with positions.
+// (a) no recording or scan files are tracked; (b) no coordinate pair with 4 or more decimals, outside the public demo
+// places in demo/sites/sites.json, in any tracked text file; (c) on a pull request, none in its commit messages either.
+// A line that must hold a public place's coordinates can end with the words "location-scan: public place".
+{
+  const files = (git('ls-files') || '').split('\n').filter(Boolean);
+  const rec = files.filter((f) => /\.(jsonl|gpx|kml|kmz|nmea)$/i.test(f) || /(^|\/)scan-[^/]*\.json$/i.test(f) || (/\.glb$/i.test(f) && !f.startsWith('tests/fixtures/')));
+  ok(rec.length === 0, 'C3 no recordings or scans are in the repository', 'tracked: ' + rec.join(', '));
+  const sites = Object.values(JSON.parse(read('demo/sites/sites.json')));
+  const pad = 0.5, isPublic = (lat, lon) => sites.some((s) => lat >= s.south - pad && lat <= s.north + pad && lon >= s.west - pad && lon <= s.east + pad);
+  const PAIR = /(-?\d{1,3}\.\d{4,})\s*[,;\s]\s*(-?\d{1,3}\.\d{4,})/g;
+  const scan = (text) => { const hits = [];
+    text.split('\n').forEach((line, i) => { if (/location-scan: public place/.test(line)) return;
+      for (const m of line.matchAll(PAIR)) { const a = +m[1], b = +m[2];
+        // either order, latitude first (text) or longitude first (GeoJSON); numbers under 1 are sizes, not places
+        const place = (lat, lon) => Math.abs(lat) >= 1 && Math.abs(lat) <= 90 && Math.abs(lon) >= 1 && Math.abs(lon) <= 180;
+        if ((place(a, b) && !isPublic(a, b) && !(place(b, a) && isPublic(b, a))) || (!place(a, b) && place(b, a) && !isPublic(b, a))) hits.push(`line ${i + 1}`); } });
+    return hits; };
+  const BIN = /\.(png|jpe?g|gif|webp|ico|wasm|woff2?|glb|tiff?|bin|mp4|mov|pdf|ipa|zip)$/i, hits = [];
+  for (const f of files) { if (BIN.test(f)) continue; const p = path.join(ROOT, f); if (!fs.existsSync(p) || fs.statSync(p).size > 4e6) continue;
+    for (const h of scan(fs.readFileSync(p, 'utf8'))) hits.push(`${f} ${h}`); }
+  ok(hits.length === 0, 'C3 no coordinates outside the public demo places', 'found (the numbers are not shown here): ' + hits.join(', '));
+  const base = git('merge-base HEAD origin/main'), head = git('rev-parse HEAD');
+  if (base && head && base !== head) { const msgs = git(`log --format=%B ${base}..HEAD`) || '', mh = scan(msgs);
+    ok(mh.length === 0, 'C3 no coordinates in this branch\'s commit messages', 'found in the messages since main: ' + mh.join(', ')); }
+}
+
+// ---- C4 (7 Dec 2026): reports must not say a web change reaches the installed iPhone app without saying it only
+// does after a new build. A rule for how we write, logged in CORRECTIONS.md; no automatic check.
+
+// ---- C5 (7 Dec 2026): version numbers go up in order. The VERSION in src/main.js must not be lower than main's,
+// and along this branch's history (first parents: main's own line) it never goes down.
+{
+  const ver = (src) => { const m = /const VERSION = '(\d+)\.(\d+)\.(\d+)'/.exec(src || ''); return m ? m.slice(1).map(Number) : null; };
+  const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2], show = (v) => v ? v.join('.') : '?';
+  const now = ver(read('src/main.js'));
+  ok(!!now, 'C5 src/main.js has a VERSION', 'no line like const VERSION = \'1.2.3\';');
+  const main = ver(git('show origin/main:src/main.js'));
+  if (now && main) ok(cmp(now, main) >= 0, `C5 this version (${show(now)}) is not lower than main's (${show(main)})`, 'raise VERSION above main\'s');
+  else console.log('note  C5 main\'s version could not be read (no origin/main here): only the history is checked');
+  const shas = (git('rev-list --first-parent --max-count=300 HEAD -- src/main.js') || '').split('\n').filter(Boolean).reverse();
+  let prev = null, back = [];
+  for (const s of shas) { const v = ver(git(`show ${s}:src/main.js`)); if (!v) continue; if (prev && cmp(v, prev) < 0) back.push(`${s.slice(0, 7)} went from ${show(prev)} to ${show(v)}`); prev = v; }
+  if (git('rev-parse --is-shallow-repository') === 'true') console.log('note  C5 a shallow copy: only the history it has is checked');
+  ok(back.length === 0, `C5 the version never goes down along main's history (${shas.length} changes looked at)`, back.join('; '));
+}
+
+console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');
+process.exit(failed ? 1 : 0);

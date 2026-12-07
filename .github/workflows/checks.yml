@@ -45,14 +45,24 @@ jobs:
         env:
           ONLY: ${{ matrix.only }}
 
-  # One result named "checks", for branch protection: it passes only when every part above passed.
+  # One result named "checks", for branch protection: it passes only when every part above passed, and Brian's
+  # corrections (CORRECTIONS.md) still hold. The corrections need the whole history, to compare version numbers.
   checks:
     runs-on: ubuntu-latest
     needs: [quick, wearer]
     if: always()
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Brian's corrections (CORRECTIONS.md)
+        run: node tests/corrections.test.cjs
       - name: Every part passed
+        if: always()
         run: |
           echo "quick: ${{ needs.quick.result }}, wearer: ${{ needs.wearer.result }}"
           test "${{ needs.quick.result }}" = success && test "${{ needs.wearer.result }}" = success
