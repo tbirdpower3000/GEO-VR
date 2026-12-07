@@ -103,6 +103,9 @@ async function scanCmd(what) {
 }
 // the scan's own thread (the app only): it tells the view the pieces directly, and the page the counts and the file
 let scanW = null;
+let scanName = null; /* (the saved scan on the table now, which a strike and dip is kept with) */
+// (LiDAR step 2) a strike and dip measured on the model: counted for the report and kept in the scan's .json
+function onDip(d) { ar.scan.dips.push(d); if (scanName && scansHere()) addMeasure(scanName, d).catch((e) => { $('msg').textContent = 'The strike and dip was not saved with the scan: ' + ((e && e.message) || e); }); }
 function scanStartW() {
   if (!inApp || scanW) return; scanW = new Worker(new URL('./scan-worker.js', import.meta.url), { type: 'module' });
   const ch = new MessageChannel(); scanW.postMessage({ port: ch.port1 }, [ch.port1]); worker.postMessage({ scanPort: ch.port2 }, [ch.port2]);
@@ -110,7 +113,7 @@ function scanStartW() {
     if (m.stats) Object.assign(ar.scan, m.stats);
     if (m.error) { ar.scan.err = m.error; if (worker) worker.postMessage({ scanErr: m.error }); }
     // Scan a rock: kept on the phone as a true-size 3D file, with the GPS position and the time
-    if (m.file) saveScan(m.file.info, m.file.glb).then((i) => worker && worker.postMessage({ scanSaved: i.name })).catch((er) => worker && worker.postMessage({ scanSaveErr: (er && er.message) || String(er) })); };
+    if (m.file) saveScan(m.file.info, m.file.glb).then((i) => { scanName = i.name; if (worker) worker.postMessage({ scanSaved: i.name }); }).catch((er) => worker && worker.postMessage({ scanSaveErr: (er && er.message) || String(er) })); };
 }
 // ---------- the saved scans, on the start page (iPhone app) ----------
 let viewName = null;
@@ -120,17 +123,18 @@ async function showScans() {
   $('scans').hidden = false; const box = $('scanList'); box.className = ''; box.textContent = '';
   if (!list.length) { box.className = 'hint'; box.textContent = 'None yet. In the viewer, look down at your feet and pick Scan with LiDAR; a pinch ends the scan and keeps it here.'; return; }
   for (const f of list) {
-    const d = document.createElement('div'); d.className = 'scan';
+    const d = document.createElement('div'); d.className = 'scan'; d.dataset.name = f.name;
     const h = document.createElement('div'); h.className = 'scanHead';
     const when = new Date(f.time), sz = f.size ? f.size.map((v) => v.toFixed(1)).join(' x ') + ' m' : '', g = f.gps;
     h.textContent = when.toLocaleString() + (sz ? ' · ' + sz : '') + (f.points ? ' · ' + f.points + ' points' : '') + (g ? ' · ' + g.lat.toFixed(5) + ', ' + g.lon.toFixed(5) + ' (to ' + Math.round(g.acc) + ' m)' : ' · no GPS position');
+    const ms = f.measures || [], dipsEl = document.createElement('div'); dipsEl.className = 'hint dips'; dipsEl.textContent = ms.map((x) => x.words + (x.rough ? ' (rough)' : '')).join(' · '); dipsEl.hidden = !ms.length; /* (strike and dip, step 2) */
     const note = document.createElement('textarea'); note.className = 'note'; note.placeholder = 'A note: what it is, the rock, the layer...'; note.value = f.note || '';
     note.onchange = () => setNote(f, note.value).catch((e) => { $('msg').textContent = 'The note was not saved: ' + e.message; });
     const bt = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; };
     const acts = document.createElement('div'); acts.className = 'acts';
     acts.append(bt('View on the table', () => { viewName = f.name; start(); }), bt('Share', () => shareScan(f.name).catch((e) => { $('msg').textContent = e.message; })),
       bt('Delete', () => { if (confirm('Delete this scan for good?')) removeScan(f.name).then(showScans).catch((e) => { $('msg').textContent = e.message; }); }, 'del'));
-    d.append(h, note, acts);
+    d.append(h, dipsEl, note, acts);
     box.appendChild(d);
   }
 }
@@ -164,6 +168,7 @@ function drawStart() {
     if (m.stats) { const s = m.stats; lastStats = s; stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.scan) scanCmd(m.scan);
+    if (m.dip) onDip(m.dip);
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
@@ -199,7 +204,7 @@ async function start() {
   $('panel').hidden = true; $('bar').hidden = false; $('out').hidden = true; running = true; startedAt = performance.now(); recenter();
   if (!worker) drawStart(); if (lastGeo) worker.postMessage({ geo: lastGeo }); if ($('site').value !== siteSent) { siteSent = $('site').value; worker.postMessage({ site: siteSent }); }
   worker.postMessage({ go: true, size: fit() }); worker.postMessage({ ctl: { ...CTL } });
-  if (viewName) { const n = viewName; viewName = null; readScan(n).then((glb) => scanW.postMessage({ model: { glb, name: n } }, [glb.buffer])).catch((e) => worker.postMessage({ scanErr: 'could not read ' + n + ': ' + e.message })); }
+  if (viewName) { const n = viewName; viewName = null; scanName = n; readScan(n).then((glb) => scanW.postMessage({ model: { glb, name: n } }, [glb.buffer])).catch((e) => worker.postMessage({ scanErr: 'could not read ' + n + ': ' + e.message })); }
   if (CTL.voice) voiceStart(); if (CTL.pad) padStart(); tickStart(); $('stick').hidden = !(MONO && CTL.touch);
   if (video) worker.postMessage({ cam: { w: video.videoWidth, h: video.videoHeight } }); /* (the hand is drawn where the camera sees it: its picture's shape) */
   // the hand thread talks to the view through a channel of its own
@@ -313,7 +318,7 @@ function voiceHeard(text) { heard = text.trim(); const c = voiceCommand(heard); 
 
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing
 import { inApp, baroStart, baroStop, baroLine } from './barometer.js';
-import { saveScan, scansHere, listScans, readScan, setNote, removeScan, shareScan } from './scans.js';
+import { saveScan, scansHere, listScans, readScan, setNote, removeScan, shareScan, addMeasure } from './scans.js';
 import { ar, arAvailable, arStart, arStop, arPinch, arScanStart, arScanRead, arScanStop, arLines } from './arkit.js';
 import { inApp as inAppUI } from './barometer.js'; /* (the start page's words differ in the app: its own Settings entry) */
 import { declination } from './wmm.js';

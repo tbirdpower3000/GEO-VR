@@ -5,6 +5,7 @@
 // model on a table or at full size around you, and draws both eyes, fitted to the Cardboard's lenses, as often as the
 // screen allows. Once a second it tells the page how it is going.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
+import { fitPlane, strikeDip, dipWords } from './dip.js';
 
 const D = Math.PI / 180;
 const raf = typeof self.requestAnimationFrame === 'function' ? (f) => self.requestAnimationFrame(f) : (f) => setTimeout(() => f(performance.now()), 16);
@@ -305,7 +306,7 @@ function pick(by) {
   if (!ready || fadeAct) return; picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
   if (aimedPanel) { aimedPanel.userData.act(); return; }
   if (mode === 'scan') { scanEnd(); return; }
-  if (mode === 'model') { missed++; return; }
+  if (mode === 'model') { if (!measureDip()) missed++; return; }
   if (!aimed) { missed++; return; } const x = aimed.x, z = aimed.z;
   if (pinchBuilds) { if (!building) { hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(x, z); } return; }
   moves++;
@@ -328,8 +329,9 @@ function scanPiece(p) {
   const mesh = new THREE.Mesh(g, scanMat); mesh.frustumCulled = false; mesh.userData = { n, t: p.idx.length / 3 }; scanPts += n; scanTris += mesh.userData.t; scanG.add(mesh); scanMeshes.set(p.id, mesh);
 }
 // pieces from the scan's own thread: a scan in progress, or (model) a saved scan to show on the table
-let pendingModel = null;
+let pendingModel = null, scanNorth = 0;
 function onScan(m) {
+  if (m.north !== undefined) scanNorth = m.north;
   if (m.model) { if (!ready) { pendingModel = m; return; } scanClear(); for (const p of m.scanPieces) scanPiece(p); scanToTable(); hint(m.model, 'A saved scan. Lean in to look; at your feet, back to the terrain.'); return; }
   if (mode !== 'scan') return;
   for (const id of m.removed || []) { const o = scanMeshes.get(id); if (o) { scanG.remove(o); scanPts -= o.userData.n; scanTris -= o.userData.t; o.geometry.dispose(); scanMeshes.delete(id); } }
@@ -343,12 +345,33 @@ function scanStart() {
 function scanEnd() { if (mode !== 'scan' || scanEnding) return; scanEnding = true; self.postMessage({ scan: 'stop' }); hint('Finishing the scan', 'Reading the last pieces...'); }
 const box3 = new THREE.Box3(), bc = new THREE.Vector3(), bs = new THREE.Vector3();
 function scanToTable() {
-  scanEnding = false; scanG.position.set(0, 0, 0); scanG.scale.setScalar(1); scanG.updateMatrixWorld(true); box3.setFromObject(scanG);
+  scanEnding = false; dipClear(); scanG.position.set(0, 0, 0); scanG.scale.setScalar(1); scanG.updateMatrixWorld(true); box3.setFromObject(scanG);
   if (!scanMeshes.size || box3.isEmpty()) { setMode('table'); makePanels(); hint('Nothing scanned', scanErr || 'The LiDAR gave no mesh. Try closer, with more light.'); return; }
   box3.getCenter(bc); box3.getSize(bs); const k = 0.9 / Math.max(bs.x, bs.z, bs.y * 0.8, 0.05);
   scanG.scale.setScalar(k); scanG.position.set(-k * bc.x, -0.64 - k * box3.min.y, -1.15 - k * bc.z);
   setMode('model'); makePanels(); note('the scan on the table');
-  hint('Your scan, on the table', Math.round(bs.x * 10) / 10 + ' x ' + Math.round(bs.z * 10) / 10 + ' m, ' + Math.round(bs.y * 10) / 10 + ' m high; ' + scanPts + ' points. Lean in to look.');
+  hint('Your scan, on the table', Math.round(bs.x * 10) / 10 + ' x ' + Math.round(bs.z * 10) / 10 + ' m, ' + Math.round(bs.y * 10) / 10 + ' m high; ' + scanPts + ' points. Pinch on a face for its strike and dip.');
+}
+
+// ---------- (LiDAR step 2) strike and dip: pinch on a face of the model (src/dip.js does the sums) ----------
+// The ring's ray is met with the scan; the scan's points within 15 cm of that spot (true size, whatever the model's
+// size on the table) are fitted with a plane, and its lean is read against true north. A disc shows the fitted face;
+// the page keeps the figures with the saved scan.
+const rc = new THREE.Raycaster(), DIP_R = 0.15; let dipDisc = null, dips = 0;
+function dipClear() { if (dipDisc) { scanG.remove(dipDisc); dipDisc.geometry.dispose(); dipDisc.material.dispose(); dipDisc = null; } }
+function measureDip() {
+  scanG.updateMatrixWorld(true); rc.set(rayO, rayD); const hit = rc.intersectObjects([...scanMeshes.values()], false)[0]; if (!hit) return false;
+  const p = scanG.worldToLocal(hit.point.clone()), pts = [];
+  for (const m of scanMeshes.values()) { const a = m.geometry.attributes.position.array;
+    for (let i = 0; i < a.length; i += 3) { const dx = a[i] - p.x, dy = a[i + 1] - p.y, dz = a[i + 2] - p.z; if (dx * dx + dy * dy + dz * dz < DIP_R * DIP_R) pts.push(a[i], a[i + 1], a[i + 2]); } }
+  const f = fitPlane(pts); dipClear();
+  if (!f) { hint('Too few points there', 'Pinch on a part of the scan with more surface, or scan it closer.'); return true; }
+  const sd = strikeDip(f.normal, scanNorth), rough = f.flat > 0.05, words = dipWords(sd); dips++;
+  dipDisc = new THREE.Mesh(new THREE.CircleGeometry(DIP_R, 40), new THREE.MeshBasicMaterial({ color: rough ? 0xf08466 : 0xf5a524, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+  dipDisc.position.set(f.at[0], f.at[1], f.at[2]); dipDisc.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...f.normal)); dipDisc.renderOrder = 5; scanG.add(dipDisc);
+  hint(words, (rough ? 'A rough patch: read it as a guess. ' : '') + f.points + ' points within 15 cm, ' + Math.round(f.rms * 1000) + ' mm off flat' + '.');
+  self.postMessage({ dip: { ...sd, words, rough, points: f.points, offFlatMm: Math.round(f.rms * 1000), at: f.at.map((v) => Math.round(v * 100) / 100), time: new Date().toISOString() } });
+  note('strike and dip'); return true;
 }
 
 // ---------- (easier controls, 7 Dec 2026) ----------
@@ -521,7 +544,7 @@ function draw(now) {
   if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr }, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips }, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -552,6 +575,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.scanSaveErr) hint('The scan was not saved', m.scanSaveErr);
     if (m.scanErr) { scanErr = m.scanErr; if (mode === 'scan') { setMode('table'); makePanels(); hint('The scan stopped', scanErr); } }
     if (m.scanStart) scanStart(); /* (for the checks) */
+    if (m.dipTest && mode === 'model') { scanG.updateMatrixWorld(true); box3.setFromObject(scanG); box3.getCenter(bc); cam.getWorldPosition(rayO); rayD.copy(bc).sub(rayO).normalize(); measureDip(); } /* (for the checks: the ring on the model's middle) */
     if (m.cam) { if (m.cam.w && m.cam.h) picAspect = Math.min(m.cam.w, m.cam.h) / Math.max(m.cam.w, m.cam.h); if (m.cam.across) camAcross = m.cam.across; }
     if (m.size && m.size.rot != null) rot = m.size.rot;
     if (m.lens) { Object.assign(lens, m.lens); if (mono) lens.on = false; lens.key = ''; }

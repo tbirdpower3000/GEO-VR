@@ -87,4 +87,12 @@ Decided along the way:
   shown in the Files app. Coordinates stay on the phone. After a review: the scan's colouring and packing run on a
   queue of their own in the app, and its unpacking in a thread of its own on the page, so the head's turn never waits
   behind a scan; the report says north from ARKit has no known accuracy, and how long each pose took over the bridge.
+  LiDAR build steps (the owner: "lets start on 1 through 4" and "and 5", 7 Dec 2026): (1) the stutter fixes above;
+  (4) saved scans are welded and simplified by meshoptimizer (1.3.0, pinned) to within 5 mm, colours kept, so a flat
+  floor of thousands of triangles becomes a few hundred; (2) strike and dip: on a scan on the table, a pinch on a face
+  fits a plane to the scan's points within 15 cm (least squares) and shows the dip, the dip direction and the strike
+  against true north, with a disc on the face (amber, or red when the patch is too rough to be a face); the figures go
+  into the scan's .json under "measures" and the report. Next: (3) the LiDAR ground lined up with the elevation map,
+  (5) the ground coloured above or below the map. Measured by: a strike and dip on a known face (a ramp, a roof) against
+  a compass-clinometer or a phone level app.
 

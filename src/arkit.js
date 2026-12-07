@@ -10,7 +10,7 @@ const call = (m, o) => cap.nativePromise('ARTracking', m, o || {});
 
 export const ar = { avail: null, on: false, why: '', poses: 0, secs: 0, states: {}, path: 0, jumps: 0, prev: null, t0: 0, lag: [],
   hand: { looks: 0, found: 0, ms: [], pinches: 0, lidar: 0, d: [], pinch: false },
-  scan: { on: false, pieces: 0, points: 0, tris: 0, coloured: 0, ms: 0, t0: 0, err: '' } };
+  scan: { on: false, pieces: 0, points: 0, tris: 0, coloured: 0, ms: 0, t0: 0, err: '', dips: [] } };
 
 // what this phone can do: null on the site, else { supported, lidar, depth }
 export async function arAvailable() {
@@ -25,7 +25,7 @@ export async function arStart(onPose, onHand, onTrouble) {
   arStop(true);
   Object.assign(ar, { on: false, why: '', poses: 0, secs: 0, states: {}, path: 0, jumps: 0, prev: null, t0: performance.now(), lag: [] });
   Object.assign(ar.hand, { looks: 0, found: 0, ms: [], pinches: 0, lidar: 0, d: [], pinch: false });
-  Object.assign(ar.scan, { on: false, pieces: 0, points: 0, tris: 0, coloured: 0, ms: 0, t0: 0, err: '' });
+  Object.assign(ar.scan, { on: false, pieces: 0, points: 0, tris: 0, coloured: 0, ms: 0, t0: 0, err: '', dips: [] });
   subs = [
     cap.addListener('ARTracking', 'pose', (d) => { if (!d || !d.q) return; ar.poses++; if (d.w && ar.poses % 6 === 0) ar.lag.push(Date.now() - d.w); /* (how long the bridge took, 10 a second) */ ar.states[d.s] = (ar.states[d.s] || 0) + 1;
       if (ar.prev) { const step = Math.hypot(d.p[0] - ar.prev[0], d.p[1] - ar.prev[1], d.p[2] - ar.prev[2]); if (step > 0.3) ar.jumps++; else ar.path += step; } ar.prev = d.p; onPose(d); }),
@@ -72,5 +72,6 @@ export function arLines() {
     'Hand (app): Apple\'s hand finder on ARKit\'s camera; ' + (h.looks ? 'found in ' + Math.round((100 * h.found) / h.looks) + '% of ' + h.looks + ' looks, ' + med(h.ms).toFixed(1) + ' ms a look, ' + h.pinches + ' pinches' + (h.found ? '; distance from the LiDAR in ' + Math.round((100 * h.lidar) / h.found) + '%' + (h.d.length ? ' (middle ' + Math.round(med(h.d) * 100) + ' cm)' : '') : '') : 'no looks'),
   ];
   const s = ar.scan; if (s.pieces || s.err) out.push('Scan (app): ' + (s.pieces ? s.pieces + (s.pieces === 1 ? ' mesh piece, ' : ' mesh pieces, ') + s.points + ' points, ' + s.tris + ' triangles, ' + Math.round((100 * s.coloured) / Math.max(1, s.points)) + '% coloured from the camera, over ' + (s.ms / 1000).toFixed(1) + ' s' : 'none') + (s.err ? '; last failure: ' + s.err : ''));
+  if (s.dips.length) out.push('Strike and dip (app): ' + s.dips.length + ' measured; ' + s.dips.slice(-3).map((d) => d.words + ', ' + d.points + ' points, ' + d.offFlatMm + ' mm off flat' + (d.rough ? ', rough' : '')).join('; '));
   return out;
 }

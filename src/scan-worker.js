@@ -40,8 +40,8 @@ self.onmessage = (e) => { const m = e.data;
       rawKeep(ps, r.removed); for (const id of r.removed || []) live.delete(id);
       for (const p of ps) { let c = 0; for (let i = 3; i < p.col.length; i += 4) if (p.col[i]) c++; live.set(p.id, { n: p.pos.length / 3, t: p.idx.length / 3, c }); }
       const views = ps.map((p) => forView(p.id, p.pos, p.col, p.idx, r.yaw || 0));
-      send({ scanPieces: views, removed: r.removed || [], done: !!r.done }, views); stats();
+      send({ scanPieces: views, removed: r.removed || [], done: !!r.done, north: -(r.yaw || 0) }, views); stats();
       if (r.done) finish(r.geo); }
-    if (m.model) { const g = fromGlb(m.model.glb), v = forView('saved', g.pos, g.col, g.idx, 0); send({ scanPieces: [v], model: m.model.name }, [v]); }
+    if (m.model) { const g = fromGlb(m.model.glb), v = forView('saved', g.pos, g.col, g.idx, 0); send({ scanPieces: [v], model: m.model.name, north: 0 }, [v]); }
   } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
 };

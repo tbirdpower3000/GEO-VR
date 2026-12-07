@@ -97,5 +97,10 @@ export async function listScans() {
 }
 export async function readScan(name) { return unb64((await call('read', { name: name + '.glb' })).data); } /* (the file's bytes: src/scan-worker.js reads them) */
 export async function setNote(info, note) { const i = { ...info, note }; delete i.bytes; await call('save', { name: info.name + '.json', data: b64(new TextEncoder().encode(JSON.stringify(i, null, 1))) }); }
+// (LiDAR step 2) a strike and dip measured on the scan, added to its .json under "measures"
+export async function addMeasure(name, measure) {
+  let info = { name }; try { info = JSON.parse(new TextDecoder().decode(unb64((await call('read', { name: name + '.json' })).data))); } catch (e) {}
+  info.measures = (info.measures || []).concat([measure]); await call('save', { name: name + '.json', data: b64(new TextEncoder().encode(JSON.stringify(info, null, 1))) }); return info;
+}
 export async function removeScan(name) { await call('remove', { name: name + '.glb' }); await call('remove', { name: name + '.json' }).catch(() => {}); }
 export async function shareScan(name) { return call('share', { name: name + '.glb' }); }

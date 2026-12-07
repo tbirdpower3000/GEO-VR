@@ -126,7 +126,24 @@ server.listen(0, async () => {
     await pa.evaluate(() => [...document.querySelectorAll('#scanList button')].find((b) => /View/.test(b.textContent)).click());
     await pa.waitForFunction(() => window.geoVR.last() && window.geoVR.last().mode === 'a scanned model on the table' && window.geoVR.last().scan.points === 8 && !document.getElementById('bar').hidden, null, { timeout: 8000 }).catch(() => {});
     s = await pa.evaluate(() => window.geoVR.last()); ok(s.mode === 'a scanned model on the table' && s.scan.points === 8, 'Scan a rock: View on the table shows the saved scan (' + s.mode + ', ' + s.scan.points + ' points)');
+    // (LiDAR step 2) strike and dip: a saved scan of a flat face leaning 35 degrees toward 120 (ESE); the ring on it
+    await pa.evaluate(async () => { const m = await import('./src/scans.js'), d = 35 * Math.PI / 180, az = 120 * Math.PI / 180, nrm = [Math.sin(d) * Math.sin(az), Math.cos(d), -Math.sin(d) * Math.cos(az)];
+      const s = [Math.cos(az), 0, Math.sin(az)], e2 = [nrm[1] * s[2] - nrm[2] * s[1], nrm[2] * s[0] - nrm[0] * s[2], nrm[0] * s[1] - nrm[1] * s[0]], N = 25, pos = [], col = [], idx = [];
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const u = (i / (N - 1) - 0.5) * 0.8, v = (j / (N - 1) - 0.5) * 0.8; for (let k = 0; k < 3; k++) pos.push(u * s[k] + v * e2[k] + (k === 1 ? 0.5 : 0)); col.push(150, 140, 130, 255); }
+      for (let i = 0; i < N - 1; i++) for (let j = 0; j < N - 1; j++) { const a = i * N + j; idx.push(a, a + 1, a + N + 1, a, a + N + 1, a + N); }
+      const glb = m.toGlb({ pos: new Float32Array(pos), col: new Uint8Array(col), idx: new Uint32Array(idx) }, {}), b = (u) => { let x = ''; for (const c of u) x += String.fromCharCode(c); return btoa(x); };
+      window.__files['scan-dip.glb'] = b(glb); window.__files['scan-dip.json'] = btoa(JSON.stringify({ name: 'scan-dip', time: new Date().toISOString(), points: N * N })); });
     await pa.evaluate(() => window.geoVR.stop());
+    await pa.waitForFunction(() => document.querySelector('#scanList .scan[data-name="scan-dip"]'), null, { timeout: 5000 }).catch(() => {});
+    await pa.evaluate(() => [...document.querySelectorAll('#scanList .scan[data-name="scan-dip"] button')].find((b) => /View/.test(b.textContent)).click());
+    await pa.waitForFunction(() => window.geoVR.last() && window.geoVR.last().mode === 'a scanned model on the table' && window.geoVR.last().scan.points === 625, null, { timeout: 15000 }).catch(() => {});
+    await pa.evaluate(() => window.geoVR.send({ dipTest: true }));
+    await pa.waitForFunction(() => window.geoVR.ar.scan.dips.length && /measures/.test(atob(window.__files['scan-dip.json'] || '')), null, { timeout: 5000 }).catch(() => {});
+    const dipJ = await pa.evaluate(() => { try { return JSON.parse(atob(window.__files['scan-dip.json'])); } catch (e) { return {}; } }), dm = (dipJ.measures || [])[0] || {};
+    ok(dm.dip === 35 && dm.dipDir === 120 && dm.strike === 30 && !dm.rough, 'Strike and dip: a face leaning 35 degrees toward 120 reads so, and is kept with the scan (' + (dm.words || 'nothing measured') + ')');
+    const repD = await pa.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/Strike and dip \(app\): 1 measured; Dip 35° toward 120° \(ESE\); strike 030°/.test(repD), 'Strike and dip: the report says what was measured');
+    ok(await pa.evaluate(() => /Dip 35°/.test((document.querySelector('#scanList .scan[data-name="scan-dip"] .dips') || {}).textContent || '')), 'Strike and dip: the saved scans list shows it');
     ok(await pa.evaluate(() => window.__ar.gum) === 0, 'ARKit: the web camera is never asked for (ARKit holds the camera)');
     ok(errs.length === 0, 'nothing threw with ARKit' + (errs.length ? ': ' + errs.join('; ') : ''));
     if (fails) console.log(repA);
