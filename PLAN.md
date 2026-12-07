@@ -227,3 +227,7 @@ Decided along the way:
   hide), rumble on picks where the browser offers it (Chrome does; Safari is not known), and a Control with line in the
   report. Settings shows the hand moves switch only with Hands. Measured by: on the phone with the controller, the
   report's pictures a second and late share against a run with Hands, and whether the card and the rumble are there.
+- 0.8.5, offline fixes after a code review: the site's folder address (as people open it) opens with no connection; a
+  full phone stops a save, takes back what it added and says there is no room; the app, if it has no tile storage, says
+  saving works in Safari; one page load takes all its files from one source (network or saved copy), never a mix.
+  Measured by: opening the site from the Home Screen in airplane mode after one visit, and the report's Offline line.
