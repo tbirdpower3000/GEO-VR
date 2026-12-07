@@ -28,7 +28,8 @@ function stats() { const s = { pieces: live.size, points: 0, tris: 0, coloured: 
 async function finish(geo) {
   let mesh = rawMesh(); if (!mesh) { self.postMessage({ file: null }); return; }
   try { mesh = await decimate(mesh); } catch (e) { mesh.why = 'not simplified: ' + ((e && e.message) || e); }
-  const info = scanInfo(mesh, geo); if (mesh.why) info.simplified = mesh.why; const glb = toGlb(mesh, info);
+  const info = scanInfo(mesh, geo); if (mesh.why) info.simplified = mesh.why;
+  const { gps, ...shared } = info; const glb = toGlb(mesh, shared); /* (the .glb is what Share sends: the GPS position stays in the .json beside it, on the phone) */
   self.postMessage({ file: { info, glb } }, [glb.buffer]);
 }
 // (LiDAR step 3) the LiDAR's distances (ARKit's depth map, 256 by 192) made into points round you, as offsets from the
