@@ -295,6 +295,7 @@ server.listen(0, async () => {
     ok(hd !== 'not started' && /^off/.test(back[0]) && back[1] === 'pad' && back[2] === 'true', 'Hands starts the hand finder; Controller ends it, and the choice is kept (' + JSON.stringify([hd, back]) + ')');
     ok(/Weather: outside the US for the middle of the place/.test(rep4), 'outside the US the weather says US only, with no error');
     ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
+    ok(/presses: B 1, A 1/.test(rep4) && /controller A 1/.test(rep4), 'the report counts each controller button, and A\'s picks apart from touches (' + (/controller on \([^)]*\)/.exec(rep4) || [''])[0] + ')');
     ok(/; 2 spoken commands/.test(rep4), /* (0.8.1: "Geo" ... "zoom in", then "Geo, go there"; "Geo" alone and talk without it are not commands) */ 'the controller\'s buttons are not counted as spoken commands (' + (/\d+ spoken commands/.exec(rep4) || ['none'])[0] + ')');
     ok(errs.length === 0, 'nothing threw with the easier controls' + (errs.length ? ': ' + errs.join('; ') : ''));
     // (0.7.5) the geology layer, on a plain screen: Macrostrat's tiles and its rock answer are made-up files (tests/fixtures)
