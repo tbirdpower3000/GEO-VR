@@ -115,6 +115,20 @@
   #stick { position: fixed; left: max(24px, env(safe-area-inset-left)); bottom: 70px; width: 120px; height: 120px; border-radius: 50%; background: rgba(13, 19, 22, 0.55); border: 2px solid rgba(232, 237, 240, 0.3); touch-action: none; }
   #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(245, 165, 36, 0.85); pointer-events: none; }
   .switch small { display: block; color: var(--faint); font-size: 13px; line-height: 1.35; margin-top: 2px; }
+  /* Offline (0.10.0): saving a place's map for no-signal use. Secondary button, glacier blue for saved and for progress, ember for what needs you. */
+  .seg { display: flex; gap: 8px; }
+  .seg button { flex: 1; min-height: 44px; border-radius: 12px; background: #2a3842; color: var(--soft); font-weight: 600; font-size: 15px; border: 2px solid transparent; }
+  .seg button[aria-pressed="true"] { border-color: var(--glacier); color: var(--text); background: #243641; }
+  .bar { height: 8px; border-radius: 4px; background: #2c3a44; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--glacier); transition: width 0.15s; }
+  .ember { color: var(--ember); font-size: 14px; }
+  .saved { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .saved b { font-size: 16px; font-weight: 600; display: block; }
+  .saved .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .saved .tag::before { content: ''; width: 7px; height: 7px; border-radius: 4px; background: var(--glacier); }
+  .saved button, #offStop { flex: none; min-height: 44px; padding: 0 16px; border-radius: 12px; background: #2e3b44; color: var(--text); font-weight: 600; font-size: 14px; }
+  #offSave { height: 48px; }
+  #offSave[disabled] { opacity: 0.55; }
   /* accessibility: a visible focus ring for keyboards, and no motion for those who ask for none */
   :focus-visible { outline: 2px solid var(--glacier); outline-offset: 2px; }
   .place:focus-visible { outline-offset: 3px; }
@@ -186,6 +200,24 @@
         <label class="switch"><span>Aerial photos<small>USGS photos of the ground, US only</small></span><input type="checkbox" id="layImagery" /></label>
         <label class="switch"><span>Geology<small>The rock map laid on the ground; pick "Pinch: names the rock" at your feet to ask what a spot is made of.</small></span><input type="checkbox" id="layGeology" /></label>
       </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px" id="offBox">
+      <div class="label">Offline</div>
+      <div class="group" id="offOld" hidden><div class="hint">Offline maps work in the browser version only for now.</div></div>
+      <div class="group" id="offMain">
+        <div style="display: flex; flex-direction: column; gap: 4px"><b id="offPlace" style="font-size: 16px; font-weight: 600"></b><span class="hint" id="offLine"></span></div>
+        <div style="display: flex; flex-direction: column; gap: 8px"><span>Detail round the middle</span>
+          <div class="seg" role="group" aria-label="Detail size"><button type="button" data-km="1" aria-pressed="false">1 km</button><button type="button" data-km="3" aria-pressed="true">3 km</button><button type="button" data-km="5" aria-pressed="false">5 km</button></div></div>
+        <label class="switch"><span>Aerial photos</span><input type="checkbox" id="offImagery" /></label>
+        <label class="switch"><span>Geology</span><input type="checkbox" id="offGeology" /></label>
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <button class="secondary" id="offSave" type="button">Save for offline</button>
+          <div id="offProg" hidden><div class="bar"><i id="offFill"></i></div><div class="between hint" style="margin-top: 6px"><span id="offProgText"></span><button type="button" id="offStop">Stop</button></div></div>
+          <div class="ember" id="offWarn" hidden role="status"></div>
+          <div class="hint" id="offStore"></div>
+        </div>
+      </div>
+      <div class="group" id="offList" hidden></div>
     </div>
     <div style="display: flex; flex-direction: column; gap: 8px" id="ctlBox">
       <div class="label">Ways to pick and move</div>
