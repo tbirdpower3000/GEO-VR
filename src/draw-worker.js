@@ -674,7 +674,8 @@ const eyeM = new THREE.Matrix4();
 // just built or moved, at 30 or more pictures a second), each eye's picture is made smaller a step at a time (85%, then
 // 70% of the pixels across: 72% and 49% of the pixels), and given back a step after 20 s with none late (twice as long
 // each time it has to come straight down again, up to 160 s). A phone that has grown hot slows its graphics chip; this
-// keeps the head's turn smooth then, and costs nothing while the chip keeps up. ?eyes=full keeps them full size.
+// keeps the head's turn smooth then, and costs nothing while the chip keeps up. ?eyes=full keeps them full size;
+// ?eyes=0.85 holds them at that size (for measuring).
 const eyes = { scale: 1, strained: 0, clean: 0, lastChange: -1e9, lastUp: -1e9, wait: 20, eased: 0, low: 1, steps: 0, fixed: false };
 function eyesPace(pics, lateN, now) {
   if (!lens.on || mono || eyes.fixed || pics < 30) { eyes.strained = 0; return; }
@@ -783,7 +784,7 @@ self.onmessage = async (e) => { const m = e.data;
   try {
     if (m.layers && !ready) layerOn = { ...m.layers }; /* (before the first place is made, so it is draped from the start) */
     if (m.canvas) { mono = !!m.mono; tilesOnly = m.detail === 'tiles'; if (mono) lens.on = false; W = m.w; H = m.h; dpr = m.dpr || 1; SITES = m.sites || {}; Object.assign(lens, m.lens || {});
-      renderer = new THREE.WebGPURenderer({ canvas: m.canvas, antialias: false, forceWebGL: !!m.webgl, trackTimestamp: !!m.gputime }); gpuTime = !!m.gputime; eyes.fixed = m.eyes === 'full'; /* (0.10.1: ?gputime=1 times each picture on the graphics chip, where the browser allows) */
+      renderer = new THREE.WebGPURenderer({ canvas: m.canvas, antialias: false, forceWebGL: !!m.webgl, trackTimestamp: !!m.gputime }); gpuTime = !!m.gputime; eyes.fixed = m.eyes === 'full' || +m.eyes > 0; if (+m.eyes > 0) eyes.scale = Math.max(0.5, Math.min(1, +m.eyes)); /* (?eyes=0.7: held at that size, to measure) */ /* (0.10.1: ?gputime=1 times each picture on the graphics chip, where the browser allows) */
       renderer.onDeviceLost = (info) => self.postMessage({ error: 'The graphics chip was lost: ' + ((info && info.message) || '') });
       await renderer.init(); backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
       renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); build();

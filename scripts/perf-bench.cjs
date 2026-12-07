@@ -3,6 +3,7 @@
 //   node scripts/perf-bench.cjs                 Playwright's Chromium, WebGL 2 (a software stand-in: chip time not real)
 //   node scripts/perf-bench.cjs --chrome        the installed Chrome with WebGPU (on a computer with a graphics card)
 //   node scripts/perf-bench.cjs --seconds 15 --label before --out bench.json
+//   node scripts/perf-bench.cjs --look plain --query '&eyes=0.7'   (a look, and eyes held at 70% across)
 //   node scripts/perf-bench.cjs --query '&handpace=full&eyes=full'   (0.10.1's savings switched off, to compare)
 // Each part runs for the given seconds (default 10): on the table with a hand in view, on the table with no hand, and
 // standing at full size with no hand. Printed for each: pictures a second, late share, the view thread's time a picture,
@@ -13,7 +14,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const root = path.join(__dirname, '..');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
-const CHROME = process.argv.includes('--chrome'), QUERY = arg('query', ''), SECS = +arg('seconds', 10), LABEL = arg('label', ''), OUT = arg('out', '');
+const CHROME = process.argv.includes('--chrome'), QUERY = arg('query', ''), LOOK = arg('look', ''), SECS = +arg('seconds', 10), LABEL = arg('label', ''), OUT = arg('out', '');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 const server = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); const p = f.endsWith('/') ? f + 'index.html' : f;
   fs.readFile(p, (e, b) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(p)] || 'application/octet-stream' }); r.end(b); }); });
@@ -30,6 +31,7 @@ server.listen(0, async () => {
   const busy = async () => { const m = (await cdp.send('Performance.getMetrics')).metrics; const g = (n) => (m.find((x) => x.name === n) || {}).value || 0; return { task: g('TaskDuration'), t: g('Timestamp') }; };
   await p.goto('http://localhost:' + port + '/index.html?auto=1&fakehand=1&gputime=1' + (CHROME ? '' : '&webgl=1') + QUERY);
   await p.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 60000 });
+  if (LOOK) await p.evaluate((l) => window.geoVR.setLook(l), LOOK); /* (plain: no edge smoothing; clear: 4 samples a pixel) */
   await p.evaluate(() => window.geoVR.look(-10, -32)); await p.waitForTimeout(3000); /* (settle: programs made, first pictures out) */
   const parts = [];
   async function part(name) {
@@ -53,7 +55,7 @@ server.listen(0, async () => {
     await part('standing, no hand');
   } catch (e) { console.log('stopped: ' + e.message); }
   const backend = await p.evaluate(() => window.geoVR.last().backend);
-  console.log('\n' + (LABEL ? LABEL + ': ' : '') + 'drawn with ' + backend + (CHROME ? ' (installed Chrome)' : ' (Playwright Chromium)') + ', ' + SECS + ' s a part');
+  console.log('\n' + (LABEL ? LABEL + ': ' : '') + (LOOK ? 'look ' + LOOK + ', ' : '') + (QUERY ? QUERY + ', ' : '') + 'drawn with ' + backend + (CHROME ? ' (installed Chrome)' : ' (Playwright Chromium)') + ', ' + SECS + ' s a part');
   console.log('part                 | pictures/s | late | view ms | draws | triangles | chip ms | eye       | hand looks/s | ms a look | page busy');
   for (const r of parts) console.log([r.part.padEnd(20), String(r.fps).padStart(10), (r.latePct + '%').padStart(4), String(r.viewMs).padStart(7), String(r.draws).padStart(5), String(r.tris).padStart(9), String(r.gpuMs == null ? '-' : r.gpuMs).padStart(7), r.eye.padEnd(9), String(r.handLooksPerS).padStart(12), String(r.handMsPerLook).padStart(9), (r.pageBusyPct + '%').padStart(9)].join(' | '));
   if (errs.length) console.log('page errors: ' + errs.join('; '));
