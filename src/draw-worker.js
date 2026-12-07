@@ -5,6 +5,8 @@
 // model on a table or at full size around you, and draws both eyes, fitted to the Cardboard's lenses, as often as the
 // screen allows. Once a second it tells the page how it is going.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
+import { makeLooks } from './looks.js';
+const looks = makeLooks(THREE); /* (0.7.1: the looks, src/looks.js) */
 import { fitPlane, strikeDip, dipWords } from './dip.js';
 
 const D = Math.PI / 180;
@@ -71,7 +73,7 @@ async function loadSite(k) {
   else { if (!s) return; tiles = [[new URL('../demo/sites/' + k + '.png', import.meta.url).href, 0, 0]]; }
   const r = await tileJob({ tiles, n: k === 'here' ? 3 : 1, M, sizeM: s.sizeM, what: 'The terrain' }); note('placing the new place');
   const N = r.N, img = r.img, lo = r.lo, hi = r.hi;
-  siteKey = k; site = s; size = s.sizeM; gpsF = null; gpsAt = null; base = lo; loHi = { lo, hi }; clearPatches(); Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 });
+  siteKey = k; site = s; size = s.sizeM; gpsF = null; gpsAt = null; base = lo; looks.U.base.value = lo; loHi = { lo, hi }; clearPatches(); Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 });
   if (k === 'here') frame = { z: here.z, x0: here.x0, y0: here.y0, size };
   else { const t = /^(\d+)\/(\d+)-\d+\/(\d+)-\d+$/.exec(s.tiles || ''); frame = t ? { z: +t[1], x0: +t[2], y0: +t[3], size } : null; }
   heights = r.grid; /* (the grid's heights, in metres above the lowest point) */
@@ -82,9 +84,9 @@ async function loadSite(k) {
     for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k2 = j * M + i; uvs[k2 * 2] = i / (M - 1); uvs[k2 * 2 + 1] = j / (M - 1); }
     g2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g2.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); g2.setIndex(new THREE.BufferAttribute(idx, 1));
     terrainTex = new THREE.DataTexture(img, N, N, THREE.RGBAFormat); terrainTex.flipY = false; terrainTex.colorSpace = THREE.SRGBColorSpace; terrainTex.magFilter = THREE.LinearFilter; terrainTex.minFilter = THREE.LinearMipmapLinearFilter; terrainTex.generateMipmaps = true; terrainTex.anisotropy = 4; terrainTex.needsUpdate = true;
-    terrainMat = new THREE.MeshBasicNodeMaterial({ map: terrainTex }); terrain = new THREE.Mesh(g2, terrainMat); terrain.frustumCulled = false; world.add(terrain);
+    terrainMat = looks.terrainMaterial(terrainTex); terrain = new THREE.Mesh(g2, terrainMat); terrain.frustumCulled = false; world.add(terrain);
   } else if (terrainTex.image.width === N) { terrainTex.image.data.set(img); terrainTex.needsUpdate = true; }
-  else { const t2 = new THREE.DataTexture(img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) t2[k2] = terrainTex[k2]; t2.needsUpdate = true; terrainTex.dispose(); terrainTex = t2; terrainMat.map = t2; terrainMat.needsUpdate = true; } /* (a picture of another size: Where you are's is 768 across) */
+  else { const t2 = new THREE.DataTexture(img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) t2[k2] = terrainTex[k2]; t2.needsUpdate = true; terrainTex.dispose(); terrainTex = t2; looks.setTexture(terrainMat, t2); } /* (a picture of another size: Where you are's is 768 across) */
   const pos = terrain.geometry.attributes.position.array;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k2 = j * M + i; pos[k2 * 3] = (i / (M - 1) - 0.5) * size; pos[k2 * 3 + 1] = heights[k2]; pos[k2 * 3 + 2] = (j / (M - 1) - 0.5) * size; }
   terrain.geometry.attributes.position.needsUpdate = true; terrain.geometry.computeBoundingSphere();
@@ -128,7 +130,7 @@ async function buildPatch(x, z) {
     for (let j = 0; j < PM; j++) for (let i = 0; i < PM; i++) { const k2 = j * PM + i; pos[k2 * 3] = pxs + (i / (PM - 1)) * psize; pos[k2 * 3 + 1] = ph[k2]; pos[k2 * 3 + 2] = pzs + (j / (PM - 1)) * psize; }
     geo2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo2.setAttribute('uv', patchUv.clone()); geo2.setIndex(patchIdx.clone()); /* (copies: a patch's buffers are freed with it) */ geo2.computeBoundingSphere();
     const tex = new THREE.DataTexture(r.img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) tex[k2] = terrainTex[k2]; tex.needsUpdate = true;
-    const mesh = new THREE.Mesh(geo2, new THREE.MeshBasicNodeMaterial({ map: tex })); mesh.frustumCulled = false;
+    const mesh = new THREE.Mesh(geo2, looks.terrainMaterial(tex)); mesh.frustumCulled = false;
     try { if (renderer.compileAsync) await renderer.compileAsync(mesh, cam, scene); } catch (e) {} /* (its graphics-chip program made before it is shown, not in the middle of a picture) */
     world.add(mesh);
     patches.push({ mesh, tex, x0: pxs, z0: pzs, size: psize, h: ph }); if (patches.length > 3) { const o = patches.shift(); world.remove(o.mesh); o.mesh.geometry.dispose(); o.tex.dispose(); o.mesh.material.dispose(); }
@@ -167,7 +169,7 @@ function setMode(m, x, z) {
   else if (m === 'model') { tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x1b2430); }
   else if (m === 'scan') { tableTop.visible = false; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x05080c); }
   else { spot = { x, z }; const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; fog.near = 4000; fog.far = 40000; scene.background.set(0x9cc0e0); }
-  world.updateMatrixWorld(true); setCam();
+  world.updateMatrixWorld(true); setCam(); if (m === 'scan') looks.dome.visible = false; else looks.setMode(m === 'stand' ? 'stand' : 'table', cam.far, scene.background); /* (0.7.1: the look's sky, air and background; a scan keeps its dark room) */
 }
 // Your height: on the ground, unless you are following the GPS and it says you are well above the ground (a tower, a
 // bridge, a plane), by more than its own error. The phone's barometer would say it better, but Safari does not let a
@@ -285,7 +287,7 @@ let panels = [], menuOn = false, menuYaw = 0;
 // (0.6.5) one icon set with the page (Lucide shapes on a 24 grid), drawn with Path2D, which works in a worker
 const PICON = { locate: 'M12 2v3M12 19v3M2 12h3M19 12h3M12 5a7 7 0 1 0 0 14a7 7 0 0 0 0-14ZM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5Z',
   back: 'M10 6l-6 6 6 6M4 12h16', move: 'M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10ZM12 8.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5Z',
-  layers: 'M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5', scan: 'M12 2 3 7v10l9 5 9-5V7l-9-5ZM3 7l9 5 9-5M12 12v10', mountain: 'M3 19l6-11 4 6 2.5-3.5L21 19Z', check: 'M5 12.5l4.5 4.5L19 7.5', info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01' };
+  layers: 'M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5', scan: 'M12 2 3 7v10l9 5 9-5V7l-9-5ZM3 7l9 5 9-5M12 12v10', mountain: 'M3 19l6-11 4 6 2.5-3.5L21 19Z', check: 'M5 12.5l4.5 4.5L19 7.5', sun: 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8ZM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4', info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01' };
 function drawIcon(g, name, cx, cy, size, color, width = 1.75) { g.save(); g.translate(cx - size / 2, cy - size / 2); g.scale(size / 24, size / 24); g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = color; g.stroke(new Path2D(PICON[name])); g.restore(); }
 function textPanel(lines, wide, tall, opts = {}) {
   // (0.5.1) the first line is the title; the rest wrap to the panel's width rather than being squeezed, and with
@@ -304,6 +306,7 @@ function textPanel(lines, wide, tall, opts = {}) {
     const fill = g.createLinearGradient(0, 0, 0, H);
     if (picked) { fill.addColorStop(0, 'rgba(143,211,240,0.97)'); fill.addColorStop(1, 'rgba(68,159,202,0.97)'); }
     else if (lit) { fill.addColorStop(0, 'rgba(58,78,92,0.98)'); fill.addColorStop(1, 'rgba(30,42,50,0.98)'); }
+    else if (opts.alert) { fill.addColorStop(0, 'rgba(196,84,52,0.96)'); fill.addColorStop(1, 'rgba(122,40,22,0.96)'); } /* (0.7.2: ember, for a weather alert) */
     else { fill.addColorStop(0, opts.bg ? 'rgba(36,49,58,0.92)' : 'rgba(44,60,71,0.94)'); fill.addColorStop(1, opts.bg ? 'rgba(13,19,22,0.9)' : 'rgba(18,26,32,0.94)'); }
     g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, r); g.fillStyle = fill; g.fill();
     const shine = g.createLinearGradient(0, 0, 0, H * 0.5); shine.addColorStop(0, 'rgba(255,255,255,0.10)'); shine.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = shine; g.fill(); /* (the glass's sheen) */
@@ -325,6 +328,7 @@ function makePanels() {
   const items = [];
   if (geo && !(siteKey === 'here' && following)) items.push({ icon: 'locate', lines: ['Where I am', 'Within ' + Math.round(geo.acc) + ' m'], act: () => blink(() => { if (siteKey === 'here' && here && Math.hypot(hereXZ(geo.lat, geo.lon).x, hereXZ(geo.lat, geo.lon).z) < here.size * 0.35) standHere(); else loadSite('here').catch((e) => { self.postMessage({ error: e.message }); hint('Where you are', e.message); }); }) });
   items.push({ icon: pinchBuilds ? 'layers' : 'move', lines: ['Pinch', pinchBuilds ? 'Builds detail' : 'Moves you'], act: () => { pinchBuilds = !pinchBuilds; makePanels(); } });
+  items.push({ icon: 'sun', lines: ['Look', looks.label(looks.now)], act: () => { const n = looks.names[(looks.names.indexOf(looks.now) + 1) % looks.names.length]; looks.apply(n); looks.setMode(looks.mode, cam.far, scene.background); self.postMessage({ saveLook: n }); makePanels(); } }); /* (0.7.1: the looks, src/looks.js; each pick, the next) */
   if (arkit && arkit.lidar && mode !== 'scan') items.push({ icon: 'scan', lines: ['Scan with LiDAR', 'What is round you'], act: () => blink(scanStart) });
   if (mode === 'model') items.push({ icon: 'back', lines: ['Back to the terrain'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
   if (mode === 'stand') items.push({ icon: 'back', lines: ['Back to the table'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
@@ -351,6 +355,14 @@ let hintMesh = null, hintUntil = 0;
 function hint(title, line) { if (hintMesh) { scene.remove(hintMesh); hintMesh.material.map.dispose(); hintMesh.material.dispose(); hintMesh.geometry.dispose(); }
   hintMesh = textPanel([title, line], 0.7, 0.16, { big: 44, small: 32, bg: 'rgba(13,19,22,0.86)', wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-25, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 8)) * D;
   hintMesh.position.set(cam.position.x - Math.sin(hy) * Math.cos(hp) * 1.4, cam.position.y + Math.sin(hp) * 1.4, cam.position.z - Math.cos(hy) * Math.cos(hp) * 1.4); hintMesh.rotation.set(hp, hy, 0, 'YXZ'); scene.add(hintMesh); /* (placed in the world where you look, a little above the ring and never far up or down, not fixed to the head) */ hintUntil = performance.now() + 6000; }
+
+// (0.7.2) the weather banner: alerts from the National Weather Service, worked out on the page (src/weather.js). It
+// floats where you look, just above the hint line, in ember when an alert is in force, for 15 s (8 s with none), and shows again
+// whenever the alerts change.
+let wxMesh = null, wxUntil = 0, wxNext = null, wxShown = 0;
+function showWeather(b) { if (wxMesh) { scene.remove(wxMesh); wxMesh.material.map.dispose(); wxMesh.material.dispose(); wxMesh.geometry.dispose(); }
+  wxMesh = textPanel([b.title, b.line], 0.7, 0.16, { big: 44, small: 32, bg: 'weather', alert: !!b.alert, wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-16, Math.min(19, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 17)) * D;
+  wxMesh.position.set(-Math.sin(hy) * Math.cos(hp) * 1.4, Math.sin(hp) * 1.4, -Math.cos(hy) * Math.cos(hp) * 1.4); wxMesh.rotation.set(hp, hy, 0, 'YXZ'); scene.add(wxMesh); /* (where you look, above the hint line) */ wxUntil = performance.now() + (b.alert ? 15000 : 8000); wxShown++; self.postMessage({ wxShown }); note('showing the weather'); }
 
 // ---------- moving: a short blink to black, the move, and back (a glide at this scale would make you sick) ----------
 let afterMove = 0, moveMs = 0, fade = null, fadeT = 0, fadeAct = null, moves = 0, picks = 0, missed = 0;
@@ -534,7 +546,7 @@ function lensFit(w, h) {
 const eyeM = new THREE.Matrix4();
 function lensRender() {
   lensFit(W, H); const half = stereo.eyeSep / 2;
-  lens.eyes.forEach((e) => {
+  lens.eyes.forEach((e) => { if (e.rt.samples !== looks.samples) { e.rt.samples = looks.samples; e.dt = e.dt || e.rt.depthTexture; e.rt.depthTexture = looks.samples ? null : e.dt; e.rt.dispose(); } /* (the look's smoothing of edges: 4 samples a pixel, or none. With 4, the depth is the chip's own 24-bit kind: a 32-bit depth picture with 4 samples drew nothing at all in a desktop browser, 7 Dec 2026) */
     e.cam.matrix.copy(cam.matrixWorld).multiply(eyeM.makeTranslation(e.side * half, 0, 0)); e.cam.matrixWorld.copy(e.cam.matrix); e.cam.matrixWorldInverse.copy(e.cam.matrixWorld).invert();
     renderer.setRenderTarget(e.rt); renderer.clear(); renderer.render(scene, e.cam); });
   renderer.setRenderTarget(null); renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); renderer.render(lensScene, lensCam);
@@ -548,7 +560,7 @@ function plainRender() { // each eye's plain view, side by side, when the lens f
 
 // ---------- building the scene ----------
 function build() {
-  scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b2430); fog = new THREE.Fog(0x9cc0e0, 4000, 40000);
+  scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b2430); fog = new THREE.Fog(0x9cc0e0, 4000, 40000); scene.add(looks.dome); /* (the terrain's own fog is in its shader, src/looks.js; this one is for the rest) */
   cam = new THREE.PerspectiveCamera(80, W / 2 / H, 0.05, 60); scene.add(cam);
   stereo = new THREE.StereoCamera(); stereo.eyeSep = 0.064;
   scene.add(world);
@@ -600,11 +612,12 @@ function draw(now) {
   controls(now);
   ring.material.color.set(pinch ? 0x4fd08a : performance.now() - handSeen < 400 ? 0x5cb8e0 : 0xe8edf0); /* (chalk; glacier blue while a hand is seen; green on a pinch) */
   if (hintMesh) hintMesh.visible = performance.now() < hintUntil && !menuOn;
+  if (wxNext && ready && !fadeAct) { showWeather(wxNext); wxNext = null; } if (wxMesh) wxMesh.visible = performance.now() < wxUntil && !menuOn;
   placeHand(performance.now()); fadeStep(now);
-  if (lens.on) lensRender(); else plainRender();
+  looks.follow(cam); if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -645,8 +658,10 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.head) { head.fromArray(m.head); if (core && m.t) core.head_push(m.t, m.head[0], m.head[1], m.head[2], m.head[3]); }
     if (m.tap) pick(m.by || 'tap');
     if (m.ctl) Object.assign(ctl, m.ctl);
+    if (m.look) { looks.apply(m.look); if (scene) looks.setMode(looks.mode, cam.far, scene.background); }
     if (m.cmd) command(m.cmd, m.arg);
     if (m.walk) walkIn = m.walk;
+    if (m.weather) wxNext = m.weather;
     if (m.zoomBy) zoomTable(m.zoomBy);
     if (m.turnBy) { tv.yaw += m.turnBy; if (mode === 'table') setMode('table'); }
     if (m.stop) going = false;
@@ -662,6 +677,7 @@ async function warm() {
   const dummy = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, -2, 0.1, -1, -2, 0, -0.9, -2]), 3)).setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3)), scanMat); scanG.add(dummy); const scanWas = scanG.visible; scanG.visible = true;
   menu.visible = true; marker.visible = true; handJoints.visible = handBones.visible = true; fade.visible = true; fade.material.opacity = 0.01; if (hintMesh) hintMesh.visible = true;
   try { if (renderer.compileAsync) await renderer.compileAsync(scene, cam); } catch (e) {}
+  { const lw = looks.now; looks.apply(lw === 'plain' ? 'clear' : 'plain'); if (lens.on) lensRender(); else plainRender(); looks.apply(lw); } /* (0.7.1: both ways of smoothing edges drawn once, so a change of look does not pause) */
   if (lens.on) lensRender(); else plainRender();
   for (const p of panels) { p.userData.draw(true); } if (lens.on) lensRender(); for (const p of panels) { p.userData.draw(false); p.userData.lit = false; }
   [menu.visible, marker.visible, fade.visible, fade.material.opacity] = was; scanG.remove(dummy); dummy.geometry.dispose(); scanG.visible = scanWas; handJoints.visible = handBones.visible = false; if (hintMesh) hintMesh.visible = was[4];

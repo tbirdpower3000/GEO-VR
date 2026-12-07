@@ -121,6 +121,22 @@ Decided along the way:
   shape clearly decides it, and nothing when you are far above the map (a roof, a bridge). Next: (5) the ground
   coloured above or below the map. Measured by: a strike and dip on a known face (a ramp, a roof) against a
   compass-clinometer or a phone level app; the report's Ground line standing on a slope.
+- 0.7.1, the looks (the owner asked, 7 Dec 2026, to bring VR Portal's styles across and improve the picture):
+  src/looks.js holds one terrain shader and one sky shader, set by numbers per look (Plain, Clear day, Dusk, Survey
+  lines), so no new graphics-chip program is built on a change; both ways of smoothing edges are drawn once before
+  Start. The fog is now the terrain shader's own (real air's 1 - e^-d/L, or Plain's straight line
+  from 4 to 40 km), and scene.fog is never set, so 0.6.4's aim (no program rebuilt on a move) holds.
+  Dusk's sky is VR Portal's Sky colours, painted by the same code; its stars are drawn by the shader instead (painted
+  into a 1024-wide picture they spread to soft blobs), and the land is greyed and cooled to moonlight (the owner asked
+  for a better dark look). Edge smoothing is 4 samples a pixel on each eye's picture;
+  with it the depth is the chip's 24-bit kind, since a 32-bit depth picture with 4 samples drew nothing in a desktop
+  browser. Plain keeps the 32-bit one. Measured by: pictures a second, late share and worst gap with each look, and
+  whether far ground ever shows through near ground with smoothing on (the reason for the 32-bit depth in step 1).
+- 0.7.2, weather alerts (the owner asked, 7 Dec 2026; plan requirements R17 and R19): the alerts in force and the latest
+  station reading from the US National Weather Service, for the GPS spot (or the middle of the place in view), at Start
+  and every 10 minutes; a banner in the viewer when they come or change, a word on the top bar, a Weather line in the
+  report (no station, area or position), and the last answer kept on the phone for when there is no signal. Measured
+  by: the report's Weather line, and whether the banner is easy to read in the viewer.
 - 0.7.1, sharper detail (the owner asked for more detailed open data, 7 Dec 2026): a detail patch now asks the USGS 3DEP elevation service (1 m lidar where it
   exists in the US) for one 1024 x 1024 picture of heights over the same nine zoom-15 tiles' area, read by src/tiff.js.
   The colour picture shows about 2.5 m detail while the mesh stays 257 x 257 (smooth before sharp). Where 3DEP does not
