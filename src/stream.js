@@ -35,16 +35,19 @@ function show(text, s) { state = s; statusText = text;
   const chip = $('linkChip'); if (chip) { chip.hidden = s === 'idle'; chip.className = 'status ' + (s === 'off' ? 'wait' : s); (chip.querySelector('span') || chip).textContent = s === 'on' ? 'Sending to computer' + (code ? ' ' + code : '') : s === 'off' ? 'Computer link: a problem' : 'Looking for computer'; }
   const b = $('linkGo'); if (b) b.textContent = link ? 'Stop sending' : 'Link'; }
 
+/* the phone's details, once a link opens (sent again if the computer asks for them) */
+let infoSent = false;
+const sendInfo = () => { infoSent = !!link && link.send({ t: now(), k: 'info', version: (window.geoVR && window.geoVR.version) || '', app: !!(window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'ios'), screen: [innerWidth, innerHeight, devicePixelRatio || 1], agent: navigator.userAgent.replace(/\(.*?\)/g, '').slice(0, 80) }); };
 export function streamStart(c, secret) {
   c = cleanCode(c); if (c.length !== 6) { show('The code is 6 letters and numbers, shown on the computer\'s page.', 'off'); return false; }
   if (secret == null) secret = store.get('geoLink') === c ? store.get('geoLinkK') || '' : ''; /* (the QR code's secret, kept for the same code) */
   streamStop(true); code = c; store.set('geoLink', c); store.set('geoLinkK', secret || null);
   link = makeLink({ role: 'phone', code: c, secret, relay: RELAY, on: {
     status: show,
-    open: () => { sent.since = now(); link.send({ t: now(), k: 'info', version: (window.geoVR && window.geoVR.version) || '', app: !!(window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'ios'), screen: [innerWidth, innerHeight, devicePixelRatio || 1], agent: navigator.userAgent.replace(/\(.*?\)/g, '').slice(0, 80) });
+    open: () => { sent.since = now(); infoSent = false; sendInfo();
       for (const p of Object.values(pending).sort((x, y) => x.t - y.t)) streamPut(p.k, p.data); for (const k of Object.keys(pending)) delete pending[k]; },
     message: (m) => {
-      if (m.type === 'ping') link.send({ t: now(), k: 'pong', ping: m.ping });
+      if (m.type === 'ping') { link.send({ t: now(), k: 'pong', ping: m.ping }); if (!infoSent || m.want === 'info') sendInfo(); }
       else if (m.type === 'rtt' && m.ms >= 0) { got.rtt.push(m.ms); if (got.rtt.length > 60) got.rtt.shift(); }
       else if (m.type === 'note') { got.notes++; got.lastNote = String(m.text || '').slice(0, 120); if (onNote) onNote(got.lastNote); }
       else if (m.type === 'patch') got.patches++; /* (phase 2, the computer's graphics card: a better model of a patch. Not used yet.) */
