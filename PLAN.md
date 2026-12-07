@@ -163,7 +163,7 @@ Decided along the way:
   zoom (14 is a guess, a setting in the entry), whether faults show in the carto tiles, CORS, and the API's answer shape
   (field names, the rock-kind text) are unchecked, and the checks use made-up tiles and a made-up answer. Not tried on a
   phone.
-- 0.9.0, aerial photo layer: one more entry in src/layers.js (USGS National Map imagery; ArcGIS tile order zoom/row/column),
+- 0.7.6, aerial photo layer: one more entry in src/layers.js (USGS National Map imagery; ArcGIS tile order zoom/row/column),
   switchable in Settings under Map layers (geoLayers key `imagery`), draped on the place and on each detail patch by the same
   path as geology, and it works together with geology (photos first, geology over them). In the tile thread the photo is drawn
   solid and then the relief's own light and shade is multiplied in at 35% over each photo tile that came, so hills still read;

@@ -53,7 +53,7 @@ async function lidarHeights(job) {
 // smaller than the relief), then each layer's tiles on top at its strength. A tile that does not come (or is not a
 // picture) is skipped and counted: it never fails the build. The heights are not touched. Returns the new picture, S and
 // the counts { asked, got, failed, ms, err }.
-// (0.9.0) 'photo' layers: the photo is drawn solid; then, over each photo tile that came, the relief's own light and shade
+// (0.7.6) 'photo' layers: the photo is drawn solid; then, over each photo tile that came, the relief's own light and shade
 // (a grey, 1 = full light) is multiplied in at the layer's shade strength (35%), so slopes facing away from the sun
 // darken the photo by up to about a quarter and hills read without the relief's band colours tinting the photo.
 async function drape(layers, relief, N, shade) {
