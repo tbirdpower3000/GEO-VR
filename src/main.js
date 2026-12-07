@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.7.4';
+const VERSION = '0.7.5';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -369,6 +369,11 @@ async function wxRefresh() {
 
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing
 import { inApp, appLabel, baroStart, baroStop, baroLine } from './barometer.js';
+// (0.7.5) opened from the Home Screen (the manifest asks for the whole screen) or in Safari, whose bars take some of it
+// (Brian's 0.6.5 report: 852x329, so each eye was 985 pixels tall, not 1186). In Safari on an iPhone, a tip says how.
+const HOME = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+const barsTook = () => { const sw = Math.min(screen.width, screen.height), sh = Math.max(screen.width, screen.height); return Math.max(0, (innerWidth > innerHeight ? sw : sh) - innerHeight); };
+if (!inApp && !HOME && /iPhone|iPad|iPod/.test(navigator.userAgent) && $('homeTip')) $('homeTip').hidden = false;
 import { saveScan, scansHere, listScans, readScan, setNote, removeScan, shareScan, addMeasure } from './scans.js';
 import { ar, arAvailable, arStart, arStop, arPinch, arScanStart, arScanRead, arScanStop, arLines, arDepth } from './arkit.js';
 import { inApp as inAppUI } from './barometer.js'; /* (the start page's words differ in the app: its own Settings entry) */
@@ -408,7 +413,7 @@ function reportText() {
     baroLine(),
     ...arLines(),
     ...(stats.ground ? [groundLine(stats.ground)] : []),
-    'Screen: ' + innerWidth + 'x' + innerHeight + ' at ' + (devicePixelRatio || 1) + 'x' + (rot ? ', turned ' + rot + ' degrees' : ''),
+    'Screen: ' + innerWidth + 'x' + innerHeight + ' at ' + (devicePixelRatio || 1) + 'x' + (rot ? ', turned ' + rot + ' degrees' : '') + (inApp ? '' : HOME ? '; opened from the Home Screen' : barsTook() > 8 ? '; Safari\'s bars took ' + barsTook() + ' points of the screen\'s height' : ''),
   ].filter((l) => l !== null).join('\n');
 }
 addEventListener('resize', () => worker && running && worker.postMessage({ size: fit() })); /* (once, at load: not one more each Start) */
