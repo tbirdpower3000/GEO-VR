@@ -2,7 +2,7 @@
 // (on the phone, 7 Dec 2026, building places and detail patches on the view's thread made 7% of pictures late). It
 // fetches the tiles, stitches them, reads the Terrarium-coded heights (red x 256 + green + blue / 256 - 32768 metres),
 // samples them onto the model's grid and paints its colours (height bands, shaded by a sun in the north-west). The
-// results go back as moved buffers, not copies. Detail patches try US lidar heights first (a TIFF picture, read with
+// results go back as moved buffers, not copies. Detail patches try USGS lidar map heights first (a TIFF picture, read with
 // tiff.js) and use the standard tiles when there are none.
 import { readTiff } from './tiff.js';
 
@@ -40,20 +40,20 @@ async function tileHeights(job) {
     catch (e) { clearTimeout(tm); if (e && e.name === 'AbortError') throw new Error('No signal: ' + (job.what || 'a tile').toLowerCase() + ' did not come in 10 s'); throw e; } }));
   const T = bmps[0][0].width, N = T * job.n, c = new OffscreenCanvas(N, N), g = c.getContext('2d', { willReadFrequently: true });
   for (const [b, i, j] of bmps) { g.drawImage(b, i * T, j * T); b.close(); }
-  const px = g.getImageData(0, 0, N, N).data, hN = new Float32Array(N * N); let lo = 1e9, hi = -1e9;
+  const px = g.getImageData(0, 0, N, N).data, hN = new Float32Array(N * N); let lo = 1e9, hi = -1e9; free(c);
   for (let q = 0; q < N * N; q++) { const h = px[q * 4] * 256 + px[q * 4 + 1] + px[q * 4 + 2] / 256 - 32768; hN[q] = h; if (h < lo) lo = h; if (h > hi) hi = h; }
   return { hN, N, lo, hi };
 }
 
-// US lidar (USGS 3DEP): job.tiff is the address of one TIFF picture of heights. It is read here; any height that is
+// USGS lidar map (USGS 3DEP): job.tiff is the address of one TIFF picture of heights. It is read here; any height that is
 // missing (no number, or a number that cannot be a height on Earth) is counted, and if more than 1% are missing there is
 // no lidar here and this throws, so the caller can fall back to the standard tiles. A few gaps are filled with the lowest height.
 async function lidarHeights(job) {
-  const r = await fetch(job.tiff, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error((job.what || 'The lidar heights') + ' could not load (' + r.status + ')');
-  const t = await readTiff(await r.arrayBuffer()), hN = t.data, N = t.w; if (t.h !== t.w) throw new Error('The lidar picture is not square');
+  const r = await fetch(job.tiff, { signal: AbortSignal.timeout(25000) }); /* (0.8.21: the service took 4 to 16 s to start answering on the PC bench; the standard detail is shown meanwhile) */ if (!r.ok) throw new Error((job.what || 'The USGS lidar map') + ' could not load (' + r.status + ')');
+  const t = await readTiff(await r.arrayBuffer()), hN = t.data, N = t.w; if (t.h !== t.w) throw new Error('The USGS lidar map is not square');
   let lo = 1e9, hi = -1e9, bad = 0; const gone = (h) => !(h >= -1000 && h <= 9000) || (t.nodata !== null && h === t.nodata);
   for (let q = 0; q < hN.length; q++) { const h = hN[q]; if (gone(h)) bad++; else { if (h < lo) lo = h; if (h > hi) hi = h; } }
-  if (bad > hN.length * 0.01 || lo > hi) throw new Error('No US lidar here');
+  if (bad > hN.length * 0.01 || lo > hi) throw new Error('No USGS lidar map here');
   if (bad) for (let q = 0; q < hN.length; q++) if (gone(hN[q])) hN[q] = lo;
   return { hN, N, lo, hi };
 }
@@ -72,7 +72,7 @@ async function drape(layers, relief, N, shade) {
   g.imageSmoothingQuality = 'high'; g.drawImage(rc, 0, 0, S, S);
   let sc = null; if (shade) { sc = new OffscreenCanvas(N, N); const gi = new Uint8ClampedArray(N * N * 4); for (let q = 0; q < N * N; q++) { gi[q * 4] = gi[q * 4 + 1] = gi[q * 4 + 2] = shade[q]; gi[q * 4 + 3] = 255; } sc.getContext('2d').putImageData(new ImageData(gi, N, N), 0, 0); }
   const stats = { asked: 0, got: 0, failed: 0, ms: 0, err: '', by: {} };
-  for (const L of layers) { const k = S / L.S, by = stats.by[L.id] = { asked: 0, got: 0, failed: 0, ms: 0 }, lt = performance.now(); /* (0.8.11: each layer's time, for the report) */
+  for (const L of layers) { const k = S / L.S, by = stats.by[L.id] = { asked: 0, got: 0, failed: 0, ms: 0 }, lt = performance.now(); /* (0.8.21: each layer's time, for the report) */
     const got = await Promise.all(L.tiles.map(async ([url, dx, dy, dw, dh]) => { stats.asked++; by.asked++; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);
       try { const r = await getTile(url, ac.signal); if (!r.ok) throw new Error('a map tile could not load (' + r.status + ')'); const bl = await r.blob(); clearTimeout(tm); return [await createImageBitmap(bl), dx, dy, dw, dh]; }
       catch (e) { clearTimeout(tm); stats.failed++; by.failed++; if (!stats.err) stats.err = e && e.name === 'AbortError' ? 'a map tile did not come in 10 s' : (e && e.message) || 'a map tile failed'; return null; } }));
@@ -81,8 +81,14 @@ async function drape(layers, relief, N, shade) {
     for (const t of got) if (t) { const dx = t[1] * k, dy = t[2] * k, dw = t[3] * k + 0.5, dh = t[4] * k + 0.5; g.drawImage(t[0], dx, dy, dw, dh); t[0].close(); stats.got++; by.got++;
       if (L.mode === 'photo' && sc && L.shade) { g.globalAlpha = L.shade; g.globalCompositeOperation = 'multiply'; g.drawImage(sc, dx * kn, dy * kn, dw * kn, dh * kn, dx, dy, dw, dh); g.globalAlpha = L.alpha; g.globalCompositeOperation = 'source-over'; } } } /* (+0.5: no hairline between tiles) */
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; stats.ms = performance.now() - t0;
-  return { S, img: new Uint8Array(g.getImageData(0, 0, S, S).data.buffer), stats };
+  const img = new Uint8Array(g.getImageData(0, 0, S, S).data.buffer); free(c); free(rc); free(sc);
+  return { S, img, stats };
 }
+
+// (0.8.18, memory) a drawing surface is let go as soon as its pixels are read, by making it 0 by 0. Safari keeps a
+// surface's memory until it is collected, and counts all surfaces against one limit of its own; a place with photos
+// on uses three of up to 2048 by 2048 (16 MB each).
+function free(c) { if (c) { c.width = 0; c.height = 0; } }
 
 // (0.6.1, after the review) the same colours as before, about six times faster: the height bands are looked up in a
 // table of 1024 steps made once a place, not worked out for each point, and the shading's length is a square root,

@@ -8,11 +8,11 @@ const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
 const AUTO = Q.get('auto') === '1', FAKE_HAND = Q.get('fakehand') === '1', WEBGL = Q.get('webgl') === '1' || location.hash === '#webgl';
 const abs = () => performance.timeOrigin + performance.now();
-$('ver').textContent = 'Version ' + VERSION;
+$('ver2').textContent = VERSION; /* (in Settings > About, as on an iPhone) */
 
 // (0.7.5) map layers (Settings > Map layers), kept as one object under geoLayers, such as {"geology":true}. Keys this page
 // does not own (another layer added by another change) are kept as they are. The view thread is told at start and on each change.
-const LAYERS = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} v = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; return { ...v, quakes: v.quakes !== false }; })(); /* (earthquakes on unless switched off) */
+const LAYERS = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} v = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; return { ...v, quakes: v.quakes !== false, imagery: v.imagery != null ? !!v.imagery : Q.get('photos') !== '0' }; })(); /* (earthquakes on unless switched off; (0.9.0) aerial photos too, where they are available (US only): the standing view is a bare slope without them. ?photos=0 starts without them unless they were switched on, for the checks) */
 const LAYER_IDS = { imagery: 'layImagery', geology: 'layGeology' };
 function layerLines() { const n = $('layerNote'); if (!n) return; if (!n.dataset.was) n.dataset.was = n.textContent; const cr = Object.keys(LAYER_IDS).filter((k) => LAYERS[k]).map((k) => layerDefs[k].credit); n.textContent = n.dataset.was + (cr.length ? ' ' + cr.join('. ') + '.' : ''); } /* (the credits of the layers that are on, under the switches) */
 for (const [k, id] of Object.entries(LAYER_IDS)) { $(id).checked = !!LAYERS[k]; $(id).onchange = () => { LAYERS[k] = $(id).checked; let all = {}; try { all = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} all[k] = LAYERS[k]; try { localStorage.setItem('geoLayers', JSON.stringify(all)); } catch (e) {} layerLines(); if (worker) worker.postMessage({ layers: { ...LAYERS } }); }; }
@@ -219,21 +219,23 @@ function drawStart() {
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
     if (m.first && stats.firstMs == null && startAt) stats.firstMs = Math.max(0, m.first - startAt);
-    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
+    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.lod = s.lod; stats.standing = s.standing; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.scan) scanCmd(m.scan);
     if (m.dip) onDip(m.dip);
     if (m.saveLook) { LOOK = m.saveLook; try { localStorage.setItem('geoLook', m.saveLook); } catch (e) {} }
     if (m.quakeLook) window.__quakeLook = m.quakeLook;
     if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
+    if (m.peakArea) { const a = m.peakArea; peaksFor(a).then((r) => { peakInfo = r; if (worker) worker.postMessage({ peaks: { key: a.key, list: r.list } }); }); } /* (0.9.0: peak names, src/peaks.js) */
     if (m.handSeen) handSeenAt = performance.now();
     if (m.feel) rumble(m.feel, m.by); /* (0.8.4: a pick made with the controller, felt in it; 0.8.12: in the app, any pick) */
     if (m.guideAt != null) guideAt = m.guideAt;
     if (m.guide) { guideLine = m.guide; if (m.guideDone) { try { localStorage.setItem('geoGuide', 'done'); } catch (e) {} } } /* (the guided first 30 s, src/guide.js: shown once) */
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
+  worker.addEventListener('message', (e) => { const m = e.data; if (m && m.mem) { stats.mem = m.mem; stats.memTop = Math.max(stats.memTop || 0, m.mem.map + m.mem.shapes + m.mem.scan + m.mem.eyes); } }); /* (0.8.18) the Memory figures */
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
   siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
-  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO, detail: Q.get('detail'), gputime: Q.get('gputime') === '1', eyes: Q.get('eyes'), layers: { ...LAYERS } }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: ctlOut() }); worker.postMessage({ layers: { ...LAYERS } });
+  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO, detail: Q.get('detail'), lod: Q.get('lod'), skirt: Q.get('skirt'), autoDetail: Q.get('autodetail') !== '0', gputime: Q.get('gputime') === '1', eyes: Q.get('eyes'), layers: { ...LAYERS } }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: ctlOut() }); worker.postMessage({ layers: { ...LAYERS } });
   scanStartW(); /* (in the iPhone app: the LiDAR scan's thread) */
   city.tell();
 }
@@ -474,6 +476,7 @@ import { LAYERS as layerDefs } from './layers.js';
 import { supported as offlineOk, offlineLine } from './packs.js';
 layerLines();
 import { quakesFor, quakesLine } from './quakes.js';
+import { peaksFor } from './peaks.js'; let peakInfo = null;
 import { cityUI } from './city-ui.js';
 // (0.8.3) offline map packs: the tile thread reads tiles saved in Settings > Offline itself and announces each tile from a saved
 // pack or from the network, counted here for the report's Offline line. The service worker (sw.js) also keeps the page itself
@@ -494,10 +497,15 @@ function stop() {
 const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
 // (after the review) nothing that looks like a latitude and longitude may leave the page in the report or the bar
 const noPos = (t) => String(t).replace(/-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}/g, '(position left out)');
+// (0.8.18) what the view holds, worked out from sizes (a guess, not read from the phone), and the page's own JavaScript
+// memory where the browser tells it (desktop Chrome does; Safari does not)
+function memLine(m) { if (!m) return 'Memory: not known';
+  const js = performance.memory ? '; page scripts ' + Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB' : '';
+  return 'Memory (worked out from sizes): map pictures ' + m.map + ' MB (' + m.patches + (m.patches === 1 ? ' detail patch' : ' detail patches') + '), shapes ' + m.shapes + ' MB, LiDAR scan ' + m.scan + ' MB, eye pictures ' + m.eyes + ' MB; ' + m.pictures + ' pictures and ' + m.geometries + ' shapes held; the most at once ' + Math.round(stats.memTop || 0) + ' MB' + js; }
 function report() { return noPos(reportText()); }
 // (0.8.7) the graphics chip's share: draws and triangles a picture, its time where measured (?gputime=1); each eye's size only when it was eased (the Lens line has it otherwise)
 function chipLine() { const c = stats.chip || [], m = (k) => med(c.map((x) => x[k]).filter((v) => v != null)), L = stats.lens, timed = c.some((x) => x.gpuMs != null), eased = stats.eyes && (stats.eyes.steps || stats.eyes.scale < 1);
-  return 'Graphics chip: ' + (c.length ? m('draws') + ' draws and ' + Math.round(m('tris') / 1000) + ' thousand triangles a picture' : 'no figures') + (timed ? '; ' + m('gpuMs').toFixed(2) + ' ms of chip time a picture (middle value)' : Q.get('gputime') === '1' ? '; chip time not offered by this browser' : '') + (L && L.ew && eased ? '; each eye ' + L.ew + 'x' + L.eh + ', eased to ' + Math.round(stats.eyes.low * 100) + '% across ' + (stats.eyes.eased ? 'for ' + stats.eyes.eased + ' s ' : 'just now ') + 'when pictures came late' + (stats.eyes.scale < 1 ? ' (still eased at the end)' : '') : ''); }
+  return 'Graphics chip: ' + (c.length ? m('draws') + ' draws and ' + Math.round(m('tris') / 1000) + ' thousand triangles a picture' : 'no figures') + (timed ? '; ' + m('gpuMs').toFixed(2) + ' ms of chip time a picture (middle value)' : Q.get('gputime') === '1' ? '; chip time not offered by this browser' : '') + (stats.lod && stats.lod.full ? '; ground at the end ' + Math.round(stats.lod.tris / 1000) + ' of ' + Math.round(stats.lod.full / 1000) + ' thousand triangles' + (stats.lod.on ? '' : ' (?lod=0: every point drawn)') : '') + (L && L.ew && eased ? '; each eye ' + L.ew + 'x' + L.eh + ', eased to ' + Math.round(stats.eyes.low * 100) + '% across ' + (stats.eyes.eased ? 'for ' + stats.eyes.eased + ' s ' : 'just now ') + 'when pictures came late' + (stats.eyes.scale < 1 ? ' (still eased at the end)' : '') : ''); }
 // (0.8.11) the report in parts: a short summary first, then the lines grouped under headings, then one line for the log.
 // A line for something that was off and did nothing is left out (the layers' are gathered into one "Off:" line).
 const missLine = (w) => { const p = w ? [w.sky && w.sky + ' at the sky', w.edge && w.edge + ' past the edge of the map', w.face && w.face + ' with no face to measure'].filter(Boolean) : []; return p.length ? ' (' + p.join(', ') + ')' : ''; };
@@ -510,6 +518,7 @@ function reportText() {
     'Drawn with: ' + (stats.backend || '?') + (WEBGL ? ' (WebGL asked for)' : ''),
     'Pictures a second: ' + fps.toFixed(1) + '; late (more than 25 ms after the one before): ' + late + '%; worst gap after the first 2 s: ' + gap + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value; ' + (stats.drawMs.length ? Math.max(...stats.drawMs) : 0).toFixed(1) + ' in the slowest second)' + (stats.firstMs != null ? '; the first picture came ' + (stats.firstMs / 1000).toFixed(1) + ' s after Start' : ''),
     chipLine(),
+    memLine(stats.mem),
     'Worst gaps: ' + (stats.gaps && stats.gaps.length ? stats.gaps.map((g) => g.ms + ' ms at ' + g.at + ' s, while ' + g.why + (g.page == null ? '' : g.page ? ', the page stopped too (the phone)' : ', the page kept going (the view)')).join('; ') : 'none over 100 ms'),
   ];
   const view = [
@@ -522,10 +531,11 @@ function reportText() {
     'Place: ' + (stats.site || '?') + '; terrain built in ' + Math.round(stats.buildMs || 0) + ' ms; ended ' + (stats.mode || '?'),
     'Picks: ' + (stats.picks || 0) + ', of which ' + (stats.moves || 0) + ' moved you and ' + (stats.missed || 0) + ' found nothing under the ring' + missLine(stats.missWhy),
     weatherLine(wx),
-    'Detail on demand: ' + (stats.detail && stats.detail.built ? stats.detail.built + ' patches built (' + stats.detail.src['3DEP'] + ' from US lidar, ' + stats.detail.src.tiles + ' from standard tiles), the last in ' + (stats.detail.ms / 1000).toFixed(1) + ' s from the pinch' + (stats.detail.why ? '; last fallback: ' + stats.detail.why : '') : 'none built') + (stats.detail && stats.detail.err ? '; last failure: ' + stats.detail.err : ''),
+    'Detail on demand: ' + (stats.detail && stats.detail.built ? stats.detail.built + ' patches built' + (stats.detail.autoBuilt ? ', ' + stats.detail.autoBuilt + ' of them by themselves on arrival' : '') + ' (' + stats.detail.src['3DEP'] + ' from USGS lidar map, ' + stats.detail.src.tiles + ' from standard tiles), the last in ' + (stats.detail.ms / 1000).toFixed(1) + ' s' + (stats.detail.lidarMs ? '; USGS lidar map sharpened one in ' + (stats.detail.lidarMs / 1000).toFixed(1) + ' s' : '') + (stats.detail.why ? '; last fallback: ' + stats.detail.why : '') : 'none built') + (stats.detail && stats.detail.err ? '; last failure: ' + stats.detail.err : ''),
     quakesLine(LAYERS.quakes, quakeLast, stats.quakes && stats.quakes.picked),
     'Geology: ' + (stats.geology && stats.geology.on ? 'on, ' + stats.geology.tiles.got + ' of ' + stats.geology.tiles.asked + ' map tiles drawn; ' + stats.geology.picks + ' rocks named' + layMs(stats.geology.tiles) + (stats.geology.lastErr ? '; last failure: ' + stats.geology.lastErr : '') : 'off'),
     'Photos: ' + (stats.imagery && stats.imagery.on ? 'on, ' + stats.imagery.tiles.got + ' of ' + stats.imagery.tiles.asked + ' photo tiles drawn' + (stats.imagery.tiles.failed ? ' (' + stats.imagery.tiles.failed + ' did not come)' : '') + layMs(stats.imagery.tiles) : 'off'),
+    'Standing view: ' + (stats.standing ? 'compass band and distance rings; ' + (stats.standing.named ? stats.standing.named + ' peak names' : stats.standing.peaks + ' high points labelled by height') + (peakInfo ? ' (' + { bundled: 'bundled with the app', osm: 'from OpenStreetMap', saved: 'a saved copy', none: 'no names' }[peakInfo.from] + (peakInfo.err ? ': ' + peakInfo.err : '') + ')' : '') + ', ' + stats.standing.shown + ' in sight at the end' : 'not drawn yet'),
     'Buildings and city 3D: ' + city.line(stats),
     offlineLine(offlineOk() ? swCount : null),
   ];

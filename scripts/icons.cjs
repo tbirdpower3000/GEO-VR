@@ -6,11 +6,11 @@ const fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const root = path.join(__dirname, '..');
 const mark = fs.readFileSync(path.join(root, 'assets', 'icon.svg'), 'utf8').replace(/<rect[^>]*\/>/, ''); // (the contours alone)
-const square = (px) => `<body style="margin:0;background:#18222a"><svg width="${px}" height="${px}" viewBox="0 0 100 100" style="display:block">${mark.replace(/^<svg[^>]*>|<\/svg>\s*$/g, '')}</svg></body>`;
+const square = (px) => `<body style="margin:0;background:#241e18"><svg width="${px}" height="${px}" viewBox="0 0 100 100" style="display:block">${mark.replace(/^<svg[^>]*>|<\/svg>\s*$/g, '')}</svg></body>`;
 const font = 'data:font/woff2;base64,' + fs.readFileSync(path.join(root, 'assets', 'fonts', 'space-grotesk-latin-700-normal.woff2')).toString('base64');
-const splash = (px) => `<style>@font-face{font-family:G;font-weight:700;src:url(${font})}</style><body style="margin:0;width:${px}px;height:${px}px;background:#0d1316;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${px * 0.02}px">
+const splash = (px) => `<style>@font-face{font-family:G;font-weight:700;src:url(${font})}</style><body style="margin:0;width:${px}px;height:${px}px;background:#14110e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${px * 0.02}px">
   <svg width="${px * 0.2}" height="${px * 0.2}" viewBox="0 0 100 100">${mark.replace(/^<svg[^>]*>|<\/svg>\s*$/g, '')}</svg>
-  <div style="font:700 ${px * 0.045}px G;color:#e8edf0;letter-spacing:${px * 0.001}px">GEO<span style="color:#5cb8e0">·</span>VR</div></body>`;
+  <div style="font:700 ${px * 0.045}px G;color:#f0ebe4;letter-spacing:${px * 0.001}px">GEO<span style="color:#c9854a">·</span>VR</div></body>`;
 (async () => {
   const b = await chromium.launch(), shots = [[square(180), 180, 'assets/icon-180.png']];
   if (process.argv.includes('--app')) {
