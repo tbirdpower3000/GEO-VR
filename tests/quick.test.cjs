@@ -255,7 +255,7 @@ server.listen(0, async () => {
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Weather: outside the US for the middle of the place/.test(rep4), 'outside the US the weather says US only, with no error');
     ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
-    ok(/; 1 spoken commands/.test(rep4), 'the controller\'s buttons are not counted as spoken commands (' + (/\d+ spoken commands/.exec(rep4) || ['none'])[0] + ')');
+    ok(/; 2 spoken commands/.test(rep4), /* (0.7.5: "Geo" ... "zoom in", then "Geo, go there"; "Geo" alone and talk without it are not commands) */ 'the controller\'s buttons are not counted as spoken commands (' + (/\d+ spoken commands/.exec(rep4) || ['none'])[0] + ')');
     ok(errs.length === 0, 'nothing threw with the easier controls' + (errs.length ? ': ' + errs.join('; ') : ''));
     // (0.7.4) earthquakes: USGS's catalogue cannot be reached from the cloud, so its answer is made up here (four in
     // Mount St. Helens' square, one large with an aftershock forecast, and one outside the square)
