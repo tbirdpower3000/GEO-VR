@@ -10,7 +10,7 @@ const root = path.join(__dirname, '..');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' };
 const server = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); const p = f.endsWith('/') ? f + 'index.html' : f;
   fs.readFile(p, (e, b) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(p)] || 'application/octet-stream' }); r.end(b); }); });
-// (0.7.1) the National Weather Service, made up: never the real service, so the checks need no network
+// (0.7.2) the National Weather Service, made up: never the real service, so the checks need no network
 // mode: 'alert' (one alert and a reading), 'outside' (404, as outside the US) or 'down' (no answer)
 const nwsAsked = [];
 async function nws(pg, mode) { await pg.route(/api\.weather\.gov\//, (rt) => { const u = rt.request().url(); nwsAsked.push(u);

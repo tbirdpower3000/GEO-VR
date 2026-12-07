@@ -295,7 +295,7 @@ function textPanel(lines, wide, tall, opts = {}) {
     const fill = g.createLinearGradient(0, 0, 0, H);
     if (picked) { fill.addColorStop(0, 'rgba(143,211,240,0.97)'); fill.addColorStop(1, 'rgba(68,159,202,0.97)'); }
     else if (lit) { fill.addColorStop(0, 'rgba(58,78,92,0.98)'); fill.addColorStop(1, 'rgba(30,42,50,0.98)'); }
-    else if (opts.alert) { fill.addColorStop(0, 'rgba(196,84,52,0.96)'); fill.addColorStop(1, 'rgba(122,40,22,0.96)'); } /* (0.7.1: ember, for a weather alert) */
+    else if (opts.alert) { fill.addColorStop(0, 'rgba(196,84,52,0.96)'); fill.addColorStop(1, 'rgba(122,40,22,0.96)'); } /* (0.7.2: ember, for a weather alert) */
     else { fill.addColorStop(0, opts.bg ? 'rgba(36,49,58,0.92)' : 'rgba(44,60,71,0.94)'); fill.addColorStop(1, opts.bg ? 'rgba(13,19,22,0.9)' : 'rgba(18,26,32,0.94)'); }
     g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, r); g.fillStyle = fill; g.fill();
     const shine = g.createLinearGradient(0, 0, 0, H * 0.5); shine.addColorStop(0, 'rgba(255,255,255,0.10)'); shine.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = shine; g.fill(); /* (the glass's sheen) */
@@ -345,7 +345,7 @@ function hint(title, line) { if (hintMesh) { scene.remove(hintMesh); hintMesh.ma
   hintMesh = textPanel([title, line], 0.7, 0.16, { big: 44, small: 32, bg: 'rgba(13,19,22,0.86)', wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-25, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 8)) * D;
   hintMesh.position.set(cam.position.x - Math.sin(hy) * Math.cos(hp) * 1.4, cam.position.y + Math.sin(hp) * 1.4, cam.position.z - Math.cos(hy) * Math.cos(hp) * 1.4); hintMesh.rotation.set(hp, hy, 0, 'YXZ'); scene.add(hintMesh); /* (placed in the world where you look, a little above the ring and never far up or down, not fixed to the head) */ hintUntil = performance.now() + 6000; }
 
-// (0.7.1) the weather banner: alerts from the National Weather Service, worked out on the page (src/weather.js). It
+// (0.7.2) the weather banner: alerts from the National Weather Service, worked out on the page (src/weather.js). It
 // floats where you look, just above the hint line, in ember when an alert is in force, for 15 s (8 s with none), and shows again
 // whenever the alerts change.
 let wxMesh = null, wxUntil = 0, wxNext = null, wxShown = 0;

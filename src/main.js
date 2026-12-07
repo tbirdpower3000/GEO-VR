@@ -330,7 +330,7 @@ function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0
 function voiceHeard(text) { heard = text.trim(); const c = voiceCommand(heard); if (c && worker) worker.postMessage({ cmd: c[0], arg: c[1] });
   $('live').textContent = 'Heard "' + heard + '"' + (c ? ': ' + c[0] : ' (not a command)'); }
 
-// (0.7.1) weather alerts and the latest weather, from the US National Weather Service (src/weather.js): asked for when
+// (0.7.2) weather alerts and the latest weather, from the US National Weather Service (src/weather.js): asked for when
 // the viewer starts and every 10 minutes while it runs, for the GPS spot (or, with no fix, the middle of the place in
 // view); shown as a banner in the viewer when it comes or changes, on the bar at the top, and as a line in the report.
 // It hangs off the view's messages, so the rest of this page needs no change for it.
