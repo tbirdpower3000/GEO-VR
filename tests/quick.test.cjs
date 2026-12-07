@@ -245,12 +245,23 @@ server.listen(0, async () => {
     await ctx.route(/qrcode-generator/, (rt) => rt.abort());
     const pc = await ctx.newPage(); pc.on('pageerror', (e) => errs.push('pc.html: ' + e.message));
     await pc.goto('http://localhost:' + port + '/pc.html?relay=local&code=TEST23');
+    // (after a security review) a code in the address asks first; saying no sends nothing
+    const no = await ctx.newPage(); let asked = ''; no.on('dialog', (d) => { asked = d.message(); d.dismiss(); });
+    await no.goto('http://localhost:' + port + '/index.html?relay=https://relay.example&link=TEST23'); await no.waitForTimeout(1500);
+    ok(/code TEST23/.test(asked) && /relay\.example/.test(asked) && await no.evaluate(() => !/Linked|Looking/.test(document.getElementById('linkState').textContent)), 'a code in the address asks before sending, names an unusual relay, and sends nothing on No');
+    await no.close();
+    const k = new URL(await pc.evaluate(() => window.geoPC.url())).searchParams.get('k');
+    ok(k && k.length >= 22, 'the QR code carries a long secret beside the code (' + (k || '').length + ' characters)');
     const ph = await ctx.newPage(); ph.on('pageerror', (e) => errs.push(e.message)); await ph.setViewportSize({ width: 844, height: 390 });
-    await ph.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&fakehand=1&relay=local&link=TEST23&geo=46.2,-122.2,1500');
+    let askedYes = ''; ph.on('dialog', (d) => { askedYes = d.message(); d.accept(); });
+    await ph.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&fakehand=1&relay=local&link=TEST23&k=' + k + '&geo=46.2,-122.2,1500');
     await pc.waitForFunction(() => window.geoPC.state().kinds.stats >= 2 && window.geoPC.state().kinds.head > 20, null, { timeout: 30000 }).catch(() => {});
     let S5 = await pc.evaluate(() => window.geoPC.state());
     ok(S5.kinds.head > 20 && S5.kinds.stats >= 2 && S5.kinds.info === 1, 'the computer\'s page gets the phone\'s head, figures and details (' + JSON.stringify(S5.kinds) + ')');
     ok(S5.path.length >= 1 && S5.pos && Math.abs(S5.pos.e) < 1, 'the GPS shows as metres from the first fix');
+    const mPc = await pc.evaluate(() => document.getElementById('match').textContent), mPh = await ph.evaluate(() => document.getElementById('linkState').textContent);
+    const w = (/Match word: (\w{4})/.exec(mPc) || [])[1];
+    ok(/code TEST23/.test(askedYes) && w && mPh.includes(w) && /QR code/.test(mPc), 'after Yes, both screens show the same match word, linked with the secret (' + w + ')');
     await pc.evaluate(() => document.getElementById('rec').click()); await pc.waitForTimeout(1500);
     const recLines = await pc.evaluate(() => window.geoPC.rec()); await pc.evaluate(() => { window.__dl = 0; });
     ok(recLines.length > 20 && JSON.parse(recLines[0]).format === 'geo-vr-stream' && recLines.slice(1).every((l) => { const m = JSON.parse(l); return typeof m.t === 'number' && typeof m.k === 'string'; }), 'a recording is one reading a line, each with its time and kind (' + recLines.length + ' lines)');
@@ -270,6 +281,11 @@ server.listen(0, async () => {
     ok(/played to the end|of \d+ s/.test(await pc.evaluate(() => document.getElementById('playText').textContent)), 'a recording plays back on the computer\'s page');
     await ph.close(); await pc.waitForTimeout(1500);
     ok(errs.length === 0, 'nothing threw with the computer linked, or when the phone went away' + (errs.length ? ': ' + errs.join('; ') : ''));
+    const ph2 = await ctx.newPage(); ph2.on('dialog', (d) => d.accept()); ph2.on('pageerror', (e) => errs.push(e.message));
+    await ph2.goto('http://localhost:' + port + '/index.html?relay=local&link=TEST23'); /* (no secret: as with a typed code) */
+    await pc.waitForFunction(() => /typed code/.test(document.getElementById('match').textContent), null, { timeout: 20000 }).catch(() => {});
+    ok(/typed code/.test(await pc.evaluate(() => document.getElementById('match').textContent)), 'a phone with the code only (typed, no secret) links too');
+    await ph2.close();
     await ctx.close();
   } catch (e) { ok(false, 'the check ran to its end: ' + e.message); }
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);

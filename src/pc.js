@@ -3,7 +3,7 @@
 // The recording is JSON Lines (one reading a line, docs/STREAM.md), the same readings the phone sends, so a recording
 // can be played back here or fed to the simulated wearer. Positions are shown only as metres from the first fix.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.module.js';
-import { makeLink, newCode, cleanCode } from './link.js';
+import { makeLink, newCode, cleanCode, newSecret, cleanSecret } from './link.js';
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -13,14 +13,15 @@ const D = Math.PI / 180;
 
 // ---------- the code, the QR code, the link ----------
 let code = cleanCode(Q.get('code')) || cleanCode(store.get('geoPcCode')); if (code.length !== 6) code = newCode();
+let secret = cleanSecret(Q.get('k')) || cleanSecret(store.get('geoPcK')); if (secret.length < 22) secret = newSecret(); /* (the long secret, in the QR code only) */
 let link = null;
-const phoneUrl = () => new URL('./?link=' + code + (RELAY ? '&relay=' + encodeURIComponent(RELAY) : ''), location.href).href;
+const phoneUrl = () => new URL('./?link=' + code + '&k=' + secret + (RELAY ? '&relay=' + encodeURIComponent(RELAY) : ''), location.href).href;
 function setState(text, s) { $('state').textContent = text; $('state').className = 'chip ' + (s || 'wait'); }
 function startLink() {
-  if (link) link.close(); store.set('geoPcCode', code); $('code').textContent = code; drawQr();
-  link = makeLink({ role: 'pc', code, relay: RELAY, on: {
+  if (link) link.close(); store.set('geoPcCode', code); store.set('geoPcK', secret); $('code').textContent = code; $('match').textContent = ''; drawQr();
+  link = makeLink({ role: 'pc', code, secret, relay: RELAY, on: {
     status: (t, s) => { if (!playing) setState(t, s); },
-    open: () => { log('The phone is linked.'); resetView(); },
+    open: (ch, match) => { $('match').textContent = 'Match word: ' + match + (link && link.withSecret ? ' (linked by the QR code)' : ' (linked by the typed code)') + '. The phone shows the same word in Settings.'; log('The phone is linked. Match word ' + match + '.'); resetView(); },
     close: () => log('The phone went away.'),
     message: (m) => { if (!playing) take(m, true); },
   } });
@@ -30,12 +31,12 @@ function drawQr() {
   const box = $('qr'), url = phoneUrl();
   const draw = () => { try { const q = qrLib(0, 'M'); q.addData(url); q.make(); box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); box.title = url; } catch (e) { box.textContent = url; } };
   if (qrLib) return draw();
-  const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; /* (pinned) */
+  const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; s.integrity = 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k'; s.crossOrigin = 'anonymous'; /* (pinned, and checked against its known hash) */
   s.onload = () => { qrLib = window.qrcode; if (qrLib) draw(); else box.textContent = 'No QR code: type the code instead.'; };
   s.onerror = () => { box.textContent = 'No QR code (no internet?): type the code instead.'; };
   document.head.appendChild(s);
 }
-$('newCode').onclick = () => { code = newCode(); startLink(); log('A new code: phones linked with the old one are cut off.'); };
+$('newCode').onclick = () => { code = newCode(); secret = newSecret(); startLink(); log('A new code: phones linked with the old one are cut off.'); };
 // the round trip, every 2 s
 setInterval(() => { if (link && link.open) link.send({ type: 'ping', ping: performance.now() }); }, 2000);
 $('sendNote').onclick = () => { const t = $('note').value.trim(); if (!t) return; if (link && link.send({ type: 'note', text: t })) { log('Note sent: ' + t); $('note').value = ''; } else log('No phone linked: the note was not sent.'); };
@@ -70,7 +71,7 @@ function play(rows, name) {
 }
 function stopPlay() { if (playing) playing.stop = true; playing = null; $('stopPlay').hidden = true; setState(link && link.open ? 'Linked' : 'Waiting for the phone', link && link.open ? 'on' : 'wait'); }
 $('stopPlay').onclick = stopPlay;
-window.geoPC = { play: (rows) => play(rows, 'test'), state: () => S, code: () => code, rec: () => rec && rec.lines.slice(), link: () => link, sendNote: (t) => link && link.send({ type: 'note', text: t }) };
+window.geoPC = { play: (rows) => play(rows, 'test'), state: () => S, code: () => code, secret: () => secret, url: () => phoneUrl(), rec: () => rec && rec.lines.slice(), link: () => link, sendNote: (t) => link && link.send({ type: 'note', text: t }) };
 
 // ---------- what the readings mean ----------
 const S = { n: 0, kinds: {}, head: null, north: null, northAcc: -1, origin: null, pos: null, path: [], fps: [], worst: [], gpsH: [], baroH: [], last: {}, rtt: null, rateN: 0, rate: 0, info: null };

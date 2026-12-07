@@ -11,9 +11,12 @@ head, hand and GPS (`node tests/quick.test.cjs`). It has not yet been tried betw
 
 1. On the computer (Chrome or Edge on Windows), open https://tbirdpower3000.github.io/GEO-VR/pc.html. It shows a
    6-letter code and a QR code.
-2. On the phone, either scan the QR code with the iPhone's camera (it opens GEO-VR in Safari, already linking), or open
-   GEO-VR (Safari or the app), go to Settings, "Send to a computer", type the code and press Link.
-3. The computer's page says "Linked". Press Start on the phone as usual. The computer shows where you are (in metres
+2. On the phone, either scan the QR code with the iPhone's camera (it opens GEO-VR in Safari and asks "Send this
+   phone's position and sensors to the computer showing code ...?"; say yes only for your own computer's page), or
+   open GEO-VR (Safari or the app), go to Settings, "Send to a computer", type the code and press Link. The QR code is
+   the safer way: it also carries a long secret that a typed code does not.
+3. The computer's page says "Linked" and shows a 4-letter match word; the phone's Settings shows the same word.
+   If the two words differ, press "Make a new code" and link again. Press Start on the phone as usual. The computer shows where you are (in metres
    from the first GPS fix) and where you look, pictures a second, worst gaps, GPS, compass, barometer (in the app),
    hand and the link's round trip. At Stop the phone's report appears there too.
 4. "Start recording" on the computer keeps everything in a `.jsonl` file in Downloads. "Open a recording" plays one
@@ -24,8 +27,13 @@ Phone and computer should be on the same Wi-Fi. The report gets a "Computer link
 ## Privacy
 
 - The two sides find each other through a public message relay (ntfy.sh by default). Each side sends one short note
-  (the network details needed to connect), locked with a key made from the code, so the relay sees only scrambled text.
-  To use a relay of your own, add `?relay=https://your-ntfy-server` to both addresses.
+  (the network details needed to connect), locked (AES-GCM) with a key made slowly (PBKDF2, 200,000 rounds) from the
+  code and, with the QR code, a long random secret. The relay sees when and how big the notes are, not what they say.
+  With the QR code's secret it cannot work the key out; with a typed 6-letter code alone, someone running the relay
+  could in principle guess the code with a lot of computing, which is why both screens show a match word: if the words
+  agree, nobody is in the middle. To use a relay of your own, add `?relay=https://your-ntfy-server` to both
+  addresses; a link that names another relay says so before anything is sent.
+- A code that arrives in a link (`?link=`) never starts sending on its own: the phone asks first.
 - After that the phone and the computer talk directly (WebRTC), also scrambled. No server sees or keeps the readings.
   Google's STUN server is asked for the network's public address, as video calls do; it sees no readings.
 - The computer's page shows positions only as metres from the first fix. A recording holds the exact GPS positions,

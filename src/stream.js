@@ -4,7 +4,7 @@
 // them live and can record them to a file on that computer. The computer can send back too (a note now; later, a
 // better-built model: see docs/STREAM.md). Nothing here ever holds up the viewer: if the link is slow, head readings
 // are dropped; if it drops, the phone carries on alone and tries again.
-import { makeLink, cleanCode } from './link.js';
+import { makeLink, cleanCode, cleanSecret } from './link.js';
 import { baro } from './barometer.js';
 
 const $ = (id) => document.getElementById(id);
@@ -35,10 +35,11 @@ function show(text, s) { state = s; statusText = text;
   const chip = $('linkChip'); if (chip) { chip.hidden = s === 'idle'; chip.className = 'status ' + (s === 'off' ? 'wait' : s); (chip.querySelector('span') || chip).textContent = s === 'on' ? 'Sending to computer' + (code ? ' ' + code : '') : s === 'off' ? 'Computer link: a problem' : 'Looking for computer'; }
   const b = $('linkGo'); if (b) b.textContent = link ? 'Stop sending' : 'Link'; }
 
-export function streamStart(c) {
+export function streamStart(c, secret) {
   c = cleanCode(c); if (c.length !== 6) { show('The code is 6 letters and numbers, shown on the computer\'s page.', 'off'); return false; }
-  streamStop(true); code = c; store.set('geoLink', c);
-  link = makeLink({ role: 'phone', code: c, relay: RELAY, on: {
+  if (secret == null) secret = store.get('geoLink') === c ? store.get('geoLinkK') || '' : ''; /* (the QR code's secret, kept for the same code) */
+  streamStop(true); code = c; store.set('geoLink', c); store.set('geoLinkK', secret || null);
+  link = makeLink({ role: 'phone', code: c, secret, relay: RELAY, on: {
     status: show,
     open: () => { sent.since = now(); link.send({ t: now(), k: 'info', version: (window.geoVR && window.geoVR.version) || '', app: !!(window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'ios'), screen: [innerWidth, innerHeight, devicePixelRatio || 1], agent: navigator.userAgent.replace(/\(.*?\)/g, '').slice(0, 80) });
       for (const p of Object.values(pending).sort((x, y) => x.t - y.t)) streamPut(p.k, p.data); for (const k of Object.keys(pending)) delete pending[k]; },
@@ -51,7 +52,7 @@ export function streamStart(c) {
   clearInterval(baroIv); baroIv = setInterval(() => { if (baro.on && baro.reads) streamPut('baro', { rise: baro.rise, kPa: baro.kPa, sea: baro.sea, seaAcc: baro.seaAcc }); }, 1000);
   show('Starting the link...', 'wait'); return true;
 }
-export function streamStop(keep) { clearInterval(baroIv); if (link) link.close(); link = null; if (!keep) { store.set('geoLink', null); code = ''; } show('Not linked', 'idle'); }
+export function streamStop(keep) { clearInterval(baroIv); if (link) link.close(); link = null; if (!keep) { store.set('geoLink', null); store.set('geoLinkK', null); code = ''; } show('Not linked', 'idle'); }
 
 // the report's line, only when the link was used
 export function streamLine() {
@@ -67,6 +68,11 @@ function wireUI() {
   b.onclick = () => { if (link) streamStop(); else streamStart(inp.value); };
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') b.click(); });
   const fromUrl = cleanCode(Q.get('link')); const saved = store.get('geoLink');
-  if (fromUrl.length === 6) { inp.value = fromUrl; streamStart(fromUrl); } else if (saved) inp.value = saved;
+  // (after a security review) a code that came in the address is never used without asking: a link from someone else
+  // must not start sending this phone's position to their computer, or through their relay
+  if (fromUrl.length === 6) { inp.value = fromUrl; const k = cleanSecret(Q.get('k'));
+    const q = 'Send this phone\'s position and sensors to the computer showing code ' + fromUrl + '?' + (RELAY && RELAY !== 'local' ? '\n\nThe two will meet through ' + RELAY + ', not the usual relay.' : '') + '\n\nOnly say yes if that is your own computer\'s page.';
+    setTimeout(() => { if (window.confirm(q)) streamStart(fromUrl, k); else show('Not linked. To link, press Link.', 'idle'); }, 300); }
+  else if (saved) inp.value = saved;
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireUI); else wireUI();
