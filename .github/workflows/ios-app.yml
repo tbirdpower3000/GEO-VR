@@ -17,9 +17,12 @@ on:
 permissions:
   contents: read
 
+# On a branch, a newer push cancels the build in progress. On main it does not: merges come every few minutes, and
+# cancelling would mean main's build (the one that goes on the release) might never finish. A build of main always
+# runs to its end; while it runs, only the newest waiting push is kept, and it builds next.
 concurrency:
   group: ios-app-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:

@@ -12,7 +12,7 @@ const hgt = (x, y) => 1200 + 280 * Math.exp(-(((x - 64) / 40) ** 2 + ((y - 64) /
   ok(worst < 0.001, 'heights at seven pixels match what was written (worst difference ' + worst.toExponential(1) + ' m)');
   let lo = 1e9, hi = -1e9; for (const v of r.data) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
   ok(lo >= 1199 && hi <= 1501 && hi > 1450, 'all heights lie between 1200 and 1500 m (' + lo.toFixed(1) + ' to ' + hi.toFixed(1) + ')');
-  // (0.8.8) LZW, as the USGS lidar map really comes (TIFF compression 5, predictor 3), written by another program (tifffile)
+  // (0.8.11) LZW, as the USGS lidar map really comes (TIFF compression 5, predictor 3), written by another program (tifffile)
   const fz = fs.readFileSync(path.join(__dirname, 'fixtures', '3dep-lzw.tif')), z = await readTiff(fz.buffer.slice(fz.byteOffset, fz.byteOffset + fz.length));
   let zw = 0; for (let i = 0; i < 128 * 128; i++) zw = Math.max(zw, Math.abs(z.data[i] - r.data[i]));
   ok(z.w === 128 && z.h === 128 && zw < 0.001, 'an LZW-packed lidar map reads back the same hill (worst difference ' + zw.toExponential(1) + ' m)');

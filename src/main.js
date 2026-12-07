@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.8.8';
+const VERSION = '0.8.11';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -335,7 +335,8 @@ $('view').addEventListener('pointercancel', touchEnd);
 // (0.6.0) a game controller (an Xbox one, paired with the phone over Bluetooth, shows up as a standard gamepad in
 // Safari and in the app): read here each picture, while running. Left stick walks (or slides the table model); right
 // stick turns the table model, or looks round where there is no motion sensor; A picks (the same as a pinch); B goes
-// back to the table; X builds detail where the ring is; Y goes to Where I am; the triggers zoom; the D-pad's up and
+// back to the table; X builds detail where the ring is; Y goes to Where I am; the right bumper starts a LiDAR scan and
+// finishes it (iPhone app); the triggers zoom; the D-pad's up and
 // down step through the places and its left and right turn the model; Menu stops and shows the start page.
 // (0.8.4) The View button (the small one left of the Xbox button) shows or hides a card of what each button does; it
 // shows by itself for 12 s at Start with the controller chosen. Picks are felt where the browser can rumble the
@@ -343,7 +344,7 @@ $('view').addEventListener('pointercancel', touchEnd);
 // faint one when nothing was under the ring.
 let padOn = false, padRaf = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0, padRumbles = 0, padCan = null, padCards = 0, padBtn = {};
 // (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
-const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 8: 'View', 9: 'Menu', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 5: 'RB', 8: 'View', 9: 'Menu', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 function padHit(i) { padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padBtn[n] = (padBtn[n] || 0) + 1; }
 function rumble(kind) { const g = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean)[0] : null, v = g && g.vibrationActuator;
   padCan = !!(v && v.playEffect); if (!padCan) return;
@@ -364,6 +365,7 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
   if (press(8)) { padHit(8); padCards++; worker.postMessage({ padCard: 'toggle' }); }
   if (press(2)) { padHit(2); worker.postMessage({ cmd: 'detail', by: 'pad' }); }
   if (press(3)) { padHit(3); worker.postMessage({ cmd: 'here', by: 'pad' }); }
+  if (press(5)) { padHit(5); worker.postMessage({ cmd: 'scan', by: 'pad' }); } /* (the right bumper: a LiDAR scan starts, and the next press finishes it) */
   if (press(14)) { padHit(14); worker.postMessage({ cmd: 'turnLeft', by: 'pad' }); } if (press(15)) { padHit(15); worker.postMessage({ cmd: 'turnRight', by: 'pad' }); }
   if (press(12) || press(13)) { padHit(press(13) ? 13 : 12); const ks = Object.keys(SITES), i = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((i < 0 ? 0 : i) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k, by: 'pad' }); }
   if (press(9)) { padHit(9); padWas = []; stop(); return; }
@@ -432,7 +434,7 @@ async function wxRefresh() {
   const at = lastGeo ? { lat: lastGeo.lat, lon: lastGeo.lon, key: 'here', by: 'gps' } : s ? { lat: (s.south + s.north) / 2, lon: (s.west + s.east) / 2, key: siteSent, by: 'place' } : null;
   if (!at) return; wxBusy = true;
   try { const w = await weatherFor(at.lat, at.lon, at.key, at.by), was = wxSig(wx); wx = w; /* (shown again only when the alerts change) */
-    if (worker && running && wxSig(w) !== was) worker.postMessage({ weather: weatherBanner(w) }); }
+    if (worker && running && wxSig(w) !== was) worker.postMessage({ weather: { ...weatherBanner(w), short: weatherShort(w) } }); }
   finally { wxBusy = false; } }
 
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing

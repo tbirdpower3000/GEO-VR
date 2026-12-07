@@ -243,7 +243,7 @@ Decided along the way:
   `node scripts/perf-bench.cjs` measures these in a desktop browser. Measured by: on the phone, the Hand line's looks a
   second with no hand up (about 10 or 5, from about 30), the same pictures a second and late share as before, and, on a
   long outdoor run, whether the Graphics chip line says the eyes were eased.
-- 0.8.8, the USGS lidar map (3DEP, about 1 m heights) on the phone: the 0.8.7 phone report showed it never used, because
+- 0.8.11, the USGS lidar map (3DEP, about 1 m heights) on the phone: the 0.8.7 phone report showed it never used, because
   the service sends its heights LZW-packed (TIFF compression 5) whatever is asked for, and the page read only zlib. The
   page now reads LZW too (checked exactly against files written by another program). The map is a 2 to 4 MB download, so
   if it has not come within 1.5 s the standard detail is built at once and the map sharpens the same patch when it lands.

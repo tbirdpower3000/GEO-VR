@@ -49,7 +49,7 @@ async function tileHeights(job) {
 // missing (no number, or a number that cannot be a height on Earth) is counted, and if more than 1% are missing there is
 // no lidar here and this throws, so the caller can fall back to the standard tiles. A few gaps are filled with the lowest height.
 async function lidarHeights(job) {
-  const r = await fetch(job.tiff, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error((job.what || 'The USGS lidar map') + ' could not load (' + r.status + ')');
+  const r = await fetch(job.tiff, { signal: AbortSignal.timeout(25000) }); /* (0.8.11: the service took 4 to 16 s to start answering on the PC bench; the standard detail is shown meanwhile) */ if (!r.ok) throw new Error((job.what || 'The USGS lidar map') + ' could not load (' + r.status + ')');
   const t = await readTiff(await r.arrayBuffer()), hN = t.data, N = t.w; if (t.h !== t.w) throw new Error('The USGS lidar map is not square');
   let lo = 1e9, hi = -1e9, bad = 0; const gone = (h) => !(h >= -1000 && h <= 9000) || (t.nodata !== null && h === t.nodata);
   for (let q = 0; q < hN.length; q++) { const h = hN[q]; if (gone(h)) bad++; else { if (h < lo) lo = h; if (h > hi) hi = h; } }
