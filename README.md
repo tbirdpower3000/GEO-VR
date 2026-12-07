@@ -48,6 +48,9 @@ north correction over 20 degrees happens inside a blink; spoken commands need tw
 the report lists the three worst gaps and whether the whole page stopped during each. Checked in a desktop browser,
 with a made-up controller; not yet on a phone.
 
+**Version 0.6.1** turns on VR Portal's head prediction (its Rust part, already shipped here for the hand): each picture
+is drawn for where your head will be 25 ms on, when it reaches the screen. Add `?nopredict=1` to compare without it.
+
 To show it on a screen without a viewer, add `?mono=1` to the address for one picture, and drag to look round.
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
 

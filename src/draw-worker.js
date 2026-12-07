@@ -11,6 +11,17 @@ const raf = typeof self.requestAnimationFrame === 'function' ? (f) => self.reque
 let renderer = null, scene = null, cam = null, stereo = null, backend = '', W = 1, H = 1, dpr = 1;
 let going = false, ready = false;
 const head = new THREE.Quaternion();
+// (0.6.1, after the review) the head, guessed ahead: a reading of the motion sensor is a little old by the time its
+// picture reaches the screen, so VR Portal's Rust part (wasm/portal_core.wasm, the same copy the hand thread uses) keeps
+// the last readings, works out how fast and about which axis the head is turning, and gives the turn as it will be 25 ms
+// on, as VR Portal's view does (VR-Portal-WebGpu/src/draw-worker.js). Without it (or with ?nopredict=1) the last
+// reading is drawn as before.
+let core = null, coreOut = null, predictOn = true, predictUsed = 0, predictFrames = 0; const LEAD_MS = 25, predicted = new THREE.Quaternion(), fwdH = new THREE.Vector3();
+const abs = () => performance.timeOrigin + performance.now(); /* (the page's clock: its readings carry their time on it) */
+fetch(new URL('../wasm/portal_core.wasm', import.meta.url)).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, {})).then(({ instance }) => { core = instance.exports; coreOut = new Float64Array(core.memory.buffer, core.out_ptr(), 4); }, () => { core = null; });
+function headNow() { predictFrames++;
+  if (predictOn && core && core.head_at(abs() + LEAD_MS)) { if (coreOut.buffer !== core.memory.buffer) coreOut = new Float64Array(core.memory.buffer, core.out_ptr(), 4); predicted.set(coreOut[0], coreOut[1], coreOut[2], coreOut[3]); predictUsed++; }
+  else predicted.copy(head); return predicted; }
 // what the view last started doing, so a late picture can be put down to it in the report
 let lastEvent = { what: '', t: -1e9 }; const note = (what) => { lastEvent = { what, t: performance.now() }; };
 
@@ -209,10 +220,10 @@ const BONES = [0, 1, 1, 2, 2, 3, 3, 4, 0, 5, 5, 6, 6, 7, 7, 8, 5, 9, 9, 10, 10, 
 let handJoints = null, handBones = null, handPtsIn = null, camAcross = 68, picAspect = 0.5625, rot = 0;
 const hp = new THREE.Vector3(), mtx = new THREE.Matrix4();
 function makeHand() {
-  handJoints = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0042, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffc94a, depthTest: false, transparent: true, opacity: 0.95, fog: false }), 21);
+  handJoints = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0042, 10, 8), new THREE.MeshBasicMaterial({ color: 0x6cc4e6, depthTest: false, transparent: true, opacity: 0.6, fog: false }), 21);
   handJoints.renderOrder = 40; handJoints.frustumCulled = false; handJoints.visible = false; cam.add(handJoints);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(BONES.length * 3), 3));
-  handBones = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffc94a, depthTest: false, transparent: true, opacity: 0.8, fog: false }));
+  handBones = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x6cc4e6, depthTest: false, transparent: true, opacity: 0.6, fog: false }));
   handBones.renderOrder = 39; handBones.frustumCulled = false; handBones.visible = false; cam.add(handBones);
 }
 const jp = new Float32Array(63);
@@ -223,18 +234,26 @@ function placeHand(now) {
     hp.set(px * c - py * sn, px * sn + py * c, -1).normalize().multiplyScalar(0.45); jp[i * 3] = hp.x; jp[i * 3 + 1] = hp.y; jp[i * 3 + 2] = hp.z; mtx.makeTranslation(hp.x, hp.y, hp.z); handJoints.setMatrixAt(i, mtx); }
   const bp = handBones.geometry.attributes.position.array; for (let b = 0; b < BONES.length; b++) { bp[b * 3] = jp[BONES[b] * 3]; bp[b * 3 + 1] = jp[BONES[b] * 3 + 1]; bp[b * 3 + 2] = jp[BONES[b] * 3 + 2]; }
   handBones.geometry.attributes.position.needsUpdate = true; handJoints.instanceMatrix.needsUpdate = true;
-  const col = pinch ? 0x6fe39a : 0xffc94a; handJoints.material.color.set(col); handBones.material.color.set(col);
+  const col = pinch ? 0xf5a524 : 0x6cc4e6; /* (glacier blue, flashing amber at the moment of a pinch: amber stays the action) */ handJoints.material.color.set(col); handBones.material.color.set(col);
 }
 
 // ---------- the panels at your feet: the places, and the way back to the table ----------
 // They show when you look more than 50 degrees down, laid out round the way you were facing then, 1.1 m off.
 let panels = [], menuOn = false, menuYaw = 0;
 function textPanel(lines, wide, tall, opts = {}) {
-  const px = 512, c = new OffscreenCanvas(px, Math.round((px * tall) / wide)), g = c.getContext('2d');
-  const draw = (lit) => { g.clearRect(0, 0, c.width, c.height); g.fillStyle = lit ? 'rgba(255,216,138,0.95)' : opts.bg || 'rgba(16,24,34,0.86)'; const r = 26;
-    g.beginPath(); g.roundRect(4, 4, c.width - 8, c.height - 8, r); g.fill(); g.lineWidth = 4; g.strokeStyle = lit ? '#fff3d6' : 'rgba(255,255,255,0.35)'; g.stroke();
-    g.fillStyle = lit ? '#1b1300' : '#eef3f8'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const n = lines.length; lines.forEach((l, q) => { g.font = (q === 0 ? '700 ' : '500 ') + (q === 0 ? opts.big || 46 : opts.small || 30) + 'px system-ui, -apple-system, sans-serif'; g.fillText(l, c.width / 2, (c.height * (q + 0.5 + (n === 1 ? 0 : 0.05 * (q ? 1 : -1)))) / n, c.width - 40); });
+  // (0.5.1) the first line is the title; the rest wrap to the panel's width (about 40 letters a line) rather than being
+  // squeezed, and with opts.wrap the panel grows to fit them
+  const px = 512, big = opts.big || 46, small = opts.small || 30, fontOf = (q) => (q === 0 ? '600 ' + big : '500 ' + small) + 'px system-ui, -apple-system, sans-serif';
+  const meas = new OffscreenCanvas(8, 8).getContext('2d'), rows = [];
+  lines.forEach((l, q) => { if (q === 0) { rows.push([l, 0]); return; } meas.font = fontOf(1); let cur = '';
+    for (const w of String(l).split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && meas.measureText(t).width > px - 56) { rows.push([cur, 1]); cur = w; } else cur = t; } if (cur) rows.push([cur, 1]); });
+  const lh = (k) => (k ? small * 1.22 : big * 1.18), textH = rows.reduce((a, r) => a + lh(r[1]), 0);
+  if (opts.wrap) tall = (wide * (textH + 40)) / px;
+  const c = new OffscreenCanvas(px, Math.round((px * tall) / wide)), g = c.getContext('2d');
+  const draw = (lit) => { g.clearRect(0, 0, c.width, c.height); g.fillStyle = lit ? 'rgba(245,165,36,0.96)' : opts.bg || 'rgba(24,34,42,0.9)'; const r = 28;
+    g.beginPath(); g.roundRect(4, 4, c.width - 8, c.height - 8, r); g.fill(); g.lineWidth = 3; g.strokeStyle = lit ? '#ffd27a' : 'rgba(255,255,255,0.16)'; g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle'; let y = (c.height - textH) / 2;
+    for (const [l, k] of rows) { g.fillStyle = lit ? '#1a1200' : k === 0 ? '#e8edf0' : '#c9d3d9'; g.font = fontOf(k); y += lh(k) / 2; g.fillText(l, c.width / 2, y, c.width - 40); y += lh(k) / 2; }
     tex.needsUpdate = true; };
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
@@ -248,11 +267,17 @@ function makePanels() {
   items.push({ lines: [pinchBuilds ? 'Pinch: builds detail' : 'Pinch: moves you', 'pick to change'], act: () => { pinchBuilds = !pinchBuilds; makePanels(); } });
   if (mode === 'stand') items.push({ lines: ['Back to the table'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
   for (const [k, s] of Object.entries(SITES)) items.push({ lines: [s.name.split(',')[0], k === siteKey ? 'here now' : (s.name.split(',')[1] || '').trim()], act: () => { if (k !== siteKey) blink(() => loadSite(k).catch((e) => self.postMessage({ error: e.message }))); } });
-  items.forEach((it, q) => { const p = textPanel(it.lines, 0.3, 0.13); p.userData.act = it.act; p.userData.slot = q - (items.length - 1) / 2; panels.push(p); menu.add(p); });
+  items.forEach((it, q) => { const p = textPanel(it.lines, 0.34, 0.16, { big: 54, small: 38 }); p.userData.act = it.act; p.userData.row = Math.floor(q / 3); p.userData.col = q % 3; p.userData.inRow = Math.min(3, items.length - p.userData.row * 3); panels.push(p); menu.add(p); });
   placeMenu();
 }
-function placeMenu() { const y = menuYaw * D, pitch = -56 * D, r = 1.05, cx = -Math.sin(y) * Math.cos(pitch) * r, cy = Math.sin(pitch) * r, cz = -Math.cos(y) * Math.cos(pitch) * r;
-  for (const p of panels) { const off = p.userData.slot * 0.33; p.position.set(cx + Math.cos(y) * off, cy, cz - Math.sin(y) * off); p.lookAt(0, 0, 0); } } /* (in a row across the way you faced, 33 cm apart, each turned to you) */
+// (0.5.1) at most three a row, laid on one flat board square to your look 56 degrees down, 1.05 m off: 37 cm apart
+// across (about 20 degrees each side at most) and 18 cm between rows, so nothing sits out at the lens edge, and all
+// face the same way, so their words stay level
+const mDir = new THREE.Vector3(), mX = new THREE.Vector3(), mY = new THREE.Vector3(), mE = new THREE.Euler();
+function placeMenu() { const r = 1.05, rows = Math.ceil(panels.length / 3);
+  mE.set(-56 * D, menuYaw * D, 0, 'YXZ'); mDir.set(0, 0, -1).applyEuler(mE); mX.set(1, 0, 0).applyEuler(mE); mY.set(0, 1, 0).applyEuler(mE);
+  for (const p of panels) { const u = p.userData, ox = (u.col - (u.inRow - 1) / 2) * 0.37, oy = ((rows - 1) / 2 - u.row) * 0.18;
+    p.position.copy(mDir).multiplyScalar(r).addScaledVector(mX, ox).addScaledVector(mY, oy); p.rotation.copy(mE); } }
 const fwd = new THREE.Vector3(); const plane = new THREE.Plane(), hitP = new THREE.Vector3(), lp = new THREE.Vector3(), r3 = new THREE.Ray();
 function panelHit() { if (!menuOn) return null; r3.set(rayO, rayD); let best = null, bt = 1e9;
   for (const p of panels) { p.updateMatrixWorld(); plane.setFromNormalAndCoplanarPoint(fwd.set(0, 0, 1).applyQuaternion(p.quaternion), p.position); if (!r3.intersectPlane(plane, hitP)) continue;
@@ -262,7 +287,8 @@ function panelHit() { if (!menuOn) return null; r3.set(rayO, rayD); let best = n
 // a line of words that floats ahead for a few seconds
 let hintMesh = null, hintUntil = 0;
 function hint(title, line) { if (hintMesh) { scene.remove(hintMesh); hintMesh.material.map.dispose(); hintMesh.material.dispose(); hintMesh.geometry.dispose(); }
-  hintMesh = textPanel([title, line], 0.62, 0.12, { big: 40, small: 22, bg: 'rgba(12,18,26,0.8)' }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z); hintMesh.position.set(-Math.sin(hy) * 1.4, 0.3, -Math.cos(hy) * 1.4); hintMesh.lookAt(0, 0, 0); scene.add(hintMesh); /* (placed in the world ahead of you and a little up, not fixed to the head) */ hintUntil = performance.now() + 6000; }
+  hintMesh = textPanel([title, line], 0.7, 0.16, { big: 44, small: 32, bg: 'rgba(13,19,22,0.86)', wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-25, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 8)) * D;
+  hintMesh.position.set(-Math.sin(hy) * Math.cos(hp) * 1.4, Math.sin(hp) * 1.4, -Math.cos(hy) * Math.cos(hp) * 1.4); hintMesh.rotation.set(hp, hy, 0, 'YXZ'); scene.add(hintMesh); /* (placed in the world where you look, a little above the ring and never far up or down, not fixed to the head) */ hintUntil = performance.now() + 6000; }
 
 // ---------- moving: a short blink to black, the move, and back (a glide at this scale would make you sick) ----------
 let fade = null, fadeT = 0, fadeAct = null, moves = 0, picks = 0, missed = 0;
@@ -404,8 +430,10 @@ function build() {
   tableTop = new THREE.Group(); scene.add(tableTop);
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.04, 64), new THREE.MeshBasicMaterial({ color: 0x3a2f26 })); top.position.set(0, -0.66, -1.15); tableTop.add(top);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshBasicMaterial({ color: 0x232c38 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -EYE_H; tableTop.add(floor);
-  ring = new THREE.Mesh(new THREE.RingGeometry(0.010, 0.014, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, fog: false })); ringFill = new THREE.Mesh(new THREE.CircleGeometry(0.0095, 32), new THREE.MeshBasicMaterial({ color: 0xffd88a, depthTest: false, transparent: true, opacity: 0.85, fog: false })); ringFill.renderOrder = 31; ringFill.scale.setScalar(0.001); ring.renderOrder = 30; ring.position.z = -1.25; cam.add(ring); ring.add(ringFill);
-  marker = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffd88a, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false })); marker.rotation.x = -Math.PI / 2; marker.renderOrder = 25; marker.visible = false; scene.add(marker);
+  ring = new THREE.Mesh(new THREE.RingGeometry(0.011, 0.016, 48), new THREE.MeshBasicMaterial({ color: 0xe8edf0, depthTest: false, transparent: true, fog: false })); ring.renderOrder = 31; ring.position.z = -1.25; cam.add(ring); ringFill = new THREE.Mesh(new THREE.CircleGeometry(0.0095, 32), new THREE.MeshBasicMaterial({ color: 0xf5a524, depthTest: false, transparent: true, opacity: 0.85, fog: false })); ringFill.renderOrder = 32; ringFill.scale.setScalar(0.001); ring.add(ringFill); /* (fills as a rest counts) */
+  { const edge = new THREE.Mesh(new THREE.RingGeometry(0.0102, 0.0168, 48), new THREE.MeshBasicMaterial({ color: 0x000000, depthTest: false, transparent: true, opacity: 0.45, fog: false })); edge.renderOrder = 30; edge.position.z = -0.0001; ring.add(edge); /* (a soft dark edge, so the ring reads on snow and on sky) */
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0018, 16), ring.material); dot.renderOrder = 31; ring.add(dot); }
+  marker = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0xf5a524, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, fog: false })); marker.rotation.x = -Math.PI / 2; marker.renderOrder = 25; marker.visible = false; scene.add(marker);
   menu.visible = false; scene.add(menu);
   fade = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); fade.renderOrder = 50; fade.position.z = -0.33; /* (inside both near planes: 0.05 m on the table, 0.3 m at full size) */ fade.visible = false; cam.add(fade);
   makeHand(); lensBuild();
@@ -423,11 +451,11 @@ function draw(now) {
   if (last) { const gap = now - last; pictures++; if (gap > 25) late++; if (gap > worst) { worst = gap; worstWhy = gap > 100 ? (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started') : ''; }
     if (gap > 100 && performance.now() - runT0 > 2000) { gaps.push({ ms: Math.round(gap), at: Math.round((performance.now() - runT0) / 1000), why: worstWhy || (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started'), end: Date.now(), page: null }); gaps.sort((a, b) => b.ms - a.ms); gaps.length = Math.min(gaps.length, 3); } } last = now;
   const t0 = performance.now(); settle(last ? Math.min(0.1, (now - prevNow) / 1000) : 0); prevNow = now;
-  cam.quaternion.copy(head); cam.updateMatrixWorld();
+  cam.quaternion.copy(headNow()); cam.updateMatrixWorld();
   // what the ring is on
   rayO.setFromMatrixPosition(cam.matrixWorld); rayD.set(0, 0, -1).applyQuaternion(cam.quaternion);
   const pitch = Math.asin(Math.max(-1, Math.min(1, rayD.y))) / D;
-  if (!menuOn && pitch < -50) { menuOn = true; note('showing the places at your feet'); menuYaw = Math.atan2(-rayD.x, -rayD.z) / D; placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
+  if (!menuOn && pitch < -50) { menuOn = true; note('showing the places at your feet'); fwdH.set(0, 0, -1).applyQuaternion(head); menuYaw = Math.atan2(-fwdH.x, -fwdH.z) / D; /* (from the last reading, not the guess ahead: a fast nod down must not swing the menu round) */ placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
   menu.visible = menuOn && ready;
   aimedPanel = panelHit(); for (const p of panels) { const lit = p === aimedPanel; if (p.userData.lit !== lit) { p.userData.lit = lit; p.userData.draw(lit); } }
   aimed = aimedPanel ? null : groundHit();
@@ -435,13 +463,13 @@ function draw(now) {
   // the hand: a pinch, or the viewer's button, picks
   if (pinch && !wasPinch) pick('pinch'); wasPinch = pinch;
   controls(now);
-  ring.material.color.set(pinch ? 0x7fe08a : performance.now() - handSeen < 400 ? 0xffd88a : 0xffffff);
+  ring.material.color.set(pinch ? 0x6cc4e6 : performance.now() - handSeen < 400 ? 0xf5a524 : 0xe8edf0); /* (chalk; amber while a hand is seen; glacier blue on a pinch) */
   if (hintMesh) hintMesh.visible = performance.now() < hintUntil && !menuOn;
   placeHand(performance.now()); fadeStep(now);
   if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: mode === 'table' ? 'on the table' : 'standing at full size', site: site ? site.name : '', siteKey, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: mode === 'table' ? 'on the table' : 'standing at full size', site: site ? site.name : '', siteKey, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -467,7 +495,9 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.cam) { if (m.cam.w && m.cam.h) picAspect = Math.min(m.cam.w, m.cam.h) / Math.max(m.cam.w, m.cam.h); if (m.cam.across) camAcross = m.cam.across; }
     if (m.size && m.size.rot != null) rot = m.size.rot;
     if (m.lens) { Object.assign(lens, m.lens); if (mono) lens.on = false; lens.key = ''; }
-    if (m.head) head.fromArray(m.head);
+    if (m.headReset && core) core.head_reset(); /* (straight ahead set afresh: the earlier readings forgotten) */
+    if (m.predict != null) predictOn = !!m.predict;
+    if (m.head) { head.fromArray(m.head); if (core && m.t) core.head_push(m.t, m.head[0], m.head[1], m.head[2], m.head[3]); }
     if (m.tap) pick(m.by || 'tap');
     if (m.ctl) Object.assign(ctl, m.ctl);
     if (m.cmd) command(m.cmd, m.arg);

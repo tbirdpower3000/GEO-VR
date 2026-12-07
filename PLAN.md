@@ -53,6 +53,26 @@ Decided along the way:
   report keeps the three worst gaps and whether the page's thread stopped too (a tick from the page five times a
   second), and names lost focus. Still to check on the phone: north outdoors against a landmark, with the phone level
   and looking down (the review asks whether heading plus alpha holds with the phone on its side).
+- 0.6.1, the review's Rust advice: VR Portal's head prediction (head_push and head_at in wasm/portal_core.wasm, the
+  copy the hand thread already loads) now guesses the head 25 ms ahead in the view, as VR Portal does; the report's
+  Head line says in how many pictures, and ?nopredict=1 turns it off to compare. The tile colouring was tidied in plain
+  JavaScript (a colour table, a square root for Math.hypot): 49 ms to 11 ms for a 768 by 768 place on the cloud
+  desktop, the same colours to within one step. No new Rust and no build step. Measured by: the phone's feel when
+  turning, and the late pictures in the report, with and without ?nopredict=1.
+- 0.6.2, the look (the owner, 7 Dec 2026: make the app look professional): a design direction was shown first, then
+  built. The start page is a card for each place (shaded relief made from the place's own elevation tile by
+  `scripts/place-pictures.py`), a settings sheet for the lens settings, three short first-run steps instead of the
+  paragraphs, and a problem box that names what went wrong and offers a way on (src/ui.js, which only watches what
+  src/main.js writes). In the viewer the ring is chalk with a soft dark edge and a dot, amber while a hand is seen and
+  glacier blue on a pinch; the panels at your feet use the same colours. Headings use Space Grotesk (OFL, in
+  assets/fonts). Then a design review against industry practice (Apple's guidelines; the owner asked for one, and to
+  keep the slate): buttons at least 44 points, the iPhone's own type steps, a tick on the chosen place, the report folded
+  to one line, the location problem as one line with the steps behind "How to turn it on", sheets in slate with their
+  title fixed, first-run steps with Back and one picture style. In the viewer the panels at your feet are in rows of
+  three on one board square to your look 56 degrees down (about 20 degrees each side at most, words level), their
+  words larger (54 and 38 pixels on a 512 one), the floating line wraps instead of squeezing and sits where you look,
+  the ring is thicker, the hand is glacier blue and flashes amber on a pinch, and the speed figures show only when
+  Settings asks. Not yet tried on the phone.
 - 0.7.0, sharper detail (the owner asked for more detailed open data, 7 Dec 2026): a detail patch now asks the USGS 3DEP elevation service (1 m lidar where it
   exists in the US) for one 1024 x 1024 picture of heights over the same nine zoom-15 tiles' area, read by src/tiff.js.
   The colour picture shows about 2.5 m detail while the mesh stays 257 x 257 (smooth before sharp). Where 3DEP does not
