@@ -48,7 +48,7 @@ with a made-up controller; not yet on a phone.
 **Version 0.6.1** turns on VR Portal's head prediction (its Rust part, already shipped here for the hand): each picture
 is drawn for where your head will be 25 ms on, when it reaches the screen. Add `?nopredict=1` to compare without it.
 
-**Version 0.6.5** adds an earthquake layer, switched on or off under Settings, Map layers. The earthquakes of the
+**Version 0.6.6** adds an earthquake layer, switched on or off under Settings, Map layers. The earthquakes of the
 last 30 days inside the place in view, magnitude 1.5 and up, come from the US Geological Survey's earthquake catalogue
 (public domain, free, no key). Each is drawn where it started: a ring on the ground above it (the epicentre), a dot at
 its true depth below (the focus), seen through the ground, and a line between them. Size goes with magnitude; colour

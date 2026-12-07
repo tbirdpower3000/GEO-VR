@@ -118,7 +118,7 @@ server.listen(0, async () => {
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
     ok(errs.length === 0, 'nothing threw with the easier controls' + (errs.length ? ': ' + errs.join('; ') : ''));
-    // (0.6.5) earthquakes: USGS's catalogue cannot be reached from the cloud, so its answer is made up here (four in
+    // (0.6.6) earthquakes: USGS's catalogue cannot be reached from the cloud, so its answer is made up here (four in
     // Mount St. Helens' square, one large with an aftershock forecast, and one outside the square)
     let qAsks = 0; const day = 864e5, now = Date.now();
     const qFeat = (id, mag, ago, lat, lon, depth, detail) => ({ type: 'Feature', id, properties: { mag, time: now - ago, type: 'earthquake', detail }, geometry: { type: 'Point', coordinates: [lon, lat, depth] } });

@@ -1,4 +1,4 @@
-// (0.6.5) Earthquakes, from the US Geological Survey's earthquake catalogue (earthquake.usgs.gov: free, no key, open to
+// (0.6.6) Earthquakes, from the US Geological Survey's earthquake catalogue (earthquake.usgs.gov: free, no key, open to
 // web pages from any site). The view's thread says which part of the map is in view (its north, south, east and west
 // edges, as the place's own tiles give them); this asks the catalogue for the earthquakes inside it:
 //   /fdsnws/event/1/query?format=geojson&starttime=...&minmagnitude=...&minlatitude=...   (the same answer as USGS's
