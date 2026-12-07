@@ -1,4 +1,4 @@
-// The start page's look and feel (0.6.4): the places (one large picture for the chosen one), a sheet with each place's
+// The start page's look and feel (0.6.5): the places (one large picture for the chosen one), a sheet with each place's
 // facts, the settings list, the three first-run steps, the dock with Start, and the banner that says what went wrong
 // and what to do. src/main.js still owns the work; this file only watches what it writes (the hidden place list, the
 // message, the hand finder's note, the report) and shows it, so the two can change apart.
@@ -25,7 +25,7 @@ let SITES = {};
 fetch('demo/sites/sites.json').then((r) => r.json()).then((s) => { SITES = s; cards(); }).catch(() => {});
 const nameOf = (k) => { const s = SITES[k], o = [...$('site').options].find((x) => x.value === k), [n, r] = ((s && s.name) || (o && o.textContent) || k).split(','); return { name: n.trim(), region: r ? r.trim() : '' }; };
 const pick = (k) => { const sel = $('site'); if (sel.value !== k) { sel.value = k; sel.dispatchEvent(new Event('change')); } clearProblem(); cards(); };
-// (0.6.4) each place is a tile as on VR Portal's home: its relief picture as the sign, its name beneath, in its own colour
+// (0.6.5) each place is a tile as on VR Portal's home: its relief picture as the sign, its name beneath, in its own colour
 const HUE = { 'st-helens': 18, 'grand-canyon': 6, yosemite: 140, here: 198 };
 function cards() {
   const sel = $('site'), box = $('places'); if (!sel.options.length) return;

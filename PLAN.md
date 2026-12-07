@@ -73,7 +73,12 @@ Decided along the way:
   words larger (54 and 38 pixels on a 512 one), the floating line wraps instead of squeezing and sits where you look,
   the ring is thicker, the hand is glacier blue and flashes amber on a pinch, and the speed figures show only when
   Settings asks. Not yet tried on the phone.
-- 0.6.4, glass and blue (the owner, 7 Dec 2026: "more professional", then "I don't like that yellow", "gradients and
+- 0.6.4, after the first report from the iPhone app (0.6.0, 7 Dec 2026: 60.7 pictures a second, 0% late, one gap of
+  455 ms while moving): the fog was taken away on the table and put back at full size, and each change rebuilt the
+  terrain's graphics-chip program. Now the fog stays and is only pushed out of reach on the table. On the cloud
+  desktop the moves' gaps (130 to 200 ms each) went, and the slowest picture after a move fell from 45 to 17 ms. A
+  move's own work, if over 30 ms, is now named in the report's gaps.
+- 0.6.5, glass and blue (the owner, 7 Dec 2026: "more professional", then "I don't like that yellow", "gradients and
   shading", "a liquid glass look"): a second design pass, written as a spec against Apple's guidelines and map apps,
   with a before-and-after mockup first. The action colour is glacier blue (the owner picked it from four) in place of
   amber, in the page, the viewer, the hand, the ring and the icon's summit. The start page is "Places": the chosen
