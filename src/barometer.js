@@ -19,7 +19,7 @@ const olderApp = inApp && !fromSite && /[?&]olderApp=/.test(location.search);
 if (fromSite && appNative < APP_NEEDS) location.replace('capacitor://localhost/index.html?olderApp=' + APP_NEEDS);
 if (olderApp) { const p = document.createElement('p'); p.id = 'olderApp';
   p.textContent = 'The newest GEO-VR needs a newer app than the one on this phone, so the app\'s own copy is running. Put the newest GEO-VR.ipa on with Sideloadly to get the newest version.';
-  p.style.cssText = 'background:#3a2a10;color:#ffd88a;padding:10px 12px;border-radius:8px;font-weight:600';
+  p.style.cssText = 'background:#24160f;color:#f08466;padding:10px 12px;border-radius:8px;font-weight:600';
   const at = document.getElementById('panel') || document.body; at.insertBefore(p, at.firstChild); }
 export const appLabel = !inApp ? '' : ' (iPhone app ' + appNative + ', ' + (fromSite ? 'the page from the site' : 'its built-in copy of the page' + (olderApp ? ', as the site\'s page needs a newer app' : '')) + ')';
 export const baro = { on: false, why: '', reads: 0, rise: null, low: null, high: null, kPa: null, sea: null, seaAcc: null };

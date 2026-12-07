@@ -9,22 +9,22 @@ const git = (a) => { try { return execSync('git ' + a, { cwd: ROOT, encoding: 'u
 let failed = 0;
 const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c && why ? '\n      ' + why : ''}`); if (!c) failed++; };
 
-// ---- C1 (7 Dec 2026): no amber or yellow accent in the interface; glacier blue is the accent, slate #18222a stays.
-// Every colour written in the interface's own files (the CSS and the drawn icons) is turned into a hue, and a strong
-// orange-yellow (hue 30 to 65 degrees, well saturated, not too dark or pale) fails. Ember (#f08466, hue 13) is fine.
-// The 3D picture's own colours (src/draw-worker.js) are not interface and are not checked here.
+// ---- C1 (7 Dec 2026): no amber or yellow, in the interface or in the 3D picture; glacier blue is the accent, slate
+// #18222a stays. Every colour written in the pages, the CSS and the code (#rrggbb, 0xrrggbb, rgb()) is turned into a
+// hue, and a strong orange-yellow (hue 30 to 65 degrees, well saturated, not too dark or pale) fails. Ember (#f08466,
+// hue 13) is fine. (The 3D picture's markers were added on 7 Dec: "I don't like that yellow".)
 {
-  const UI = ['index.html', 'pc.html', 'src/ui.js'].concat((git('ls-files "*.css"') || '').split('\n').filter(Boolean));
+  const UI = (git('ls-files "*.html" "*.css" "src/*.js"') || '').split('\n').filter((f) => f && !/(^|\/)vendor\//.test(f));
   const hsl = (r, g, b) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
     if (!d) return [0, 0, l]; const s = d / (1 - Math.abs(2 * l - 1)); let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [(h * 60 + 360) % 360, s, l]; };
   const colours = (text) => { const out = [];
-    for (const m of text.matchAll(/#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g)) { let h = m[1]; if (h.length === 3) h = h.replace(/./g, '$&$&'); out.push([m[0], parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), m.index]); }
+    for (const m of text.matchAll(/(?:#|\b0x)([0-9a-fA-F]{6}|(?<=#)[0-9a-fA-F]{3})\b/g)) { let h = m[1]; if (h.length === 3) h = h.replace(/./g, '$&$&'); out.push([m[0], parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), m.index]); }
     for (const m of text.matchAll(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/g)) out.push([m[0], +m[1], +m[2], +m[3], m.index]);
     return out; };
   const amber = [];
   for (const f of UI) { if (!fs.existsSync(path.join(ROOT, f))) continue; const t = read(f);
     for (const [txt, r, g, b, at] of colours(t)) { const [h, s, l] = hsl(r, g, b); if (h >= 30 && h <= 65 && s >= 0.5 && l >= 0.3 && l <= 0.85) amber.push(`${f}:${t.slice(0, at).split('\n').length} ${txt}`); } }
-  ok(amber.length === 0, 'C1 no amber or yellow colour in the interface', 'found: ' + amber.join(', '));
+  ok(amber.length === 0, 'C1 no amber or yellow colour in the interface or the 3D picture', 'found: ' + amber.join(', '));
   const root = read('index.html'), acc = /--accent:\s*(#[0-9a-fA-F]{6})/.exec(root);
   const [ah, as] = acc ? hsl(...[1, 3, 5].map((i) => parseInt(acc[1].slice(i, i + 2), 16))) : [0, 0];
   ok(acc && ah >= 185 && ah <= 215 && as >= 0.4, 'C1 the accent is glacier blue', 'index.html --accent is ' + (acc ? acc[1] : 'missing'));

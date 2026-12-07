@@ -40,7 +40,7 @@ input[type=range]{width:100%;accent-color:var(--cobalt);min-height:32px}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:4px;border:1px solid var(--cobalt);background:var(--cobalt);color:#fff;cursor:pointer;flex:1}
 button.ghost{background:transparent;color:var(--on);border-color:var(--on)}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #ffb703;outline-offset:2px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #5cb8e0;outline-offset:2px}
 .check{display:flex;gap:8px;align-items:center;min-height:32px}
 .check input{width:20px;height:20px;accent-color:var(--cobalt)}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -297,7 +297,7 @@ const M=257;let geo=null,ground=null,tex=null,ex=1.5,size=20000,N=512;
 const mat=new THREE.MeshBasicMaterial({color:0xffffff});
 /* scanner marker and point cloud: one InstancedMesh kept at full room, unused places shrunk to nothing */
 const mast=new THREE.Group();const pole=new THREE.Mesh(new THREE.CylinderGeometry(12,12,1,8),new THREE.MeshBasicMaterial({color:0x1240e0}));pole.position.y=.5;mast.add(pole);
-const head=new THREE.Mesh(new THREE.ConeGeometry(60,180,12),new THREE.MeshBasicMaterial({color:0xffb703}));head.rotation.x=-Math.PI/2;mast.add(head);scene.add(mast);
+const head=new THREE.Mesh(new THREE.ConeGeometry(60,180,12),new THREE.MeshBasicMaterial({color:0x5cb8e0}));head.rotation.x=-Math.PI/2;mast.add(head);scene.add(mast);
 const CAP=96*48*8;const dot=new THREE.InstancedMesh(new THREE.OctahedronGeometry(6),new THREE.MeshBasicMaterial({color:0xffffff}),CAP);
 const zero=new THREE.Matrix4().makeScale(0,0,0);for(let i=0;i<CAP;i++){dot.setMatrixAt(i,zero);dot.setColorAt(i,new THREE.Color(0xffffff))}dot.frustumCulled=false;scene.add(dot);
 let dotN=0;const dm=new THREE.Matrix4(),col=new THREE.Color();
@@ -358,12 +358,12 @@ renderer.domElement.addEventListener('pointerup',e=>{if(!down||!ground)return;if
 /* the simulated wearer: a person walking the route with natural head movement, and the headset's sensors made from the truth */
 const L1=1,eyeH=1.7;let truthH=null,changes=[];
 function tAt(x,z){if(!truthH)return 0;const fx=Math.max(0,Math.min(M-1.001,(x/size+.5)*(M-1))),fz=Math.max(0,Math.min(M-1.001,(z/size+.5)*(M-1)));const i=fx|0,j=fz|0,u=fx-i,v=fz-j,G=truthH;return G[j*M+i]*(1-u)*(1-v)+G[j*M+i+1]*u*(1-v)+G[(j+1)*M+i]*(1-u)*v+G[(j+1)*M+i+1]*u*v}
-const av=new THREE.Group(),bodyM=new THREE.MeshBasicMaterial({color:0x1240e0}),skinM=new THREE.MeshBasicMaterial({color:0xffd8a8});
+const av=new THREE.Group(),bodyM=new THREE.MeshBasicMaterial({color:0x1240e0}),skinM=new THREE.MeshBasicMaterial({color:0xe8c4a8});
 const body=new THREE.Mesh(new THREE.CapsuleGeometry(.25,1,4,10),bodyM);body.position.y=.75;av.add(body);
 const headG=new THREE.Group();headG.position.y=eyeH;av.add(headG);
 headG.add(new THREE.Mesh(new THREE.SphereGeometry(.14,12,8),skinM));
 const visor=new THREE.Mesh(new THREE.BoxGeometry(.22,.09,.12),new THREE.MeshBasicMaterial({color:0x101010}));visor.position.set(0,0,-.12);headG.add(visor);
-const gaze=new THREE.Mesh(new THREE.ConeGeometry(.35,1.2,4,1,true),new THREE.MeshBasicMaterial({color:0xffb703,transparent:true,opacity:.45,side:THREE.DoubleSide}));gaze.rotation.x=Math.PI/2;gaze.position.z=-.75;headG.add(gaze);
+const gaze=new THREE.Mesh(new THREE.ConeGeometry(.35,1.2,4,1,true),new THREE.MeshBasicMaterial({color:0x5cb8e0,transparent:true,opacity:.45,side:THREE.DoubleSide}));gaze.rotation.x=Math.PI/2;gaze.position.z=-.75;headG.add(gaze);
 headG.rotation.order='YXZ';
 const ghost=new THREE.Mesh(new THREE.SphereGeometry(.35,12,8),new THREE.MeshBasicMaterial({color:0xd9480f,transparent:true,opacity:.6}));
 const ghost2=new THREE.Mesh(new THREE.SphereGeometry(.35,12,8),new THREE.MeshBasicMaterial({color:0x2b8a3e,transparent:true,opacity:.75}));
