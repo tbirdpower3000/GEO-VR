@@ -79,7 +79,7 @@ export function weatherShort(w) {
   return w.obs && w.obs.tempC != null ? fahr(w.obs.tempC) + ' °F' + (w.obs.text ? ' ' + w.obs.text.toLowerCase() : '') : 'no weather alerts';
 }
 
-// for Copy report: public, so only counts, kinds, severity, temperature and ages (no station, no area, no position)
+// for Copy report: public, so only counts, kinds, severity and ages (no station, no area, no position)
 export function weatherLine(w) {
   if (!w) return 'Weather: not asked for (no GPS fix and no place yet)';
   const src = w.by === 'gps' ? 'for the GPS spot' : 'for the middle of the place';
@@ -88,5 +88,5 @@ export function weatherLine(w) {
   if (!w.us) return 'Weather: outside the US ' + src + ' (no National Weather Service data)' + old;
   const a = live(w), o = w.obs;
   return 'Weather: National Weather Service ' + src + '; ' + (a.length ? a.length + ' alert' + (a.length > 1 ? 's' : '') + ' (' + a.map((x) => x.event + ', ' + x.severity).join('; ') + ')' : 'no alerts') +
-    '; ' + (o && o.tempC != null ? Math.round(o.tempC) + ' °C' + (o.text ? ', ' + o.text.toLowerCase() : '') + (o.time ? ', observed ' + ago(Date.parse(o.time)) : '') : 'no reading') + old;
+    '; ' + (o && o.time ? 'reading observed ' + ago(Date.parse(o.time)) : o && o.tempC != null ? 'a reading' : 'no reading') + old; /* (0.8.11: the temperature and sky left out: they say what the weather was, not how the app did) */
 }
