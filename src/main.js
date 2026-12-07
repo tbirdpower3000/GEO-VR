@@ -434,7 +434,7 @@ async function wxRefresh() {
   const at = lastGeo ? { lat: lastGeo.lat, lon: lastGeo.lon, key: 'here', by: 'gps' } : s ? { lat: (s.south + s.north) / 2, lon: (s.west + s.east) / 2, key: siteSent, by: 'place' } : null;
   if (!at) return; wxBusy = true;
   try { const w = await weatherFor(at.lat, at.lon, at.key, at.by), was = wxSig(wx); wx = w; /* (shown again only when the alerts change) */
-    if (worker && running && wxSig(w) !== was) worker.postMessage({ weather: weatherBanner(w) }); }
+    if (worker && running && wxSig(w) !== was) worker.postMessage({ weather: { ...weatherBanner(w), short: weatherShort(w) } }); }
   finally { wxBusy = false; } }
 
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing
