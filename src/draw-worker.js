@@ -544,7 +544,7 @@ function padCardMesh() {
     else if (kind === 'T') { g.font = F(700, 22); for (const [dx, t] of [[-16, 'LT'], [18, 'RT']]) { g.beginPath(); g.roundRect(x + dx - 17, y - 22, 34, 44, [14, 14, 6, 6]); g.strokeStyle = '#c9d3d9'; g.stroke(); g.fillStyle = '#e8edf0'; g.fillText(t[0], x + dx, y + 1); } }
     else if (kind === 'D') { g.fillStyle = '#c9d3d9'; g.fillRect(x - 9, y - 27, 18, 54); g.fillRect(x - 27, y - 9, 54, 18); }
     else if (kind === 'M') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#c9d3d9'; g.stroke(); g.fillStyle = '#e8edf0'; for (const dy of [-7, 0, 7]) g.fillRect(x - 10, y + dy - 1.5, 20, 3); }
-    else if (kind === 'RB') { g.beginPath(); g.roundRect(x - 30, y - 18, 60, 36, [8, 18, 8, 8]); g.strokeStyle = '#c9d3d9'; g.stroke(); g.fillStyle = '#e8edf0'; g.font = F(700, 22); g.fillText('RB', x, y + 1); }
+    else if (kind === 'LB') { g.beginPath(); g.roundRect(x - 30, y - 18, 60, 36, [18, 8, 8, 8]); g.strokeStyle = '#c9d3d9'; g.stroke(); g.fillStyle = '#e8edf0'; g.font = F(700, 22); g.fillText('LB', x, y + 1); }
     else if (kind === 'V') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#c9d3d9'; g.stroke(); g.strokeStyle = '#e8edf0'; g.lineWidth = 2.5; g.strokeRect(x - 10, y - 8, 13, 11); g.strokeRect(x - 4, y - 3, 13, 11); }
     g.restore(); };
   const rows = [
@@ -553,7 +553,7 @@ function padCardMesh() {
     [['RS', 'Right stick', 'turn the table'], ['Y', 'Where I am', 'go to your spot']],
     [['T', 'Triggers', 'zoom out, zoom in'], ['D', 'D-pad', 'up, down: places; sides: turn']],
     [['V', 'View', 'this card'], ['M', 'Menu', 'stop, back to the page']],
-    [['RB', 'Right bumper', 'scan with LiDAR; again: finish']],
+    [['LB', 'Left bumper', 'scan with LiDAR; again: finish']],
   ];
   rows.forEach((r, i) => r.forEach(([k, name, what], j) => { const x = 48 + j * 488, y = 150 + i * 96; badge(k, x + 34, y);
     g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 32); g.fillText(name, x + 86, y - 15, 380); g.fillStyle = '#c9d3d9'; g.font = F(500, 26); g.fillText(what, x + 86, y + 20, 380); }));
@@ -692,7 +692,7 @@ function onScan(m) {
 function scanStart() {
   if (!arkit || !arkit.lidar || mode === 'scan') return; mapRefSend(); scanCol = 'cam'; fadeAct = null; /* (a move still waiting in a blink must not take you out of the scan) */ scanClear(); scanErr = ''; scanEnding = false; scanG.scale.setScalar(1); scanG.position.set(0, 0, 0);
   setMode('scan'); menuOn = false; self.postMessage({ scan: 'start' }); note('starting a scan');
-  hint('Scanning with the LiDAR', 'Look over it from a few sides, from about a metre. ' + (ctl.with === 'pad' ? 'Press A or the right bumper to finish.' : 'Pinch to finish.'));
+  hint('Scanning with the LiDAR', 'Look over it from a few sides, from about a metre. ' + (ctl.with === 'pad' ? 'Press A or the left bumper to finish.' : 'Pinch to finish.'));
 }
 function scanEnd() { if (mode !== 'scan' || scanEnding) return; scanEnding = true; self.postMessage({ scan: 'stop' }); hint('Finishing the scan', 'Reading the last pieces...'); }
 const box3 = new THREE.Box3(), bc = new THREE.Vector3(), bs = new THREE.Vector3();
@@ -795,7 +795,7 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
   if (c === 'reset') { Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); if (mode === 'table') setMode('table'); return; }
   if (c === 'detail') { if (aimed) { pulse('panel'); hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(aimed.x, aimed.z); } return; }
   if (c === 'rock') { if (aimed && layerOn.geology) { hint('Naming the rock', 'Asking the rock map about that spot...'); rockAt(aimed.x, aimed.z, false); } else if (!layerOn.geology) hint('Geology is off', 'Turn it on under Map layers in Settings.'); return; }
-  // (Brian, 7 Dec) one press starts a LiDAR scan and the next finishes it (the controller's right bumper)
+  // (Brian, 7 Dec) one press starts a LiDAR scan and the next finishes it (the controller's left bumper)
   if (c === 'scan') { if (mode === 'scan') scanEnd(); else if (arkit && arkit.lidar) blink(scanStart); else hint('No LiDAR scan here', 'Scanning needs the iPhone app, with Use ARKit on, on a phone with LiDAR.'); return; }
   if (c === 'here') { if (geo) blink(() => loadSite('here').catch((e) => hint('Where you are', e.message)), 'Where you are'); return; }
   if (c === 'site' && SITES[arg] && arg !== siteKey) blink(() => loadSite(arg).catch((e) => self.postMessage({ error: e.message })), SITES[arg].name.split(',')[0]);

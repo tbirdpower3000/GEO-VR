@@ -341,8 +341,8 @@ $('view').addEventListener('pointercancel', touchEnd);
 // (0.6.0) a game controller (an Xbox one, paired with the phone over Bluetooth, shows up as a standard gamepad in
 // Safari and in the app): read here each picture, while running. Left stick walks (or slides the table model); right
 // stick turns the table model, or looks round where there is no motion sensor; A picks (the same as a pinch); B goes
-// back to the table; X builds detail where the ring is; Y goes to Where I am; the right bumper starts a LiDAR scan and
-// finishes it (iPhone app); the triggers zoom; the D-pad's up and
+// back to the table; X builds detail where the ring is; Y goes to Where I am; the left bumper starts a LiDAR scan and
+// finishes it (iPhone app; Brian, 7 Dec: the left bumper, which was free; the right one is free now); the triggers zoom; the D-pad's up and
 // down step through the places and its left and right turn the model; Menu stops and shows the start page.
 // (0.8.4) The View button (the small one left of the Xbox button) shows or hides a card of what each button does; it
 // shows by itself for 12 s at Start with the controller chosen. Picks are felt where the browser can rumble the
@@ -354,7 +354,7 @@ let guideLine = 'Guide: not shown', guideAt = -1;
 const guideWanted = () => { if (Q.get('guide') === '1') return true; if (Q.get('guide') === '0' || Q.get('auto') === '1') return false; try { return localStorage.getItem('geoGuide') !== 'done'; } catch (e) { return false; } };
 let padOn = false, padRaf = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0, padRumbles = 0, padCan = null, padCards = 0, padBtn = {};
 // (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
-const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 5: 'RB', 8: 'View', 9: 'Menu', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 8: 'View', 9: 'Menu', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 function padHit(i) { padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padBtn[n] = (padBtn[n] || 0) + 1; }
 // (0.8.12) Safari on the iPhone has no rumble for a controller (navigator.getGamepads gives no vibrationActuator there;
 // the owner's 0.8.7 report: "this browser cannot rumble the controller"). The iPhone app's native part (number 3 on)
@@ -386,7 +386,7 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
   if (press(8)) { padHit(8); padCards++; worker.postMessage({ padCard: 'toggle' }); }
   if (press(2)) { padHit(2); worker.postMessage({ cmd: 'detail', by: 'pad' }); }
   if (press(3)) { padHit(3); worker.postMessage({ cmd: 'here', by: 'pad' }); }
-  if (press(5)) { padHit(5); worker.postMessage({ cmd: 'scan', by: 'pad' }); } /* (the right bumper: a LiDAR scan starts, and the next press finishes it) */
+  if (press(4)) { padHit(4); worker.postMessage({ cmd: 'scan', by: 'pad' }); } /* (the left bumper: a LiDAR scan starts, and the next press finishes it) */
   if (press(14)) { padHit(14); worker.postMessage({ cmd: 'turnLeft', by: 'pad' }); } if (press(15)) { padHit(15); worker.postMessage({ cmd: 'turnRight', by: 'pad' }); }
   if (press(12) || press(13)) { padHit(press(13) ? 13 : 12); const ks = Object.keys(SITES), i = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((i < 0 ? 0 : i) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k, by: 'pad' }); }
   if (press(9)) { padHit(9); padWas = []; stop(); return; }
