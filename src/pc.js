@@ -38,7 +38,7 @@ function drawQr() {
 }
 $('newCode').onclick = () => { code = newCode(); secret = newSecret(); startLink(); log('A new code: phones linked with the old one are cut off.'); };
 // the round trip, every 2 s
-setInterval(() => { if (link && link.open) link.send({ type: 'ping', ping: performance.now() }); }, 2000);
+setInterval(() => { if (link && link.open) link.send({ type: 'ping', ping: performance.now(), ...(S.info ? {} : { want: 'info' }) }); }, 2000); /* (asks again for the phone's details if they have not come) */
 $('sendNote').onclick = () => { const t = $('note').value.trim(); if (!t) return; if (link && link.send({ type: 'note', text: t })) { log('Note sent: ' + t); $('note').value = ''; } else log('No phone linked: the note was not sent.'); };
 $('note').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('sendNote').click(); });
 

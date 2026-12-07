@@ -144,6 +144,7 @@ async function buildPatch(x, z) {
     const pfr = { z: DETAIL_Z, x0, y0 }, sig = layerSig(), drape = drapeOf(pfr, DETAIL_Z + 1);
     let r = null, src = 'tiles', why = '', pjob = null;
     if (tilesOnly) why = 'switched off with ?detail=tiles';
+    else if (self.navigator && navigator.onLine === false) why = 'no signal: saved or cached tiles used'; /* (lidar is never in a saved pack: asking would only wait out the timeout) */
     else { const lj = { tiff: lidarUrl, n: 1, M: PM, sizeM: psize, base, loHi, what: 'US lidar heights' }; try { r = await tileJob({ ...lj, drape }); pjob = lj; src = '3DEP'; } catch (e) { why = e.message; r = null; } }
     if (!r) { pjob = { tiles: [0, 1, 2].flatMap((j) => [0, 1, 2].map((i) => [TILES + DETAIL_Z + '/' + (x0 + i) + '/' + (y0 + j) + '.png', i, j])), n: 3, M: PM, sizeM: psize, base, loHi, what: 'A detail tile' }; r = await tileJob({ ...pjob, drape }); }
     drapeCount(r); /* (the job is kept with the patch, so a layer switch can redo its picture from the same heights) */
