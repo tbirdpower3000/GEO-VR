@@ -64,6 +64,8 @@ server.listen(0, async () => {
     ok(errs.length === 0, 'nothing threw' + (errs.length ? ': ' + errs.join('; ') : ''));
     const rep = await p.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Pictures a second/.test(rep) && /Picks: \d+/.test(rep), 'Stop makes a report');
+    const man = await p.evaluate(async () => { const l = document.querySelector('link[rel=manifest]'); if (!l) return null; const r = await fetch(l.href); return r.ok ? (await r.json()).display : null; });
+    ok(man === 'fullscreen' && await p.evaluate(() => document.getElementById('homeTip').hidden), 'the page can be added to the Home Screen for the whole screen (the tip shows only on an iPhone in Safari)');
     ok(/Detail on demand: \d+ patches built \(\d+ from US lidar, [1-9]\d* from standard tiles\)/.test(rep), 'the report says which source built each patch');
     ok(/Weather: not available for the middle of the place/.test(rep), 'with the weather service down, the report says so (' + (rep.match(/Weather: .*/) || [''])[0] + ')');
     ok(/guessed 25 ms ahead by the Rust part in [1-9]\d*% of pictures/.test(rep), 'the head is guessed ahead by the Rust part (' + (/Head: [^\n]*/.exec(rep) || [''])[0] + ')');
