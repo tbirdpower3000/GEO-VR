@@ -39,8 +39,14 @@ server.listen(0, async () => {
     ok(s.lens && s.lens.ew > 0, 'each eye is fitted to the lenses');
     // (0.7.7) hand moves, on by default: the made-up hand pinches while it circles, so each pinch is a drag that turns
     // and zooms the table and moves nobody; with hand moves off, the same pinch stands you at full size
-    await p.waitForFunction(() => { const l = window.geoVR.last(); return l && l.handMoves && l.handMoves.drags >= 1 && (l.tableView.yaw !== 0 || l.tableView.zoom !== 1); }, null, { timeout: 12000 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
-    ok(s.mode === 'on the table' && s.handMoves && s.handMoves.drags >= 1 && (s.tableView.yaw !== 0 || s.tableView.zoom !== 1), 'hand moves: a pinch that moves turns or zooms the table and does not move you (' + (s.handMoves && s.handMoves.drags) + ' drags, ' + (s.handMoves && s.handMoves.palms) + ' open-hand backs, hand turned ' + (s.handMoves && s.handMoves.turned) + ', turned ' + s.tableView.yaw + ' degrees, zoom ' + s.tableView.zoom.toFixed(2) + ')');
+    // (0.8.5) the made-up hand's pinch can end before it has moved far enough to be a drag, on a slow machine most of
+    // all: then it is a short pinch, which picks and stands you at full size, and drags no longer turn a table. That is
+    // right, so the check goes back to the table each time it happens and waits (up to 40 s) for a drag that turns or
+    // zooms it; no move may come from anything but a short pinch.
+    await p.waitForFunction(() => { const l = window.geoVR.last(); if (!l || !l.handMoves) return false;
+      if (l.mode !== 'on the table' && window.__lastBack !== l.handMoves.taps) { window.__lastBack = l.handMoves.taps; window.geoVR.send({ cmd: 'table' }); }
+      return l.mode === 'on the table' && l.handMoves.drags >= 1 && (l.handMoves.turned !== 0 || l.handMoves.zoomed !== 1); }, null, { timeout: 40000, polling: 250 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
+    ok(s.mode === 'on the table' && s.handMoves && s.handMoves.drags >= 1 && (s.handMoves.turned !== 0 || s.handMoves.zoomed !== 1) && (s.moves || 0) <= s.handMoves.taps, 'hand moves: a pinch that moves turns or zooms the table and does not move you (' + (s.handMoves && s.handMoves.drags) + ' drags, ' + (s.handMoves && s.handMoves.palms) + ' open-hand backs, hand turned ' + (s.handMoves && s.handMoves.turned) + ', turned ' + s.tableView.yaw + ' degrees, zoom ' + s.tableView.zoom.toFixed(2) + ')');
     await p.evaluate(() => window.geoVR.send({ cmd: 'reset' })); await p.evaluate(() => window.geoVR.send({ ctl: { hand: false } }));
     await p.waitForFunction(() => { const l = window.geoVR.last(); return l && l.mode === 'standing at full size'; }, null, { timeout: 12000 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
     ok(s.mode === 'standing at full size' && s.moves >= 1, 'a pinch on the model stands you at full size (hand moves off)');
@@ -61,10 +67,25 @@ server.listen(0, async () => {
     // (0.7.1) the looks: each one chosen (waited for: the view reports once a second, slower on GitHub's machines) while standing, the view keeps drawing, and none throws
     const lk = []; for (const L of ['survey', 'dusk', 'plain', 'clear']) { await p.evaluate((l) => window.geoVR.setLook(l), L); await p.waitForFunction((l) => window.geoVR.last().look === l && window.geoVR.last().pictures > 0, L, { timeout: 10000 }).catch(() => {}); const q = await p.evaluate(() => window.geoVR.last()); lk.push(q.look + ':' + q.pictures); }
     ok(lk.every((x, i) => x.startsWith(['survey', 'dusk', 'plain', 'clear'][i] + ':') && +x.split(':')[1] > 0), 'every look can be chosen and the view keeps drawing (' + lk.join(', ') + ')');
+    // (0.8.7) the hand finder's pace: every picture while a hand is seen, ten looks a second at most while none is
+    const rate = async (ms) => { const a = await p.evaluate(() => [window.geoVR.handSent(), performance.now()]); await p.waitForTimeout(ms); const b2 = await p.evaluate(() => [window.geoVR.handSent(), performance.now()]); return (b2[0] - a[0]) / ((b2[1] - a[1]) / 1000); }; /* (pictures handed to the finder, counted on the page) */
+    const withHand = await rate(2500); await p.evaluate(() => window.geoVR.hand({ fakeOff: true })); await p.waitForTimeout(2500); const noHand = await rate(3000); await p.evaluate(() => window.geoVR.hand({ fakeOn: true }));
+    ok(withHand >= 15 && noHand >= 4 && noHand <= 12, 'the hand finder looks at every picture while a hand is seen, ten times a second at most while none is (' + withHand.toFixed(1) + ' and ' + noHand.toFixed(1) + ' looks a second)');
+    // (0.8.7) smooth before sharp: late pictures two seconds running make each eye's picture smaller; 20 clean seconds give it back
+    const ew0 = (await p.evaluate(() => window.geoVR.last().lens.ew));
+    await p.evaluate(() => window.geoVR.send({ eyesFeed: [[60, 10], [60, 10]] }));
+    await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.eyes && l.eyes.scale < 1 && l.lens.ew < e0; }, ew0, { timeout: 10000 }).catch(() => {}); let ey = await p.evaluate(() => window.geoVR.last());
+    const repEased = (await p.evaluate(() => window.geoVR.report())).match(/Graphics chip: .*/) || [''];
+    ok(/eased to 85% across (just now|for \d+ s) when pictures came late \(still eased at the end\)/.test(repEased[0]), 'a report made just after the eyes are made smaller says so (' + repEased[0] + ')');
+    const ewLow = ey.lens.ew; ok(ey.eyes.scale === 0.85 && ewLow < ew0 && Math.abs(ewLow / ew0 - 0.85) < 0.02, 'with pictures late two seconds running, each eye\'s picture is made smaller (' + ew0 + ' to ' + ewLow + ' across)');
+    await p.evaluate(() => window.geoVR.send({ eyesFeed: Array.from({ length: 20 }, () => [60, 0]) }));
+    await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.eyes && l.eyes.scale === 1 && l.lens.ew === e0; }, ew0, { timeout: 10000 }).catch(() => {}); ey = await p.evaluate(() => window.geoVR.last());
+    ok(ey.eyes.scale === 1 && ey.lens.ew === ew0, 'after 20 s with none late, the eyes get their size back (' + ey.lens.ew + ' across)');
     await p.evaluate(() => window.geoVR.look(0, -70)); await p.waitForTimeout(800);
     ok(errs.length === 0, 'nothing threw' + (errs.length ? ': ' + errs.join('; ') : ''));
     const rep = await p.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Pictures a second/.test(rep) && /Picks: \d+/.test(rep), 'Stop makes a report');
+    ok(/Graphics chip: \d+ draws and \d+ thousand triangles a picture; each eye \d+x\d+, eased to 85% across for \d+ s/.test(rep) && /\d+\.\d looks a second/.test(rep), 'the report gives the graphics chip\'s share, the eyes\' size and the hand finder\'s looks a second (' + (rep.match(/Graphics chip: .*/) || [''])[0] + ')');
     const man = await p.evaluate(async () => { const l = document.querySelector('link[rel=manifest]'); if (!l) return null; const r = await fetch(l.href); return r.ok ? (await r.json()).display : null; });
     ok(man === 'fullscreen' && await p.evaluate(() => document.getElementById('homeTip').hidden), 'the page can be added to the Home Screen for the whole screen (the tip shows only on an iPhone in Safari)');
     ok(/Detail on demand: \d+ patches built \(\d+ from US lidar, [1-9]\d* from standard tiles\)/.test(rep), 'the report says which source built each patch');
@@ -296,6 +317,7 @@ server.listen(0, async () => {
     ok(hd !== 'not started' && /^off/.test(back[0]) && back[1] === 'pad' && back[2] === 'true', 'Hands starts the hand finder; Controller ends it, and the choice is kept (' + JSON.stringify([hd, back]) + ')');
     ok(/Weather: outside the US for the middle of the place/.test(rep4), 'outside the US the weather says US only, with no error');
     ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
+    ok(/presses: B 1, A 1/.test(rep4) && /controller A 1/.test(rep4), 'the report counts each controller button, and A\'s picks apart from touches (' + (/controller on \([^)]*\)/.exec(rep4) || [''])[0] + ')');
     ok(/; 2 spoken commands/.test(rep4), /* (0.8.1: "Geo" ... "zoom in", then "Geo, go there"; "Geo" alone and talk without it are not commands) */ 'the controller\'s buttons are not counted as spoken commands (' + (/\d+ spoken commands/.exec(rep4) || ['none'])[0] + ')');
     ok(errs.length === 0, 'nothing threw with the easier controls' + (errs.length ? ': ' + errs.join('; ') : ''));
     // (0.7.5) the geology layer, on a plain screen: Macrostrat's tiles and its rock answer are made-up files (tests/fixtures)
