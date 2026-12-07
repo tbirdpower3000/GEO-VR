@@ -73,3 +73,7 @@ Decided along the way:
   words larger (54 and 38 pixels on a 512 one), the floating line wraps instead of squeezing and sits where you look,
   the ring is thicker, the hand is glacier blue and flashes amber on a pinch, and the speed figures show only when
   Settings asks. Not yet tried on the phone.
+- 0.6.3, the owner's ask to rank the hand control games' moves and use the easiest: a short pinch picks as the
+  fingers open; pinch, hold and move turns and zooms the table; an open hand held still 0.6 s goes back; a hand lost
+  under 0.25 s keeps the pinch (src/gestures.js). Measured by: the report's Hand moves line (picks, drags, backs,
+  pinches kept) and whether the owner finds turning and zooming by hand easier than tilt or voice.

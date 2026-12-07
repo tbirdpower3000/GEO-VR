@@ -48,6 +48,14 @@ with a made-up controller; not yet on a phone.
 **Version 0.6.1** turns on VR Portal's head prediction (its Rust part, already shipped here for the hand): each picture
 is drawn for where your head will be 25 ms on, when it reaches the screen. Add `?nopredict=1` to compare without it.
 
+**Version 0.6.3: hand moves**, chosen from a ranking of the moves in the hand control training games (a short pinch
+was the most reliable: 85% of pinches hit in the bubble game). On by default, switched in Settings: a short pinch
+picks, as the fingers open; pinch, hold and move turns the table model side to side (about 90 degrees for a
+hand-length) and zooms it up and down; an open hand, fingers spread, held still for 0.6 s goes back to the table, or on
+the table sets its turn and zoom back. A hand lost for under a quarter of a second does not end a pinch. The report
+gets a "Hand moves" line. The moves are worked out in `src/gestures.js` from the hand finder's 21 points. Checked in a
+desktop browser with made-up hands; not yet on a phone.
+
 To show it on a screen without a viewer, add `?mono=1` to the address for one picture, and drag to look round.
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
 

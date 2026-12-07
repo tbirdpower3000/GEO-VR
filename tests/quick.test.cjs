@@ -11,6 +11,7 @@ const server = http.createServer((q, r) => { const f = path.join(root, decodeURI
   fs.readFile(p, (e, b) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(p)] || 'application/octet-stream' }); r.end(b); }); });
 let fails = 0; const ok = (c, what) => { console.log((c ? 'ok   ' : 'FAIL ') + what); if (!c) fails++; };
 server.listen(0, async () => {
+  await handMoveChecks();
   const port = server.address().port, b = await chromium.launch(), p = await b.newPage({ viewport: { width: 844, height: 390 } });
   if (process.env.THREE_DIR) await p.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
@@ -22,8 +23,13 @@ server.listen(0, async () => {
     ok(s.pictures > 0, 'pictures are drawn (' + s.pictures + ' in the last second, ' + s.backend + ')');
     ok(/St\. Helens|Canyon|Yosemite/.test(s.site) && s.buildMs > 0, 'the terrain is built (' + s.site + ', ' + Math.round(s.buildMs) + ' ms)');
     ok(s.lens && s.lens.ew > 0, 'each eye is fitted to the lenses');
+    // (0.6.1) hand moves, on by default: the made-up hand pinches while it circles, so each pinch is a drag that turns
+    // and zooms the table and moves nobody; with hand moves off, the same pinch stands you at full size
     await p.waitForTimeout(2500); s = await p.evaluate(() => window.geoVR.last());
-    ok(s.mode === 'standing at full size' && s.moves >= 1, 'a pinch on the model stands you at full size');
+    ok(s.mode === 'on the table' && s.handMoves && s.handMoves.drags >= 1 && (s.tableView.yaw !== 0 || s.tableView.zoom !== 1), 'hand moves: a pinch that moves turns or zooms the table and does not move you (' + (s.handMoves && s.handMoves.drags) + ' drags, turned ' + s.tableView.yaw + ' degrees, zoom ' + s.tableView.zoom.toFixed(2) + ')');
+    await p.evaluate(() => window.geoVR.send({ cmd: 'reset' })); await p.evaluate(() => window.geoVR.send({ ctl: { hand: false } }));
+    await p.waitForTimeout(2500); s = await p.evaluate(() => window.geoVR.last());
+    ok(s.mode === 'standing at full size' && s.moves >= 1, 'a pinch on the model stands you at full size (hand moves off)');
     // (step 3) detail on demand: the zoom-15 tiles are all one bundled tile
     let dtiles = 0; await p.route(/elevation-tiles-prod\/terrarium\/15\//, (rt) => { dtiles++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' } }); });
     await p.evaluate(() => { window.geoVR.send({ pinchBuilds: true }); window.geoVR.look(0, -40); }); await p.waitForTimeout(900);
@@ -118,3 +124,34 @@ server.listen(0, async () => {
   } catch (e) { ok(false, 'the check ran to its end: ' + e.message); }
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 });
+
+// (0.6.1) the hand moves on their own, in Node: made-up hands in the view's frame (x right, y up, hand size 0.1)
+async function handMoveChecks() {
+  const { makeHandMoves, handShape } = await import(require('url').pathToFileURL(path.join(root, 'src', 'gestures.js')).href);
+  const hand = (x, y, how) => { const p = new Float32Array(63), set = (i, dx, dy) => { p[i * 3] = x + dx; p[i * 3 + 1] = y + dy; };
+    set(0, 0, -0.1); set(9, 0, 0); // wrist below, the middle knuckle at (x, y)
+    const fx = [-0.035, 0, 0.025, 0.05];
+    for (let f = 0; f < 4; f++) { const k = 5 + f * 4, len = how === 'fist' ? 0.0 : 0.09; set(k, fx[f], 0); set(k + 1, fx[f] * 1.1, how === 'fist' ? -0.02 : len * 0.4); set(k + 2, fx[f] * 1.2, how === 'fist' ? -0.04 : len * 0.7); set(k + 3, fx[f] * (how === 'open' ? 1.8 : 1.2), how === 'fist' ? -0.03 : len); }
+    set(1, -0.04, -0.07); set(2, -0.06, -0.05); set(3, -0.08, -0.03); set(4, how === 'pinch' ? -0.035 : -0.11, how === 'pinch' ? 0.085 : -0.01);
+    return p; };
+  ok(handShape(hand(0, 0, 'open')).open && !handShape(hand(0, 0, 'open')).fist, 'hand moves: an open hand reads as open');
+  ok(handShape(hand(0, 0, 'fist')).fist && !handShape(hand(0, 0, 'fist')).open, 'hand moves: a fist reads as a fist, not open');
+  let m = makeHandMoves(), ev = [], t = 0; const run = (p, pinch, ms) => { for (let e = 0; e < ms; e += 33) { t += 33; ev.push(...m.update(t, p, pinch)); } };
+  run(hand(0, 0, 'pinch'), false, 200); run(hand(0, 0, 'pinch'), true, 200); run(hand(0, 0, 'pinch'), false, 100);
+  ok(ev.filter((e) => e.type === 'tap').length === 1 && !ev.some((e) => e.type === 'dragStart'), 'hand moves: a short still pinch is one pick, made as the fingers open');
+  ev = []; run(hand(0, 0, 'pinch'), true, 100); for (let q = 1; q <= 10; q++) run(hand(0.01 * q, 0, 'pinch'), true, 33); run(hand(0.1, 0, 'pinch'), false, 100);
+  const dx = ev.filter((e) => e.type === 'drag').reduce((a, e) => a + e.dx, 0);
+  ok(!ev.some((e) => e.type === 'tap') && ev.some((e) => e.type === 'dragStart') && dx > 0.5, 'hand moves: a pinch moved a hand-length to the right is a drag to the right, not a pick (' + dx.toFixed(2) + ' hand sizes)');
+  ev = []; run(hand(0, 0, 'pinch'), true, 100); for (let q = 1; q <= 5; q++) run(hand(0.01 * q, 0, 'pinch'), true, 33); run(null, false, 165); for (let q = 6; q <= 10; q++) run(hand(0.01 * q, 0, 'pinch'), true, 33); run(hand(0.1, 0, 'pinch'), false, 100);
+  ok(ev.filter((e) => e.type === 'dragStart').length === 1 && ev.filter((e) => e.type === 'dragEnd').length === 1 && m.counts.saves >= 1, 'hand moves: a hand lost for 0.17 s mid-drag keeps the drag going');
+  ev = []; run(hand(0, 0, 'pinch'), true, 100); run(null, false, 400); run(hand(0, 0, 'open'), false, 100);
+  ok(!ev.some((e) => e.type === 'tap'), 'hand moves: a pinch whose hand is lost for 0.4 s is dropped, not picked');
+  ev = []; run(hand(0, 0, 'open'), false, 700);
+  ok(ev.filter((e) => e.type === 'palm').length === 1, 'hand moves: an open hand held still 0.6 s says back, once');
+  ev = []; run(hand(0, 0, 'open'), false, 1500);
+  ok(!ev.some((e) => e.type === 'palm'), 'hand moves: holding it open longer does not say back again');
+  m = makeHandMoves(); ev = []; for (let q = 0; q < 25; q++) { t += 33; ev.push(...m.update(t, hand(0.03 * q, 0, 'open'), false)); }
+  ok(!ev.some((e) => e.type === 'palm'), 'hand moves: an open hand sweeping past does not say back');
+  ev = []; run(hand(0, 0, 'fist'), false, 1000);
+  ok(!ev.length, 'hand moves: a fist does nothing yet');
+}
