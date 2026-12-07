@@ -318,7 +318,7 @@ server.listen(0, async () => {
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Control with: the controller \(the hand finder off\); \d+ presses, button card shown \d+ times, \d+ rumbles/.test(rep4) && /Hand moves: off \(the controller is chosen\)/.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');
     // choosing Hands on the start page starts the hand finder; choosing the controller again ends it, and it is kept
-    await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 5000); const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
+    await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 30000); /* (the finder says it has started once its model has loaded: 5 s was too short on GitHub's machines) */ const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
     await p4.click('.dock [data-cw="pad"]'); const back = await p4.evaluate(() => [window.geoVR.handStats.delegate, localStorage.getItem('geoControlWith'), document.querySelector('#ctlBox [data-cw="pad"]').getAttribute('aria-pressed')]);
     ok(hd !== 'not started' && /^off/.test(back[0]) && back[1] === 'pad' && back[2] === 'true', 'Hands starts the hand finder; Controller ends it, and the choice is kept (' + JSON.stringify([hd, back]) + ')');
     ok(/Weather: outside the US for the middle of the place/.test(rep4), 'outside the US the weather says US only, with no error');
