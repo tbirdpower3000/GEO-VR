@@ -376,7 +376,8 @@ function fadeStep(now) { if (!fadeAct && fade.material.opacity === 0) return; co
 // (0.8.0) the rock under a spot: Macrostrat's map, asked for the latitude and longitude of the spot (10 s, then it gives up)
 async function rockAt(x, z, quiet) {
   if (!frame || !layerOn.geology) return; const ll = frameLatLon(x, z), ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);
-  try { const r = await fetch('https://macrostrat.org/api/v2/geologic_units/map?lat=' + ll.lat.toFixed(5) + '&lng=' + ll.lon.toFixed(5), { signal: ac.signal }); if (!r.ok) throw new Error('the rock map answered ' + r.status);
+  // (the spot is sent rounded to about 100 m: a rock unit is far larger, and the exact place stays on the phone)
+  try { const r = await fetch('https://macrostrat.org/api/v2/geologic_units/map?lat=' + ll.lat.toFixed(3) + '&lng=' + ll.lon.toFixed(3), { signal: ac.signal }); if (!r.ok) throw new Error('the rock map answered ' + r.status);
     const j = await r.json(), u = j && j.success && j.success.data && j.success.data[0]; clearTimeout(tm); if (!u) { if (!quiet) hint('No rock named', 'The map has no unit at that spot.'); return; }
     const num = (v) => (v == null || isNaN(+v) ? '' : Math.abs(+v) < 10 ? String(Math.round(+v * 10) / 10) : String(Math.round(+v))), top = u.t_int_name, bot = u.b_int_name;
     const when = bot && top && bot !== top ? bot + ' to ' + top : bot || top || u.best_int_name || '', yrs = u.b_age != null && u.t_age != null ? num(u.b_age) + ' to ' + num(u.t_age) + ' million years' : '';
