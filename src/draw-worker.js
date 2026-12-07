@@ -69,7 +69,7 @@ tileW.onmessage = (e) => { const w = tileWait.get(e.data.id); if (!w) return; ti
 function tileJob(job) { return new Promise((ok, bad) => { const id = ++tileN; tileWait.set(id, [ok, bad]); tileW.postMessage({ id, job });
   /* (a backstop: the tile thread gives up on each tile after 10 s; this gives up on the whole job after 30 s, so "building" can never stay on) */
   setTimeout(() => { if (tileWait.has(id)) { tileWait.delete(id); bad(new Error('No signal: ' + (job.what || 'the tiles').toLowerCase() + ' did not come in 30 s')); } }, 30000); }); }
-// ---------- (0.8.0) map layers draped on the terrain (src/layers.js) ----------
+// ---------- (0.7.5) map layers draped on the terrain (src/layers.js) ----------
 // The page says which layers are on ({layers}). A place is draped one zoom finer than its own tiles, a detail patch one
 // finer than its own; all the fetching and drawing is done in the tile thread. Turning a layer on or off redoes the
 // picture of the place you are in and of each detail patch (where you stand, the patches and the heights stay).
@@ -452,7 +452,7 @@ function fadeStep(now) { if (!fadeAct && fade.material.opacity === 0) return; co
   if (fadeAct && e >= half) { const a = fadeAct; fadeAct = null; fadeT = now; note('moving'); const tm = performance.now(); try { a(); } catch (er) { self.postMessage({ error: er.message }); } moveMs = performance.now() - tm; if (moveMs > 30) note('moving (the move itself took ' + Math.round(moveMs) + ' ms)'); fade.material.opacity = 1; return; }
   fade.material.opacity = fadeAct ? Math.min(1, e / half) : Math.max(0, 1 - e / half); fade.visible = fade.material.opacity > 0; }
 
-// (0.8.0) the rock under a spot: Macrostrat's map, asked for the latitude and longitude of the spot (10 s, then it gives up)
+// (0.7.5) the rock under a spot: Macrostrat's map, asked for the latitude and longitude of the spot (10 s, then it gives up)
 async function rockAt(x, z, quiet) {
   if (!frame || !layerOn.geology) return; const ll = frameLatLon(x, z), ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);
   // (the spot is sent rounded to about 100 m: a rock unit is far larger, and the exact place stays on the phone)

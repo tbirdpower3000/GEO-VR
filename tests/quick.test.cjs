@@ -250,7 +250,7 @@ server.listen(0, async () => {
     ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
     ok(/; 1 spoken commands/.test(rep4), 'the controller\'s buttons are not counted as spoken commands (' + (/\d+ spoken commands/.exec(rep4) || ['none'])[0] + ')');
     ok(errs.length === 0, 'nothing threw with the easier controls' + (errs.length ? ': ' + errs.join('; ') : ''));
-    // (0.8.0) the geology layer, on a plain screen: Macrostrat's tiles and its rock answer are made-up files (tests/fixtures)
+    // (0.7.5) the geology layer, on a plain screen: Macrostrat's tiles and its rock answer are made-up files (tests/fixtures)
     const p5 = await b.newPage({ viewport: { width: 844, height: 390 } }); p5.on('pageerror', (e) => errs.push(e.message));
     if (process.env.THREE_DIR) await p5.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
     let gtiles = 0, rockAsks = 0; const cors = { 'Access-Control-Allow-Origin': '*' };

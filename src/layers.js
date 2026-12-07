@@ -1,4 +1,4 @@
-// Map layers draped over the terrain (0.8.0). Each entry is one picture made of map tiles that is laid on the relief
+// Map layers draped over the terrain (0.7.5). Each entry is one picture made of map tiles that is laid on the relief
 // picture in the tile thread. To add another (an aerial photo, say) add one more entry here: its address, the closest
 // zoom its tiles go to, how it is laid on ('over' = on top, 'multiply' = darkens) and how strongly, and its credit.
 export const LAYERS = {

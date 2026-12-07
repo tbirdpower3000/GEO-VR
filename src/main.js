@@ -10,7 +10,7 @@ const AUTO = Q.get('auto') === '1', FAKE_HAND = Q.get('fakehand') === '1', WEBGL
 const abs = () => performance.timeOrigin + performance.now();
 $('ver').textContent = 'Version ' + VERSION;
 
-// (0.8.0) map layers (Settings > Map layers), kept as one object under geoLayers, such as {"geology":true}. Keys this page
+// (0.7.5) map layers (Settings > Map layers), kept as one object under geoLayers, such as {"geology":true}. Keys this page
 // does not own (another layer added by another change) are kept as they are. The view thread is told at start and on each change.
 const LAYERS = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} v = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; return { ...v, quakes: v.quakes !== false }; })(); /* (earthquakes on unless switched off) */
 const LAYER_IDS = { geology: 'layGeology' };

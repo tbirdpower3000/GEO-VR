@@ -49,7 +49,7 @@ async function lidarHeights(job) {
   return { hN, N, lo, hi };
 }
 
-// (0.8.0) map layers laid on the relief picture: the relief is drawn into a picture S across (S = the finest layer's, never
+// (0.7.5) map layers laid on the relief picture: the relief is drawn into a picture S across (S = the finest layer's, never
 // smaller than the relief), then each layer's tiles on top at its strength. A tile that does not come (or is not a
 // picture) is skipped and counted: it never fails the build. The heights are not touched. Returns the new picture, S and
 // the counts { asked, got, failed, ms, err }.
