@@ -84,7 +84,15 @@ kind, and saying "what rock" does the same where the ring is. Not yet tried on a
 browser only, with made-up map tiles and a made-up answer, because the map service could not be reached from where it
 was built.
 
-**Version 0.7.7** adds a wake word for the voice: commands run only after you say **Geo** ("Geo, zoom in", or "Geo",
+**Version 0.7.7: hand moves**, chosen from a ranking of the moves in the hand control training games (a short pinch
+was the most reliable: 85% of pinches hit in the bubble game). On by default, switched in Settings: a short pinch
+picks, as the fingers open; pinch, hold and move turns the table model side to side (about 90 degrees for a
+hand-length) and zooms it up and down; an open hand, fingers spread, held still for 0.6 s goes back to the table, or on
+the table sets its turn and zoom back. A hand lost for under a quarter of a second does not end a pinch. The report
+gets a "Hand moves" line. The moves are worked out in `src/gestures.js` from the hand finder's 21 points. Checked in a
+desktop browser with made-up hands; not yet on a phone.
+
+**Version 0.7.8** adds a wake word for the voice: commands run only after you say **Geo** ("Geo, zoom in", or "Geo",
 then the command while a blue Listening sign shows in the viewer), so talk near you no longer moves the map. Change the
 word, or clear it to turn it off, in Settings under Pick and move. The phone's own speech recogniser does the hearing;
 in Safari, what it hears may be sent to Apple to turn it into words. Checked in a desktop browser with typed-in words;

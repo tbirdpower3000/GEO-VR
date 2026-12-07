@@ -171,7 +171,11 @@ Decided along the way:
   a Photos line after the Geology line; the credit shows in the Settings row and once as a hint. Unverified: the host was
   unreachable from the cloud, so the finest zoom (16 is a guess, a setting in the entry), CORS and coverage are unchecked,
   and the checks use a made-up photo tile. Not tried on a phone.
-- 0.7.7, a wake word for the voice (the owner asked, 7 Dec 2026): commands run only after "Geo" (changed in Settings,
+- 0.7.7, the owner's ask to rank the hand control games' moves and use the easiest: a short pinch picks as the
+  fingers open; pinch, hold and move turns and zooms the table; an open hand held still 0.6 s goes back; a hand lost
+  under 0.25 s keeps the pinch (src/gestures.js). Measured by: the report's Hand moves line (picks, drags, backs,
+  pinches kept) and whether the owner finds turning and zooming by hand easier than tilt or voice.
+- 0.7.8, a wake word for the voice (the owner asked, 7 Dec 2026): commands run only after "Geo" (changed in Settings,
   blank for none), in the same breath ("Geo, zoom in") or within 6 seconds, while a blue "Listening" sign shows a little
   below the ring. The phone's own speech recogniser still does the hearing, now with words as they come so the sign
   shows early; the wake word is matched in what it writes (with the spellings "Gio", "Jio", "G O" for Geo). A keyword
