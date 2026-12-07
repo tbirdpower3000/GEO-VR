@@ -139,7 +139,7 @@ $('view').addEventListener('pointerup', (e) => { const dragged = mouse && mouse[
 addEventListener('keydown', (e) => { if (e.code === 'Space' && running && worker) { e.preventDefault(); worker.postMessage({ tap: true }); } });
 
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing
-import { inApp, baroStart, baroStop, baroLine } from './barometer.js';
+import { appLabel, baroStart, baroStop, baroLine } from './barometer.js';
 function stop() {
   running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn);
   if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video = null;
@@ -150,7 +150,7 @@ const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 
 function report() {
   const secs = Math.max(1, stats.seconds), L = stats.lens;
   return [
-    'GEO-VR ' + VERSION + (inApp ? ' (iPhone app)' : '') + ', ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ', ' + secs + ' s',
+    'GEO-VR ' + VERSION + appLabel + ', ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ', ' + secs + ' s',
     'Drawn with: ' + (stats.backend || '?') + (WEBGL ? ' (WebGL asked for)' : ''),
     'Pictures a second: ' + (stats.pictures / secs).toFixed(1) + '; late (more than 25 ms after the one before): ' + Math.round((100 * stats.late) / Math.max(1, stats.pictures)) + '%; worst gap after the first 2 s: ' + Math.round(stats.worst) + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value)',
     'Lens: ' + (L && L.fov ? 'fitted to the 2015 Cardboard, picture size ' + L.size + '%; each eye ' + L.ew + 'x' + L.eh + ' pixels, seeing ' + Math.round(L.fov.outer + L.fov.inner) + ' degrees across and ' + Math.round(L.fov.up + L.fov.down) + ' up and down' : 'not fitted (switched off)'),

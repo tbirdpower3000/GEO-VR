@@ -4,6 +4,9 @@
 // does nothing, and the report has no barometer line.
 const cap = typeof window !== 'undefined' ? window.Capacitor : null;
 export const inApp = !!(cap && typeof cap.nativePromise === 'function' && typeof cap.getPlatform === 'function' && cap.getPlatform() === 'ios');
+// The app opens the site's page when it is online, so a change to the site reaches the app without putting the app on
+// the phone again; offline it opens the copy built into it (served as capacitor://localhost). The report says which.
+export const appLabel = !inApp ? '' : location.protocol === 'capacitor:' ? ' (iPhone app, its built-in copy of the page)' : ' (iPhone app, the page from the site)';
 export const baro = { on: false, why: '', reads: 0, rise: null, low: null, high: null, kPa: null, sea: null, seaAcc: null };
 let iv = 0;
 export async function baroStart() {

@@ -10,5 +10,9 @@
     "SystemBars": {
       "hidden": true
     }
+  },
+  "server": {
+    "url": "https://tbirdpower3000.github.io/GEO-VR/",
+    "errorPath": "index.html"
   }
 }

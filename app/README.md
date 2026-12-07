@@ -19,6 +19,18 @@ Status: the app is built by GitHub on a Mac in the cloud. It has not yet been in
 Everything else (the head tracking, the lens fitting, the hand finder, three.js) is the web page itself. It still
 loads three.js and the hand finder's model from the internet, so the app needs a connection, as the site does.
 
+## Updates
+
+When the phone is online, the app opens the page from the site (tbirdpower3000.github.io/GEO-VR), so every change
+to the site reaches the app by itself: close the app (swipe it away) and open it again. The site can take up to about
+10 minutes to show a change after it is merged. When the phone is offline, the app opens the copy of the page built
+into it instead. The first line of the report says which one ran: "the page from the site" or "its built-in copy".
+
+The app needs putting on the phone again (Sideloadly, below) only:
+- every 7 days, because of the free Apple ID, and
+- when the app's own native part changes (the barometer code, the permission prompts, the app's settings). The
+  merge that makes such a change will say so.
+
 ## WebGPU in the app
 
 The app shows the page in Apple's web view (WKWebView), not in Safari. Apple ships WebGPU in Safari 26 on iOS 26, and
@@ -43,7 +55,7 @@ One-time setup:
 
 Each time (first install, and every 7 days):
 
-4. Download the newest **GEO-VR.ipa** from the repository's releases page, the "GEO-VR iPhone app" release:
+4. Download **GEO-VR.ipa** from the repository's releases page, the "GEO-VR iPhone app" release:
    https://github.com/tbirdpower3000/GEO-VR/releases/tag/iphone-app
 5. Open Sideloadly. Pick the iPhone in the iDevice box, and type your Apple ID email in the Apple account box.
 6. Drag **GEO-VR.ipa** onto the IPA icon and press **Start**. Enter your Apple ID password (and the code Apple sends,
