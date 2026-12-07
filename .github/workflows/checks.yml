@@ -52,7 +52,17 @@ jobs:
     if: ${{ !cancelled() }}
     timeout-minutes: 5
     steps:
+      # Brian's corrections (CORRECTIONS.md) must still hold; they need the whole history, to compare version numbers
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Brian's corrections (CORRECTIONS.md)
+        run: node tests/corrections.test.cjs
       - name: Every part passed
+        if: ${{ !cancelled() }}
         run: |
           echo "quick: ${{ needs.quick.result }}, wearer: ${{ needs.wearer.result }}"
           test "${{ needs.quick.result }}" = success && test "${{ needs.wearer.result }}" = success
