@@ -5,5 +5,10 @@
   "ios": {
     "contentInset": "never",
     "scrollEnabled": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "hidden": true
+    }
   }
 }

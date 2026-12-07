@@ -5,8 +5,8 @@ import Capacitor
 
 // GEO-VR's iPhone app. The web page (copied in from the repository by app/copy-web.cjs) runs in Capacitor's web view
 // unchanged. Two things are added here, both kept in this one file so the Xcode project needs no new entries:
-//  - GeoViewController: hides the status bar and home bar for the Cardboard viewer, keeps the screen awake, and
-//    registers the barometer part below.
+//  - GeoViewController: keeps the screen awake and registers the barometer part below. (The status bar and home bar
+//    are hidden for the Cardboard viewer by Capacitor's SystemBars setting in app/capacitor.config.json.)
 //  - AltimeterPlugin: reads the barometer with Apple's altimeter (CMAltimeter), which Safari cannot do, and hands the
 //    readings to the page (src/barometer.js asks for them once a second).
 
@@ -32,9 +32,6 @@ class GeoViewController: CAPBridgeViewController {
         super.viewWillDisappear(animated)
         UIApplication.shared.isIdleTimerDisabled = false
     }
-
-    override var prefersStatusBarHidden: Bool { true }
-    override var prefersHomeIndicatorAutoHidden: Bool { true }
 }
 
 @objc(AltimeterPlugin)
