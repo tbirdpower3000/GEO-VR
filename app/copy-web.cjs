@@ -15,8 +15,9 @@ console.log('Copied the page into ' + www);
 // the outside files: [the address's start, as the page writes it, the npm package, the files to pack]
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 const PACKS = [
-  { pkg: 'three', files: ['build/three.webgpu.min.js', 'build/three.core.min.js'] },
+  { pkg: 'three', files: ['build/three.webgpu.min.js', 'build/three.core.min.js', 'build/three.module.js', 'build/three.core.js'] }, /* (three.module.js: the phone-to-PC link, src/pc.js) */
   { pkg: 'meshoptimizer', files: ['meshopt_simplifier.js'] }, /* (saved LiDAR scans made smaller: src/scans.js) */
+  { pkg: 'qrcode-generator', files: ['qrcode.js'] }, /* (the QR code for the phone-to-PC link, src/pc.js; the same file as its integrity hash) */
   { pkg: '@mediapipe/tasks-vision', files: ['vision_bundle.cjs', 'wasm/vision_wasm_internal.js', 'wasm/vision_wasm_internal.wasm', 'wasm/vision_wasm_nosimd_internal.js', 'wasm/vision_wasm_nosimd_internal.wasm'] },
 ];
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/';
