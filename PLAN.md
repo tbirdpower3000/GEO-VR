@@ -118,7 +118,7 @@ Decided along the way:
   at Where I am, about once a second the LiDAR's ground points (to about 5 m) are slid and turned a little until they
   sit best on the map (the terrain demo's snap, now in Rust: rust/ground-snap, wasm/ground_snap.wasm, run in the scan's
   thread); the height found is eased in (your eyes at their true height over the map), sideways only where the ground's
-  shape clearly decides it, and nothing when you are far above the map (a roof, a bridge). (5, 0.7.2) a scan begun standing on
+  shape clearly decides it, and nothing when you are far above the map (a roof, a bridge). (5, 0.7.6) a scan begun standing on
   the terrain is measured against the map round you (src/vsmap.js, in the scan's thread): on the table its colours can
   be switched (at your feet) to warm above the map, cool below and grey on it, and bumps rising more than 20 cm above it
   are marked, amber for a rock and green for a plant (guesses from shape and the camera's green, called "rock?" and
@@ -136,3 +136,34 @@ Decided along the way:
   with it the depth is the chip's 24-bit kind, since a 32-bit depth picture with 4 samples drew nothing in a desktop
   browser. Plain keeps the 32-bit one. Measured by: pictures a second, late share and worst gap with each look, and
   whether far ground ever shows through near ground with smoothing on (the reason for the 32-bit depth in step 1).
+- 0.7.2, weather alerts (the owner asked, 7 Dec 2026; plan requirements R17 and R19): the alerts in force and the latest
+  station reading from the US National Weather Service, for the GPS spot (or the middle of the place in view), at Start
+  and every 10 minutes; a banner in the viewer when they come or change, a word on the top bar, a Weather line in the
+  report (no station, area or position), and the last answer kept on the phone for when there is no signal. Measured
+  by: the report's Weather line, and whether the banner is easy to read in the viewer.
+- 0.7.3, sharper detail (the owner asked for more detailed open data, 7 Dec 2026): a detail patch now asks the USGS 3DEP elevation service (1 m lidar where it
+  exists in the US) for one 1024 x 1024 picture of heights over the same nine zoom-15 tiles' area, read by src/tiff.js.
+  The colour picture shows about 2.5 m detail while the mesh stays 257 x 257 (smooth before sharp). Where 3DEP does not
+  answer, is not a TIFF, has over 1% of heights missing or takes over 15 s, the nine standard tiles are used as before;
+  ?detail=tiles forces them. The report says how many patches came from each and the last fallback reason. Measured by:
+  the report's "Detail on demand" line on the phone and how the ground looks close by; not yet tried on a phone.
+- 0.7.4, an earthquake layer (the owner's geology sketch: "on-demand EQ epicenter and focus"): the earthquakes of the
+  last 30 days inside the place, magnitude 1.5 and up, from USGS's catalogue (src/quakes.js, on the page), drawn by the
+  view's thread as a ring on the ground at the epicentre, a dot at the true depth of the focus (seen through the
+  ground; on the table the depths are drawn 1.5 times, like the heights), and a line between. Size by magnitude, colour by
+  age. Rest or pinch on one for its magnitude, time and depth, and USGS's aftershock forecast for those of magnitude 5
+  or more. Asked for at each place and every 10 minutes while running; the last answer kept for no signal. Switched in
+  Settings under Map layers (one saved object, geoLayers, shared with the geology and photo layers). Magnitude 1.5, not
+  2.5: a place is only 20 to 30 km across, and at 2.5 most places show nothing in a month. Measured by: whether the
+  dots and their details can be picked in the viewer, and the frame figures with the layer on and off.
+- 0.7.5, geology layer (the owner asked, 7 Dec 2026, to go ahead on the planned open data): Settings has a Map layers
+  section; Geology draws Macrostrat's rock map over the ground, on the place (one map zoom finer than its relief) and on
+  each detail patch, all fetched and drawn in the tile thread (src/layers.js lists the layers, so an aerial photo is one
+  more entry). A layer that does not load is skipped and counted, never a failed build. Switching a layer redoes the
+  picture of the place and of each patch where you stand; nothing else moves. At your feet the pinch cycles moves you,
+  builds detail, names the rock (only with geology on): the pick asks Macrostrat's API for the unit at that spot and shows
+  its name, age and main rock kind, and the same is shown after a move; "what rock" does it by voice. The credit shows in
+  the Settings row and once as a hint. Unverified: Macrostrat's hosts were unreachable from the cloud, so the tiles' finest
+  zoom (14 is a guess, a setting in the entry), whether faults show in the carto tiles, CORS, and the API's answer shape
+  (field names, the rock-kind text) are unchecked, and the checks use made-up tiles and a made-up answer. Not tried on a
+  phone.
