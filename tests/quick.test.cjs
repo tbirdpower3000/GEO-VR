@@ -87,7 +87,7 @@ server.listen(0, async () => {
     await p2.waitForTimeout(1500); s = await p2.evaluate(() => window.geoVR.last());
     ok(Math.hypot(s.spot.x - at2.x, s.spot.z - at2.z) < 3, 'standing still, an 8 m GPS wobble does not slide you (' + Math.hypot(s.spot.x - at2.x, s.spot.z - at2.z).toFixed(1) + ' m)');
     for (let q = 0; q < 6; q++) { await p2.evaluate((q) => window.geoVR.send({ geo: { lat: 46.2 + 54e-5, lon: -122.2, acc: 5, alt: 9000, altAcc: 4, speed: 1.4, t: Date.now() + 20000 + q * 1000 } }), q); await p2.waitForTimeout(80); }
-    await p2.waitForTimeout(3000); s = await p2.evaluate(() => window.geoVR.last());
+    await p2.waitForFunction((a) => { const l = window.geoVR.last(); return l && Math.hypot(l.spot.x - a.x, l.spot.z - a.z) > 40; }, at2, { timeout: 10000 }).catch(() => {}); s = await p2.evaluate(() => window.geoVR.last()); /* (wait for the walk to arrive, not a fixed 3 s: on GitHub's slower machine it had come 37 m by then) */
     ok(Math.hypot(s.spot.x - at2.x, s.spot.z - at2.z) > 40, 'a real 60 m walk still moves you (' + Math.round(Math.hypot(s.spot.x - at2.x, s.spot.z - at2.z)) + ' m)');
     const live2 = await p2.evaluate(() => document.getElementById('live').textContent);
     const rep2 = await p2.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
