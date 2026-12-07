@@ -21,7 +21,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>GEO-VR looks for your hand with the camera, so a pinch can pick a spot on the terrain. Pictures stay on the phone.</string>
+	<string>GEO-VR uses the camera to follow your head and position (Apple ARKit), to find your hand so a pinch can pick a spot, and to scan rocks and objects with the LiDAR. Pictures stay on the phone.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>GEO-VR uses your location to place the terrain around where you stand. It is not stored or sent anywhere.</string>
 	<key>NSMotionUsageDescription</key>
