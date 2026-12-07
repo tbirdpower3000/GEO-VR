@@ -118,7 +118,7 @@ Decided along the way:
   at Where I am, about once a second the LiDAR's ground points (to about 5 m) are slid and turned a little until they
   sit best on the map (the terrain demo's snap, now in Rust: rust/ground-snap, wasm/ground_snap.wasm, run in the scan's
   thread); the height found is eased in (your eyes at their true height over the map), sideways only where the ground's
-  shape clearly decides it, and nothing when you are far above the map (a roof, a bridge). (5, 0.7.8) a scan begun standing on
+  shape clearly decides it, and nothing when you are far above the map (a roof, a bridge). (5, 0.8.0) a scan begun standing on
   the terrain is measured against the map round you (src/vsmap.js, in the scan's thread): on the table its colours can
   be switched (at your feet) to warm above the map, cool below and grey on it, and bumps rising more than 20 cm above it
   are marked, amber for a rock and green for a plant (guesses from shape and the camera's green, called "rock?" and
