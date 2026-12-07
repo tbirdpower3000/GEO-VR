@@ -231,7 +231,7 @@ Decided along the way:
   full phone stops a save, takes back what it added and says there is no room; the app, if it has no tile storage, says
   saving works in Safari; one page load takes all its files from one source (network or saved copy), never a mix.
   Measured by: opening the site from the Home Screen in airplane mode after one visit, and the report's Offline line.
-- 0.8.6, better use of the graphics chip and the processor (the owner, 7 Dec 2026: "look into better gpu and cpu
+- 0.8.7, better use of the graphics chip and the processor (the owner, 7 Dec 2026: "look into better gpu and cpu
   usage"): the hand finder, which costs the graphics chip 10 to 16 ms a look on the phone, now looks at every camera
   picture only while a hand has been seen in the last 2 s; with none it looks ten times a second, and five after 30 s
   (a raised hand is still found within a tenth or a fifth of a second, then followed at full speed; ?handpace=full looks
