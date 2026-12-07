@@ -3,7 +3,7 @@ name: Checks
 # Neither shows that anything works on a phone.
 #
 # Speed (7 Dec 2026): the wearer's five scenarios took about 28 minutes one after another on one machine. They now run
-# side by side on four machines (the two walks are the long ones, about 8 minutes each there), next to the quick check.
+# side by side on four machines (the three walks are the long ones, 11 to 15 minutes each there), next to the quick check.
 # A newer push to the same pull request (or to main) stops the older run, so outdated runs no longer hold up the queue.
 on:
   pull_request:
@@ -45,14 +45,14 @@ jobs:
         env:
           ONLY: ${{ matrix.only }}
 
-  # One result named "checks", for branch protection: it passes only when every part above passed, and Brian's
-  # corrections (CORRECTIONS.md) still hold. The corrections need the whole history, to compare version numbers.
+  # One result named "checks", for branch protection: it passes only when every part above passed.
   checks:
     runs-on: ubuntu-latest
     needs: [quick, wearer]
-    if: always()
+    if: ${{ !cancelled() }}
     timeout-minutes: 5
     steps:
+      # Brian's corrections (CORRECTIONS.md) must still hold; they need the whole history, to compare version numbers
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -62,7 +62,7 @@ jobs:
       - name: Brian's corrections (CORRECTIONS.md)
         run: node tests/corrections.test.cjs
       - name: Every part passed
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           echo "quick: ${{ needs.quick.result }}, wearer: ${{ needs.wearer.result }}"
           test "${{ needs.quick.result }}" = success && test "${{ needs.wearer.result }}" = success
