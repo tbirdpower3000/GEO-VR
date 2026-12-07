@@ -104,6 +104,8 @@ server.listen(0, async () => {
     ok(s.gps && s.gps.above > 3, 'a GPS height well above the ground lifts you (' + Math.round(s.gps && s.gps.above) + ' m above)');
     await p2.waitForFunction(() => window.geoVR.weatherShown() >= 1, null, { timeout: 10000 }).catch(() => {});
     ok(await p2.evaluate(() => window.geoVR.weatherShown() === 1 && window.geoVR.weather().alerts.length === 1), 'a weather alert shows as a banner in the viewer, once');
+    // the top bar redraws once a second, so on a fast computer the banner can come before the bar names it
+    await p2.waitForFunction(() => /Winter Storm Warning/.test(document.getElementById('live').textContent), null, { timeout: 5000 }).catch(() => {});
     ok(/Winter Storm Warning/.test(await p2.evaluate(() => document.getElementById('live').textContent)), 'the bar at the top names the alert');
     const pts = nwsAsked.filter((u) => /\/points\/|point=/.test(u)).map((u) => decodeURIComponent(u).match(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/)).filter(Boolean);
     ok(pts.length >= 2 && pts.every((m) => !/\.\d{4}/.test(m[1]) && !/\.\d{4}/.test(m[2])), 'the weather service is asked for the GPS spot, rounded to 3 decimals at most');
@@ -242,7 +244,7 @@ server.listen(0, async () => {
     await p3.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1');
     await p3.waitForFunction(() => /Website Settings/.test(document.getElementById('msg').textContent), null, { timeout: 15000 }).catch(() => {});
     ok(/Website Settings/.test(await p3.evaluate(() => document.getElementById('msg').textContent)), 'location refused: the page says how to allow it');
-    const look = await p3.evaluate(() => ({ cards: document.querySelectorAll('#places .place').length, title: document.getElementById('problemTitle').textContent, acts: document.querySelectorAll('#problemActs button').length }));
+    const look = await p3.evaluate(() => ({ cards: document.querySelectorAll('#hero .place, #places .place').length, title: document.getElementById('problemTitle').textContent, acts: document.querySelectorAll('#problemActs button').length }));
     ok(look.cards === 4 && look.title === 'Location is off' && look.acts >= 1, 'the start page shows a card for each place, and the refusal as a titled box with a way on (' + look.cards + ' cards, "' + look.title + '")');
     // (0.5.0) the easier controls, on a plain screen (?mono=1) with no hand: zoom, turn, voice, rest, the stick, tilt
     const p4 = await b.newPage({ viewport: { width: 844, height: 390 } }); p4.on('pageerror', (e) => errs.push(e.message));
