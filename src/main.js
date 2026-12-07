@@ -297,7 +297,7 @@ const keysDown = new Set();
 function keyWalk() { if (!worker) return; const x = (keysDown.has('right') ? 1 : 0) - (keysDown.has('left') ? 1 : 0), y = (keysDown.has('up') ? 1 : 0) - (keysDown.has('down') ? 1 : 0); worker.postMessage({ walk: { x, y } }); }
 const KEYDIR = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 addEventListener('keydown', (e) => { if (!running || !worker) return;
-  if (e.code === 'Space') { e.preventDefault(); worker.postMessage({ tap: true, by: 'key' }); } /* (0.8.3: counted apart from a touch on the screen) */
+  if (e.code === 'Space') { e.preventDefault(); worker.postMessage({ tap: true, by: 'key' }); } /* (0.8.6: counted apart from a touch on the screen) */
   else if (KEYDIR[e.code]) { e.preventDefault(); if (!keysDown.has(KEYDIR[e.code])) { keysDown.add(KEYDIR[e.code]); keyWalk(); } }
   else if (e.key === 'l' || e.key === 'L') setLook(LOOKS[(LOOKS.indexOf(LOOK) + 1) % LOOKS.length]);
   else if (e.key === '+' || e.key === '=') worker.postMessage({ zoomBy: 1.25 });
@@ -334,7 +334,7 @@ $('view').addEventListener('pointercancel', touchEnd);
 // controller (Chrome can; where it cannot, nothing happens): a short tap for a panel, a firmer one when it moves you, a
 // faint one when nothing was under the ring.
 let padOn = false, padRaf = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0, padRumbles = 0, padCan = null, padCards = 0, padBtn = {};
-// (0.8.3) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
+// (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
 const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 8: 'View', 9: 'Menu', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 function padHit(i) { padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padBtn[n] = (padBtn[n] || 0) + 1; }
 function rumble(kind) { const g = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean)[0] : null, v = g && g.vibrationActuator;
