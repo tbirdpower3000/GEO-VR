@@ -227,7 +227,7 @@ function settle(dt) {
 let fog = null;
 function setCam() { const close = mode !== 'stand', near = close ? 0.05 : 0.3, far = close ? 60 : 3 * size; if (cam.near !== near || cam.far !== far) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); lens.key = ''; } }
 
-// ---------- (0.7.2) earthquakes ----------
+// ---------- (0.7.3) earthquakes ----------
 // The page asks USGS for the earthquakes inside the place (src/quakes.js) and sends them here. Each is drawn where it
 // started: a ring on the ground above it (the epicentre), a dot at its true depth below (the focus, or hypocentre), and
 // a line between them. The dots and lines are drawn through the ground, as if it were glass. Size goes with magnitude
@@ -350,6 +350,7 @@ function textPanel(lines, wide, tall, opts = {}) {
     const fill = g.createLinearGradient(0, 0, 0, H);
     if (picked) { fill.addColorStop(0, 'rgba(143,211,240,0.97)'); fill.addColorStop(1, 'rgba(68,159,202,0.97)'); }
     else if (lit) { fill.addColorStop(0, 'rgba(58,78,92,0.98)'); fill.addColorStop(1, 'rgba(30,42,50,0.98)'); }
+    else if (opts.alert) { fill.addColorStop(0, 'rgba(196,84,52,0.96)'); fill.addColorStop(1, 'rgba(122,40,22,0.96)'); } /* (0.7.2: ember, for a weather alert) */
     else { fill.addColorStop(0, opts.bg ? 'rgba(36,49,58,0.92)' : 'rgba(44,60,71,0.94)'); fill.addColorStop(1, opts.bg ? 'rgba(13,19,22,0.9)' : 'rgba(18,26,32,0.94)'); }
     g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, r); g.fillStyle = fill; g.fill();
     const shine = g.createLinearGradient(0, 0, 0, H * 0.5); shine.addColorStop(0, 'rgba(255,255,255,0.10)'); shine.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = shine; g.fill(); /* (the glass's sheen) */
@@ -398,6 +399,14 @@ let hintMesh = null, hintUntil = 0;
 function hint(title, line) { if (hintMesh) { scene.remove(hintMesh); hintMesh.material.map.dispose(); hintMesh.material.dispose(); hintMesh.geometry.dispose(); }
   hintMesh = textPanel([title, line], 0.7, 0.16, { big: 44, small: 32, bg: 'rgba(13,19,22,0.86)', wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-25, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 8)) * D;
   hintMesh.position.set(cam.position.x - Math.sin(hy) * Math.cos(hp) * 1.4, cam.position.y + Math.sin(hp) * 1.4, cam.position.z - Math.cos(hy) * Math.cos(hp) * 1.4); hintMesh.rotation.set(hp, hy, 0, 'YXZ'); scene.add(hintMesh); /* (placed in the world where you look, a little above the ring and never far up or down, not fixed to the head) */ hintUntil = performance.now() + 6000; }
+
+// (0.7.2) the weather banner: alerts from the National Weather Service, worked out on the page (src/weather.js). It
+// floats where you look, just above the hint line, in ember when an alert is in force, for 15 s (8 s with none), and shows again
+// whenever the alerts change.
+let wxMesh = null, wxUntil = 0, wxNext = null, wxShown = 0;
+function showWeather(b) { if (wxMesh) { scene.remove(wxMesh); wxMesh.material.map.dispose(); wxMesh.material.dispose(); wxMesh.geometry.dispose(); }
+  wxMesh = textPanel([b.title, b.line], 0.7, 0.16, { big: 44, small: 32, bg: 'weather', alert: !!b.alert, wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-16, Math.min(19, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 17)) * D;
+  wxMesh.position.set(-Math.sin(hy) * Math.cos(hp) * 1.4, Math.sin(hp) * 1.4, -Math.cos(hy) * Math.cos(hp) * 1.4); wxMesh.rotation.set(hp, hy, 0, 'YXZ'); scene.add(wxMesh); /* (where you look, above the hint line) */ wxUntil = performance.now() + (b.alert ? 15000 : 8000); wxShown++; self.postMessage({ wxShown }); note('showing the weather'); }
 
 // ---------- moving: a short blink to black, the move, and back (a glide at this scale would make you sick) ----------
 let afterMove = 0, moveMs = 0, fade = null, fadeT = 0, fadeAct = null, moves = 0, picks = 0, missed = 0;
@@ -649,6 +658,7 @@ function draw(now) {
   controls(now);
   ring.material.color.set(pinch ? 0x4fd08a : performance.now() - handSeen < 400 ? 0x5cb8e0 : 0xe8edf0); /* (chalk; glacier blue while a hand is seen; green on a pinch) */
   if (hintMesh) hintMesh.visible = performance.now() < hintUntil && !menuOn;
+  if (wxNext && ready && !fadeAct) { showWeather(wxNext); wxNext = null; } if (wxMesh) wxMesh.visible = performance.now() < wxUntil && !menuOn;
   placeHand(performance.now()); fadeStep(now);
   looks.follow(cam); if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
@@ -701,6 +711,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.look) { looks.apply(m.look); if (scene) looks.setMode(looks.mode, cam.far, scene.background); }
     if (m.cmd) command(m.cmd, m.arg);
     if (m.walk) walkIn = m.walk;
+    if (m.weather) wxNext = m.weather;
     if (m.zoomBy) zoomTable(m.zoomBy);
     if (m.turnBy) { tv.yaw += m.turnBy; if (mode === 'table') setMode('table'); }
     if (m.stop) going = false;
