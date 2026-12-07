@@ -109,6 +109,8 @@ off it. A compass band runs round you just above the horizon, the peaks in sight
 distance (from OpenStreetMap; the three bundled places carry their own list, so they work offline), and rings on the
 ground mark 1, 2, 5 and 10 km. The Clear day look has a sun where the ground's shading says it is, slightly warmer light
 on sunlit slopes, and air that is thicker low down. Far ground is drawn with fewer triangles (?lod=0 turns that off).
+The ground's edge is carried out toward the horizon so no sky shows below it (?skirt=0 turns that off), labels that
+would cover another are left out, and the OpenStreetMap credit sits in the compass band.
 Checked in a desktop browser; not yet on a phone.
 
 **Version 0.8.7** asks less of the phone's graphics chip. The hand finder looks at every camera picture only while a

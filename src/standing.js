@@ -32,6 +32,7 @@ function drop(m) { if (!m) return; m.parent && m.parent.remove(m); m.geometry.di
 // the bearing every 30 and the eight points of the compass, north in the sandstone accent; turned with the land to the compass
 function compassBand(THREE) {
   const W = 4096, H = 128, c = new OffscreenCanvas(W, H), g = c.getContext('2d');
+  const paint = (credit) => { g.clearRect(0, 0, W, H);
   const back = g.createLinearGradient(0, 0, 0, H); back.addColorStop(0, 'rgba(20,17,14,0)'); back.addColorStop(0.3, 'rgba(20,17,14,0.3)'); back.addColorStop(0.7, 'rgba(20,17,14,0.3)'); back.addColorStop(1, 'rgba(20,17,14,0)');
   g.fillStyle = back; g.fillRect(0, 0, W, H);
   const at = (b) => ((((b + 180) % 360) + 360) % 360) / 360 * W, NAMES = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
@@ -40,16 +41,24 @@ function compassBand(THREE) {
     g.fillStyle = 'rgba(240,235,228,' + (big ? 0.95 : mid ? 0.7 : 0.4) + ')'; g.fillRect(x - (big ? 2 : 1), big ? 92 : 100, big ? 4 : 2, big ? 26 : mid ? 16 : 10);
     if (NAMES[b] != null) { g.font = FONT(700, b % 90 === 0 ? 54 : 40); g.fillStyle = b === 0 ? ACCENT : '#F0EBE4'; g.fillText(NAMES[b], x, 50); }
     else if (b % 30 === 0) { g.font = FONT(500, 30); g.fillStyle = 'rgba(184,175,164,0.95)'; g.fillText(String(b), x, 52); } }
+    // (0.9.2) the peak names' credit, small, in the band between N and 30 and the same each quarter round, where it is
+    // always in sight but never over the view (it was a card in the middle of the view once: the RTX 3060 shots, 7 Dec)
+    if (credit) { g.font = FONT(600, 21); g.fillStyle = 'rgba(216,208,198,0.95)'; for (const b of [15, 105, 195, 285]) for (const wrap of [-W, 0, W]) g.fillText('Names \u00a9 OpenStreetMap', at(b) + wrap, 52); } };
+  paint(false);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.repeat.x = -1; tex.anisotropy = 4; /* (seen from inside: turned round, so the words read the right way) */
   const r = 3, y0 = r * Math.tan(14 * D), y1 = r * Math.tan(18 * D);
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, 128, 1, true), new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false }));
-  m.geometry.translate(0, (y0 + y1) / 2, 0); m.renderOrder = 18; m.frustumCulled = false; m.visible = false; return m;
+  m.geometry.translate(0, (y0 + y1) / 2, 0); m.renderOrder = 18; m.frustumCulled = false; m.visible = false;
+  let had = false; m.userData.credit = (on) => { if (on === had) return; had = on; paint(on); tex.needsUpdate = true; }; return m;
 }
 
 export function makeStanding(THREE, { scene, world, hAt }) {
   const band = compassBand(THREE); scene.add(band);
   const RINGS = [1000, 2000, 5000, 10000], ringTags = RINGS.map((R) => { const m = label(THREE, R / 1000 + ' km', '', {}); scene.add(m); return m; });
-  let peaks = [], named = 0, rr = 0; const wp = new THREE.Vector3(), cp = new THREE.Vector3(), inv = new THREE.Matrix4(), eye = new THREE.Vector3(), fwd = new THREE.Vector3();
+  let peaks = [], named = 0, rr = 0, hid = 0; const kept = [], bp = new THREE.Vector3();
+  // a label's pill as a box in the view (x and y over the distance in front), a tenth wider each way; null behind you
+  const box = (m) => { bp.copy(m.position).applyMatrix4(inv); if (bp.z > -0.01) return null; const s = m.scale.x, f = m.userData.stemFrom || 0, w = (m.geometry.parameters.width * s) * 0.55, h = s * (1 - f) * 0.55, cy = bp.y + s * f / 2, z = -bp.z;
+    return [(bp.x - w) / z, (cy - h) / z, (bp.x + w) / z, (cy + h) / z]; }; const wp = new THREE.Vector3(), cp = new THREE.Vector3(), inv = new THREE.Matrix4(), eye = new THREE.Vector3(), fwd = new THREE.Vector3();
   const st = {
     band,
     setPeaks(list, toXZ) { for (const p of peaks) drop(p.mesh); peaks = []; named = 0;
@@ -58,7 +67,7 @@ export function makeStanding(THREE, { scene, world, hAt }) {
       // the highest first; at most 14, and none within 600 m of a higher one already kept (a summit and its false summit)
       peaks.sort((a, b) => (b.ele || b.h) - (a.ele || a.h)); const keep = [];
       for (const p of peaks) if (keep.length < 14 && !keep.some((k) => Math.hypot(k.x - p.x, k.z - p.z) < 600)) keep.push(p);
-      peaks = keep; for (const p of peaks) { if (p.name) named++; p.mesh = null; p.seen = true; p.lastD = -1; } },
+      peaks = keep; for (const p of peaks) { if (p.name) named++; p.mesh = null; p.seen = true; p.lastD = -1; } band.userData.credit(named > 0); },
     // the ground's own high points: a point higher than everything within about 1.2 km round it, at least 120 m above the
     // lowest point of that circle; the eight highest, labelled by height alone
     summits(heights, M, size, base) { const out = [], R = Math.max(4, Math.round((1200 / size) * (M - 1)));
@@ -86,8 +95,13 @@ export function makeStanding(THREE, { scene, world, hAt }) {
           p.mesh = label(THREE, p.name || ele.toLocaleString('en-US') + ' m', (p.name ? ele.toLocaleString('en-US') + ' m, ' : 'High point, ') + km + ' km', { dot: p.name ? ACCENT : '#B8AFA4', stem: true }); scene.add(p.mesh); p.lastD = km; }
         wp.set(p.x, p.h, p.z).applyMatrix4(world.matrixWorld); const d = wp.distanceTo(cp), s = d * 0.075;
         p.mesh.scale.setScalar(s); p.mesh.quaternion.copy(cam.quaternion); p.mesh.position.copy(wp).addScaledVector(fwd.set(0, 1, 0).applyQuaternion(cam.quaternion), s * 0.5 + d * 0.003); p.mesh.visible = true; }
+      // (0.9.2) no label over another: the peaks highest first, then the ring labels; one that would cover a label
+      // already kept is left out this picture (the RTX 3060 shots of 7 Dec had names drawn over names)
+      inv.copy(cam.matrixWorld).invert(); kept.length = 0; hid = 0;
+      for (const m of [...peaks.map((p) => p.mesh), ...ringTags]) { if (!m || !m.visible) continue; const r = box(m);
+        if (r && kept.some((k) => r[0] < k[2] && r[2] > k[0] && r[1] < k[3] && r[3] > k[1])) { m.visible = false; hid++; } else if (r) kept.push(r); }
     },
-    counts() { return { peaks: peaks.length, named, shown: peaks.filter((p) => p.mesh && p.mesh.visible).length }; },
+    counts() { return { peaks: peaks.length, named, shown: peaks.filter((p) => p.mesh && p.mesh.visible).length, rings: ringTags.filter((t) => t.visible).length, crowded: hid }; },
   };
   // is the top of the peak in sight from the eye? the line between them is followed in 48 steps over the ground
   function clear(e, p) { const top = p.h + 15; for (let k = 2; k < 47; k++) { const f = k / 48, x = e.x + (p.x - e.x) * f, z = e.z + (p.z - e.z) * f, g = hAt(x, z); if (!Number.isNaN(g) && g > e.y + (top - e.y) * f) return false; } return true; }
