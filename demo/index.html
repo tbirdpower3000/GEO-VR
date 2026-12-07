@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GEO-VR terrain demo</title>
+<meta name="claude:search" content="A browser 3D terrain viewer that loads real elevation tiles for three places, then fuses a simulated sensor scan into the cloud terrain and marks where the ground has changed. Drag to orbit, click to place a drone scanner, or start a simulated person walking with a headset whose noisy satellite position and compass you can set, with a picture-in-picture of what the wearer sees. Each pipeline stage reports its time. Like a small digital-twin or lidar change-detection viewer, drawn with three.js and WebGPU.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: an engineering datasheet for a working prototype; exact, quiet, every number live.
+   IDEA: the headset's data pipeline as a test bench: the terrain is the specimen, the stage strip is the readout.
+   PICTURE: the live 3D terrain fills the first screen; the pipeline strip lights up stage by stage beneath it.
+   COLOUR and TYPE: cobalt title strip, white and black, pale cobalt zones; terrain in its own earth tones. Space Grotesk + Inter.
+   LAYOUT: title strip, then viewer with a control column at its right (stacked under 900px), stage strip, notes. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e9ecf5);--quiet:light-dark(#4a5060,#9aa3ba);
+--zone:light-dark(#eef2ff,#121831);--line:light-dark(#cfd6ee,#26304f);--cobalt:#1240e0;--on:light-dark(#1240e0,#7d9bff);--warn:#d9480f;--cool:#1c7ed6}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Space Grotesk",Inter,sans-serif}
+.strip{background:var(--cobalt);color:#fff;padding:14px max(3vw,16px);display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+.strip h1{margin:0;font-size:clamp(22px,3vw,32px);line-height:1.05;font-weight:600}
+.strip p{margin:0;font-size:14px;opacity:.9}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:0;border-bottom:1px solid var(--line)}
+.view{position:relative;height:min(70vh,640px);min-height:360px;background:light-dark(#dfe6f2,#05070d)}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.badge{position:absolute;left:12px;top:12px;background:var(--bg);border:1px solid var(--line);padding:4px 10px;font-size:13px;border-radius:4px}
+.view canvas.fp{position:absolute;inset:auto;right:12px;bottom:12px;border:2px solid var(--cobalt);border-radius:4px;display:block}
+.inset{position:absolute;right:12px;font-size:13px;background:var(--bg);border:1px solid var(--line);padding:2px 8px;border-radius:4px}
+.wear{border-bottom:1px solid var(--line);padding-bottom:14px}
+.hint{position:absolute;left:12px;bottom:12px;background:color-mix(in srgb,var(--bg) 85%,transparent);padding:4px 10px;font-size:13px;border-radius:4px;color:var(--quiet)}
+.msg{position:absolute;inset:0;display:grid;place-items:center;font-size:15px;color:var(--quiet);text-align:center;padding:20px}
+.side{background:var(--zone);padding:16px;display:flex;flex-direction:column;gap:14px;border-left:1px solid var(--line)}
+.side h2{font-size:15px;margin:0 0 6px;font-weight:600}
+label{font-size:14px;display:block}
+select,input[type=number]{width:100%;font:16px Inter,sans-serif;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);min-height:44px}
+input[type=range]{width:100%;accent-color:var(--cobalt);min-height:32px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:4px;border:1px solid var(--cobalt);background:var(--cobalt);color:#fff;cursor:pointer;flex:1}
+button.ghost{background:transparent;color:var(--on);border-color:var(--on)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #ffb703;outline-offset:2px}
+.check{display:flex;gap:8px;align-items:center;min-height:32px}
+.check input{width:20px;height:20px;accent-color:var(--cobalt)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+.stat b{display:block;font:600 20px "Space Grotesk",sans-serif;white-space:nowrap}
+.stat span{font-size:13px;color:var(--quiet)}
+.key{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--quiet)}
+.key i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.stages{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;padding:0 max(3vw,16px);border-bottom:1px solid var(--line)}
+.stage{padding:12px 10px;border-right:1px solid var(--line);position:relative}
+.stage:last-child{border-right:0}
+.stage h3{margin:0;font:600 14px "Space Grotesk",sans-serif}
+.stage p{margin:2px 0 0;font-size:13px;color:var(--quiet)}
+.stage .num{font-size:18px;font-weight:600;white-space:nowrap}
+.stage.where::after{content:"";position:absolute;left:10px;right:10px;top:0;height:3px;background:var(--on)}
+.stage.lit{background:var(--zone)}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px;padding:24px max(3vw,16px) 40px;max-width:1240px}
+.notes h2{font-size:18px;margin:0 0 6px}
+.notes p,.notes li{font-size:15px;margin:0 0 8px}
+.notes ul{padding-left:18px;margin:0}
+small{color:var(--quiet);font-size:13px}
+a{color:var(--on)}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}.side{border-left:0;border-top:1px solid var(--line)}.stages{grid-template-columns:repeat(4,minmax(0,1fr))}.stage{border-bottom:1px solid var(--line)}}
+@media(max-width:600px){.view{height:56vh}.stages{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.js","three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.178.0/examples/jsm/"}}</script>
+</head>
+<body>
+<header class="strip"><h1>Cloud terrain, corrected by a sensor scan</h1><p>GEO-VR pipeline demo: real elevation tiles, a simulated scanner, live fusion and change detection.</p></header>
+
+<section class="main">
+  <div class="view" id="view">
+    <div class="msg" id="msg">Loading the terrain and three.js…</div>
+    <div class="badge" id="badge" hidden></div>
+    <div class="inset" id="inset" hidden>Wearer's view</div>
+    <div class="hint" id="hint" hidden>Drag to orbit · scroll to zoom · click the ground to move the scanner</div>
+  </div>
+  <aside class="side">
+    <div class="wear">
+      <h2>Simulated wearer</h2>
+      <div class="row"><button id="walk">Start walk</button><button id="wreset" class="ghost">Start over</button></div>
+      <label for="spd">Time speed <span id="spdV" class="num"></span></label>
+      <input id="spd" type="range" min="1" max="60" step="1" value="20">
+      <label for="gps">Satellite position error <span id="gpsV" class="num"></span></label>
+      <input id="gps" type="range" min="0" max="30" step="1" value="5">
+      <label for="drift">Compass drift <span id="driftV" class="num"></span></label>
+      <input id="drift" type="range" min="0" max="10" step="0.5" value="1">
+      <label for="reach">Depth sensor reach <span id="reachV" class="num"></span></label>
+      <input id="reach" type="range" min="10" max="300" step="10" value="120">
+      <div class="stats" style="margin-top:8px">
+        <div class="stat"><b id="wT">0:00</b><span>time walked</span></div>
+        <div class="stat"><b id="wD">0 m</b><span>distance</span></div>
+        <div class="stat"><b id="wE">0.0 m</b><span>position error now</span></div>
+        <div class="stat"><b id="wH">0.0°</b><span>heading error now</span></div>
+        <div class="stat"><b id="wHit">0</b><span>real changes found</span></div>
+        <div class="stat"><b id="wMiss">0</b><span>false changes</span></div>
+      </div>
+    </div>
+    <div>
+      <h2>Place</h2>
+      <select id="site" aria-label="Place"></select>
+      <small id="siteInfo"></small>
+    </div>
+    <div>
+      <h2>Drone scanner</h2>
+      <div class="row"><button id="scan">Scan once</button><button id="sweep" class="ghost">Sweep 360°</button></div>
+      <label for="range" style="margin-top:8px">Range <span id="rangeV" class="num"></span></label>
+      <input id="range" type="range" min="300" max="3000" step="100" value="1500">
+      <label for="head">Facing <span id="headV" class="num"></span></label>
+      <input id="head" type="range" min="0" max="355" step="5" value="0">
+      <div class="row" style="margin-top:6px"><button id="near" class="ghost">Fly to scanner</button><button id="reset" class="ghost">Clear scans</button></div>
+    </div>
+    <div>
+      <h2>Show</h2>
+      <label class="check"><input type="checkbox" id="fused" checked> Fused ground (off: cloud only)</label>
+      <label class="check"><input type="checkbox" id="pts" checked> Scan points</label>
+      <label class="check"><input type="checkbox" id="chg" checked> Changed ground</label>
+      <label for="ex">Height exaggeration <span id="exV" class="num"></span></label>
+      <input id="ex" type="range" min="1" max="3" step="0.25" value="1.5">
+      <div class="key"><span><i style="background:var(--warn)"></i>higher than cloud</span><span><i style="background:var(--cool)"></i>lower than cloud</span></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="sPts">0</b><span>scan points</span></div>
+      <div class="stat"><b id="sCells">0</b><span>cells measured</span></div>
+      <div class="stat"><b id="sChg">0</b><span>cells changed</span></div>
+      <div class="stat"><b id="sMax">0 m</b><span>largest change</span></div>
+    </div>
+    <div>
+      <h2>Your own tile</h2>
+      <label for="file">A Terrarium elevation PNG</label>
+      <input id="file" type="file" accept="image/png" style="font-size:14px;margin:6px 0">
+      <label for="own">Width on the ground (m)</label>
+      <input id="own" type="number" value="20000" min="100" step="100">
+    </div>
+  </aside>
+</section>
+
+<section class="stages" id="stages" aria-label="Pipeline stages with their last time"></section>
+
+<section class="notes">
+  <div>
+    <h2>What is real</h2>
+    <p>The ground is real: elevation tiles from <a href="https://registry.opendata.aws/terrain-tiles">Terrain Tiles on AWS</a> (zoom 12, nine tiles stitched per place, built from public sources such as the U.S. Geological Survey). They are bundled with this page because pages here cannot fetch from other sites.</p>
+    <p>The times in the strip above are measured in your browser on every run.</p>
+  </div>
+  <div>
+    <h2>What is simulated</h2>
+    <ul>
+      <li>The scanner stands in for the headset's depth sensor, scaled up to drone or lidar range (40 m above the ground) so it shows at map scale.</li>
+      <li>The "real world" it scans is the cloud terrain plus two planted changes the cloud does not know about: a raised mound (40 m) to the north and a dug pit (30 m) to the north-east, each about 800 m from the starting point. Sweep or scan toward them to find them.</li>
+      <li>Readings carry noise that grows with distance.</li>
+      <li>The wearer walks at 1.4 m/s from the start to the mound, the pit and back, glancing around as people do (head turns of up to 150° a second, an occasional look behind). Its depth sensor is cast from where its head truly is, but the readings are placed where the headset believes it is: satellite position with a drifting error, and a compass that drifts. That is how bad sensors turn into false "changes".</li>
+      <li>The depth sensor's reach defaults to 120 m so its readings register on this map's 40 m cells; a real headset's depth sensor reaches a few metres to a few tens of metres. The person is drawn larger than life when the view is far away.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>How the fusion works</h2>
+    <p>Each ground cell keeps a weighted average of the cloud height and every scan reading that lands in it; close, repeated readings weigh most. A cell is marked changed when its readings and the cloud differ by more than both error bars together, with at least two readings.</p>
+    <p>All decoding, scanning, fusing and colouring runs in a background thread, so the view keeps turning while it works.</p>
+  </div>
+</section>
+
+<script type="text/js-worker" id="workerSrc">
+let N=0,size=0,cell=0,H=null,T=null,F=null,W=null,S=null,C=null,changes=[];
+const SC=5; /* cloud height error, metres (assumed) */
+function decode(px){const n=px.length/4,h=new Float32Array(n);for(let i=0;i<n;i++)h[i]=px[i*4]*256+px[i*4+1]+px[i*4+2]/256-32768;return h}
+function hAt(G,x,z){let fx=(x/size+.5)*(N-1),fz=(z/size+.5)*(N-1);if(fx<0||fz<0||fx>N-1||fz>N-1)return NaN;const i=Math.min(N-2,fx|0),j=Math.min(N-2,fz|0),u=fx-i,v=fz-j,a=G[j*N+i],b=G[j*N+i+1],c=G[(j+1)*N+i],d=G[(j+1)*N+i+1];return a*(1-u)*(1-v)+b*u*(1-v)+c*(1-u)*v+d*u*v}
+let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};const gauss=()=>Math.sqrt(-2*Math.log(rnd()+1e-12))*Math.cos(2*Math.PI*rnd());
+function rays(G,p,cols,rows,fovH,fovV,noise){const hd=p.heading*Math.PI/180,ey=p.eyeY!==undefined?p.eyeY:hAt(G,p.x,p.z)+40,top=p.top!==undefined?p.top*Math.PI/180:-2*Math.PI/180,pts=new Float32Array(cols*rows*3);let n=0;
+ for(let r=0;r<rows;r++){const pitch=top-(r/(rows-1))*fovV;for(let c=0;c<cols;c++){const yaw=hd+(c/(cols-1)-.5)*fovH,dx=Math.sin(yaw)*Math.cos(pitch),dz=-Math.cos(yaw)*Math.cos(pitch),dy=Math.sin(pitch);
+  let d=p.near||2,step=Math.min(cell*.4,p.range/40),hit=-1;while(d<p.range){const g=hAt(G,p.x+dx*d,p.z+dz*d);if(isNaN(g))break;if(ey+dy*d<=g){let a=d-step,b=d;for(let k=0;k<8;k++){const m=(a+b)/2;if(ey+dy*m<=hAt(G,p.x+dx*m,p.z+dz*m))b=m;else a=m}hit=b;break}d+=step}
+  if(hit>0){const dd=noise?hit+gauss()*(p.nz0!==undefined?p.nz0+p.nz1*hit:.5+.002*hit):hit;pts[n++]=p.x+dx*dd;pts[n++]=ey+dy*dd;pts[n++]=p.z+dz*dd}}}
+ return pts.slice(0,n)}
+/* the planted changes go where the starting scanner can see them: the seen ground nearest 800 m, facing north and facing 60 degrees */
+function plant(sx,sz){T=H.slice();changes=[];
+ for(const [hd,d,r] of [[0,40,320],[60,-30,260]]){const pts=rays(H,{x:sx,z:sz,heading:hd,range:1500},24,16,40*Math.PI/180,30*Math.PI/180,false);let best=null,bd=1e9;for(let q=0;q<pts.length;q+=3){const e=Math.abs(Math.hypot(pts[q]-sx,pts[q+2]-sz)-800);if(e<bd){bd=e;best=[pts[q],pts[q+2]]}}
+  changes.push(best?{x:best[0],z:best[1],r,d}:{x:sx+800*Math.sin(hd*Math.PI/180),z:sz-800*Math.cos(hd*Math.PI/180),r,d})}
+ for(const c of changes)for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=(i/(N-1)-.5)*size,z=(j/(N-1)-.5)*size,q=Math.hypot(x-c.x,z-c.z)/c.r;if(q<1)T[j*N+i]+=c.d*(q<.6?1:.5+.5*Math.cos((q-.6)/.4*Math.PI))}}
+function fusedAt(k){return W[k]>0?(H[k]/SC/SC+S[k])/(1/SC/SC+W[k]):H[k]}
+function paint(useFused,showChg){const img=new Uint8ClampedArray(N*N*4),G=useFused?new Float32Array(N*N).map((_,k)=>fusedAt(k)):H;let lo=1e9,hi=-1e9;for(const v of H){if(v<lo)lo=v;if(v>hi)hi=v}
+ const stops=[[0,[46,94,60]],[.25,[110,140,80]],[.5,[170,150,100]],[.75,[140,110,90]],[.92,[210,205,200]],[1,[250,250,250]]];
+ for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i,v=G[k],t=Math.max(0,Math.min(1,(v-lo)/(hi-lo||1)));let a=stops[0],b=stops[1];for(let s=1;s<stops.length;s++){if(t<=stops[s][0]){a=stops[s-1];b=stops[s];break}}
+  const f=(t-a[0])/(b[0]-a[0]||1);const dx=(G[j*N+Math.min(N-1,i+1)]-G[j*N+Math.max(0,i-1)])/(2*cell),dz=(G[Math.min(N-1,j+1)*N+i]-G[Math.max(0,j-1)*N+i])/(2*cell);
+  const len=Math.hypot(dx,1,dz),sh=Math.max(0,(-dx*-.6+1*.7+-dz*-.4)/len/Math.hypot(.6,.7,.4));let l=.35+.75*sh;
+  const ct=((v-lo)%100+100)%100;if(ct<cell*Math.hypot(dx,dz)*0.9+1.2&&v>lo+5)l*=.86;
+  let r=(a[1][0]+(b[1][0]-a[1][0])*f)*l,g=(a[1][1]+(b[1][1]-a[1][1])*f)*l,bl=(a[1][2]+(b[1][2]-a[1][2])*f)*l;
+  if(W[k]>0){r=r*.85+18;g=g*.85+30;bl=bl*.85+60}
+  if(showChg&&C[k]){const hot=C[k]>0;r=hot?217:28;g=hot?72:126;bl=hot?15:214}
+  const o=((N-1-j)*N+i)*4;img[o]=r;img[o+1]=g;img[o+2]=bl;img[o+3]=255}
+ return img}
+function truthMesh(){const M=257,out=new Float32Array(M*M),st=(N-1)/(M-1);for(let j=0;j<M;j++)for(let i=0;i<M;i++)out[j*M+i]=hAt(T,(i*st/(N-1)-.5)*size,(j*st/(N-1)-.5)*size);return out}
+function mesh(useFused){const M=257,out=new Float32Array(M*M),st=(N-1)/(M-1);for(let j=0;j<M;j++)for(let i=0;i<M;i++){const x=(i*st/(N-1)-.5)*size,z=(j*st/(N-1)-.5)*size;out[j*M+i]=useFused&&W?hAtF(x,z):hAt(H,x,z)}return out}
+function hAtF(x,z){let fx=(x/size+.5)*(N-1),fz=(z/size+.5)*(N-1);const i=Math.min(N-2,fx|0),j=Math.min(N-2,fz|0),u=fx-i,v=fz-j;return fusedAt(j*N+i)*(1-u)*(1-v)+fusedAt(j*N+i+1)*u*(1-v)+fusedAt((j+1)*N+i)*(1-u)*v+fusedAt((j+1)*N+i+1)*u*v}
+function scan(p){const t0=performance.now(),pts=rays(T,p,96,48,70*Math.PI/180,34*Math.PI/180,true);const t1=performance.now();return {...fuse(pts,p.x,p.z),pts,scanMs:t1-t0}}
+/* the simulated wearer: rays cast from where the head truly is, then placed where the headset believes it is */
+function wscan(m){const t0=performance.now(),tp=m.truth,rp=m.told;
+ const raw=rays(T,{x:tp.x,z:tp.z,eyeY:tp.y,heading:tp.yaw,top:tp.pitch+25,range:m.range,near:.3,nz0:.01,nz1:.01},64,40,70*Math.PI/180,50*Math.PI/180,true);
+ const da=(rp.yaw-tp.yaw)*Math.PI/180,ca=Math.cos(da),sa=Math.sin(da),pts=new Float32Array(raw.length);
+ for(let q=0;q<raw.length;q+=3){const ox=raw[q]-tp.x,oy=raw[q+1]-tp.y,oz=raw[q+2]-tp.z;pts[q]=rp.x+ox*ca-oz*sa;pts[q+1]=rp.y+oy;pts[q+2]=rp.z+ox*sa+oz*ca}
+ const t1=performance.now();return {...fuse(pts,rp.x,rp.z),pts,scanMs:t1-t0}}
+function fuse(pts,ox,oz){const t1=performance.now(),n=pts.length;
+ const sum=new Float32Array(N*N),cnt=new Uint16Array(N*N);
+ for(let q=0;q<n;q+=3){const x=pts[q],y=pts[q+1],z=pts[q+2],i=Math.round((x/size+.5)*(N-1)),j=Math.round((z/size+.5)*(N-1));if(i<0||j<0||i>=N||j>=N)continue;const dist=Math.hypot(x-ox,z-oz),s=.5+.002*dist,w=1/(s*s),k=j*N+i;S[k]+=y*w;W[k]+=w;sum[k]+=y;cnt[k]++}
+ for(let k=0;k<N*N;k++)if(cnt[k]){R[k]+=sum[k];Rn[k]+=cnt[k]}
+ let changed=0,measured=0,max=0,up=0,dn=0,hit=0,miss=0,real=0;for(let k=0;k<N*N;k++){const truth=T[k]-H[k];if(Math.abs(truth)>5)real++;if(!Rn[k]){C[k]=0;continue}measured++;const m=R[k]/Rn[k],dd=m-H[k],ss=.5+.002*1500,lim=2*Math.hypot(SC,ss);C[k]=Rn[k]>=2&&Math.abs(dd)>lim?Math.sign(dd):0;
+  if(C[k]){changed++;if(C[k]>0)up++;else dn++;if(Math.abs(dd)>Math.abs(max))max=dd;if(Math.abs(truth)>5&&Math.sign(truth)===C[k])hit++;else miss++}}
+ const t2=performance.now();return {up,dn,hit,miss,real,fuseMs:t2-t1,measured,changed,max}}
+let R=null,Rn=null;
+onmessage=async e=>{const m=e.data;try{
+ if(m.type==='load'){const t0=performance.now();const bmp=await createImageBitmap(m.blob);const oc=new OffscreenCanvas(bmp.width,bmp.height),cx=oc.getContext('2d');cx.drawImage(bmp,0,0);const px=cx.getImageData(0,0,bmp.width,bmp.height).data;
+  N=bmp.width;size=m.size;cell=size/(N-1);H=decode(px);W=new Float32Array(N*N);S=new Float32Array(N*N);C=new Int8Array(N*N);R=new Float32Array(N*N);Rn=new Uint32Array(N*N);plant(0,0);const t1=performance.now();
+  const hm=mesh(false),img=paint(false,false);const t2=performance.now();let lo=1e9,hi=-1e9;for(const v of H){if(v<lo)lo=v;if(v>hi)hi=v}
+  const tm=truthMesh();postMessage({type:'ground',N,size,hm,img,lo,hi,tm,changes,decodeMs:t1-t0,meshMs:t2-t1},[hm.buffer,img.buffer,tm.buffer])}
+ else if(m.type==='scan'||m.type==='wscan'){const r=m.type==='scan'?scan(m):wscan(m);r.wear=m.type==='wscan';const t0=performance.now();const hm=mesh(m.fused),img=paint(m.fused,m.chg);const t1=performance.now();postMessage({type:'scanned',...r,hm,img,meshMs:t1-t0},[r.pts.buffer,hm.buffer,img.buffer])}
+ else if(m.type==='view'){const t0=performance.now();const hm=mesh(m.fused),img=paint(m.fused,m.chg);postMessage({type:'ground',N,size,hm,img,meshMs:performance.now()-t0,keep:true},[hm.buffer,img.buffer])}
+ else if(m.type==='reset'){W.fill(0);S.fill(0);C.fill(0);R.fill(0);Rn.fill(0);plant(m.x,m.z);const hm=mesh(false),img=paint(m.fused,m.chg);const tm=truthMesh();postMessage({type:'ground',N,size,hm,img,tm,changes,meshMs:0,keep:true,cleared:true},[tm.buffer,hm.buffer,img.buffer])}
+}catch(err){postMessage({type:'error',msg:String(err&&err.message||err)})}};
+</script>
+
+<script type="module">
+{
+const $=id=>document.getElementById(id);
+const msg=$('msg');
+const STAGES=[['fetch','Fetch','cloud tiles'],['decode','Decode','PNG to heights'],['align','Align','fixed anchor here: not timed'],['scan','Scan','sensor rays'],['fuse','Fuse','weights, changes'],['mesh','Mesh','ground and colour'],['draw','Draw','CPU per picture']];
+$('stages').innerHTML=STAGES.map(([k,t,s])=>`<div class="stage" id="st-${k}"><h3>${t}</h3><div class="num" id="t-${k}">–</div><p>${s}</p></div>`).join('');
+const setT=(k,ms)=>{$('t-'+k).textContent=ms<10?ms.toFixed(1)+' ms':Math.round(ms)+' ms';const el=$('st-'+k);el.classList.add('lit');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('lit'),700)};
+let THREE,OrbitControls;
+try{THREE=await import('three/webgpu');({OrbitControls}=await import('three/addons/controls/OrbitControls.js'))}catch(e){msg.textContent='three.js could not load: '+e.message;throw e}
+const view=$('view');
+const renderer=new THREE.WebGPURenderer({antialias:true,forceWebGL:location.hash==='#webgl'});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));
+renderer.onDeviceLost=()=>{if(location.hash!=='#webgl'){location.hash='webgl';location.reload()}};
+await renderer.init();
+view.prepend(renderer.domElement);renderer.domElement.tabIndex=0;renderer.domElement.setAttribute('aria-label','3D terrain view');
+const gpu=!!(renderer.backend&&renderer.backend.isWebGPUBackend);
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(50,1,10,200000);
+const controls=new OrbitControls(cam,renderer.domElement);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.48;
+const M=257;let geo=null,ground=null,tex=null,ex=1.5,size=20000,N=512;
+const mat=new THREE.MeshBasicMaterial({color:0xffffff});
+/* scanner marker and point cloud: one InstancedMesh kept at full room, unused places shrunk to nothing */
+const mast=new THREE.Group();const pole=new THREE.Mesh(new THREE.CylinderGeometry(12,12,1,8),new THREE.MeshBasicMaterial({color:0x1240e0}));pole.position.y=.5;mast.add(pole);
+const head=new THREE.Mesh(new THREE.ConeGeometry(60,180,12),new THREE.MeshBasicMaterial({color:0xffb703}));head.rotation.x=-Math.PI/2;mast.add(head);scene.add(mast);
+const CAP=96*48*8;const dot=new THREE.InstancedMesh(new THREE.OctahedronGeometry(6),new THREE.MeshBasicMaterial({color:0xffffff}),CAP);
+const zero=new THREE.Matrix4().makeScale(0,0,0);for(let i=0;i<CAP;i++){dot.setMatrixAt(i,zero);dot.setColorAt(i,new THREE.Color(0xffffff))}dot.frustumCulled=false;scene.add(dot);
+let dotN=0;const dm=new THREE.Matrix4(),col=new THREE.Color();
+const P={x:0,z:0,heading:0,range:1500};let droneUsed=false;let groundH=null;
+function hAt(x,z){if(!groundH)return 0;const fx=Math.max(0,Math.min(M-1.001,(x/size+.5)*(M-1))),fz=Math.max(0,Math.min(M-1.001,(z/size+.5)*(M-1)));const i=fx|0,j=fz|0,u=fx-i,v=fz-j,G=groundH;return G[j*M+i]*(1-u)*(1-v)+G[j*M+i+1]*u*(1-v)+G[(j+1)*M+i]*(1-u)*v+G[(j+1)*M+i+1]*u*v}
+let base=0;
+function placeMast(){const g=hAt(P.x,P.z);mast.position.set(P.x,(g-base)*ex,P.z);pole.scale.y=40*ex;pole.position.y=20*ex;head.position.y=40*ex;head.rotation.set(-Math.PI/2,0,-P.heading*Math.PI/180,'YXZ');head.rotation.order='YXZ';head.rotation.y=-P.heading*Math.PI/180;head.rotation.x=-Math.PI/2;dot.scale.y=ex;dot.position.y=-base*ex}
+function applyGround(d){const t0=performance.now();size=d.size??size;N=d.N??N;
+ if(!geo||geo.userData.size!==size){if(ground){scene.remove(ground);geo.dispose()}geo=new THREE.PlaneGeometry(size,size,M-1,M-1);geo.rotateX(-Math.PI/2);geo.userData.size=size;ground=new THREE.Mesh(geo,mat);scene.add(ground)}
+ if(!tex||tex.image.width!==N){if(tex)tex.dispose();tex=new THREE.DataTexture(new Uint8Array(N*N*4),N,N,THREE.RGBAFormat);tex.colorSpace=THREE.SRGBColorSpace;tex.flipY=false;tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearFilter;tex.generateMipmaps=false;mat.map=tex;mat.needsUpdate=true}
+ tex.image.data.set(d.img);tex.needsUpdate=true;
+ groundH=d.hm;if(d.lo!==undefined&&!d.keep)base=d.lo;const pos=geo.attributes.position;for(let k=0;k<M*M;k++)pos.setY(k,(d.hm[k]-base)*ex);pos.needsUpdate=true;geo.computeBoundingSphere();geo.computeBoundingBox();
+ placeMast();setT('mesh',(d.meshMs||0)+performance.now()-t0)}
+const sv=new THREE.Vector3(),qv=new THREE.Quaternion(),pv=new THREE.Vector3();
+function addPoints(p,k=1){const n=p.length/3;sv.setScalar(k);for(let q=0;q<n;q++){if(dotN>=CAP)dotN=0;dm.compose(pv.set(p[q*3],p[q*3+1],p[q*3+2]),qv,sv);dot.setMatrixAt(dotN,dm);col.setHSL(.58-.5*Math.min(1,Math.hypot(p[q*3]-P.x,p[q*3+2]-P.z)/P.range),.9,.55);dot.setColorAt(dotN,col);dotN++}dot.instanceMatrix.needsUpdate=true;if(dot.instanceColor)dot.instanceColor.needsUpdate=true}
+/* the worker: every heavy job off the drawing thread */
+const wk=new Worker(URL.createObjectURL(new Blob([$('workerSrc').textContent],{type:'text/javascript'})));
+let busy=false,queue=[],sweeping=0;
+wk.onmessage=e=>{const d=e.data;busy=false;
+ if(d.type==='error'){msg.hidden=false;msg.textContent='Worker error: '+d.msg;return}
+ if(d.type==='ground'){if(!d.keep){setT('decode',d.decodeMs);/* align: this demo anchors the local frame at the tile centre, so there is nothing to time */}
+  if(d.tm){truthH=d.tm;changes=d.changes||[];if(!Wr.on)resetWalk()}
+  applyGround(d);if(d.cleared){dotN=0;for(let i=0;i<CAP;i++)dot.setMatrixAt(i,zero);dot.instanceMatrix.needsUpdate=true;stats({measured:0,changed:0,max:0},0)}
+  if(!d.keep){frame();msg.hidden=true;$('badge').hidden=false;$('hint').hidden=false;$('badge').textContent=(gpu?'WebGPU':'WebGL 2 (WebGPU not available here)')+' · '+Math.round(size/100)/10+' km across'}}
+ if(d.type==='scanned'){Wr.hit=d.hit;Wr.miss=d.miss;setT('fuse',d.fuseMs);setT('scan',d.scanMs);applyGround(d);addPoints(d.pts,d.wear?.2:1);stats(d,d.pts.length/3)}
+ next()};
+let totalPts=0;function stats(d,n){totalPts=n?totalPts+n:0;$('sPts').textContent=totalPts.toLocaleString();$('sCells').textContent=d.measured.toLocaleString();$('sChg').textContent=d.changed.toLocaleString();$('sChg').title=d.up!==undefined?d.up+' higher, '+d.dn+' lower':'';$('sMax').textContent=(d.max>0?'+':'')+Math.round(d.max)+' m'}
+function send(m){queue.push(m);next()}
+function next(){if(busy||!queue.length)return;busy=true;wk.postMessage(queue.shift())}
+const opts=()=>({fused:$('fused').checked,chg:$('chg').checked});
+function doScan(){send({type:'scan',x:P.x,z:P.z,heading:P.heading,range:P.range,...opts()})}
+/* places */
+let sites={};
+async function loadSite(k){msg.hidden=false;msg.textContent='Loading '+(sites[k]?sites[k].name:'tile')+'…';const t0=performance.now();const r=await fetch('sites/'+k+'.png');if(!r.ok)throw new Error('tile '+r.status);const blob=await r.blob();setT('fetch',performance.now()-t0);
+ const s=sites[k];$('siteInfo').textContent=`${s.south.toFixed(3)}° to ${s.north.toFixed(3)}° N, ${Math.abs(s.west).toFixed(3)}° to ${Math.abs(s.east).toFixed(3)}° W · ${Math.round(s.min)} to ${Math.round(s.max)} m high`;
+ begin(blob,s.sizeM)}
+function begin(blob,sz){P.x=0;P.z=0;P.heading=0;$('head').value=0;upd();dotN=0;for(let i=0;i<CAP;i++)dot.setMatrixAt(i,zero);dot.instanceMatrix.needsUpdate=true;stats({measured:0,changed:0,max:0},0);queue=[];send({type:'load',blob,size:sz})}
+let flown=false;function flyNear(){const g=(hAt(P.x,P.z)-base)*ex;controls.target.set(P.x,g,P.z);cam.position.set(P.x+1400,g+2200,P.z+2600);controls.update();flown=true}
+function frame(){flown=false;const d=size*.55;cam.position.set(d*.55,d*.55,d*.75);controls.target.set(0,0,0);controls.update()}
+try{sites=await (await fetch('sites/sites.json')).json()}catch(e){msg.textContent='The place list could not load: '+e.message}
+$('site').innerHTML=Object.entries(sites).map(([k,s])=>`<option value="${k}">${s.name.replace(/[<&>"]/g,'')}</option>`).join('');
+$('site').onchange=()=>loadSite($('site').value).catch(e=>{msg.hidden=false;msg.textContent=e.message});
+/* controls */
+function upd(){P.range=+$('range').value;P.heading=+$('head').value;$('rangeV').textContent=(P.range/1000).toFixed(1)+' km';$('headV').textContent=P.heading+'°';ex=+$('ex').value;$('exV').textContent=ex+'×';placeMast()}
+$('range').oninput=upd;$('head').oninput=upd;
+$('ex').oninput=()=>{upd();if(groundH){const pos=geo.attributes.position;for(let k=0;k<M*M;k++)pos.setY(k,(groundH[k]-base)*ex);pos.needsUpdate=true}};
+$('scan').onclick=()=>{droneUsed=true;if(!flown)flyNear();doScan()};$('near').onclick=flyNear;
+$('sweep').onclick=()=>{droneUsed=true;if(!flown)flyNear();for(let i=0;i<12;i++){P.heading=(P.heading+30)%360;send({type:'scan',x:P.x,z:P.z,heading:P.heading,range:P.range,...opts()})}$('head').value=P.heading;upd()};
+$('reset').onclick=()=>send({type:'reset',x:0,z:0,...opts()});
+$('fused').onchange=$('chg').onchange=()=>send({type:'view',...opts()});
+$('pts').onchange=()=>{dot.visible=$('pts').checked};
+$('file').onchange=()=>{const f=$('file').files[0];if(!f)return;$('siteInfo').textContent='Your tile: '+f.name.replace(/[<&>"]/g,'');setT('fetch',0);begin(f,Math.max(100,+$('own').value||20000))};
+/* click the ground to move the scanner */
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
+renderer.domElement.addEventListener('pointerup',e=>{if(!down||!ground)return;if(Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;const r=renderer.domElement.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ptr,cam);const h=ray.intersectObject(ground)[0];if(h){P.x=h.point.x;P.z=h.point.z;placeMast()}});
+/* the simulated wearer: a person walking the route with natural head movement, and the headset's sensors made from the truth */
+const L1=1,eyeH=1.7;let truthH=null,changes=[];
+function tAt(x,z){if(!truthH)return 0;const fx=Math.max(0,Math.min(M-1.001,(x/size+.5)*(M-1))),fz=Math.max(0,Math.min(M-1.001,(z/size+.5)*(M-1)));const i=fx|0,j=fz|0,u=fx-i,v=fz-j,G=truthH;return G[j*M+i]*(1-u)*(1-v)+G[j*M+i+1]*u*(1-v)+G[(j+1)*M+i]*(1-u)*v+G[(j+1)*M+i+1]*u*v}
+const av=new THREE.Group(),bodyM=new THREE.MeshBasicMaterial({color:0x1240e0}),skinM=new THREE.MeshBasicMaterial({color:0xffd8a8});
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.25,1,4,10),bodyM);body.position.y=.75;av.add(body);
+const headG=new THREE.Group();headG.position.y=eyeH;av.add(headG);
+headG.add(new THREE.Mesh(new THREE.SphereGeometry(.14,12,8),skinM));
+const visor=new THREE.Mesh(new THREE.BoxGeometry(.22,.09,.12),new THREE.MeshBasicMaterial({color:0x101010}));visor.position.set(0,0,-.12);headG.add(visor);
+const gaze=new THREE.Mesh(new THREE.ConeGeometry(.35,1.2,4,1,true),new THREE.MeshBasicMaterial({color:0xffb703,transparent:true,opacity:.45,side:THREE.DoubleSide}));gaze.rotation.x=Math.PI/2;gaze.position.z=-.75;headG.add(gaze);
+headG.rotation.order='YXZ';
+const ghost=new THREE.Mesh(new THREE.SphereGeometry(.35,12,8),new THREE.MeshBasicMaterial({color:0xd9480f,transparent:true,opacity:.6}));
+const TR=6000,trailG=new THREE.BufferGeometry();trailG.setAttribute('position',new THREE.BufferAttribute(new Float32Array(TR*3),3));trailG.setDrawRange(0,0);
+const trail=new THREE.Line(trailG,new THREE.LineBasicMaterial({color:0xffffff}));trail.frustumCulled=false;
+for(const o of [av,ghost,trail])o.traverse(c=>c.layers.set(L1));av.visible=ghost.visible=trail.visible=false;scene.add(av,ghost,trail);cam.layers.enable(L1);
+const fpCam=new THREE.PerspectiveCamera(70,16/10,.3,30000);fpCam.rotation.order='YXZ';
+/* the wearer's view: a second small canvas with a renderer of its own (simplest way to draw a picture-in-picture the same on WebGPU and WebGL) */
+const fpR=new THREE.WebGPURenderer({antialias:true,forceWebGL:location.hash==='#webgl'});fpR.setPixelRatio(Math.min(2,devicePixelRatio));fpR.setClearColor(0x9cc3e6,1);
+let fpReady=false;fpR.init().then(()=>{fpReady=true}).catch(()=>{});
+const fpC=fpR.domElement;fpC.className='fp';fpC.hidden=true;fpC.setAttribute('aria-label',"The wearer's view");view.append(fpC);
+let seedW=11;const rw=()=>{seedW=(seedW*16807)%2147483647;return seedW/2147483647},gw=()=>Math.sqrt(-2*Math.log(rw()+1e-12))*Math.cos(2*Math.PI*rw());
+const Wr={on:false,started:false,t:0,dist:0,x:0,z:0,leg:0,route:[],walkYaw:0,off:0,offT:0,nextLook:0,pitch:-12,bx:0,bz:0,by:0,gx:0,gz:0,drift:0,nextFix:0,nextScan:0,trailN:0,hit:0,miss:0,skipped:0};
+const ang=a=>((a%360)+540)%360-180;
+function resetWalk(){Object.assign(Wr,{on:false,t:0,dist:0,x:0,z:0,leg:0,off:0,offT:0,nextLook:0,pitch:-12,bx:0,bz:0,by:0,gx:0,gz:0,drift:0,nextFix:0,nextScan:0,trailN:0,skipped:0});seedW=11;
+ Wr.route=changes.length?[[changes[0].x,changes[0].z],[changes[1].x,changes[1].z],[0,0]]:[[0,-800],[400,-600],[0,0]];trailG.setDrawRange(0,0);$('walk').textContent='Start walk';wStats()}
+function wStep(dt){const sig=+$('gps').value,rate=+$('drift').value;Wr.t+=dt;
+ const tg=Wr.route[Wr.leg];if(tg){const dx=tg[0]-Wr.x,dz=tg[1]-Wr.z,d=Math.hypot(dx,dz),stp=Math.min(d,1.4*dt);if(d<1){Wr.leg++}else{Wr.x+=dx/d*stp;Wr.z+=dz/d*stp;Wr.dist+=stp;const want=Math.atan2(dx,-dz)*180/Math.PI;Wr.walkYaw+=Math.max(-90*dt,Math.min(90*dt,ang(want-Wr.walkYaw)))}}else{Wr.on=false;$('walk').textContent='Walk again'}
+ if(Wr.t>=Wr.nextLook){Wr.offT=rw()<.12?(rw()<.5?-1:1)*(90+rw()*60):Math.max(-70,Math.min(70,gw()*30));Wr.nextLook=Wr.t+1+rw()*3}
+ Wr.off+=Math.max(-150*dt,Math.min(150*dt,(Wr.offT-Wr.off)*Math.min(1,6*dt)));Wr.pitch+=((-12+8*Math.sin(Wr.t*.4))-Wr.pitch)*Math.min(1,2*dt);
+ if(Wr.t>=Wr.nextFix){const a=.95,k=Math.sqrt(1-a*a);Wr.bx=Wr.bx*a+gw()*sig*k;Wr.bz=Wr.bz*a+gw()*sig*k;Wr.by=Wr.by*a+gw()*sig*1.5*k;Wr.gx=Wr.bx+gw()*sig*.2;Wr.gz=Wr.bz+gw()*sig*.2;Wr.nextFix=Wr.t+1}
+ Wr.drift+=rate/60*dt}
+function wPose(){const g=tAt(Wr.x,Wr.z),bob=.03*Math.sin(2*Math.PI*1.9*Wr.t),yaw=Wr.walkYaw+Wr.off;
+ return {truth:{x:Wr.x,z:Wr.z,y:g+eyeH+bob,yaw,pitch:Wr.pitch},told:{x:Wr.x+Wr.gx,z:Wr.z+Wr.gz,y:g+eyeH+bob+Wr.by,yaw:yaw+Wr.drift}}}
+function wDraw(){const P2=wPose(),tp=P2.truth,rp=P2.told,camD=cam.position.distanceTo(controls.target),sc=Math.max(1,camD/40),gy=Math.max(tp.y,hAt(tp.x,tp.z)+eyeH);
+ av.visible=ghost.visible=trail.visible=Wr.started;av.position.set(tp.x,(gy-eyeH-base)*ex,tp.z);av.rotation.y=-Wr.walkYaw*Math.PI/180;av.scale.setScalar(sc);
+ headG.rotation.y=-Wr.off*Math.PI/180;headG.rotation.x=Wr.pitch*Math.PI/180;headG.position.y=eyeH;
+ ghost.position.set(rp.x,(rp.y-base)*ex,rp.z);ghost.scale.setScalar(sc);
+ fpCam.position.set(tp.x,(gy-base)*ex+eyeH*(1-ex),tp.z);fpCam.rotation.set(tp.pitch*Math.PI/180,-tp.yaw*Math.PI/180,0);}
+function wStats(){const m=Math.floor(Wr.t/60),sx=Math.floor(Wr.t%60);$('wT').textContent=m+':'+String(sx).padStart(2,'0');$('wD').textContent=Math.round(Wr.dist)+' m';$('wE').textContent=Math.hypot(Wr.gx,Wr.gz).toFixed(1)+' m';$('wH').textContent=Wr.drift.toFixed(1)+'°';$('wHit').textContent=Wr.hit;$('wMiss').textContent=Wr.miss}
+let lastT=performance.now(),lastStat=0;
+function wTick(now){const real=Math.min(.1,(now-lastT)/1000);lastT=now;if(!Wr.on)return;let dt=real*+$('spd').value;
+ while(dt>0){const h=Math.min(.05,dt);wStep(h);dt-=h;
+  if(Wr.t>=Wr.nextScan){Wr.nextScan=Wr.t+.5;if(busy||queue.length)Wr.skipped++;else{const P2=wPose();send({type:'wscan',truth:P2.truth,told:P2.told,range:+$('reach').value,...opts()})}}
+  if(Wr.trailN<TR&&Math.floor(Wr.t*2)!==Math.floor((Wr.t-h)*2)){const a=trailG.attributes.position;a.setXYZ(Wr.trailN++,Wr.x,(tAt(Wr.x,Wr.z)+.3-base)*ex,Wr.z);a.needsUpdate=true;trailG.setDrawRange(0,Wr.trailN)}}
+ if(now-lastStat>250){wStats();lastStat=now}}
+function upW(){$('spdV').textContent=$('spd').value+'×';$('gpsV').textContent=$('gps').value+' m';$('driftV').textContent=$('drift').value+'° a minute';$('reachV').textContent=$('reach').value+' m'}
+for(const id of ['spd','gps','drift','reach'])$(id).oninput=upW;upW();
+function followWearer(){const g=(tAt(Wr.x,Wr.z)-base)*ex;controls.target.set(Wr.x,g,Wr.z);cam.position.set(Wr.x+260,g+320,Wr.z+420);controls.update();flown=true}
+$('walk').onclick=()=>{if(!Wr.started||Wr.leg>=Wr.route.length){resetWalk();Wr.started=true;followWearer()}Wr.on=!Wr.on;$('walk').textContent=Wr.on?'Pause':'Carry on';lastT=performance.now()};
+$('wreset').onclick=()=>{send({type:'reset',x:0,z:0,...opts()});resetWalk();Wr.started=true;followWearer()};
+/* size and draw */
+function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
+ const IW=Math.round(Math.max(160,Math.min(420,w*.34))),IH=Math.round(IW*10/16);fpR.setSize(IW,IH,false);fpC.style.width=IW+'px';fpC.style.height=IH+'px';$('inset').style.bottom=(IH+18)+'px'}
+new ResizeObserver(resize).observe(view);resize();
+let acc=0,nf=0,last=performance.now();
+renderer.setAnimationLoop(()=>{const t=performance.now();wTick(t);wDraw();controls.update();
+ mast.visible=!Wr.started||droneUsed;renderer.render(scene,cam);acc+=performance.now()-t;nf++;
+ if(Wr.started&&fpReady){const dv=dot.visible,mv=mast.visible;dot.visible=mast.visible=false;fpR.render(scene,fpCam);dot.visible=dv;mast.visible=mv}fpC.hidden=$('inset').hidden=!Wr.started;if(t-last>1000){setT('draw',acc/nf);acc=0;nf=0;last=t}});
+upd();
+const first=Object.keys(sites)[0];if(first)loadSite(first).catch(e=>{msg.hidden=false;msg.textContent=e.message});
+window.__geo={P,Wr,stats:()=>({pts:$('sPts').textContent,chg:$('sChg').textContent+' ('+$('sChg').title+')',max:$('sMax').textContent,gpu})};
+}
+</script>
+</body>
+</html>

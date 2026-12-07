@@ -1,0 +1,38 @@
+{
+ "st-helens": {
+  "name": "Mount St. Helens, Washington",
+  "south": 46.07323,
+  "north": 46.25585,
+  "west": -122.34375,
+  "east": -122.08008,
+  "sizeM": 20329,
+  "min": 287.1,
+  "max": 2525.5,
+  "zoom": 12,
+  "tiles": "12/656-658/1453-1455"
+ },
+ "grand-canyon": {
+  "name": "Grand Canyon, Arizona",
+  "south": 35.96022,
+  "north": 36.17336,
+  "west": -112.23633,
+  "east": -111.97266,
+  "sizeM": 23726,
+  "min": 708.0,
+  "max": 2488.5,
+  "zoom": 12,
+  "tiles": "12/771-773/1606-1608"
+ },
+ "yosemite": {
+  "name": "Yosemite Valley, California",
+  "south": 37.64903,
+  "north": 37.85751,
+  "west": -119.70703,
+  "east": -119.44336,
+  "sizeM": 23207,
+  "min": 1047.3,
+  "max": 3297.7,
+  "zoom": 12,
+  "tiles": "12/686-688/1582-1584"
+ }
+}
