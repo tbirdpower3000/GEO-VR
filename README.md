@@ -92,7 +92,13 @@ the table sets its turn and zoom back. A hand lost for under a quarter of a seco
 gets a "Hand moves" line. The moves are worked out in `src/gestures.js` from the hand finder's 21 points. Checked in a
 desktop browser with made-up hands; not yet on a phone.
 
-**Version 0.7.9** adds a wake word for the voice: commands run only after you say **Geo** ("Geo, zoom in", or "Geo",
+**Version 0.7.9** can send to a computer, as an option: open `pc.html` on the computer, type its 6-letter code into
+the phone's Settings (or scan its QR code), and the computer shows the phone's head, position, compass, barometer,
+hand and speed figures live, records them to a file, and plays recordings back. The phone works the same without it.
+See [docs/STREAM.md](docs/STREAM.md) for how it works, what is private, the file format, and the plan for the
+computer's graphics card to help build better models. Checked with the two pages in one desktop browser only.
+
+**Version 0.7.10** adds a wake word for the voice: commands run only after you say **Geo** ("Geo, zoom in", or "Geo",
 then the command while a blue Listening sign shows in the viewer), so talk near you no longer moves the map. Change the
 word, or clear it to turn it off, in Settings under Pick and move. The phone's own speech recogniser does the hearing;
 in Safari, what it hears may be sent to Apple to turn it into words. Checked in a desktop browser with typed-in words;

@@ -433,7 +433,7 @@ function panelHit() { if (!menuOn) return null; r3.set(rayO, rayD); let best = n
   return best; }
 
 // a line of words that floats ahead for a few seconds
-// (0.7.9) the wake word was heard: a blue "Listening" sign a little below the ring, where you look, until a command
+// (0.7.10) the wake word was heard: a blue "Listening" sign a little below the ring, where you look, until a command
 // comes or 6 seconds pass. Drawn once and moved, so showing it costs no new picture.
 let listenMesh = null, listenUntil = 0;
 function makeListen() { if (listenMesh || !scene) return; listenMesh = textPanel(['Listening', 'Say a command'], 0.46, 0.13, { icon: 'mic', big: 44, small: 30 }); listenMesh.userData.draw('picked'); listenMesh.renderOrder = 21; listenMesh.visible = false; scene.add(listenMesh); }
@@ -820,7 +820,7 @@ let wantGo = false, pendingSite = null, mono = false, northFrom = '';
 async function warm() {
   const was = [menu.visible, marker.visible, fade.visible, fade.material.opacity, hintMesh ? hintMesh.visible : false];
   const dummy = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, -2, 0.1, -1, -2, 0, -0.9, -2]), 3)).setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3)), scanMat); scanG.add(dummy); const scanWas = scanG.visible; scanG.visible = true;
-  menu.visible = true; marker.visible = true; handJoints.visible = handBones.visible = true; fade.visible = true; fade.material.opacity = 0.01; if (hintMesh) hintMesh.visible = true; makeListen(); if (listenMesh) { listenMesh.position.set(cam.position.x, cam.position.y - 0.3, cam.position.z - 1.3); listenMesh.visible = true; } /* (0.7.9: the listening sign too) */
+  menu.visible = true; marker.visible = true; handJoints.visible = handBones.visible = true; fade.visible = true; fade.material.opacity = 0.01; if (hintMesh) hintMesh.visible = true; makeListen(); if (listenMesh) { listenMesh.position.set(cam.position.x, cam.position.y - 0.3, cam.position.z - 1.3); listenMesh.visible = true; } /* (0.7.10: the listening sign too) */
   const qn = [qRings.count, qLines.geometry.drawRange.count]; qRings.count = qDots.count = 1; qLines.geometry.setDrawRange(0, 2); qMark.visible = true; /* (the earthquake marks too, drawn once now, not the first time some come in) */
   if (!qRings.instanceColor) { qRings.setColorAt(0, qc.set(0xf5a524)); qDots.setColorAt(0, qc); }
   try { if (renderer.compileAsync) await renderer.compileAsync(scene, cam); } catch (e) {}

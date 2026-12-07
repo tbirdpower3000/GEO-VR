@@ -179,7 +179,16 @@ Decided along the way:
   .json on the phone); the location prompt's words say what is really sent (a rough area to the map services, the exact
   position only to a computer you link); recordings and scans can no longer be committed by accident (.gitignore); the
   iPhone build runs read-only, with a separate release step on main the only part that may write; Playwright pinned.
-- 0.7.9, a wake word for the voice (the owner asked, 7 Dec 2026): commands run only after "Geo" (changed in Settings,
+- 0.7.9, send to a computer (the owner, 7 Dec 2026: "stream my phone data to a computer", then "so my RTX 3060 could
+  help build better maps", "an option but not a requirement"): pc.html on the computer shows a 6-letter code; the
+  phone links from Settings (or by the QR code) and sends its head, GPS, compass, barometer, hand and speed figures
+  straight to the computer (WebRTC; the relay sees only scrambled notes). The computer shows them live, records a
+  .jsonl file and plays it back; it can send to the phone (a note now). The phone never waits for the link and
+  carries on alone if it drops. docs/STREAM.md has the file format and phase 2 (the computer's graphics card builds
+  finer ground, then fuses LiDAR, then an optional native helper). Measured by: on the phone, linked to the computer
+  on home Wi-Fi, the report's pictures a second and late share against an unlinked run, and the Computer link line
+  (readings sent, dropped, round trip).
+- 0.7.10, a wake word for the voice (the owner asked, 7 Dec 2026): commands run only after "Geo" (changed in Settings,
   blank for none), in the same breath ("Geo, zoom in") or within 6 seconds, while a blue "Listening" sign shows a little
   below the ring. The phone's own speech recogniser still does the hearing, now with words as they come so the sign
   shows early; the wake word is matched in what it writes (with the spellings "Gio", "Jio", "G O" for Geo). A keyword
