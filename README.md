@@ -26,7 +26,7 @@ real north by the compass. Walk, and you move in it.
 
 **Step 3 (version 0.4.0)** builds detail on demand: at your feet, pick "Pinch: moves you" to turn it to "Pinch: builds
 detail". Then look at an area and pinch, and finer elevation for that patch is fetched and built in place.
-From version 0.7.0 the patch asks the USGS 3DEP elevation service first (lidar, down to 1 m where it exists in the US) and
+From version 0.7.1 the patch asks the USGS 3DEP elevation service first (lidar, down to 1 m where it exists in the US) and
 uses the standard tiles where it has nothing or cannot be reached; the report says which built each patch, and
 `?detail=tiles` on the address skips 3DEP. This has been checked in a desktop browser against a made-up stand-in for the service only.
 
@@ -68,8 +68,12 @@ python3 -m http.server 8000
 ## The iPhone app
 
 `app/` wraps the same page in a small iPhone app, built by GitHub in the cloud and put on the phone from a Windows PC
-with Sideloadly and a free Apple ID. The app can read the phone's barometer, which Safari cannot. See
-[app/README.md](app/README.md). It has not yet been tried on a phone.
+with Sideloadly and a free Apple ID. The app can do things Safari cannot: read the phone's barometer, follow the head's
+position in metres with Apple's ARKit (with Apple's hand finder on ARKit's camera), and on phones with LiDAR scan what is
+round you into a coloured mesh. A finished scan is saved on the phone as a true-size .glb (smaller files: meshoptimizer
+simplifies it to within 5 mm), and a pinch on a face of a scan on the table reads its strike and dip against true
+north, kept with the scan. See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
+LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a made-up ARKit.
 
 ## Related work
 

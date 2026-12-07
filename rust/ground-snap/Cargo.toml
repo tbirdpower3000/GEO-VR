@@ -1,0 +1,14 @@
+[package]
+name = "ground_snap"
+version = "0.1.0"
+edition = "2021"
+description = "GEO-VR: lines up the iPhone LiDAR's ground with the elevation map (the terrain demo's snap, in Rust)."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"
+codegen-units = 1
