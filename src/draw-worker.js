@@ -1005,9 +1005,9 @@ self.onmessage = async (e) => { const m = e.data;
       renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); build();
       await loadSite(m.site); await warm(); ready = true; if (pendingModel) { const pm = pendingModel; pendingModel = null; onScan(pm); } if (pendingSite && pendingSite !== siteKey) { const k = pendingSite; pendingSite = null; await loadSite(k); } if (layerSig() !== drapedSig) restyle(); if (wantGo) { going = true; last = 0; raf(draw); } }
     if (m.site && !m.canvas) { if (!ready) pendingSite = m.site; else if (m.site !== siteKey) await loadSite(m.site); }
-    if (m.go) { if (m.size) { W = m.size.w; H = m.size.h; if (renderer) { renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; } }
+    if (m.go) { if (m.size) { W = m.size.w; H = m.size.h; if (renderer && cam) { /* (0.8.19: cam too: a Start that comes while WebGPU is still starting, before the scene is built, threw here and the view never began) */ renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; } }
       if (ready) { if (!going) { going = true; last = 0; raf(draw); } } else wantGo = true; gaps = []; runT0 = performance.now(); }
-    if (m.size && !m.go && renderer) { W = m.size.w; H = m.size.h; renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; }
+    if (m.size && !m.go && renderer && cam) { W = m.size.w; H = m.size.h; renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; }
     if (m.hidden) note('the page was out of sight (another app, a notice or the lock screen)');
     if (m.away) note(m.away);
     if (m.tick) { ticks.push([m.tick, m.tickGap || 0]); while (ticks.length && m.tick - ticks[0][0] > 20000) ticks.shift(); }
