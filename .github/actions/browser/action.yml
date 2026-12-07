@@ -1,0 +1,30 @@
+name: Browser for the checks
+description: Node and Playwright's Chromium, with Chromium kept between runs.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    # three.js comes from jsDelivr, as before. With it served from disk (THREE_DIR, which routes the whole browser
+    # context, workers included) the quick check took 6 and 8 minutes on GitHub against about 3.5 on main, and its
+    # ARKit line drew 20 pictures a second against 38 (7 Dec 2026), so this setting is left out here.
+    - name: Install Playwright
+      shell: bash
+      run: |
+        npm install --no-save --no-audit --no-fund playwright@1.65.2 # (an exact version, so a new release cannot slip in unseen)
+        echo "PW_VERSION=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_ENV"
+    - name: Keep Chromium between runs
+      id: pw-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ env.PW_VERSION }}
+    - name: Install Chromium
+      if: steps.pw-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: npx playwright install --with-deps chromium
+    - name: Install Chromium's system libraries
+      if: steps.pw-cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: npx playwright install-deps chromium
