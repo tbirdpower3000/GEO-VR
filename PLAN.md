@@ -137,3 +137,7 @@ Decided along the way:
   and every 10 minutes; a banner in the viewer when they come or change, a word on the top bar, a Weather line in the
   report (no station, area or position), and the last answer kept on the phone for when there is no signal. Measured
   by: the report's Weather line, and whether the banner is easy to read in the viewer.
+- 0.7.3, after a security scan (7 Dec 2026): a shared scan's .glb no longer carries the GPS position (it stays in the
+  .json on the phone); the location prompt's words say what is really sent (a rough area to the map services, the exact
+  position only to a computer you link); recordings and scans can no longer be committed by accident (.gitignore); the
+  iPhone build runs read-only, with a separate release step on main the only part that may write; Playwright pinned.
