@@ -270,10 +270,10 @@ function setCam() { const close = mode !== 'stand', near = close ? 0.05 : 0.3, f
 // The page asks USGS for the earthquakes inside the place (src/quakes.js) and sends them here. Each is drawn where it
 // started: a ring on the ground above it (the epicentre), a dot at its true depth below (the focus, or hypocentre), and
 // a line between them. The dots and lines are drawn through the ground, as if it were glass. Size goes with magnitude
-// (each step of one magnitude about 1.6 times wider); colour with age: ember for the past day, amber for the past
+// (each step of one magnitude about 1.6 times wider); colour with age: ember for the past day, glacier blue for the past
 // week, grey before that. On the table the heights are drawn 1.5 times, and so are the depths. Rest the ring on one, or
 // pinch, for its magnitude, time and depth (and USGS's aftershock forecast, for the large ones).
-const QMAX = 300, QCOL = [[86400e3, 0xf08466], [7 * 86400e3, 0xf5a524], [Infinity, 0x8695a0]];
+const QMAX = 300, QCOL = [[86400e3, 0xf08466], [7 * 86400e3, 0x6cc4e6], [Infinity, 0x8695a0]];
 let quakes = [], quakeGroup = null, qRings = null, qDots = null, qLines = null, qMark = null, quakeEx = 0, quakesOn = true, aimedQuake = null, quakePicks = 0, quakeKey = '';
 const qm = new THREE.Matrix4(), qq = new THREE.Quaternion(), qs = new THREE.Vector3(), qp = new THREE.Vector3(), qc = new THREE.Color(), FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 function makeQuakes() {
@@ -526,7 +526,7 @@ function padCardMesh() {
   // a badge: a round button with its letter, a stick, a trigger, the D-pad, or the two small buttons
   const badge = (kind, x, y) => { g.save(); g.lineWidth = 3; g.textAlign = 'center'; g.font = F(700, 30);
     const round = (col, t) => { g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.fillStyle = col; g.fill(); g.fillStyle = '#0b1216'; g.fillText(t, x, y + 1); };
-    if (kind === 'A') round('#5fbf5a', 'A'); else if (kind === 'B') round('#e0584f', 'B'); else if (kind === 'X') round('#4a90e2', 'X'); else if (kind === 'Y') round('#e6c74c', 'Y');
+    if (kind === 'A') round('#5fbf5a', 'A'); else if (kind === 'B') round('#e0584f', 'B'); else if (kind === 'X') round('#4a90e2', 'X'); else if (kind === 'Y') round('#e6c74c', 'Y'); /* C1: the controller's own colours */
     else if (kind === 'LS' || kind === 'RS') { g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.strokeStyle = '#c9d3d9'; g.stroke(); g.beginPath(); g.arc(x, y, 15, 0, Math.PI * 2); g.fillStyle = '#c9d3d9'; g.fill(); g.fillStyle = '#0b1216'; g.font = F(700, 18); g.fillText(kind[0], x, y + 1); }
     else if (kind === 'T') { g.font = F(700, 22); for (const [dx, t] of [[-16, 'LT'], [18, 'RT']]) { g.beginPath(); g.roundRect(x + dx - 17, y - 22, 34, 44, [14, 14, 6, 6]); g.strokeStyle = '#c9d3d9'; g.stroke(); g.fillStyle = '#e8edf0'; g.fillText(t[0], x + dx, y + 1); } }
     else if (kind === 'D') { g.fillStyle = '#c9d3d9'; g.fillRect(x - 9, y - 27, 18, 54); g.fillRect(x - 27, y - 9, 54, 18); }
@@ -683,7 +683,7 @@ function scanToTable() {
 // A scan begun standing on the terrain is measured against the map round you: the scan's thread is sent the map's
 // heights (61 by 61, half a metre apart) and where you stood. On the table the scan can then be coloured by how far
 // it stands above or below the map (warm above, cool below, grey on it), and the bumps that rise clearly above it
-// are marked: an amber ball for a rock (a guess), a green one for a plant (a guess, from the camera's green).
+// are marked: a glacier-blue ball for a rock (a guess), a green one for a plant (a guess, from the camera's green).
 let scanCol = 'cam', bumpG = null, bumpN = { rock: 0, plant: 0 }, scanFromMap = false;
 function mapRefSend() {
   scanFromMap = mode === 'stand' && !!heights; if (!snapPort) return;
@@ -699,11 +699,11 @@ const bumpMat = {};
 function bumpMarks(list) {
   bumpClear(); bumpG = new THREE.Group(); bumpG.visible = scanCol === 'map';
   for (const f of list || []) { const plant = /plant/.test(f.kind); bumpN[plant ? 'plant' : 'rock']++;
-    const mat = bumpMat[plant ? 'p' : 'r'] || (bumpMat[plant ? 'p' : 'r'] = new THREE.MeshBasicMaterial({ color: plant ? 0x4fd08a : 0xf5a524, fog: false }));
+    const mat = bumpMat[plant ? 'p' : 'r'] || (bumpMat[plant ? 'p' : 'r'] = new THREE.MeshBasicMaterial({ color: plant ? 0x4fd08a : 0x5cb8e0, fog: false }));
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), mat); b.position.set(f.at[0], f.at[1] + 0.08, f.at[2]); bumpG.add(b); }
   scanG.add(bumpG);
 }
-function mapColourHint() { hint(scanCol === 'map' ? 'Against the map' : 'The camera\'s colours', scanCol === 'map' ? 'Warm: above the map. Cool: below. Grey: on it. ' + bumpN.rock + ' rock? (amber) and ' + bumpN.plant + ' plant? (green) marked: guesses from shape and colour.' : 'As the camera saw it.'); }
+function mapColourHint() { hint(scanCol === 'map' ? 'Against the map' : 'The camera\'s colours', scanCol === 'map' ? 'Warm: above the map. Cool: below. Grey: on it. ' + bumpN.rock + ' rock? (blue) and ' + bumpN.plant + ' plant? (green) marked: guesses from shape and colour.' : 'As the camera saw it.'); }
 
 // ---------- (LiDAR step 2) strike and dip: pinch on a face of the model (src/dip.js does the sums) ----------
 // The ring's ray is met with the scan; the scan's points within 15 cm of that spot (true size, whatever the model's
@@ -719,7 +719,7 @@ function measureDip() {
   const f = fitPlane(pts); dipClear();
   if (!f) { hint('Too few points there', 'Pinch on a part of the scan with more surface, or scan it closer.'); return true; }
   const sd = strikeDip(f.normal, scanNorth), rough = f.flat > 0.05, words = dipWords(sd); dips++;
-  dipDisc = new THREE.Mesh(new THREE.CircleGeometry(DIP_R, 40), new THREE.MeshBasicMaterial({ color: rough ? 0xf08466 : 0xf5a524, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+  dipDisc = new THREE.Mesh(new THREE.CircleGeometry(DIP_R, 40), new THREE.MeshBasicMaterial({ color: rough ? 0xf08466 : 0x5cb8e0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, fog: false }));
   dipDisc.position.set(f.at[0], f.at[1], f.at[2]); dipDisc.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...f.normal)); dipDisc.renderOrder = 5; scanG.add(dipDisc);
   hint(words, (rough ? 'A rough patch: read it as a guess. ' : '') + f.points + ' points within 15 cm, ' + Math.round(f.rms * 1000) + ' mm off flat' + '.');
   self.postMessage({ dip: { ...sd, words, rough, points: f.points, offFlatMm: Math.round(f.rms * 1000), at: f.at.map((v) => Math.round(v * 100) / 100), time: new Date().toISOString() } });
@@ -957,7 +957,7 @@ function draw(now) {
   // (0.7.7) with hand moves on, the pick comes as the fingers open, and a pinch that moves turns or zooms the table
   if (ctl.hand) handMoves(now); else if (pinch && !wasPinch) pick('pinch'); wasPinch = pinch;
   controls(now);
-  ring.material.color.set(moves2.dragging ? 0xf5c84a : pinch ? 0x4fd08a : performance.now() - handSeen < 400 ? 0x5cb8e0 : 0xe8edf0); /* (chalk; glacier blue while a hand is seen; green on a pinch; gold while a pinch drags the table) */
+  ring.material.color.set(moves2.dragging ? 0xb4e4f7 : pinch ? 0x4fd08a : performance.now() - handSeen < 400 ? 0x5cb8e0 : 0xe8edf0); /* (chalk; glacier blue while a hand is seen; green on a pinch; pale ice blue while a pinch drags the table; 7 Dec: no yellow, CORRECTIONS.md C1) */
   if (hintLater && performance.now() > hintUntil && !menuOn) { const h = hintLater; hintLater = null; hint(h[0], h[1]); } /* (the credit, once, after the place's own words) */
   if (wxNext && ready && !fadeAct && !guide.active && !guideWant) { showWeather(wxNext); wxNext = null; }
   padCardStep(performance.now(), frameDt); guideStep(performance.now()); hudStep(now, frameDt); hudOverlaps(); placeHand(performance.now()); pulseStep(performance.now()); fadeStep(now);
@@ -1036,7 +1036,7 @@ async function warm() {
   const dummy = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, -2, 0.1, -1, -2, 0, -0.9, -2]), 3)).setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3)), scanMat); scanG.add(dummy); const scanWas = scanG.visible; scanG.visible = true;
   menu.visible = true; marker.visible = true; handJoints.visible = handBones.visible = true; fade.visible = true; fade.material.opacity = 0.01; if (hintMesh) hintMesh.visible = true; makeListen(); if (listenMesh) { listenMesh.position.set(cam.position.x, cam.position.y - 0.3, cam.position.z - 1.3); listenMesh.visible = true; } /* (0.8.1: the listening sign too) */
   const qn = [qRings.count, qLines.geometry.drawRange.count]; qRings.count = qDots.count = 1; qLines.geometry.setDrawRange(0, 2); qMark.visible = true; /* (the earthquake marks too, drawn once now, not the first time some come in) */
-  if (!qRings.instanceColor) { qRings.setColorAt(0, qc.set(0xf5a524)); qDots.setColorAt(0, qc); }
+  if (!qRings.instanceColor) { qRings.setColorAt(0, qc.set(0x6cc4e6)); qDots.setColorAt(0, qc); }
   try { if (renderer.compileAsync) await renderer.compileAsync(scene, cam); } catch (e) {}
   { const lw = looks.now; looks.apply(lw === 'plain' ? 'clear' : 'plain'); if (lens.on) lensRender(); else plainRender(); looks.apply(lw); } /* (0.7.1: both ways of smoothing edges drawn once, so a change of look does not pause) */
   if (lens.on) lensRender(); else plainRender();

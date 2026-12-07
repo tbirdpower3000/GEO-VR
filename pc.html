@@ -12,7 +12,7 @@
   @font-face { font-family: 'Space Grotesk'; font-weight: 600; font-display: swap; src: url(assets/fonts/space-grotesk-latin-600-normal.woff2) format('woff2'); }
   @font-face { font-family: 'Space Grotesk'; font-weight: 700; font-display: swap; src: url(assets/fonts/space-grotesk-latin-700-normal.woff2) format('woff2'); }
   :root { --ground: #0d1316; --raised: #131b20; --card: #18222a; --line: #24313a; --text: #e8edf0; --soft: #c9d3d9; --muted: #a7b4bd; --faint: #8695a0;
-    --amber: #5cb8e0; --amber-ink: #04121a; --glacier: #6cc4e6; --ember: #f08466; --head: 'Space Grotesk', system-ui, sans-serif; }
+    --accent: #5cb8e0; --on-accent: #04121a; --glacier: #6cc4e6; --ember: #f08466; --head: 'Space Grotesk', system-ui, sans-serif; }
   * { box-sizing: border-box; }
   html, body { margin: 0; min-height: 100%; background: var(--ground); color: var(--text); font: 15px/1.5 system-ui, 'Segoe UI', -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
   button { font: inherit; color: inherit; border: 0; cursor: pointer; }
@@ -20,7 +20,7 @@
   :focus-visible { outline: 2px solid var(--glacier); outline-offset: 2px; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--line); }
   .brand { display: flex; align-items: center; gap: 10px; font: 700 19px var(--head); }
-  .brand i { font-style: normal; color: var(--amber); }
+  .brand i { font-style: normal; color: var(--accent); }
   .brand small { font: 500 14px system-ui, sans-serif; color: var(--muted); margin-left: 6px; }
   .chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--raised); color: var(--soft); font-size: 13px; }
   .chip::before { content: ''; width: 8px; height: 8px; border-radius: 4px; background: var(--faint); }
@@ -38,9 +38,9 @@
   #qr { width: 168px; height: 168px; background: #e8edf0; border-radius: 10px; padding: 8px; display: grid; place-items: center; color: #0d1316; font-size: 12px; text-align: center; }
   #qr img, #qr svg { width: 100%; height: 100%; image-rendering: pixelated; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .primary { min-height: 46px; padding: 0 18px; border-radius: 12px; background: var(--amber); color: var(--amber-ink); font-weight: 600; }
+  .primary { min-height: 46px; padding: 0 18px; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
   .secondary { min-height: 42px; padding: 0 14px; border-radius: 12px; background: #2e3b44; font-weight: 600; font-size: 14px; }
-  .link { background: none; color: var(--amber); padding: 6px 0; font-size: 14px; }
+  .link { background: none; color: var(--accent); padding: 6px 0; font-size: 14px; }
   input[type=text] { flex: 1; min-width: 0; height: 42px; border-radius: 10px; border: 1px solid var(--line); background: var(--ground); color: var(--text); padding: 0 10px; font: inherit; }
   .stage { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
   #viewBox { position: relative; height: 430px; border-radius: 16px; overflow: hidden; background: #0b1013; border: 1px solid var(--line); }
