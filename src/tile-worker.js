@@ -2,7 +2,7 @@
 // (on the phone, 7 Dec 2026, building places and detail patches on the view's thread made 7% of pictures late). It
 // fetches the tiles, stitches them, reads the Terrarium-coded heights (red x 256 + green + blue / 256 - 32768 metres),
 // samples them onto the model's grid and paints its colours (height bands, shaded by a sun in the north-west). The
-// results go back as moved buffers, not copies. Detail patches try US lidar heights first (a TIFF picture, read with
+// results go back as moved buffers, not copies. Detail patches try USGS lidar map heights first (a TIFF picture, read with
 // tiff.js) and use the standard tiles when there are none.
 import { readTiff } from './tiff.js';
 
@@ -45,15 +45,15 @@ async function tileHeights(job) {
   return { hN, N, lo, hi };
 }
 
-// US lidar (USGS 3DEP): job.tiff is the address of one TIFF picture of heights. It is read here; any height that is
+// USGS lidar map (USGS 3DEP): job.tiff is the address of one TIFF picture of heights. It is read here; any height that is
 // missing (no number, or a number that cannot be a height on Earth) is counted, and if more than 1% are missing there is
 // no lidar here and this throws, so the caller can fall back to the standard tiles. A few gaps are filled with the lowest height.
 async function lidarHeights(job) {
-  const r = await fetch(job.tiff, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error((job.what || 'The lidar heights') + ' could not load (' + r.status + ')');
-  const t = await readTiff(await r.arrayBuffer()), hN = t.data, N = t.w; if (t.h !== t.w) throw new Error('The lidar picture is not square');
+  const r = await fetch(job.tiff, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error((job.what || 'The USGS lidar map') + ' could not load (' + r.status + ')');
+  const t = await readTiff(await r.arrayBuffer()), hN = t.data, N = t.w; if (t.h !== t.w) throw new Error('The USGS lidar map is not square');
   let lo = 1e9, hi = -1e9, bad = 0; const gone = (h) => !(h >= -1000 && h <= 9000) || (t.nodata !== null && h === t.nodata);
   for (let q = 0; q < hN.length; q++) { const h = hN[q]; if (gone(h)) bad++; else { if (h < lo) lo = h; if (h > hi) hi = h; } }
-  if (bad > hN.length * 0.01 || lo > hi) throw new Error('No US lidar here');
+  if (bad > hN.length * 0.01 || lo > hi) throw new Error('No USGS lidar map here');
   if (bad) for (let q = 0; q < hN.length; q++) if (gone(hN[q])) hN[q] = lo;
   return { hN, N, lo, hi };
 }
