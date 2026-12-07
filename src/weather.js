@@ -1,4 +1,4 @@
-// (0.6.6) Weather alerts and the latest weather, from the US National Weather Service (api.weather.gov: free, no key).
+// (0.7.1) Weather alerts and the latest weather, from the US National Weather Service (api.weather.gov: free, no key).
 // Asked for where the GPS puts you, or, with no GPS fix, the middle of the place in view. Three questions:
 //   /points/lat,lon                  which forecast office and which weather stations cover the spot (404 outside the US)
 //   /alerts/active?point=lat,lon     the warnings, watches and advisories in force there

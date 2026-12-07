@@ -95,7 +95,33 @@ Decided along the way:
   its sign on a raised plate with a bevel and gloss; a chosen place or a setting that is on gets a blue outline and a
   tick. In the viewer the panels became glass too, with an icon each, a blue outline when aimed at, a blue flash on a
   pick, and a tick on the place you are at.
-- 0.6.6, weather alerts (the owner asked, 7 Dec 2026; plan requirements R17 and R19): the alerts in force and the latest
+- 0.7.0, the iPhone app (the owner has an iPhone 15 Pro, with LiDAR): Apple's ARKit gives the head's position in metres
+  as well as its turn. On the table and in a scan the view moves with you; standing on the terrain, steps move your
+  spot and crouching lowers your eyes; at Where I am the GPS only corrects ARKit's drift (about 12 s to close a gap,
+  at once if more than 50 m off). North comes from ARKit's world, which it sets from the compass. ARKit holds the back
+  camera, so in the app the hand is found by Apple's hand finder (Vision) on ARKit's own pictures, placed at the
+  LiDAR's distance, and the pinch is read from the 21 points (thumb and index tips within 30% of the hand's size).
+  Scan with LiDAR, at your feet, shows ARKit's LiDAR mesh round you as it grows, coloured from the camera, and a pinch
+  puts it on the table as a model: the first piece of on-demand modelling from the phone's own sensors. Safari is
+  unchanged. Measured by: the report's Tracking, Hand and Scan lines on the phone.
+  Scan a rock (the owner asked, 7 Dec 2026): each finished scan is saved on the phone as a true-size .glb, with the
+  time, GPS position, size and a note in a .json beside it; listed on the start page, viewable on the table again, and
+  shown in the Files app. Coordinates stay on the phone. After a review: the scan's colouring and packing run on a
+  queue of their own in the app, and its unpacking in a thread of its own on the page, so the head's turn never waits
+  behind a scan; the report says north from ARKit has no known accuracy, and how long each pose took over the bridge.
+  LiDAR build steps (the owner: "lets start on 1 through 4" and "and 5", 7 Dec 2026): (1) the stutter fixes above;
+  (4) saved scans are welded and simplified by meshoptimizer (1.3.0, pinned) to within 5 mm, colours kept, so a flat
+  floor of thousands of triangles becomes a few hundred; (2) strike and dip: on a scan on the table, a pinch on a face
+  fits a plane to the scan's points within 15 cm (least squares) and shows the dip, the dip direction and the strike
+  against true north, with a disc on the face (amber, or red when the patch is too rough to be a face); the figures go
+  into the scan's .json under "measures" and the report; (3) the LiDAR ground lined up with the elevation map: standing
+  at Where I am, about once a second the LiDAR's ground points (to about 5 m) are slid and turned a little until they
+  sit best on the map (the terrain demo's snap, now in Rust: rust/ground-snap, wasm/ground_snap.wasm, run in the scan's
+  thread); the height found is eased in (your eyes at their true height over the map), sideways only where the ground's
+  shape clearly decides it, and nothing when you are far above the map (a roof, a bridge). Next: (5) the ground
+  coloured above or below the map. Measured by: a strike and dip on a known face (a ramp, a roof) against a
+  compass-clinometer or a phone level app; the report's Ground line standing on a slope.
+- 0.7.1, weather alerts (the owner asked, 7 Dec 2026; plan requirements R17 and R19): the alerts in force and the latest
   station reading from the US National Weather Service, for the GPS spot (or the middle of the place in view), at Start
   and every 10 minutes; a banner in the viewer when they come or change, a word on the top bar, a Weather line in the
   report (no station, area or position), and the last answer kept on the phone for when there is no signal. Measured
