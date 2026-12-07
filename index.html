@@ -61,6 +61,17 @@
   @keyframes shimmer { from { background-position: -120px 0; } to { background-position: calc(100% + 120px) 0; } }
   @keyframes fadein { from { opacity: 0; } }
   @keyframes pop { from { transform: scale(0.6); } }
+  /* (0.7.0, the iPhone app) the saved LiDAR scans, below the places */
+  #scans { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  #scans > .fn { padding: 0 16px; }
+  #scanList { display: flex; flex-direction: column; gap: 10px; }
+  #scanList.fn { padding: 0 16px; }
+  .scan { border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .scanHead { font-size: 15px; line-height: 20px; color: var(--t1); font-variant-numeric: tabular-nums; }
+  .scan .dips { margin: 0; }
+  .scan textarea.note { width: 100%; margin: 0; height: 64px; font: 15px/1.4 -apple-system, system-ui, sans-serif; letter-spacing: -0.2px; }
+  .scan .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .scan .acts button.del { color: var(--ember, #f08466); }
   @keyframes pulse { 50% { opacity: 0.3; } }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
   #places > * { animation: rise 0.2s var(--ease) backwards; }
@@ -311,6 +322,12 @@
     <div id="places" class="tiles" role="group" aria-labelledby="whereTo"></div>
     <select id="site" hidden aria-hidden="true"></select>
 
+    <section id="scans" hidden aria-labelledby="scansTitle">
+      <div class="label" id="scansTitle">Saved scans</div>
+      <p class="fn">Each LiDAR scan is kept on this phone at true size, with the GPS position and the time: in the Files app under On My iPhone, GEO-VR, Scans, as .glb files that Blender and most 3D tools open. Nothing is sent anywhere.</p>
+      <div id="scanList"></div>
+    </section>
+
     <section id="out" hidden aria-labelledby="outLabel">
       <div class="label" id="outLabel">Last session</div>
       <div class="card">
@@ -373,6 +390,13 @@
         <label class="vt switch" style="--h: 25"><input type="checkbox" id="layGeology" aria-label="Geology: the rock map laid on the ground" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></span><span class="name">Geology</span></label>
       </div>
       <div class="note" id="layerNote">Geology lays the rock map on the ground; at your feet, set the pinch to "Names the rock" to ask what a spot is made of.</div>
+    </div>
+    <div class="sect" id="arRow" hidden>
+      <div class="label">iPhone app</div>
+      <div class="tiles three">
+        <label class="vt switch" style="--h: 205"><input type="checkbox" id="arOn" checked aria-label="Use ARKit: your head, where you move and your hand, from the camera" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5ZM3 7l9 5 9-5M12 12v10"/></svg></span><span class="name">ARKit</span></label>
+      </div>
+      <div class="note">ARKit: your head, where you move and your hand, from the camera.<span id="arLidar"></span></div>
     </div>
     <div class="sect" id="ctlBox">
       <div class="label">Pick and move</div>
