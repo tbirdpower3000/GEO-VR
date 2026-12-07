@@ -506,7 +506,7 @@ function hudOverlaps() { const ms = [wxMesh, hintMesh, listenMesh, padMesh].filt
 // it. It sits a little below where you look, 1.3 m off, and glides after you when you turn more than 25 degrees from it.
 let padMesh = null, padUntil = 0, padWant = null, padShown = 0, padYaw = 0, padPitch = 0, padGlide = false;
 function padCardMesh() {
-  const W = 1024, H = 600, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
+  const W = 1024, H = 696, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
   const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.95)'); fill.addColorStop(1, 'rgba(28,24,20,0.95)');
   g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 40); g.fillStyle = fill; g.fill();
   const shine = g.createLinearGradient(0, 0, 0, H * 0.4); shine.addColorStop(0, 'rgba(255,255,255,0.10)'); shine.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = shine; g.fill();
@@ -521,6 +521,7 @@ function padCardMesh() {
     else if (kind === 'T') { g.font = F(700, 22); for (const [dx, t] of [[-16, 'LT'], [18, 'RT']]) { g.beginPath(); g.roundRect(x + dx - 17, y - 22, 34, 44, [14, 14, 6, 6]); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; g.fillText(t[0], x + dx, y + 1); } }
     else if (kind === 'D') { g.fillStyle = '#d9d1c7'; g.fillRect(x - 9, y - 27, 18, 54); g.fillRect(x - 27, y - 9, 54, 18); }
     else if (kind === 'M') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; for (const dy of [-7, 0, 7]) g.fillRect(x - 10, y + dy - 1.5, 20, 3); }
+    else if (kind === 'RB') { g.beginPath(); g.roundRect(x - 30, y - 18, 60, 36, [8, 18, 8, 8]); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; g.font = F(700, 22); g.fillText('RB', x, y + 1); }
     else if (kind === 'V') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.strokeStyle = '#f0ebe4'; g.lineWidth = 2.5; g.strokeRect(x - 10, y - 8, 13, 11); g.strokeRect(x - 4, y - 3, 13, 11); }
     g.restore(); };
   const rows = [
@@ -529,6 +530,7 @@ function padCardMesh() {
     [['RS', 'Right stick', 'turn the table'], ['Y', 'Where I am', 'go to your spot']],
     [['T', 'Triggers', 'zoom out, zoom in'], ['D', 'D-pad', 'up, down: places; sides: turn']],
     [['V', 'View', 'this card'], ['M', 'Menu', 'stop, back to the page']],
+    [['RB', 'Right bumper', 'scan with LiDAR; again: finish']],
   ];
   rows.forEach((r, i) => r.forEach(([k, name, what], j) => { const x = 48 + j * 488, y = 150 + i * 96; badge(k, x + 34, y);
     g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 32); g.fillText(name, x + 86, y - 15, 380); g.fillStyle = '#d9d1c7'; g.font = F(500, 26); g.fillText(what, x + 86, y + 20, 380); }));
@@ -609,7 +611,7 @@ function onScan(m) {
 function scanStart() {
   if (!arkit || !arkit.lidar || mode === 'scan') return; mapRefSend(); scanCol = 'cam'; fadeAct = null; /* (a move still waiting in a blink must not take you out of the scan) */ scanClear(); scanErr = ''; scanEnding = false; scanG.scale.setScalar(1); scanG.position.set(0, 0, 0);
   setMode('scan'); menuOn = false; self.postMessage({ scan: 'start' }); note('starting a scan');
-  hint('Scanning with the LiDAR', 'Look over it from a few sides, from about a metre. Pinch to finish.');
+  hint('Scanning with the LiDAR', 'Look over it from a few sides, from about a metre. ' + (ctl.with === 'pad' ? 'Press A or the right bumper to finish.' : 'Pinch to finish.'));
 }
 function scanEnd() { if (mode !== 'scan' || scanEnding) return; scanEnding = true; self.postMessage({ scan: 'stop' }); hint('Finishing the scan', 'Reading the last pieces...'); }
 const box3 = new THREE.Box3(), bc = new THREE.Vector3(), bs = new THREE.Vector3();
@@ -712,6 +714,8 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
   if (c === 'reset') { Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); if (mode === 'table') setMode('table'); return; }
   if (c === 'detail') { if (aimed) { hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(aimed.x, aimed.z); } return; }
   if (c === 'rock') { if (aimed && layerOn.geology) { hint('Naming the rock', 'Asking the rock map about that spot...'); rockAt(aimed.x, aimed.z, false); } else if (!layerOn.geology) hint('Geology is off', 'Turn it on under Map layers in Settings.'); return; }
+  // (Brian, 7 Dec) one press starts a LiDAR scan and the next finishes it (the controller's right bumper)
+  if (c === 'scan') { if (mode === 'scan') scanEnd(); else if (arkit && arkit.lidar) blink(scanStart); else hint('No LiDAR scan here', 'Scanning needs the iPhone app, with Use ARKit on, on a phone with LiDAR.'); return; }
   if (c === 'here') { if (geo) blink(() => loadSite('here').catch((e) => hint('Where you are', e.message))); return; }
   if (c === 'site' && SITES[arg] && arg !== siteKey) blink(() => loadSite(arg).catch((e) => self.postMessage({ error: e.message })));
 }
