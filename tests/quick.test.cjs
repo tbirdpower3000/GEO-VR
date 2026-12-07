@@ -346,7 +346,9 @@ server.listen(0, async () => {
     const at4 = s.spot; await p4.evaluate(() => { window.__pad.axes = [0, -1, 0, 0]; }); await p4.waitForTimeout(700); await p4.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; }); await p4.waitForTimeout(1100);
     s = await p4.evaluate(() => window.geoVR.last());
     ok(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z) > 10, 'the controller\'s left stick walks you (' + Math.round(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z)) + ' m)');
+    await btn(4); await btn(5); /* (Brian, 7 Dec: the left bumper scans; the right one does nothing now) */
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/LB 1/.test(rep4) && !/RB \d/.test(rep4), 'the left bumper is the LiDAR scan button, and the right one is free (' + (/controller on \([^)]*\)/.exec(rep4) || ['none'])[0] + ')');
     ok(/Control with: the controller \(the hand finder and hand moves off\); button card shown \d+ times, \d+ rumbles/.test(rep4) && !/^Hand moves: /m.test(rep4) && !/^Hand: /m.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');
     // choosing Hands on the start page starts the hand finder; choosing the controller again ends it, and it is kept
     await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 30000); /* (the finder says it has started once its model has loaded: 5 s was too short on GitHub's machines) */ const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
