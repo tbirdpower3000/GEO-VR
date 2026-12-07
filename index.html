@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
 <title>GEO-VR</title>
 <meta name="description" content="Real terrain as a 3D model, seen through a phone VR viewer and moved with a pinch." />
-<meta name="theme-color" content="#0d1316" />
+<meta name="theme-color" content="#14110e" />
+<meta name="color-scheme" content="dark" />
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="assets/icon-180.png" />
 <link rel="manifest" href="manifest.webmanifest" />
@@ -15,16 +16,16 @@
 <meta name="apple-mobile-web-app-title" content="GEO-VR" />
 <style>
   /* The look (0.6.5): a field instrument, drawn to one set of tokens. Basalt ground so the terrain is the colour on
-     screen, slate cards, one blue action a screen, glacier blue for what is live, ember for what needs you. Headings
+     screen, warm stone cards, one sandstone action a screen (Brian chose sandstone, 7 Dec), blue only for what is live, ember for what needs you. Headings
      in Space Grotesk (in assets/fonts, so the app has it offline), the rest in the phone's own font. Icons are Lucide
      (ISC licence), drawn inline at a 1.75 stroke. */
   @font-face { font-family: 'Space Grotesk'; font-weight: 600; font-display: swap; src: url(assets/fonts/space-grotesk-latin-600-normal.woff2) format('woff2'); }
   @font-face { font-family: 'Space Grotesk'; font-weight: 700; font-display: swap; src: url(assets/fonts/space-grotesk-latin-700-normal.woff2) format('woff2'); }
   :root {
-    --s0: #0d1316; --s1: #131b20; --s2: #18222a; --s3: #202c35; --fill: #2a3842;
-    --t1: #e8edf0; --t2: #a7b4bd; --t3: #a3b0ba; --t4: #7d8b95; --soft: #c9d3d9;
-    --sep: #24313a; --sep-strong: #2c3a44;
-    --accent: #5cb8e0; --accent-press: #4aa3cb; --on-accent: #04141c; --accent-tint: rgba(92, 184, 224, 0.14);
+    --s0: #14110e; --s1: #1c1814; --s2: #241e18; --s3: #2c251e; --fill: #3a3128;
+    --t1: #f0ebe4; --t2: #b8afa4; --t3: #b0a69a; --t4: #8a8075; --soft: #d9d1c7;
+    --sep: #2e2720; --sep-strong: #3a3229;
+    --accent: #c9854a; --accent-press: #b3753e; --on-accent: #1c1008; --accent-tint: rgba(201, 133, 74, 0.14);
     --info: #6cc4e6; --positive: #4fd08a; --warning: #f08466; --critical: #ff5d55; --warning-bg: #24160f; --warning-line: #5a3426;
     --margin: 20px; --r-xs: 8px; --r-sm: 12px; --r-md: 16px; --r-lg: 22px; --r-sheet: 28px;
     --e1: 0 1px 2px rgba(0, 0, 0, 0.35); --e2: 0 8px 24px rgba(0, 0, 0, 0.4); --e3: 0 -8px 40px rgba(0, 0, 0, 0.5); --hairline: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
@@ -52,7 +53,7 @@
   /* ---------- the start page ---------- */
   .screen { position: fixed; inset: 0; overflow: auto; overscroll-behavior: contain; background: var(--s0); }
   .topbar { position: sticky; top: 0; z-index: 2; padding: max(8px, env(safe-area-inset-top)) max(var(--margin), env(safe-area-inset-right)) 0 max(var(--margin), env(safe-area-inset-left)); border-bottom: 1px solid transparent; transition: background 0.2s var(--ease), border-color 0.2s var(--ease); }
-  .topbar.scrolled { background: rgba(13, 19, 22, 0.72); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); border-bottom-color: var(--sep); }
+  .topbar.scrolled { background: rgba(20, 17, 14, 0.72); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); border-bottom-color: var(--sep); }
   .topbar .in { max-width: 560px; margin: 0 auto; height: 52px; display: flex; align-items: center; justify-content: space-between; }
   .brand { display: flex; align-items: center; gap: 8px; font: 700 17px var(--head); letter-spacing: 0; }
   .round { width: 44px; height: 44px; border-radius: 22px; background: var(--s2); color: var(--t1); display: grid; place-items: center; box-shadow: var(--hairline); transition: background 0.2s var(--ease); }
@@ -106,7 +107,7 @@
   .foot button { color: var(--accent); min-height: 44px; font-size: 13px; }
 
   /* the dock: what is ready, any problem, and Start, always in reach */
-  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; background: rgba(13, 19, 22, 0.72); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); border-top: 1px solid var(--sep);
+  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; background: rgba(20, 17, 14, 0.72); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); border-top: 1px solid var(--sep);
     padding: 12px max(var(--margin), env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(var(--margin), env(safe-area-inset-left)); }
   .dock .in { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
   .status { display: flex; align-items: center; gap: 8px; min-height: 18px; font-size: 13px; line-height: 18px; letter-spacing: -0.1px; color: var(--t2); white-space: nowrap; overflow: hidden; }
@@ -133,7 +134,7 @@
   #problem .acts button.link { color: var(--accent); font-size: 15px; font-weight: 600; min-height: 44px; }
 
   /* ---------- sheets: a place's facts, settings, and the first-run steps ---------- */
-  .shade { position: fixed; inset: 0; z-index: 5; display: flex; align-items: flex-end; justify-content: center; background: rgba(3, 6, 8, 0.56); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fadein 0.2s var(--ease); }
+  .shade { position: fixed; inset: 0; z-index: 5; display: flex; align-items: flex-end; justify-content: center; background: rgba(8, 6, 4, 0.56); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fadein 0.2s var(--ease); }
   .shade.leaving { animation: fadeout 0.25s var(--ease-out) forwards; }
   .shade.leaving .sheet { animation: down 0.25s var(--ease-out) forwards; }
   @keyframes fadeout { to { opacity: 0; } }
@@ -175,6 +176,10 @@
   .switch input::after { content: ''; position: absolute; left: 2px; top: 2px; width: 27px; height: 27px; border-radius: 14px; background: #fff; box-shadow: var(--e1), 0 2px 6px rgba(0, 0, 0, 0.2); transition: transform 0.2s var(--ease); }
   .switch input:checked { background: var(--accent); }
   .switch input:checked::after { transform: translateX(20px); }
+  .moreways > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; } /* (0.8.15) */
+  .moreways > summary::-webkit-details-marker { display: none; }
+  .moreways > summary .chev { fill: none; stroke: currentColor; stroke-width: 2.5; transition: transform 0.2s ease; }
+  .moreways[open] > summary .chev { transform: rotate(90deg); }
   .more2 summary { list-style: none; cursor: pointer; }
   .more2 summary::-webkit-details-marker { display: none; }
   .more2[open] summary .chev { transform: rotate(90deg); }
@@ -196,11 +201,11 @@
 
   /* ---------- while running: a small bar to stop (seen with the phone out of the viewer) ---------- */
   #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 0 max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); pointer-events: none; }
-  #live { font: 500 13px/18px -apple-system, system-ui, sans-serif; letter-spacing: -0.1px; color: var(--soft); background: rgba(13, 19, 22, 0.8); padding: 13px 14px; max-width: 70%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 999px; font-variant-numeric: tabular-nums; }
-  #stop { pointer-events: auto; min-height: 44px; padding: 0 16px; border-radius: 999px; background: rgba(13, 19, 22, 0.8); color: var(--t1); font-weight: 600; font-size: 15px; border: 1px solid rgba(255, 255, 255, 0.12); }
+  #live { font: 500 13px/18px -apple-system, system-ui, sans-serif; letter-spacing: -0.1px; color: var(--soft); background: rgba(20, 17, 14, 0.8); padding: 13px 14px; max-width: 70%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 999px; font-variant-numeric: tabular-nums; }
+  #stop { pointer-events: auto; min-height: 44px; padding: 0 16px; border-radius: 999px; background: rgba(20, 17, 14, 0.8); color: var(--t1); font-weight: 600; font-size: 15px; border: 1px solid rgba(255, 255, 255, 0.12); }
   /* the stick, on a plain screen (?mono=1) */
-  #stick { position: fixed; left: max(24px, env(safe-area-inset-left)); bottom: 70px; width: 120px; height: 120px; border-radius: 50%; background: rgba(13, 19, 22, 0.55); border: 2px solid rgba(232, 237, 240, 0.3); touch-action: none; }
-  #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(92, 184, 224, 0.85); pointer-events: none; }
+  #stick { position: fixed; left: max(24px, env(safe-area-inset-left)); bottom: 70px; width: 120px; height: 120px; border-radius: 50%; background: rgba(20, 17, 14, 0.55); border: 2px solid rgba(240, 235, 228, 0.3); touch-action: none; }
+  #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(201, 133, 74, 0.85); pointer-events: none; }
 
   /* ---------- liquid glass (0.6.5, Brian: "a liquid glass look"): the chosen place's picture, blurred, lies under
      everything; cards, sheets, the dock and buttons are frosted glass over it, lit along the top edge and shaded below.
@@ -210,37 +215,58 @@
     --glass-blur: blur(28px) saturate(180%); --glass-shade: 0 10px 30px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.25); }
   .backdrop { position: fixed; inset: -12%; z-index: 0; background: var(--s0) center / cover no-repeat; filter: blur(44px) saturate(55%) brightness(0.42); transform: scale(1.1); transition: background-image 0.4s var(--ease); pointer-events: none; }
   .screen::before { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
-    background: radial-gradient(120% 60% at 10% 0%, rgba(92, 184, 224, 0.20), transparent 60%), radial-gradient(90% 50% at 100% 100%, rgba(79, 208, 138, 0.08), transparent 60%), linear-gradient(rgba(13, 19, 22, 0.50), rgba(13, 19, 22, 0.86)); }
+    background: radial-gradient(120% 60% at 10% 0%, rgba(201, 133, 74, 0.20), transparent 60%), radial-gradient(90% 50% at 100% 100%, rgba(79, 208, 138, 0.08), transparent 60%), linear-gradient(rgba(20, 17, 14, 0.50), rgba(20, 17, 14, 0.86)); }
   .topbar, .wrap, .dock { position: relative; z-index: 1; } .topbar { position: sticky; } .dock { position: fixed; z-index: 2; }
   .glass, #out .card, .round, .btn2 { background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge), var(--glass-shade); }
   .stats > div { background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
   /* the dock floats: a glass capsule held off the edges */
   .dock { left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); border: 0; border-radius: 30px; padding: 12px;
-    background: linear-gradient(160deg, rgba(40, 54, 64, 0.62), rgba(13, 19, 22, 0.55)); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge), 0 20px 50px rgba(0, 0, 0, 0.55); }
+    background: linear-gradient(160deg, rgba(58, 48, 40, 0.62), rgba(20, 17, 14, 0.55)); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge), 0 20px 50px rgba(0, 0, 0, 0.55); }
   .dock .status { padding: 0 6px; }
-  .topbar.scrolled { background: linear-gradient(rgba(13, 19, 22, 0.55), rgba(13, 19, 22, 0.35)); border-bottom-color: rgba(255, 255, 255, 0.08); }
-  /* the action: lit glass in glacier blue, brighter at the top, with a soft glow under it */
-  .primary { border-radius: 999px; background: linear-gradient(180deg, #8fd3f0 0%, #5cb8e0 48%, #449fca 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 4px rgba(4, 20, 28, 0.25), 0 8px 24px rgba(92, 184, 224, 0.35), 0 2px 6px rgba(0, 0, 0, 0.3); }
-  .primary:active { background: linear-gradient(180deg, #7cc6e6, #4aa3cb 60%, #3b8fb6); }
+  .topbar.scrolled { background: linear-gradient(rgba(20, 17, 14, 0.55), rgba(20, 17, 14, 0.35)); border-bottom-color: rgba(255, 255, 255, 0.08); }
+  /* the action: lit glass in sandstone, brighter at the top, with a soft glow under it */
+  .primary { border-radius: 999px; background: linear-gradient(180deg, #e2ad7e 0%, #c9854a 48%, #a8693a 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 4px rgba(28, 16, 8, 0.25), 0 8px 24px rgba(201, 133, 74, 0.35), 0 2px 6px rgba(0, 0, 0, 0.3); }
+  .primary:active { background: linear-gradient(180deg, #d49a66, #b3753e 60%, #9a5f33); }
   .secondary { border-radius: 999px; background: var(--glass); box-shadow: var(--glass-edge); }
   .round { border-radius: 22px; }
   .btn2 { border-radius: 999px; }
-  .switch input:checked { background: linear-gradient(180deg, #8fd3f0, #4aa3cb); box-shadow: inset 0 1px 2px rgba(4, 20, 28, 0.35); }
+  .switch input:checked { background: linear-gradient(180deg, #e2ad7e, #b3753e); box-shadow: inset 0 1px 2px rgba(28, 16, 8, 0.35); }
   .switch input { box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35); }
   .switch input::after { background: linear-gradient(180deg, #ffffff, #e4eaee); }
   /* sheets: thick glass */
-  .shade { background: rgba(3, 6, 8, 0.38); }
-  .sheet { background: linear-gradient(170deg, rgba(42, 56, 66, 0.78), rgba(20, 29, 35, 0.86) 40%, rgba(16, 23, 28, 0.9)); -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%);
+  .shade { background: rgba(8, 6, 4, 0.38); }
+  .sheet { background: linear-gradient(170deg, rgba(64, 54, 44, 0.78), rgba(30, 25, 20, 0.86) 40%, rgba(24, 20, 16, 0.9)); -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.08), var(--e3); }
-  .sheethead { background: linear-gradient(rgba(36, 49, 58, 0.97), rgba(30, 41, 49, 0.94)); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+  .sheethead { background: linear-gradient(rgba(52, 44, 36, 0.97), rgba(44, 37, 30, 0.94)); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
   .group { background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
   .tile { background: linear-gradient(160deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25); }
-  .art { background: radial-gradient(120% 90% at 30% 0%, rgba(92, 184, 224, 0.18), transparent 60%), linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14); }
+  .art { background: radial-gradient(120% 90% at 30% 0%, rgba(201, 133, 74, 0.18), transparent 60%), linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14); }
   .xbtn span { background: var(--glass); box-shadow: var(--glass-edge); }
   #problem { background: linear-gradient(160deg, rgba(240, 132, 102, 0.20), rgba(36, 22, 15, 0.75)); border-color: rgba(240, 132, 102, 0.35); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); }
-  #live, #stop { background: linear-gradient(160deg, rgba(40, 54, 64, 0.86), rgba(13, 19, 22, 0.86)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16); }
+  #live, #stop { background: linear-gradient(160deg, rgba(58, 48, 40, 0.86), rgba(20, 17, 14, 0.86)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16); }
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .vt, #out .card, .dock, .sheet { background-color: var(--s2); } }
+  /* ---------- (native polish) the touches that make it feel like an iPhone app, not a web page ---------- */
+  html { color-scheme: dark; }
+  /* buttons, tiles and bars are not text: no selecting them and no long-press menu on them (fields and notes stay selectable) */
+  button, .vt, .item, .dock, .topbar, .tick, .plate, .tile, #bar, #stick { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  /* the place tiles: the relief picture fills the whole card, edge to edge, with the name on a soft dark fade at its foot */
+  #places .vt.place:has(.plate.pic) { padding: 0; justify-content: flex-end; align-items: stretch; gap: 0; overflow: hidden; }
+  #places .vt.place .plate.pic { position: absolute; inset: 0; width: auto; height: auto; border-radius: inherit; box-shadow: none; z-index: 0; }
+  #places .vt.place .plate.pic::before { display: none; }
+  #places .vt.place .plate.pic::after { left: 0; right: 0; top: auto; bottom: 0; height: 62%; border-radius: 0; background: linear-gradient(rgba(10, 8, 6, 0), rgba(10, 8, 6, 0.5) 45%, rgba(10, 8, 6, 0.82)); }
+  #places .vt.place:has(.plate.pic) .name { position: relative; z-index: 1; text-align: left; padding: 0 14px 12px; }
+  /* Settings, as on an iPhone: rounded groups of rows with hairlines between, a small coloured icon on each row,
+     iPhone switches on the right, and grey capital headings above each group */
+  .tile[style*="--h"] { color: #fff; background: linear-gradient(160deg, hsl(var(--h) 62% 60%), hsl(var(--h) 58% 42%)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+  .glassrow.list { border-radius: var(--r-md); overflow: hidden; }
+  .list .item .body { min-height: 48px; }
+  .item .switch { display: flex; }
+  .sheet .sect > .label { font-size: 13px; line-height: 18px; font-weight: 500; letter-spacing: 0.4px; text-transform: uppercase; color: var(--t2); padding: 0 16px; }
+  .sheethead { background: rgb(46, 39, 32); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06); }
+  #settings a { text-decoration: none; color: inherit; }
+  #settings a.item .chev { color: var(--t4); }
+  .moreways > .list { margin-top: 10px; } .moreways > summary.label { text-transform: uppercase; font-size: 13px; font-weight: 500; letter-spacing: 0.4px; color: var(--t2); padding: 0 16px; min-height: 36px; }
 
   /* ---------- tiles, as on VR Portal's home (Brian: "make the ui like the tiles in the vr portal"): VR Portal's Glass
      style, layer for layer (src/vrportal/27-tile.js and 26-badge.js in VR-Portal-WebGpu). A tile is tinted glass with
@@ -256,7 +282,7 @@
       radial-gradient(60% 45% at 50% 40%, hsl(var(--h) 60% 55% / 0.22), transparent 70%),
       linear-gradient(transparent 25%, hsl(var(--h) 45% 45% / 0.24)),
       radial-gradient(75% 70% at 50% 42%, transparent 55%, rgba(0, 0, 0, 0.28)),
-      linear-gradient(rgba(52, 70, 82, 0.50), rgba(10, 15, 19, 0.62));
+      linear-gradient(rgba(74, 62, 50, 0.50), rgba(16, 13, 10, 0.62));
     -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
     box-shadow: inset 0 -12px 14px -10px rgba(0, 0, 0, 0.35), 0 3px 5px rgba(0, 0, 0, 0.55), 0 7px 20px rgba(0, 0, 0, 0.5);
     transition: transform 0.35s var(--spring-pop), box-shadow 0.2s var(--ease); }
@@ -279,8 +305,8 @@
   /* chosen, or switched on: a blue outline round the tile, and a tick on it */
   .vt[aria-pressed="true"]::before, .vt:has(input:checked)::before { background: var(--accent); padding: 2.5px; }
   .vt[aria-pressed="true"]::after, .vt:has(input:checked)::after { display: none; }
-  .vt[aria-pressed="true"], .vt:has(input:checked) { box-shadow: 0 0 24px rgba(92, 184, 224, 0.45), inset 0 -12px 14px -10px rgba(0, 0, 0, 0.35), 0 7px 20px rgba(0, 0, 0, 0.5); }
-  .vt .tick { position: absolute; right: 10px; top: 10px; z-index: 3; width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(#8fd3f0, #449fca); color: var(--on-accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 2px 6px rgba(0, 0, 0, 0.4); animation: pop 0.35s var(--spring-pop); }
+  .vt[aria-pressed="true"], .vt:has(input:checked) { box-shadow: 0 0 24px rgba(201, 133, 74, 0.45), inset 0 -12px 14px -10px rgba(0, 0, 0, 0.35), 0 7px 20px rgba(0, 0, 0, 0.5); }
+  .vt .tick { position: absolute; right: 10px; top: 10px; z-index: 3; width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(#e2ad7e, #a8693a); color: var(--on-accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 2px 6px rgba(0, 0, 0, 0.4); animation: pop 0.35s var(--spring-pop); }
   .vt:not([aria-pressed="true"]):not(:has(input:checked)) .tick { display: none; }
   /* settings tiles: smaller, three across; off is the same tile with its sign greyed */
   .tiles.three .vt { aspect-ratio: 1 / 1.08; gap: 10px; padding: 12px 6px 10px; border-radius: 20px; }
@@ -310,14 +336,14 @@
   .tiles.cw .vt[aria-pressed="false"] .plate { filter: saturate(0) brightness(0.62); opacity: 0.75; }
   .tiles.cw .vt[aria-pressed="false"] .tick { display: none; }
   .dock .label.cwl { padding: 0 4px; margin-bottom: -2px; }
-  body[data-cw="pad"] label.vt:has(#cHand) { display: none; } /* (hand moves only matter with hands) */
+  body[data-cw="pad"] .item:has(#cHand) { display: none; } /* (hand moves only matter with hands) */
   .tiles.three.pair .vt { aspect-ratio: 1 / 0.7; }
   .sect { gap: 10px; }
   .sheet .label { padding: 0 4px; }
   .dock { border-radius: 39px; }
   #problem { border-radius: 27px; }
   .stats > div { border-radius: 16px; }
-  .round { background: linear-gradient(160deg, rgba(40, 54, 64, 0.62), rgba(13, 19, 22, 0.55)); }
+  .round { background: linear-gradient(160deg, rgba(58, 48, 40, 0.62), rgba(20, 17, 14, 0.55)); }
   .glassrow { border-radius: 20px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge), var(--glass-shade); }
   /* Offline (0.8.3): save a place's map for no-signal use. Blue for saved and progress, ember (--warning) for what needs you. */
   .seg { display: flex; gap: 8px; padding: 0 16px 14px 56px; }
@@ -336,7 +362,7 @@
      hero tile, wide and first, since standing in your own ground is the point; the famous places sit below, three to a row. */
   .tagline { margin: 2px 0 2px; font: 600 26px/31px var(--head); letter-spacing: -0.4px; color: var(--t1); text-wrap: balance; }
   #hero .vt { width: 100%; aspect-ratio: auto; min-height: 128px; flex-direction: row; justify-content: flex-start; text-align: left; gap: 16px; padding: 18px 18px; border-radius: 28px; font: inherit; border: 0; cursor: pointer;
-    background: radial-gradient(70% 120% at 0% 0%, rgba(92, 184, 224, 0.26), transparent 65%), radial-gradient(60% 45% at 50% 40%, hsl(var(--h) 60% 55% / 0.18), transparent 70%), linear-gradient(160deg, rgba(48, 66, 78, 0.7), rgba(16, 24, 30, 0.72)); }
+    background: radial-gradient(70% 120% at 0% 0%, rgba(201, 133, 74, 0.26), transparent 65%), radial-gradient(60% 45% at 50% 40%, hsl(var(--h) 60% 55% / 0.18), transparent 70%), linear-gradient(160deg, rgba(70, 58, 46, 0.7), rgba(24, 20, 16, 0.72)); }
   #hero .plate { --s: 80px; border-radius: 28%; }
   #hero .ht { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-right: 22px; }
   #hero .name { font-size: 24px; line-height: 28px; letter-spacing: -0.3px; }
@@ -393,6 +419,7 @@
 
     <section id="scans" hidden aria-labelledby="scansTitle">
       <div class="label" id="scansTitle">Saved scans</div>
+      <div style="padding: 0 16px"><a class="btn2" id="rockGo" href="rock.html" style="text-decoration: none; width: 100%">Scan a rock on a table, phone in hand</a></div>
       <p class="fn">Each LiDAR scan is kept on this phone at true size, with the GPS position and the time: in the Files app under On My iPhone, GEO-VR, Scans, as .glb files that Blender and most 3D tools open. Nothing is sent anywhere.</p>
       <div id="scanList"></div>
     </section>
@@ -407,7 +434,7 @@
       </div>
     </section>
 
-    <div class="foot"><button id="howTo">How it works</button><span id="ver"></span></div>
+    <div class="foot"><button id="howTo">How it works</button></div>
   </div>
 
   <div class="dock" id="dock"><div class="in">
@@ -447,10 +474,9 @@
     <div class="sheethead"><h2 class="t2" id="setTitle">Settings</h2><button class="textbtn" id="closeSettings">Done</button></div>
     <div class="sect">
       <div class="label">Viewer</div>
-      <div class="tiles three pair">
-        <label class="vt switch" style="--h: 262"><input type="checkbox" id="lensOn" checked aria-label="Fit to Cardboard lenses" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/></svg></span><span class="name">Lenses</span></label>
-        <label class="vt switch" style="--h: 330"><input type="checkbox" id="showSpeed" aria-label="Show speed: pictures a second, for reports" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 4-4M3.3 19a10 10 0 1 1 17.4 0"/></svg></span><span class="name">Show speed</span></label>
-      </div>
+      <div class="glassrow list">
+        <label class="item"><span class="tile" style="--h: 262"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/></svg></span><span class="body"><span>Lenses</span><span class="switch"><input type="checkbox" id="lensOn" checked aria-label="Fit to Cardboard lenses" /></span></span></label>
+        <label class="item"><span class="tile" style="--h: 330"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 14 4-4M3.3 19a10 10 0 1 1 17.4 0"/></svg></span><span class="body"><span>Show speed</span><span class="switch"><input type="checkbox" id="showSpeed" aria-label="Show speed: pictures a second, for reports" /></span></span></label></div>
       <div class="glassrow">
         <label class="item" for="lensSize"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></span><span class="body"><span>Picture size</span><output id="lensSizeO" class="val num">100%</output></span></label>
         <div class="slider"><input type="range" id="lensSize" min="80" max="125" step="1" value="100" aria-label="Picture size" /><div class="ends" aria-hidden="true"><span>Smaller</span><span>Bigger</span></div></div>
@@ -469,11 +495,10 @@
     </div>
     <div class="sect">
       <div class="label">Map layers</div>
-      <div class="tiles three" id="layerBox">
-        <label class="vt switch" style="--h: 140"><input type="checkbox" id="layImagery" aria-label="Aerial photos: USGS photos of the ground, US only" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3ZM3 16l5-5 4 4 3-3 6 6M15.5 8.5h.01"/></svg></span><span class="name">Photos</span></label>
-        <label class="vt switch" style="--h: 14"><input type="checkbox" id="lQuakes" checked aria-label="Earthquakes: the last 30 days from USGS, a ring on the map and a dot at its true depth" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l2-5 3 10 3-14 3 12 2-3h4"/></svg></span><span class="name">Earthquakes</span></label>
-        <label class="vt switch" style="--h: 25"><input type="checkbox" id="layGeology" aria-label="Geology: the rock map laid on the ground" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></span><span class="name">Geology</span></label>
-      </div>
+      <div class="glassrow list" id="layerBox">
+        <label class="item"><span class="tile" style="--h: 140"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3ZM3 16l5-5 4 4 3-3 6 6M15.5 8.5h.01"/></svg></span><span class="body"><span>Photos</span><span class="switch"><input type="checkbox" id="layImagery" aria-label="Aerial photos: USGS photos of the ground, US only" /></span></span></label>
+        <label class="item"><span class="tile" style="--h: 14"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l2-5 3 10 3-14 3 12 2-3h4"/></svg></span><span class="body"><span>Earthquakes</span><span class="switch"><input type="checkbox" id="lQuakes" checked aria-label="Earthquakes: the last 30 days from USGS, a ring on the map and a dot at its true depth" /></span></span></label>
+        <label class="item"><span class="tile" style="--h: 25"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></span><span class="body"><span>Geology</span><span class="switch"><input type="checkbox" id="layGeology" aria-label="Geology: the rock map laid on the ground" /></span></span></label></div>
       <div class="note" id="layerNote">Earthquakes: the last 30 days from USGS, magnitude 1.5 and up. A ring where each one is on the map, a dot at its true depth below. Rest the ring on one, or pinch, for its size, time and depth. Photos: USGS aerial photos on the ground (US only). Geology: the rock map on the ground; at your feet, set the pinch to "Names the rock" to ask what a spot is made of.</div>
     </div>
     <div class="sect" id="offBox">
@@ -485,10 +510,9 @@
           <div class="item"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3ZM9 3v18M15 3v18M3 9h18M3 15h18"/></svg></span><span class="body"><span>Detail round the middle</span></span></div>
           <div class="seg" role="group" aria-label="Detail size"><button type="button" data-km="1" aria-pressed="false">1 km</button><button type="button" data-km="3" aria-pressed="true">3 km</button><button type="button" data-km="5" aria-pressed="false">5 km</button></div>
         </div>
-        <div class="tiles three pair">
-          <label class="vt switch" style="--h: 140"><input type="checkbox" id="offImagery" aria-label="Save aerial photos" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3ZM3 16l5-5 4 4 3-3 6 6M15.5 8.5h.01"/></svg></span><span class="name">Photos</span></label>
-          <label class="vt switch" style="--h: 25"><input type="checkbox" id="offGeology" aria-label="Save geology" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></span><span class="name">Geology</span></label>
-        </div>
+        <div class="glassrow list">
+          <label class="item"><span class="tile" style="--h: 140"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3ZM3 16l5-5 4 4 3-3 6 6M15.5 8.5h.01"/></svg></span><span class="body"><span>Photos</span><span class="switch"><input type="checkbox" id="offImagery" aria-label="Save aerial photos" /></span></span></label>
+          <label class="item"><span class="tile" style="--h: 25"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></span><span class="body"><span>Geology</span><span class="switch"><input type="checkbox" id="offGeology" aria-label="Save geology" /></span></span></label></div>
         <button class="secondary" id="offSave" type="button">Save for offline</button>
         <div id="offProg" hidden class="offpad" style="padding: 0 16px"><div class="bar"><i id="offFill"></i></div><div style="display: flex; justify-content: space-between; align-items: center"><span class="note" style="padding: 0" id="offProgText"></span><button type="button" class="textbtn" id="offStop">Stop</button></div></div>
         <div class="ember" id="offWarn" hidden role="status" style="padding: 0 16px"></div>
@@ -498,31 +522,30 @@
     </div>
     <div class="sect" id="arRow" hidden>
       <div class="label">iPhone app</div>
-      <div class="tiles three">
-        <label class="vt switch" style="--h: 205"><input type="checkbox" id="arOn" checked aria-label="Use ARKit: your head, where you move and your hand, from the camera" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5ZM3 7l9 5 9-5M12 12v10"/></svg></span><span class="name">ARKit</span></label>
-      </div>
+      <div class="glassrow list">
+        <label class="item"><span class="tile" style="--h: 205"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5ZM3 7l9 5 9-5M12 12v10"/></svg></span><span class="body"><span>ARKit</span><span class="switch"><input type="checkbox" id="arOn" checked aria-label="Use ARKit: your head, where you move and your hand, from the camera" /></span></span></label></div>
       <div class="note">ARKit: your head, where you move and your hand, from the camera.<span id="arLidar"></span></div>
     </div>
     <div class="sect" id="ctlBox">
       <div class="label">Control with</div>
       <div class="tiles cw" role="group" aria-label="Control with"><button class="vt" type="button" data-cw="pad" style="--h: 225" aria-pressed="true"><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01M17.3 5H6.7a4 4 0 0 0-4 3.6L2 15a3 3 0 0 0 5.3 1.9L9 15h6l1.7 1.9A3 3 0 0 0 22 15l-.7-6.4a4 4 0 0 0-4-3.6Z"/></svg></span><span class="cwt"><span class="name">Controller</span><span class="state">A picks, B goes back</span></span></button><button class="vt" type="button" data-cw="hands" style="--h: 40" aria-pressed="false"><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 8 8h2a6 6 0 0 0 6-6v-4a2 2 0 0 0-4 0"/></svg></span><span class="cwt"><span class="name">Hands</span><span class="state">Pinch picks, camera on</span></span></button></div>
       <div class="note">Controller: an Xbox controller paired over Bluetooth; the hand finder and the camera stay off, which saves the battery. Press its View button in the viewer to see what each button does. Hands: the camera finds your hand; a short pinch picks.</div>
-      <div class="label">Other ways to pick</div>
-      <div class="tiles three">
-        <label class="vt switch" style="--h: 198"><input type="checkbox" id="cRest" checked aria-label="Rest to pick: hold the ring on a panel for 1 second" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4M12 14l3-3M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z"/></svg></span><span class="name">Rest to pick</span></label>
-        <label class="vt switch" style="--h: 140"><input type="checkbox" id="cRestGround" aria-label="Rest on the ground: hold for 1.5 seconds to go there" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10ZM12 8.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg></span><span class="name">Rest on ground</span></label>
-        <label class="vt switch" style="--h: 40"><input type="checkbox" id="cHand" checked aria-label="Hand moves: a short pinch picks, pinch and move turns and zooms, an open hand goes back" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 8 8h2a6 6 0 0 0 6-6v-4a2 2 0 0 0-4 0"/></svg></span><span class="name">Hand moves</span></label>
-        <label class="vt switch" style="--h: 285"><input type="checkbox" id="cTilt" aria-label="Tilt to turn: tip your head to turn the model" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.7 2.7L3 8M3 3v5h5"/></svg></span><span class="name">Tilt to turn</span></label>
-        <label class="vt switch" style="--h: 345"><input type="checkbox" id="cVoice" aria-label="Voice: say the wake word, then go there, zoom in, show table, or a place name" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></span><span class="name">Voice</span></label>
-        <label class="vt switch" style="--h: 225"><input type="checkbox" id="cPad" checked aria-label="Game controller: left stick walks, right stick turns, A picks" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01M17.3 5H6.7a4 4 0 0 0-4 3.6L2 15a3 3 0 0 0 5.3 1.9L9 15h6l1.7 1.9A3 3 0 0 0 22 15l-.7-6.4a4 4 0 0 0-4-3.6Z"/></svg></span><span class="name">Controller</span></label>
-        <label class="vt switch" style="--h: 170"><input type="checkbox" id="cTouch" checked aria-label="Touch: on a plain screen, a stick to walk and two fingers to zoom" /><span class="tick" aria-hidden="true"><svg class="i" width="14" height="14" viewBox="0 0 24 24" style="stroke-width: 2.5"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg></span><span class="name">Touch</span></label>
-      </div>
+      <details class="moreways" id="moreWays"><summary class="label">More ways to pick <svg class="chev" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></summary> <!-- (0.8.15: one pick per way of controlling; the rest folded away) -->
+      <div class="glassrow list">
+        <label class="item"><span class="tile" style="--h: 198"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4M12 14l3-3M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z"/></svg></span><span class="body"><span>Rest to pick</span><span class="switch"><input type="checkbox" id="cRest" checked aria-label="Rest to pick: hold the ring on a panel for 1 second" /></span></span></label>
+        <label class="item"><span class="tile" style="--h: 140"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10ZM12 8.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg></span><span class="body"><span>Rest on ground</span><span class="switch"><input type="checkbox" id="cRestGround" aria-label="Rest on the ground: hold for 1.5 seconds to go there" /></span></span></label>
+        <label class="item"><span class="tile" style="--h: 40"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 8 8h2a6 6 0 0 0 6-6v-4a2 2 0 0 0-4 0"/></svg></span><span class="body"><span>Hand moves</span><span class="switch"><input type="checkbox" id="cHand" checked aria-label="Hand moves: a short pinch picks, pinch and move turns and zooms, an open hand goes back" /></span></span></label>
+        <label class="item"><span class="tile" style="--h: 285"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.7 2.7L3 8M3 3v5h5"/></svg></span><span class="body"><span>Tilt to turn</span><span class="switch"><input type="checkbox" id="cTilt" aria-label="Tilt to turn: tip your head to turn the model" /></span></span></label>
+        <label class="item"><span class="tile" style="--h: 345"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></span><span class="body"><span>Voice</span><span class="switch"><input type="checkbox" id="cVoice" aria-label="Voice: say the wake word, then go there, zoom in, show table, or a place name" /></span></span></label>
+        <label class="item"><span class="tile" style="--h: 225"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01M17.3 5H6.7a4 4 0 0 0-4 3.6L2 15a3 3 0 0 0 5.3 1.9L9 15h6l1.7 1.9A3 3 0 0 0 22 15l-.7-6.4a4 4 0 0 0-4-3.6Z"/></svg></span><span class="body"><span>Controller</span><span class="switch"><input type="checkbox" id="cPad" checked aria-label="Game controller: left stick walks, right stick turns, A picks" /></span></span></label>
+        <label class="item"><span class="tile" style="--h: 170"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg></span><span class="body"><span>Touch</span><span class="switch"><input type="checkbox" id="cTouch" checked aria-label="Touch: on a plain screen, a stick to walk and two fingers to zoom" /></span></span></label></div>
       <div class="glassrow">
         <label class="item" for="cWake"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></span><span class="body"><span>Wake word<small>Say it before each voice command</small></span><input type="text" id="cWake" class="wake" maxlength="30" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="none" value="Geo" /></span></label>
       </div>
       <div class="note">Voice commands run only after the wake word: "Geo, zoom in", or "Geo", wait for the blue Listening sign, then "zoom in". Leave it blank to run every command, as before. While Voice is on, the phone keeps listening, and Safari may send what it hears to Apple to turn it into words.</div>
+      </details>
       <details class="more2 glassrow"><summary class="item"><span class="tile"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01"/></svg></span><span class="body"><span>What each one does</span><svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="transition: transform 0.2s"><path d="m9 18 6-6-6-6"/></svg></span></summary>
-        <div class="cmds"><p>Rest to pick: hold the ring on a panel for 1 second. Rest on ground: hold for 1.5 seconds to go there. Tilt to turn: tip your head to turn the model.</p><p>Hand moves: a short pinch picks as the fingers open; pinch, hold and move turns the table side to side and zooms it up and down; an open hand held still goes back to the table.</p><p>Voice: say the wake word (Geo unless you change it), then "go there", "zoom in", "zoom out", "turn left", "show table", "more detail", "where am I", or a place's name.</p><p>Xbox controller over Bluetooth: A picks, B goes back to the table, left stick walks (or slides the table), right stick turns, the triggers zoom, X builds detail, Y goes to where I am, the right bumper starts a LiDAR scan and finishes it (iPhone app), the D-pad steps through the places (up and down) and turns (sides), View shows or hides the button card, Menu stops. Where the browser allows it, the controller gives a short rumble on each pick.</p><p>Touch, on a plain screen: a stick to walk, two fingers to zoom and turn. On a computer: drag to look, click or Space to pick, arrows or W A S D to walk, + and - to zoom, Q and E to turn.</p></div></details>
+        <div class="cmds"><p>Rest to pick: hold the ring on a panel for 1 second. Rest on ground: hold for 1.5 seconds to go there. Tilt to turn: tip your head to turn the model.</p><p>Hand moves: a short pinch picks as the fingers open; pinch, hold and move turns the table side to side and zooms it up and down; an open hand held still goes back to the table.</p><p>Voice: say the wake word (Geo unless you change it), then "go there", "zoom in", "zoom out", "turn left", "show table", "more detail", "where am I", or a place's name.</p><p>Xbox controller over Bluetooth: A picks, B goes back to the table, left stick walks (or slides the table), right stick turns, the triggers zoom, X builds detail, Y goes to where I am, the right bumper starts a LiDAR scan and finishes it (iPhone app), the D-pad steps through the places (up and down) and turns (sides), View shows or hides the button card, Menu stops. In the iPhone app the controller gives a short rumble on each pick (the phone taps when it cannot), and every pick pulses the ring.</p><p>Touch, on a plain screen: a stick to walk, two fingers to zoom and turn. On a computer: drag to look, click or Space to pick, arrows or W A S D to walk, + and - to zoom, Q and E to turn.</p></div></details>
     </div>
     <div class="sect" id="linkBox">
       <div class="label">Send to a computer</div>
@@ -534,13 +557,13 @@
     </div>
     <div class="sect">
       <div class="label">About</div>
-      <div class="tiles three">
-        <a class="vt" style="--h: 198" href="#" id="introAgain"><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg></span><span class="name">First steps</span></a>
-        <a class="vt" style="--h: 25" href="demo/"><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg></span><span class="name">Terrain demo</span></a>
-        <a class="vt" style="--h: 160" href="pc.html"><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM8 20h8M12 16v4"/></svg></span><span class="name">Computer page</span></a>
-        <a class="vt" style="--h: 215" href="https://github.com/tbirdpower3000/GEO-VR"><span class="plate"><svg class="i" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></span><span class="name">Source</span></a>
-      </div>
-      <div class="note">Version <span id="ver2" class="num"></span></div>
+      <div class="glassrow list">
+        <a class="item" href="#" id="introAgain"><span class="tile" style="--h: 198"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg></span><span class="body"><span>First steps</span><svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></a>
+        <a class="item" href="demo/"><span class="tile" style="--h: 25"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg></span><span class="body"><span>Terrain demo</span><svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></a>
+        <a class="item" href="pc.html"><span class="tile" style="--h: 160"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM8 20h8M12 16v4"/></svg></span><span class="body"><span>Computer page</span><svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></a>
+        <a class="item" href="https://github.com/tbirdpower3000/GEO-VR"><span class="tile" style="--h: 215"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></span><span class="body"><span>Source</span><svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></a>
+        <div class="item"><span class="tile" style="--h: 205"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01"/></svg></span><span class="body"><span>Version</span><span id="ver2" class="val num"></span></span></div></div>
+      
     </div>
   </div>
 </div>

@@ -78,7 +78,9 @@ server.listen(0, async () => {
     ok(lk.every((x, i) => x.startsWith(['survey', 'dusk', 'plain', 'clear'][i] + ':') && +x.split(':')[1] > 0), 'every look can be chosen and the view keeps drawing (' + lk.join(', ') + ')');
     // (0.8.7) the hand finder's pace: every picture while a hand is seen, ten looks a second at most while none is
     const rate = async (ms) => { const a = await p.evaluate(() => [window.geoVR.handSent(), performance.now()]); await p.waitForTimeout(ms); const b2 = await p.evaluate(() => [window.geoVR.handSent(), performance.now()]); return (b2[0] - a[0]) / ((b2[1] - a[1]) / 1000); }; /* (pictures handed to the finder, counted on the page) */
-    const withHand = await rate(2500); await p.evaluate(() => window.geoVR.hand({ fakeOff: true })); await p.waitForTimeout(2500); const noHand = await rate(3000); await p.evaluate(() => window.geoVR.hand({ fakeOn: true }));
+    const withHand = await rate(2500); await p.evaluate(() => window.geoVR.hand({ fakeOff: true }));
+    /* (waited for, not timed: on a slow machine the finder's last answers, hand still seen, come back after the made-up hand is gone; the slow pace starts 2 s after the last one) */
+    await p.waitForFunction(() => window.geoVR.handSeenAgo() > 2200, null, { timeout: 20000 }).catch(() => {}); const noHand = await rate(3000); await p.evaluate(() => window.geoVR.hand({ fakeOn: true }));
     ok(withHand >= 15 && noHand >= 4 && noHand <= 12, 'the hand finder looks at every picture while a hand is seen, ten times a second at most while none is (' + withHand.toFixed(1) + ' and ' + noHand.toFixed(1) + ' looks a second)');
     // (0.8.7) smooth before sharp: late pictures two seconds running make each eye's picture smaller; 20 clean seconds give it back
     const ew0 = (await p.evaluate(() => window.geoVR.last().lens.ew));
@@ -208,6 +210,8 @@ server.listen(0, async () => {
         const h = rock ? 0.4 : bush ? 0.5 : 0.02 * Math.sin(i); pos.push(x, h, z); dif.push(h); col.push(...(bush ? [60, 140, 50, 255] : [120, 115, 110, 255])); }
       return v.bumps(new Float32Array(pos), new Uint8Array(col), new Float32Array(dif), 0).map((b) => b.kind + ' ' + b.high + ' m at ' + b.at[0].toFixed(1) + ',' + b.at[2].toFixed(1)); });
     ok(vs.length === 2 && vs.some((b) => /^plant\? 0\.5 m at [23]\.\d,[23]\.\d/.test(b)) && vs.some((b) => /^rock\? 0\.4 m at [01]\.\d,[01]\.\d/.test(b)), 'Scan against the map: a grey 40 cm boulder and a green 50 cm bush on flat ground are marked as a rock? and a plant? (' + vs.join('; ') + ')');
+    /* (waited for: the view reports once a second, so its last report can come from just after the scan was put on the table, before the head has moved from there) */
+    await pa.waitForFunction(() => { const q = window.geoVR.last(); return q && q.ar && Math.hypot(q.ar.x, q.ar.z) > 0.005; }, null, { timeout: 10000 }).catch(() => {}); s = await pa.evaluate(() => window.geoVR.last());
     ok(s.pictures > 0 && Math.hypot(s.ar.x, s.ar.z) > 0.005, 'ARKit: pictures are drawn and the view moves with the head (' + s.pictures + ' a second, ' + Math.round(Math.hypot(s.ar.x, s.ar.z) * 100) + ' cm from the last move)');
     const repA = await pa.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/^Heat \(app\): nominal \d+ s, serious \d+ s; changed 1 times$/m.test(repA) && /^Battery \(app\): 8\d% at Start, 8\d% at Stop, not charging$/m.test(repA) && /To look at: [^\n]*heat \(app\): nominal/.test(repA), 'app 3: the report has the phone\'s heat and battery, and a hot phone is named in the summary (' + (/^Heat \(app\): [^\n]*/m.exec(repA) || ['none'])[0] + ')');
@@ -313,6 +317,8 @@ server.listen(0, async () => {
     await p4.evaluate(() => window.geoVR.look(0, -70)); await p4.waitForTimeout(500); await p4.evaluate(() => window.geoVR.look(0, -51)); await p4.waitForTimeout(2600); /* (0.5.1: the panels are in rows of three, the first 51 degrees down) */
     s = await p4.evaluate(() => window.geoVR.last());
     ok(s.pickedBy.rest >= 1 && s.pickedBy.rest <= 2, 'resting the ring on a panel picks it, once (' + s.pickedBy.rest + ')');
+    // (0.8.12) every pick, by any means, is seen: the ring pulses (Safari cannot rumble a controller)
+    ok(s.picks >= 1 && s.pulses >= s.picks, 'every pick shows a pulse of the ring (' + s.pulses + ' pulses for ' + s.picks + ' picks)');
     // a tile download that never answers: rest still picks panels while it waits, and it gives up after 10 s
     await p4.route(/elevation-tiles-prod\/terrarium\/15\//, () => {}); await p4.route(/3DEPElevation\/ImageServer\/exportImage/, (rt) => rt.abort()); /* (no lidar here, so the hanging standard tiles are what it waits for) */ const rest0 = s.pickedBy.rest;
     await p4.evaluate(() => { window.geoVR.send({ pinchBuilds: true }); window.geoVR.look(0, -40); }); await p4.waitForTimeout(600); await p4.evaluate(() => window.geoVR.tap()); await p4.waitForTimeout(400);
@@ -341,13 +347,28 @@ server.listen(0, async () => {
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Control with: the controller \(the hand finder and hand moves off\); button card shown \d+ times, \d+ rumbles/.test(rep4) && !/^Hand moves: /m.test(rep4) && !/^Hand: /m.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');
     // choosing Hands on the start page starts the hand finder; choosing the controller again ends it, and it is kept
-    await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 5000); const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
+    await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 30000); /* (the finder says it has started once its model has loaded: 5 s was too short on GitHub's machines) */ const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
     await p4.click('.dock [data-cw="pad"]'); const back = await p4.evaluate(() => [window.geoVR.handStats.delegate, localStorage.getItem('geoControlWith'), document.querySelector('#ctlBox [data-cw="pad"]').getAttribute('aria-pressed')]);
     ok(hd !== 'not started' && /^off/.test(back[0]) && back[1] === 'pad' && back[2] === 'true', 'Hands starts the hand finder; Controller ends it, and the choice is kept (' + JSON.stringify([hd, back]) + ')');
     ok(/Weather: outside the US for the middle of the place/.test(rep4), 'outside the US the weather says US only, with no error');
     ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
     ok(/presses: B 1, A 1/.test(rep4) && /controller A 1/.test(rep4), 'the report counts each controller button, and A\'s picks apart from touches (' + (/controller on \([^)]*\)/.exec(rep4) || [''])[0] + ')');
     ok(/; 2 spoken commands/.test(rep4), /* (0.8.1: "Geo" ... "zoom in", then "Geo, go there"; "Geo" alone and talk without it are not commands) */ 'the controller\'s buttons are not counted as spoken commands (' + (/\d+ spoken commands/.exec(rep4) || ['none'])[0] + ')');
+    // (0.8.16) changing place holds the dark until the new place is ready, with a card saying what is coming: the old
+    // place never shows again and the new one never pops in half made
+    {
+      const pm = await b.newPage({ viewport: { width: 844, height: 390 } }); pm.on('pageerror', (e) => errs.push(e.message));
+      if (process.env.THREE_DIR) await pm.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+      await pm.route(/demo\/sites\/yosemite/, async (rt) => { await new Promise((r) => setTimeout(r, 2200)); rt.continue(); }); /* (a slow network: the new place takes 2.2 s) */
+      await pm.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); } catch (e) {} });
+      await pm.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&mono=1');
+      await pm.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
+      await pm.evaluate(() => { window.__held = 0; window.__heldPoll = setInterval(() => { const m = window.geoVR.last(); if (m && m.moving && m.moving.held && /Helens/.test(m.site)) window.__held++; }, 50); window.geoVR.send({ cmd: 'site', arg: 'yosemite' }); });
+      await pm.waitForFunction(() => window.geoVR.last().siteKey === 'yosemite' && !window.geoVR.last().moving.held, null, { timeout: 30000 }).catch(() => {});
+      s = await pm.evaluate(() => { clearInterval(window.__heldPoll); return Object.assign(window.geoVR.last(), { heldSeen: window.__held }); });
+      ok(s.siteKey === 'yosemite' && s.moving.holds === 1 && s.moving.holdMs >= 1800 && s.heldSeen > 0 && s.mode === 'on the table', 'changing place stays dark until the new place is built, then fades in (' + JSON.stringify(s.moving) + ', ' + s.site + ', ' + s.mode + ')');
+      await pm.close();
+    }
     ok(errs.length === 0, 'nothing threw with the easier controls' + (errs.length ? ': ' + errs.join('; ') : ''));
     // (0.7.5) the geology layer, on a plain screen: Macrostrat's tiles and its rock answer are made-up files (tests/fixtures)
     const p5 = await b.newPage({ viewport: { width: 844, height: 390 } }); p5.on('pageerror', (e) => errs.push(e.message));
@@ -361,26 +382,24 @@ server.listen(0, async () => {
     await p5.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
     await p5.evaluate(() => window.geoVR.look(0, -32)); await p5.waitForTimeout(1500); s = await p5.evaluate(() => window.geoVR.last());
     ok(s.geology && s.geology.on && s.geology.tiles.asked >= 36 && s.geology.tiles.got === s.geology.tiles.asked && gtiles === s.geology.tiles.asked, 'geology on: the place is draped with map tiles (' + JSON.stringify(s.geology && s.geology.tiles) + ', ' + gtiles + ' fetched)');
-    // at your feet, the pinch panel cycles moves you > builds detail > names the rock
-    const panel = async () => { for (const yaw of [-22, -12, 0]) { await p5.evaluate((y) => window.geoVR.look(y, -70), yaw); await p5.waitForTimeout(900); await p5.evaluate((y) => window.geoVR.look(y, -52), yaw); await p5.waitForTimeout(1000);
-      const was = await p5.evaluate(() => JSON.stringify([window.geoVR.last().detail.on, window.geoVR.last().geology.rockMode])); await p5.evaluate(() => window.geoVR.tap());
-      /* (waits for the change itself, not a fixed time: GitHub's machine draws about 10 pictures a second) */
-      if (await p5.waitForFunction((w) => JSON.stringify([window.geoVR.last().detail.on, window.geoVR.last().geology.rockMode]) !== w, was, { timeout: 6000 }).then(() => true, () => false)) return true; } return false; };
-    const toDetail = await panel(); s = await p5.evaluate(() => window.geoVR.last());
-    ok(toDetail && s.detail.on && s.mode === 'on the table', 'the pinch panel goes to "builds detail"');
+    // (0.8.15) one pick: no pick mode at your feet; detail comes from X (here the checks' own switch)
+    s = await p5.evaluate(() => window.geoVR.last());
+    ok(Array.isArray(s.feet) && s.feet.length >= 3 && !s.feet.some((t) => /^(Pinch|A button)$/.test(t)), 'the panels at your feet hold no pick mode (' + (s.feet || []).join(', ') + ')');
+    await p5.evaluate(() => window.geoVR.send({ pinchBuilds: true }));
     // a detail patch with geology on is draped too (its map tiles come one zoom finer, held to the layer's finest zoom)
     const before = s.geology.tiles.asked; await p5.evaluate(() => window.geoVR.look(0, -40)); await p5.waitForTimeout(900); await p5.evaluate(() => window.geoVR.tap());
     await p5.waitForFunction(() => window.geoVR.last().detail.built >= 1 || window.geoVR.last().detail.err, null, { timeout: 30000 }).catch(() => {}); await p5.waitForTimeout(1200); s = await p5.evaluate(() => window.geoVR.last());
     ok(s.detail.built >= 1 && s.geology.tiles.asked > before && s.geology.tiles.got === s.geology.tiles.asked, 'a detail patch with geology on is draped too (' + (s.geology.tiles.asked - before) + ' more map tiles, ' + s.geology.tiles.got + ' of ' + s.geology.tiles.asked + ' drawn)');
-    const toRock = await panel(); s = await p5.evaluate(() => window.geoVR.last());
-    ok(toRock && s.geology.rockMode && !s.detail.on, 'the pinch panel then reaches "names the rock"');
-    const moves0 = s.moves; await p5.evaluate(() => window.geoVR.look(0, -32)); await p5.waitForTimeout(900); await p5.evaluate(() => window.geoVR.tap()); await p5.waitForFunction(() => window.geoVR.last().geology.picks >= 1, null, { timeout: 8000 }).catch(() => {});
-    await p5.waitForTimeout(1300); s = await p5.evaluate(() => window.geoVR.last());
-    ok(s.geology.picks >= 1 && rockAsks >= 1 && s.moves === moves0 && s.mode === 'on the table', 'a pinch in rock mode names the unit and does not move you (' + s.geology.picks + ' named, ' + rockAsks + ' asked)');
+    await p5.evaluate(() => window.geoVR.send({ pinchBuilds: false })); await p5.waitForTimeout(300);
+    // (0.8.15) with geology on, a pick stands you there and names the rock under you
+    const moves0 = s.moves, picks0 = s.geology.picks; await p5.evaluate(() => window.geoVR.look(0, -32)); await p5.waitForTimeout(900); await p5.evaluate(() => window.geoVR.tap());
+    await p5.waitForFunction((n) => window.geoVR.last().geology.picks > n, picks0, { timeout: 10000 }).catch(() => {}); s = await p5.evaluate(() => window.geoVR.last());
+    ok(s.geology.picks > picks0 && rockAsks >= 1 && s.moves > moves0 && s.mode === 'standing at full size', 'with geology on, a pick stands you there and names the rock (' + s.geology.picks + ' named, ' + rockAsks + ' asked)');
+    await p5.evaluate(() => window.geoVR.send({ cmd: 'table' })); await p5.waitForFunction(() => window.geoVR.last().mode === 'on the table', null, { timeout: 8000 }).catch(() => {});
     // the Settings switch is in the Map layers box, and writes geoLayers without losing a key it does not own
     const sw = await p5.evaluate(() => { const el = document.querySelector('#layerBox #layGeology'); if (!el) return null; const small = document.getElementById('layerNote').textContent; el.click(); return { small, saved: JSON.parse(localStorage.getItem('geoLayers')) }; });
     ok(sw && /Macrostrat \(CC BY 4\.0\)/.test(sw.small) && sw.saved.geology === false && sw.saved.quakes === true, 'the Settings switch is in the Map layers box, shows the credit and keeps other keys (' + JSON.stringify(sw && sw.saved) + ')');
-    await p5.waitForTimeout(1500); s = await p5.evaluate(() => window.geoVR.last()); ok(s.geology && !s.geology.on && !s.geology.rockMode, 'switching geology off turns the layer (and rock mode) off');
+    await p5.waitForTimeout(1500); s = await p5.evaluate(() => window.geoVR.last()); ok(s.geology && !s.geology.on, 'switching geology off turns the layer off');
     const asked1 = s.geology.tiles.asked; await p5.evaluate(() => document.querySelector('#layerBox #layGeology').click()); await p5.waitForTimeout(3500); s = await p5.evaluate(() => window.geoVR.last());
     ok(s.geology.on && s.geology.tiles.asked > asked1 && s.geology.tiles.got === s.geology.tiles.asked, 'switching it on again redoes the pictures (' + (s.geology.tiles.asked - asked1) + ' more tiles)');
     const rep5 = await p5.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
@@ -408,6 +427,7 @@ server.listen(0, async () => {
     ok(s.imagery.on && s.geology.on && s.imagery.tiles.asked > a6 && s.imagery.tiles.got === s.imagery.tiles.asked && s.geology.tiles.asked > 0 && s.geology.tiles.got === s.geology.tiles.asked && gt6 === s.geology.tiles.asked, 'photos and geology on together both drape (photos ' + s.imagery.tiles.got + ' of ' + s.imagery.tiles.asked + ', geology ' + s.geology.tiles.got + ' of ' + s.geology.tiles.asked + ')');
     const repPh = await pPh.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Photos: on, \d+ of \d+ photo tiles drawn/.test(repPh) && /\nGeology: [^\n]*\nPhotos:/.test(repPh), 'the report has the Photos line after the Geology line (' + (/Photos: [^\n]*/.exec(repPh) || [''])[0] + ')');
+    ok(/\nMemory \(worked out from sizes\): map pictures [1-9]\d* MB \([1-9] detail patch(es)?\), shapes \d+ MB, LiDAR scan [\d.]+ MB, eye pictures \d+ MB; \d+ pictures and \d+ shapes held; the most at once [1-9]\d* MB/.test(repPh), 'the report has a Memory line that counts the map pictures and the patches (' + (/Memory[^\n]*/.exec(repPh) || [''])[0] + ')');
     ok(errs.length === 0, 'nothing threw with the photo layer' + (errs.length ? ': ' + errs.join('; ') : ''));
     // (0.7.4) earthquakes: USGS's catalogue cannot be reached from the cloud, so its answer is made up here (four in
     // Mount St. Helens' square, one large with an aftershock forecast, and one outside the square)
@@ -576,7 +596,86 @@ server.listen(0, async () => {
     ok(/typed code/.test(await pc.evaluate(() => document.getElementById('match').textContent)), 'a phone with the code only (typed, no secret) links too');
     await ph2.close();
     await ctx.close();
+    // Scan a rock (rock.html), on its made-up rock away from the app: the distances and pictures merged into one closed
+    // rock of the right size and volume (10 x 8 cm, 6.7 cm tall, about 292 cm3 above the table), with its colours
+    const pr = await b.newPage({ viewport: { width: 390, height: 844 } }); pr.on('pageerror', (e) => errs.push('rock.html: ' + e.message));
+    if (process.env.THREE_DIR) await pr.route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    await pr.goto('http://localhost:' + port + '/rock.html?fake=1&auto=1');
+    await pr.waitForFunction(() => window.rockScan && window.rockScan.mode === 'aiming' && window.rockScan.dist > 0, null, { timeout: 20000 });
+    await pr.click('#go'); await pr.waitForFunction(() => window.rockScan.frames >= 24, null, { timeout: 60000 }); await pr.click('#go');
+    await pr.waitForFunction(() => window.rockScan.mode === 'done', null, { timeout: 30000 }).catch(() => {});
+    const rk = await pr.evaluate(() => window.rockScan), rf = rk.facts || {}, rs = rf.size || [0, 0, 0];
+    ok(rk.mode === 'done' && Math.abs(rs[0] - 0.1) < 0.006 && Math.abs(rs[2] - 0.08) < 0.006 && Math.abs(rs[1] - 0.067) < 0.008 && Math.abs(rf.volumeCm3 - 292) < 30 && rf.seenShare > 0.9 && rf.place && /indoors/.test(rf.place),
+      'Scan a rock: the made-up rock comes out closed, the right size and volume, coloured, and kept as indoors (' + rs.map((v) => (v * 100).toFixed(1)).join(' x ') + ' cm, ' + rf.volumeCm3 + ' cm3, ' + Math.round((rf.seenShare || 0) * 100) + '% seen, ' + rk.frames + ' frames)');
+    await pr.close();
+    // Scan a rock with photos (Apple's Object Capture, app number 3), faked: the app answers with a textured .glb (two
+    // triangles and a red picture) in its Scans folder; the page writes the .json and shows the rock with its picture
+    const po = await b.newPage({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GEO-VR-app/3' }); po.on('pageerror', (e) => errs.push('rock.html photo: ' + e.message));
+    if (process.env.THREE_DIR) await po.route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    await po.addInitScript(() => { const files = window.__files = {}; const L = {};
+      const b64 = (u) => { let s = ''; for (const x of u) s += String.fromCharCode(x); return btoa(s); };
+      async function glb() { const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d'); g.fillStyle = '#d02020'; g.fillRect(0, 0, 8, 8);
+        const jpg = new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/jpeg'))).arrayBuffer());
+        const pos = new Float32Array([-0.05, 0, -0.05, 0.05, 0, -0.05, 0, 0.08, 0.05]), uv = new Float32Array([0, 0, 1, 0, 0.5, 1]), idx = new Uint32Array([0, 1, 2]);
+        const pad = (n) => (n + 3) & ~3, parts = [new Uint8Array(pos.buffer), new Uint8Array(uv.buffer), new Uint8Array(idx.buffer), jpg]; let off = 0; const views = parts.map((p) => { const v = { buffer: 0, byteOffset: off, byteLength: p.length }; off += pad(p.length); return v; });
+        const bin = new Uint8Array(off); let o = 0; for (const p of parts) { bin.set(p, o); o += pad(p.length); }
+        const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2, material: 0 }] }],
+          accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [-0.05, 0, -0.05], max: [0.05, 0.08, 0.05] }, { bufferView: 1, componentType: 5126, count: 3, type: 'VEC2' }, { bufferView: 2, componentType: 5125, count: 3, type: 'SCALAR' }],
+          bufferViews: views, buffers: [{ byteLength: off }], images: [{ bufferView: 3, mimeType: 'image/jpeg' }], textures: [{ source: 0 }], materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }] };
+        let jb = new TextEncoder().encode(JSON.stringify(json)); const jl = pad(jb.length), out = new Uint8Array(28 + jl + off), dv = new DataView(out.buffer);
+        dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true); dv.setUint32(12, jl, true); dv.setUint32(16, 0x4e4f534a, true); out.fill(0x20, 20, 20 + jl); out.set(jb, 20); dv.setUint32(20 + jl, off, true); dv.setUint32(24 + jl, 0x004e4942, true); out.set(bin, 28 + jl); return out; }
+      window.Capacitor = { getPlatform: () => 'ios', addListener: (pl, ev, cb) => { L[ev] = cb; return { remove() {} }; },
+        nativePromise: async (pl, m, o) => {
+          if (pl === 'ScanFiles') { if (m === 'save') { files[o.name] = o.data; return { name: o.name }; } if (m === 'read') return { data: files[o.name] }; return { files: [] }; }
+          if (pl === 'ObjectCapture') { if (m === 'available') return { capture: true, build: true }; if (m === 'capture') { files[o.name + '.glb'] = b64(await glb()); return { glb: o.name + '.glb', usdz: o.name + '.usdz', points: 3, triangles: 1, size: [0.1, 0.08, 0.1], textured: true, photos: 42 }; } }
+          if (pl === 'ARTracking') { if (m === 'available') return { supported: true, lidar: true, depth: true }; if (m === 'start') return { started: true }; if (m === 'stop') return {}; throw new Error('not faked'); }
+          throw new Error('no such method'); } }; });
+    await po.goto('http://localhost:' + port + '/rock.html');
+    await po.waitForFunction(() => !document.getElementById('photoRow').hidden, null, { timeout: 15000 }).catch(() => {});
+    await po.click('#photoGo').catch(() => {}); await po.waitForFunction(() => window.rockScan.mode === 'done' && window.rockScan.textured, null, { timeout: 15000 }).catch(() => {});
+    const phs = await po.evaluate(() => ({ st: window.rockScan, json: Object.keys(window.__files).filter((k) => k.endsWith('.json')) }));
+    ok(phs.st.mode === 'done' && phs.st.textured && phs.json.length === 1 && /Object Capture/.test(phs.st.facts && phs.st.facts.method), 'Scan a rock with photos: the app\'s textured rock is shown with its picture and kept with a .json (' + phs.st.mode + ', ' + phs.json.join(', ') + ')');
+    await po.close();
+    // (0.8.19) Start sent while the view's thread is still starting its graphics (WebGPU takes about half a second on a
+    // desktop): the view must still begin. Found on the PC bench: in desktop Chrome with WebGPU the page stayed at
+    // "Starting", because the size that comes with Start was set on a camera not yet made. Here the view's thread is
+    // started by hand, asked for WebGPU, and told Start at once, before its graphics can be ready. (In this browser WebGPU
+    // is a slow software stand-in, which is what lets Start come early: without the fix this check fails with "Cannot set
+    // properties of null (setting 'aspect')". Where a browser has no WebGPU at all, three.js uses WebGL 2 and it passes either way.)
+    {
+      const pG = await b.newPage({ viewport: { width: 844, height: 390 } }); pG.on('pageerror', (e) => errs.push(e.message));
+      if (process.env.THREE_DIR) await pG.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+      await pG.goto('http://localhost:' + port + '/tests/fixtures/blank.html');
+      const early = await pG.evaluate(async () => { const c = document.createElement('canvas'); c.width = 400; c.height = 200; document.body.appendChild(c); const off = c.transferControlToOffscreen();
+        const sites = await (await fetch('/demo/sites/sites.json')).json(); const w = new Worker('/src/draw-worker.js', { type: 'module' }); let pics = 0, err = '';
+        w.onmessage = (e) => { if (e.data.stats) pics += e.data.stats.pictures; if (e.data.error) err = e.data.error; };
+        w.postMessage({ canvas: off, w: 400, h: 200, dpr: 1, lens: { on: false }, webgl: false, sites, site: 'st-helens', mono: true }, [off]);
+        w.postMessage({ go: true, size: { w: 400, h: 200 } }); w.postMessage({ size: { w: 400, h: 200 } }); /* (both at once, before its graphics are ready) */
+        const t0 = Date.now(); while (Date.now() - t0 < 20000 && !pics) await new Promise((r) => setTimeout(r, 250)); w.terminate(); return { pics, err }; });
+      ok(early.pics > 0 && !early.err, 'Start sent before the graphics are ready still starts the view (' + early.pics + ' pictures' + (early.err ? ', error: ' + early.err : '') + ')');
+      await pG.close();
+    }
   } catch (e) { ok(false, 'the check ran to its end: ' + e.message); }
+  // (the guided first 30 s, src/guide.js) the first run with the controller: five steps, each ended by doing it (look
+  // round, A to stand, the left stick to walk, B back, the right stick to turn), then "done" is kept so it shows once
+  try {
+    const pg = await b.newPage({ viewport: { width: 844, height: 390 } }); pg.on('pageerror', (e) => errs.push(e.message));
+    if (process.env.THREE_DIR) await pg.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    await pg.addInitScript(() => { try { localStorage.setItem('geoControlWith', 'pad'); localStorage.removeItem('geoGuide'); } catch (e) {} }); await nws(pg, 'down');
+    await pg.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&mono=1&guide=1');
+    await pg.waitForFunction(() => window.geoVR && window.geoVR.last(), null, { timeout: 30000 });
+    const g = () => pg.evaluate(() => window.geoVR.guide()), at = (k) => pg.waitForFunction((k) => window.geoVR.guideAt() >= k, k, { timeout: 15000 }).catch(() => {});
+    await at(1); /* (the made-up head looks slowly round: step 1 ends by itself) */
+    await pg.evaluate(() => window.geoVR.look(0, -40)); await pg.waitForTimeout(800); await pg.evaluate(() => window.geoVR.send({ tap: true, by: 'pad' }));
+    await at(2); await pg.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 1 } })); await at(3); await pg.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 0 } }));
+    await pg.evaluate(() => window.geoVR.send({ cmd: 'table', by: 'pad' })); await at(4);
+    await pg.evaluate(() => window.geoVR.send({ turnBy: 0.2 })); await pg.waitForFunction(() => /done by doing/.test(window.geoVR.guide()) && /s$/.test(window.geoVR.guide()), null, { timeout: 12000 }).catch(() => {});
+    const line = await g(), kept = await pg.evaluate(() => localStorage.getItem('geoGuide'));
+    ok(/^Guide: 5 of 5 steps done by doing, 0 moved on by themselves, \d+ s$/.test(line) && kept === 'done', 'the guided first 30 s: five steps, each ended by doing it, and kept as done (' + line + ')');
+    const rep = await pg.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/\nGuide: 5 of 5/.test(rep), 'the report has the Guide line');
+    await pg.close();
+  } catch (e) { ok(false, 'the guide check ran to its end: ' + e.message); }
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 });
 

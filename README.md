@@ -70,7 +70,7 @@ up by the check.
 last 30 days inside the place in view, magnitude 1.5 and up, come from the US Geological Survey's earthquake catalogue
 (public domain, free, no key). Each is drawn where it started: a ring on the ground above it (the epicentre), a dot at
 its true depth below (the focus), seen through the ground, and a line between them. Size goes with magnitude; colour
-with age (ember for the past day, amber for the past week, grey before that). Rest the ring on one, or pinch, for its
+with age (ember for the past day, glacier blue for the past week, grey before that). Rest the ring on one, or pinch, for its
 magnitude, time and depth, and, for one of magnitude 5 or more in the US, USGS's aftershock forecast for the next week.
 The list is asked for again every 10 minutes while the viewer runs, and the last one is kept on the phone for use with
 no signal. The report's Quakes line says how many were shown and the largest, never where. Checked in a desktop

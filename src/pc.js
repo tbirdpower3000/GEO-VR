@@ -105,22 +105,22 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b1013); s
 const cam = new THREE.PerspectiveCamera(50, 1, 0.1, 2000);
 scene.add(new THREE.HemisphereLight(0xdfe8ee, 0x1b252c, 2.2)); const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(30, 60, 20); scene.add(sun);
 // the ground: a 10 m grid drawn as a picture on a plane (drawn lines are one pixel wide, and some computers draw none)
-const gridPic = document.createElement('canvas'); gridPic.width = gridPic.height = 128; { const g = gridPic.getContext('2d'); g.fillStyle = '#10171b'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#2a3842'; g.fillRect(0, 0, 128, 2); g.fillRect(0, 0, 2, 128); }
+const gridPic = document.createElement('canvas'); gridPic.width = gridPic.height = 128; { const g = gridPic.getContext('2d'); g.fillStyle = '#17130f'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#3a3128'; g.fillRect(0, 0, 128, 2); g.fillRect(0, 0, 2, 128); }
 const gridTex = new THREE.CanvasTexture(gridPic); gridTex.wrapS = gridTex.wrapT = THREE.RepeatWrapping; gridTex.repeat.set(80, 80); gridTex.anisotropy = renderer.capabilities.getMaxAnisotropy(); gridTex.colorSpace = THREE.SRGBColorSpace;
 const grid = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), new THREE.MeshBasicMaterial({ map: gridTex })); grid.rotation.x = -Math.PI / 2; scene.add(grid);
 const northMark = new THREE.Mesh(new THREE.ConeGeometry(1.6, 4, 3), new THREE.MeshBasicMaterial({ color: 0xf08466 })); northMark.rotation.x = -Math.PI / 2; northMark.position.set(0, 0.1, -24); scene.add(northMark);
 const me = new THREE.Group(); scene.add(me);
 const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 1.5, 20), new THREE.MeshStandardMaterial({ color: 0x2e3b44, roughness: 0.8 })); body.position.y = 0.75; me.add(body);
 const headG = new THREE.Group(); headG.position.y = 1.65; me.add(headG);
-const headM = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.16), new THREE.MeshStandardMaterial({ color: 0xe8edf0, roughness: 0.5 })); headG.add(headM);
-const look = new THREE.Mesh(new THREE.ConeGeometry(0.5, 3.2, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xe8edf0, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
+const headM = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.16), new THREE.MeshStandardMaterial({ color: 0xf0ebe4, roughness: 0.5 })); headG.add(headM);
+const look = new THREE.Mesh(new THREE.ConeGeometry(0.5, 3.2, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xf0ebe4, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
 look.rotation.x = Math.PI / 2; look.position.z = -1.7; headG.add(look);
-const ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64), new THREE.MeshBasicMaterial({ color: 0x5cb8e0, transparent: true, opacity: 0.5, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; me.add(ring);
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64), new THREE.MeshBasicMaterial({ color: 0xc9854a, transparent: true, opacity: 0.5, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; me.add(ring);
 // the path walked: a flat blue ribbon, 0.6 m wide, along the GPS fixes
 const MAXP = 20000, trailPos = new Float32Array(MAXP * 2 * 3), trailIdx = new Uint32Array((MAXP - 1) * 6), trailGeo = new THREE.BufferGeometry();
 for (let i = 0; i < MAXP - 1; i++) trailIdx.set([2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2], i * 6);
 trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3)); trailGeo.setIndex(new THREE.BufferAttribute(trailIdx, 1)); trailGeo.setDrawRange(0, 0);
-const trail = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ color: 0x5cb8e0, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })); trail.frustumCulled = false; scene.add(trail);
+const trail = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ color: 0xc9854a, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })); trail.frustumCulled = false; scene.add(trail);
 function trailSet() { const n = Math.min(S.path.length, MAXP), P = (k) => S.path[S.path.length - n + k];
   for (let i = 0; i < n; i++) { const a = P(Math.max(0, i - 1)), b = P(Math.min(n - 1, i + 1)); let dx = b[0] - a[0], dz = -(b[1] - a[1]); const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     const p = P(i), x = p[0], z = -p[1]; trailPos.set([x - dz * 0.3, 0.03, z + dx * 0.3, x + dz * 0.3, 0.03, z - dx * 0.3], i * 6); }
@@ -158,15 +158,15 @@ setInterval(() => {
   $('tBaro').textContent = b ? f0(b.rise, 2) + ' m' : '-'; $('tBaroMore').textContent = b ? f0(b.kPa, 2) + ' kPa' : 'in the iPhone app only';
   $('tHand').textContent = hand ? (hand.looks ? Math.round((100 * hand.found) / hand.looks) + '%' : '0%') : '-'; $('tHandMore').textContent = hand ? 'seen; ' + hand.pinches + ' pinches' : '-';
   $('tRtt').textContent = S.rtt != null ? Math.round(S.rtt) + ' ms' : '-'; $('tRate').textContent = S.rate + ' readings a second';
-  chart($('cFps'), [[S.fps, '#6cc4e6', 1], [S.worst, '#f08466', 0.1]], 0, 70); chart($('cHeight'), [[S.gpsH, '#e8edf0', 1], [S.baroH, '#6cc4e6', 1]]);
+  chart($('cFps'), [[S.fps, '#6cc4e6', 1], [S.worst, '#f08466', 0.1]], 0, 70); chart($('cHeight'), [[S.gpsH, '#f0ebe4', 1], [S.baroH, '#6cc4e6', 1]]);
 }, 250);
 setInterval(() => { S.rate = S.rateN; S.rateN = 0; }, 1000);
 function chart(c, series, lo, hi) {
   const w = c.clientWidth, h = c.clientHeight, r = Math.min(devicePixelRatio || 1, 2); if (c.width !== w * r) { c.width = w * r; c.height = h * r; }
   const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
   let a = lo, z = hi; if (a == null) { const all = series.flatMap(([s, , k]) => s.map((v) => v * k)).filter((v) => v != null && !Number.isNaN(v)); if (!all.length) return; a = Math.min(...all); z = Math.max(...all); if (z - a < 2) { const m = (a + z) / 2; a = m - 1; z = m + 1; } }
-  g.strokeStyle = '#24313a'; g.lineWidth = 1; for (let i = 0; i <= 4; i++) { const y = 4 + ((h - 18) * i) / 4; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-  g.fillStyle = '#8695a0'; g.font = '11px system-ui'; g.fillText(f0(z, z - a < 10 ? 1 : 0), 2, 12); g.fillText(f0(a, z - a < 10 ? 1 : 0), 2, h - 2);
+  g.strokeStyle = '#2e2720'; g.lineWidth = 1; for (let i = 0; i <= 4; i++) { const y = 4 + ((h - 18) * i) / 4; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+  g.fillStyle = '#958a7e'; g.font = '11px system-ui'; g.fillText(f0(z, z - a < 10 ? 1 : 0), 2, 12); g.fillText(f0(a, z - a < 10 ? 1 : 0), 2, h - 2);
   for (const [s, col, k] of series) { if (s.length < 2) continue; g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
     s.forEach((v, i) => { const x = (w * i) / 239, y = 4 + (h - 18) * (1 - (Math.max(a, Math.min(z, v * k)) - a) / (z - a)); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); }
 }

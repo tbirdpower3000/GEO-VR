@@ -113,7 +113,7 @@ Decided along the way:
   (4) saved scans are welded and simplified by meshoptimizer (1.3.0, pinned) to within 5 mm, colours kept, so a flat
   floor of thousands of triangles becomes a few hundred; (2) strike and dip: on a scan on the table, a pinch on a face
   fits a plane to the scan's points within 15 cm (least squares) and shows the dip, the dip direction and the strike
-  against true north, with a disc on the face (amber, or red when the patch is too rough to be a face); the figures go
+  against true north, with a disc on the face (glacier blue, or red when the patch is too rough to be a face); the figures go
   into the scan's .json under "measures" and the report; (3) the LiDAR ground lined up with the elevation map: standing
   at Where I am, about once a second the LiDAR's ground points (to about 5 m) are slid and turned a little until they
   sit best on the map (the terrain demo's snap, now in Rust: rust/ground-snap, wasm/ground_snap.wasm, run in the scan's
@@ -121,7 +121,7 @@ Decided along the way:
   shape clearly decides it, and nothing when you are far above the map (a roof, a bridge). (5, 0.8.0) a scan begun standing on
   the terrain is measured against the map round you (src/vsmap.js, in the scan's thread): on the table its colours can
   be switched (at your feet) to warm above the map, cool below and grey on it, and bumps rising more than 20 cm above it
-  are marked, amber for a rock and green for a plant (guesses from shape and the camera's green, called "rock?" and
+  are marked, glacier blue for a rock and green for a plant (guesses from shape and the camera's green, called "rock?" and
   "plant?" everywhere). The saved .glb keeps each point's height above the map (_MAPDIFF), and the .json a summary.
   Measured by: a strike and dip on a known face (a ramp, a roof) against a compass-clinometer or a phone level app;
   the report's Ground line standing on a slope; a scan of a known boulder or bush against the map.
@@ -254,6 +254,19 @@ Decided along the way:
   the lens's degrees when they are the usual 90 by 90, the weather's temperature and sky, "4 samples a pixel". A Share
   button beside Copy opens the phone's share sheet where the browser has one. Measured by: the next phone report, read
   for whether the "In short" line matches what the owner saw, and whether the row script fills the log without edits.
+- 0.8.18, memory (7 Dec 2026): each detail patch's picture is sent to the graphics chip at once and the page's own copy
+  is let go (up to 9 MB a patch with photos on); the tile thread's drawing surfaces are made 0 by 0 as soon as their
+  pixels are read (Safari counts all surfaces against a limit of its own); the saved weather keeps the last 12 spots,
+  as the earthquakes do. The report has a Memory line: the map pictures, shapes, LiDAR scan and eye pictures, worked out
+  from their sizes (not read from the phone), and the most held at once. In a desktop browser (Playwright's Chromium,
+  WebGL, photos and geology on) three detail patches took about 58 MB less of the page's memory, in two runs each way;
+  no growth over nine patches, six place changes and four layer switches, before or after. Measured by: the Memory line
+  and whether the app is ever closed by iOS (a reload back to the start page) after many patches or a long scan.
+- 0.8.19, WebGPU start in desktop Chrome (found on the PC bench, 7 Dec 2026): the page stayed at "Starting" because
+  Start came while WebGPU was still starting (about half a second on a desktop), and the size it carries was set on a
+  camera not yet made; the error was caught and the view never began. The size is now kept until the scene exists. On
+  the RTX 3060 in Chrome: WebGPU, 75 pictures a second, none late. A quick check sends Start before the graphics are
+  ready. Measured by: the phone report's pictures a second and late share, unchanged.
 - 0.8.12, the USGS lidar map (3DEP, about 1 m heights) on the phone: the 0.8.7 phone report showed it never used, because
   the service sends its heights LZW-packed (TIFF compression 5) whatever is asked for, and the page read only zlib. The
   page now reads LZW too (checked exactly against files written by another program). The map is a 2 to 4 MB download, so
