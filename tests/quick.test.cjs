@@ -346,26 +346,24 @@ server.listen(0, async () => {
     await p5.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
     await p5.evaluate(() => window.geoVR.look(0, -32)); await p5.waitForTimeout(1500); s = await p5.evaluate(() => window.geoVR.last());
     ok(s.geology && s.geology.on && s.geology.tiles.asked >= 36 && s.geology.tiles.got === s.geology.tiles.asked && gtiles === s.geology.tiles.asked, 'geology on: the place is draped with map tiles (' + JSON.stringify(s.geology && s.geology.tiles) + ', ' + gtiles + ' fetched)');
-    // at your feet, the pinch panel cycles moves you > builds detail > names the rock
-    const panel = async () => { for (const yaw of [-22, -12, 0]) { await p5.evaluate((y) => window.geoVR.look(y, -70), yaw); await p5.waitForTimeout(900); await p5.evaluate((y) => window.geoVR.look(y, -52), yaw); await p5.waitForTimeout(1000);
-      const was = await p5.evaluate(() => JSON.stringify([window.geoVR.last().detail.on, window.geoVR.last().geology.rockMode])); await p5.evaluate(() => window.geoVR.tap());
-      /* (waits for the change itself, not a fixed time: GitHub's machine draws about 10 pictures a second) */
-      if (await p5.waitForFunction((w) => JSON.stringify([window.geoVR.last().detail.on, window.geoVR.last().geology.rockMode]) !== w, was, { timeout: 6000 }).then(() => true, () => false)) return true; } return false; };
-    const toDetail = await panel(); s = await p5.evaluate(() => window.geoVR.last());
-    ok(toDetail && s.detail.on && s.mode === 'on the table', 'the pinch panel goes to "builds detail"');
+    // (0.8.11) one pick: no pick mode at your feet; detail comes from X (here the checks' own switch)
+    s = await p5.evaluate(() => window.geoVR.last());
+    ok(Array.isArray(s.feet) && s.feet.length >= 3 && !s.feet.some((t) => /^(Pinch|A button)$/.test(t)), 'the panels at your feet hold no pick mode (' + (s.feet || []).join(', ') + ')');
+    await p5.evaluate(() => window.geoVR.send({ pinchBuilds: true }));
     // a detail patch with geology on is draped too (its map tiles come one zoom finer, held to the layer's finest zoom)
     const before = s.geology.tiles.asked; await p5.evaluate(() => window.geoVR.look(0, -40)); await p5.waitForTimeout(900); await p5.evaluate(() => window.geoVR.tap());
     await p5.waitForFunction(() => window.geoVR.last().detail.built >= 1 || window.geoVR.last().detail.err, null, { timeout: 30000 }).catch(() => {}); await p5.waitForTimeout(1200); s = await p5.evaluate(() => window.geoVR.last());
     ok(s.detail.built >= 1 && s.geology.tiles.asked > before && s.geology.tiles.got === s.geology.tiles.asked, 'a detail patch with geology on is draped too (' + (s.geology.tiles.asked - before) + ' more map tiles, ' + s.geology.tiles.got + ' of ' + s.geology.tiles.asked + ' drawn)');
-    const toRock = await panel(); s = await p5.evaluate(() => window.geoVR.last());
-    ok(toRock && s.geology.rockMode && !s.detail.on, 'the pinch panel then reaches "names the rock"');
-    const moves0 = s.moves; await p5.evaluate(() => window.geoVR.look(0, -32)); await p5.waitForTimeout(900); await p5.evaluate(() => window.geoVR.tap()); await p5.waitForFunction(() => window.geoVR.last().geology.picks >= 1, null, { timeout: 8000 }).catch(() => {});
-    await p5.waitForTimeout(1300); s = await p5.evaluate(() => window.geoVR.last());
-    ok(s.geology.picks >= 1 && rockAsks >= 1 && s.moves === moves0 && s.mode === 'on the table', 'a pinch in rock mode names the unit and does not move you (' + s.geology.picks + ' named, ' + rockAsks + ' asked)');
+    await p5.evaluate(() => window.geoVR.send({ pinchBuilds: false })); await p5.waitForTimeout(300);
+    // (0.8.11) with geology on, a pick stands you there and names the rock under you
+    const moves0 = s.moves, picks0 = s.geology.picks; await p5.evaluate(() => window.geoVR.look(0, -32)); await p5.waitForTimeout(900); await p5.evaluate(() => window.geoVR.tap());
+    await p5.waitForFunction((n) => window.geoVR.last().geology.picks > n, picks0, { timeout: 10000 }).catch(() => {}); s = await p5.evaluate(() => window.geoVR.last());
+    ok(s.geology.picks > picks0 && rockAsks >= 1 && s.moves > moves0 && s.mode === 'standing at full size', 'with geology on, a pick stands you there and names the rock (' + s.geology.picks + ' named, ' + rockAsks + ' asked)');
+    await p5.evaluate(() => window.geoVR.send({ cmd: 'table' })); await p5.waitForFunction(() => window.geoVR.last().mode === 'on the table', null, { timeout: 8000 }).catch(() => {});
     // the Settings switch is in the Map layers box, and writes geoLayers without losing a key it does not own
     const sw = await p5.evaluate(() => { const el = document.querySelector('#layerBox #layGeology'); if (!el) return null; const small = document.getElementById('layerNote').textContent; el.click(); return { small, saved: JSON.parse(localStorage.getItem('geoLayers')) }; });
     ok(sw && /Macrostrat \(CC BY 4\.0\)/.test(sw.small) && sw.saved.geology === false && sw.saved.quakes === true, 'the Settings switch is in the Map layers box, shows the credit and keeps other keys (' + JSON.stringify(sw && sw.saved) + ')');
-    await p5.waitForTimeout(1500); s = await p5.evaluate(() => window.geoVR.last()); ok(s.geology && !s.geology.on && !s.geology.rockMode, 'switching geology off turns the layer (and rock mode) off');
+    await p5.waitForTimeout(1500); s = await p5.evaluate(() => window.geoVR.last()); ok(s.geology && !s.geology.on, 'switching geology off turns the layer off');
     const asked1 = s.geology.tiles.asked; await p5.evaluate(() => document.querySelector('#layerBox #layGeology').click()); await p5.waitForTimeout(3500); s = await p5.evaluate(() => window.geoVR.last());
     ok(s.geology.on && s.geology.tiles.asked > asked1 && s.geology.tiles.got === s.geology.tiles.asked, 'switching it on again redoes the pictures (' + (s.geology.tiles.asked - asked1) + ' more tiles)');
     const rep5 = await p5.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
