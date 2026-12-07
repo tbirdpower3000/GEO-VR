@@ -98,7 +98,18 @@ jobs:
     if: ${{ !cancelled() }}
     timeout-minutes: 5
     steps:
+      # Brian's corrections (CORRECTIONS.md) must still hold, whatever changed; they need the whole history, to compare
+      # version numbers (under a second)
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Brian's corrections (CORRECTIONS.md)
+        run: node tests/corrections.test.cjs
       - name: Every part that ran passed
+        if: ${{ !cancelled() }}
         env:
           CHANGES: ${{ needs.changes.result }}
           QUICK: ${{ needs.quick.result }}
