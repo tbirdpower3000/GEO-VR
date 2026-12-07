@@ -132,7 +132,27 @@ Decided along the way:
   with it the depth is the chip's 24-bit kind, since a 32-bit depth picture with 4 samples drew nothing in a desktop
   browser. Plain keeps the 32-bit one. Measured by: pictures a second, late share and worst gap with each look, and
   whether far ground ever shows through near ground with smoothing on (the reason for the 32-bit depth in step 1).
-- 0.7.2, a wake word for the voice (the owner asked, 7 Dec 2026): commands run only after "Geo" (changed in Settings,
+- 0.7.2, weather alerts (the owner asked, 7 Dec 2026; plan requirements R17 and R19): the alerts in force and the latest
+  station reading from the US National Weather Service, for the GPS spot (or the middle of the place in view), at Start
+  and every 10 minutes; a banner in the viewer when they come or change, a word on the top bar, a Weather line in the
+  report (no station, area or position), and the last answer kept on the phone for when there is no signal. Measured
+  by: the report's Weather line, and whether the banner is easy to read in the viewer.
+- 0.7.3, sharper detail (the owner asked for more detailed open data, 7 Dec 2026): a detail patch now asks the USGS 3DEP elevation service (1 m lidar where it
+  exists in the US) for one 1024 x 1024 picture of heights over the same nine zoom-15 tiles' area, read by src/tiff.js.
+  The colour picture shows about 2.5 m detail while the mesh stays 257 x 257 (smooth before sharp). Where 3DEP does not
+  answer, is not a TIFF, has over 1% of heights missing or takes over 15 s, the nine standard tiles are used as before;
+  ?detail=tiles forces them. The report says how many patches came from each and the last fallback reason. Measured by:
+  the report's "Detail on demand" line on the phone and how the ground looks close by; not yet tried on a phone.
+- 0.7.4, an earthquake layer (the owner's geology sketch: "on-demand EQ epicenter and focus"): the earthquakes of the
+  last 30 days inside the place, magnitude 1.5 and up, from USGS's catalogue (src/quakes.js, on the page), drawn by the
+  view's thread as a ring on the ground at the epicentre, a dot at the true depth of the focus (seen through the
+  ground; on the table the depths are drawn 1.5 times, like the heights), and a line between. Size by magnitude, colour by
+  age. Rest or pinch on one for its magnitude, time and depth, and USGS's aftershock forecast for those of magnitude 5
+  or more. Asked for at each place and every 10 minutes while running; the last answer kept for no signal. Switched in
+  Settings under Map layers (one saved object, geoLayers, shared with the geology and photo layers). Magnitude 1.5, not
+  2.5: a place is only 20 to 30 km across, and at 2.5 most places show nothing in a month. Measured by: whether the
+  dots and their details can be picked in the viewer, and the frame figures with the layer on and off.
+- 0.7.5, a wake word for the voice (the owner asked, 7 Dec 2026): commands run only after "Geo" (changed in Settings,
   blank for none), in the same breath ("Geo, zoom in") or within 6 seconds, while a blue "Listening" sign shows a little
   below the ring. The phone's own speech recogniser still does the hearing, now with words as they come so the sign
   shows early; the wake word is matched in what it writes (with the spellings "Gio", "Jio", "G O" for Geo). A keyword

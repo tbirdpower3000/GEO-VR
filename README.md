@@ -26,6 +26,9 @@ real north by the compass. Walk, and you move in it.
 
 **Step 3 (version 0.4.0)** builds detail on demand: at your feet, pick "Pinch: moves you" to turn it to "Pinch: builds
 detail". Then look at an area and pinch, and finer elevation for that patch is fetched and built in place.
+From version 0.7.3 the patch asks the USGS 3DEP elevation service first (lidar, down to 1 m where it exists in the US) and
+uses the standard tiles where it has nothing or cannot be reached; the report says which built each patch, and
+`?detail=tiles` on the address skips 3DEP. This has been checked in a desktop browser against a made-up stand-in for the service only.
 
 **Easier controls (version 0.5.0)**, each switched on or off under "Easier ways to pick and move" on the start page:
 rest the ring on a menu panel for a second to pick it (and, if chosen, on the ground for 1.5 seconds to go there); tip
@@ -48,24 +51,43 @@ with a made-up controller; not yet on a phone.
 **Version 0.6.1** turns on VR Portal's head prediction (its Rust part, already shipped here for the hand): each picture
 is drawn for where your head will be 25 ms on, when it reaches the screen. Add `?nopredict=1` to compare without it.
 
-**Version 0.7.2** adds a wake word for the voice: commands run only after you say **Geo** ("Geo, zoom in", or "Geo",
-then the command while a blue Listening sign shows in the viewer), so talk near you no longer moves the map. Change the
-word, or clear it to turn it off, in Settings under Pick and move. The phone's own speech recogniser does the hearing;
-in Safari, what it hears may be sent to Apple to turn it into words. Checked in a desktop browser with typed-in words;
-not yet on a phone.
-
 **Version 0.7.1** adds looks, chosen at your feet (the "Look" panel: each pick, the next; not in a LiDAR scan, which keeps its dark room) or with the L key: **Clear day**
 (the first look: a daylight sky, blue haze that thickens with distance, smoothed edges, a fine grain on the ground near
 you), **Dusk** (VR Portal's Sky colours round the table and over the land, with sharp stars, the land in cool moonlight),
 **Survey lines** (Clear day with height lines every 100 m, heavier every 500 m) and **Plain** (as before). Every look
 but Plain draws each eye with 4 samples a pixel. All four share one terrain shader and one sky shader (src/looks.js),
 so changing look does not pause the view. Screenshots in a desktop browser only; the cost on the phone is not yet measured.
+**Weather alerts (version 0.7.2)**: at Start, and every 10 minutes after, the app asks the US National Weather Service
+(api.weather.gov, free) for the alerts in force and the latest reading at the nearest weather station. It asks for the
+spot the GPS gives, or, with no GPS fix, the middle of the place in view. An alert shows as a red banner ahead of you in
+the viewer, and the bar at the top names it; with none, the banner gives the temperature and the sky. The last answer is
+kept on the phone, so with no signal the saved one is shown with its age. Outside the US the banner says the service
+covers the US only. The report gets a Weather line with only the number and kind of alerts, the temperature and how old
+the reading is (no station, no area name, no position). Checked in a desktop browser only, with the weather service made
+up by the check.
+
+**Version 0.7.4** adds an earthquake layer, switched on or off under Settings, Map layers. The earthquakes of the
+last 30 days inside the place in view, magnitude 1.5 and up, come from the US Geological Survey's earthquake catalogue
+(public domain, free, no key). Each is drawn where it started: a ring on the ground above it (the epicentre), a dot at
+its true depth below (the focus), seen through the ground, and a line between them. Size goes with magnitude; colour
+with age (ember for the past day, amber for the past week, grey before that). Rest the ring on one, or pinch, for its
+magnitude, time and depth, and, for one of magnitude 5 or more in the US, USGS's aftershock forecast for the next week.
+The list is asked for again every 10 minutes while the viewer runs, and the last one is kept on the phone for use with
+no signal. The report's Quakes line says how many were shown and the largest, never where. Checked in a desktop
+browser against a made-up USGS answer (the cloud test machine cannot reach USGS); not yet on a phone, and the
+aftershock forecast's layout has not been checked against a real one.
+
+**Version 0.7.5** adds a wake word for the voice: commands run only after you say **Geo** ("Geo, zoom in", or "Geo",
+then the command while a blue Listening sign shows in the viewer), so talk near you no longer moves the map. Change the
+word, or clear it to turn it off, in Settings under Pick and move. The phone's own speech recogniser does the hearing;
+in Safari, what it hears may be sent to Apple to turn it into words. Checked in a desktop browser with typed-in words;
+not yet on a phone.
 
 To show it on a screen without a viewer, add `?mono=1` to the address for one picture, and drag to look round.
 `node scripts/demo-video.cjs` makes a short demo film the same way. Phone reports are kept in REPORTS.md.
 
 At full size the ground close by is soft: the elevation tiles have one point every 40 metres or so, and every 10 to 14
-metres inside a detail patch.
+metres inside a detail patch (the picture's shading is finer where US lidar was used).
 
 `demo/` is the first browser terrain demo: real elevation tiles turned into a 3D model in a background thread,
 drawn with three.js (WebGPU, with WebGL 2 where WebGPU is missing). Open `demo/index.html` over HTTP:

@@ -45,7 +45,7 @@ let tableTop = null, mode = 'table', spot = { x: 0, z: 0 };
 // (step 2) Where you are: the phone's GPS position, and the nine elevation tiles round it (Terrain Tiles on AWS, zoom
 // 12, each about 9.8 km across at the equator and less further north), fetched and stitched here. You are put at your
 // own spot in them, at full size.
-const TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
+const TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/', LIDAR = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage';
 let geo = null, here = null, following = false; /* (here: the stitched place's corner tile and size; following: your spot moves with the GPS) */
 function mercator(lat, lon, z) { const n = 2 ** z, la = lat * D; return { x: ((lon + 180) / 360) * n, y: ((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2) * n }; }
 function hereXZ(lat, lon) { const m = mercator(lat, lon, here.z); return { x: ((m.x - here.x0) / 3 - 0.5) * here.size, z: ((m.y - here.y0) / 3 - 0.5) * here.size }; }
@@ -91,15 +91,17 @@ async function loadSite(k) {
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k2 = j * M + i; pos[k2 * 3] = (i / (M - 1) - 0.5) * size; pos[k2 * 3 + 1] = heights[k2]; pos[k2 * 3 + 2] = (j / (M - 1) - 0.5) * size; }
   terrain.geometry.attributes.position.needsUpdate = true; terrain.geometry.computeBoundingSphere();
   buildMs = performance.now() - t0; if (k !== 'here') self.postMessage({ saveSite: k });
+  quakesClear(); if (frame) { const nw = frameLatLon(-size / 2, -size / 2), se = frameLatLon(size / 2, size / 2); self.postMessage({ quakeArea: { key: k, n: nw.lat, w: nw.lon, s: se.lat, e: se.lon } }); }
   if (k === 'here') { standHere(); hint('Where you are', northKnown ? 'Lined up with north by the compass. Walk, and you move in it.' : 'No compass yet: north may be off. Walk, and you move in it.'); }
   else { following = false; setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there. Look down at your feet for other places.'); }
 }
 
 // ---------- (step 3) detail on demand ----------
-// Look at an area and pinch (with Pinch: builds detail chosen at your feet): the nine elevation tiles at zoom 15 round
+// Look at an area and pinch (with Pinch: builds detail chosen at your feet): US lidar heights (USGS 3DEP) for that area, or
+// where there are none the nine elevation tiles at zoom 15 round
 // it are fetched (each about 1.2 km across at the equator, one height every 5 m or so) and built into a patch of finer
 // ground laid over the place. Under a patch the coarse ground is let down out of sight. Up to three patches are kept.
-const PM = 257, DETAIL_Z = 15, SINK = 400; let patchIdx = null, patchUv = null, patches = [], pinchBuilds = false, building = false, patchMs = 0, patchesBuilt = 0, patchErr = '';
+const PM = 257, DETAIL_Z = 15, SINK = 400; let patchIdx = null, patchUv = null, patches = [], pinchBuilds = false, building = false, patchMs = 0, patchesBuilt = 0, patchErr = '', tilesOnly = false, patchSrc = { '3DEP': 0, tiles: 0 }, patchWhy = '', patchLast = '';
 function clearPatches() { for (const p of patches) { world.remove(p.mesh); p.mesh.geometry.dispose(); p.tex.dispose(); p.mesh.material.dispose(); } patches = []; }
 function coarseHeights() { if (!terrain) return; const pos = terrain.geometry.attributes.position.array;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k2 = j * M + i, x = (i / (M - 1) - 0.5) * size, z = (j / (M - 1) - 0.5) * size, edge = (size / (M - 1)) * 1.01;
@@ -111,7 +113,15 @@ async function buildPatch(x, z) {
     const ll = frameLatLon(x, z), m = mercator(ll.lat, ll.lon, DETAIL_Z), x0 = Math.floor(m.x) - 1, y0 = Math.floor(m.y) - 1;
     // where the patch lies in the place's own metres: the zoom-15 corner in zoom-12 tiles, by the same straight sum
     const sc = 2 ** (DETAIL_Z - frame.z), pxs = ((x0 / sc - frame.x0) / 3 - 0.5) * frame.size, pzs = ((y0 / sc - frame.y0) / 3 - 0.5) * frame.size, psize = ((3 / sc) / 3) * frame.size;
-    const r = await tileJob({ tiles: [0, 1, 2].flatMap((j) => [0, 1, 2].map((i) => [TILES + DETAIL_Z + '/' + (x0 + i) + '/' + (y0 + j) + '.png', i, j])), n: 3, M: PM, sizeM: psize, base, loHi, what: 'A detail tile' });
+    // First choice: US lidar from the USGS 3DEP service, asked for the same square (in Web Mercator metres) as one 1024 x 1024
+    // picture of heights. Where it has none, or cannot be reached, the nine standard zoom-15 tiles are used as before.
+    const R = 6378137, mx = (t) => (t / 2 ** DETAIL_Z) * 2 * Math.PI * R - Math.PI * R, my = (t) => Math.PI * R - (t / 2 ** DETAIL_Z) * 2 * Math.PI * R;
+    const bbox = [mx(x0), my(y0 + 3), mx(x0 + 3), my(y0)].map((v) => v.toFixed(2)).join(',');
+    const lidarUrl = LIDAR + '?bbox=' + bbox + '&bboxSR=3857&imageSR=3857&size=1024,1024&format=tiff&pixelType=F32&compression=LZ77&interpolation=RSP_BilinearInterpolation&noDataInterpretation=esriNoDataMatchAny&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image';
+    let r = null, src = 'tiles', why = '';
+    if (tilesOnly) why = 'switched off with ?detail=tiles';
+    else { try { r = await tileJob({ tiff: lidarUrl, n: 1, M: PM, sizeM: psize, base, loHi, what: 'US lidar heights' }); src = '3DEP'; } catch (e) { why = e.message; r = null; } }
+    if (!r) r = await tileJob({ tiles: [0, 1, 2].flatMap((j) => [0, 1, 2].map((i) => [TILES + DETAIL_Z + '/' + (x0 + i) + '/' + (y0 + j) + '.png', i, j])), n: 3, M: PM, sizeM: psize, base, loHi, what: 'A detail tile' });
     note('placing the detail'); const N = r.N, ph = r.grid;
     if (!patchIdx) { const idx = new Uint32Array((PM - 1) * (PM - 1) * 6), uvs = new Float32Array(PM * PM * 2); let n = 0; /* (the patch grid's triangles and picture places, made once for all patches) */
       for (let j = 0; j < PM - 1; j++) for (let i = 0; i < PM - 1; i++) { const a = j * PM + i, b = a + 1, c2 = a + PM, d = c2 + 1; idx.set([a, c2, b, b, c2, d], n); n += 6; }
@@ -125,9 +135,11 @@ async function buildPatch(x, z) {
     try { if (renderer.compileAsync) await renderer.compileAsync(mesh, cam, scene); } catch (e) {} /* (its graphics-chip program made before it is shown, not in the middle of a picture) */
     world.add(mesh);
     patches.push({ mesh, tex, x0: pxs, z0: pzs, size: psize, h: ph }); if (patches.length > 3) { const o = patches.shift(); world.remove(o.mesh); o.mesh.geometry.dispose(); o.tex.dispose(); o.mesh.material.dispose(); }
-    coarseHeights(); if (mode === 'stand') setMode('stand', spot.x, spot.z);
-    patchMs = performance.now() - t0; patchesBuilt++; patchErr = '';
-    hint('Detail built', Math.round(psize / 100) / 10 + ' km across, one height every ' + Math.round((psize / (PM - 1)) * 10) / 10 + ' m, in ' + (patchMs / 1000).toFixed(1) + ' s');
+    coarseHeights(); quakeLayout(); if (mode === 'stand') setMode('stand', spot.x, spot.z);
+    patchMs = performance.now() - t0; patchesBuilt++; patchErr = ''; patchSrc[src]++; patchLast = src; patchWhy = why;
+    const km = Math.round(psize / 100) / 10, model = Math.round((psize / (PM - 1)) * 10) / 10, pic = Math.round((psize / N) * 10) / 10, secs = (patchMs / 1000).toFixed(1);
+    hint('Detail built', src === '3DEP' ? 'US lidar (3DEP): ' + km + ' km across, heights every ' + pic + ' m in the picture, ' + model + ' m in the model, in ' + secs + ' s'
+      : 'Standard detail' + (tilesOnly ? ' (US lidar switched off)' : why ? ' (US lidar not reachable here: ' + why + ')' : '') + ': ' + km + ' km across, one height every ' + model + ' m, in ' + secs + ' s');
   } catch (e) { patchErr = e.message; hint('No detail', e.message); }
   building = false;
 }
@@ -158,6 +170,7 @@ function setMode(m, x, z) {
   else if (m === 'model') { tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x1b2430); }
   else if (m === 'scan') { tableTop.visible = false; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x05080c); }
   else { spot = { x, z }; const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; fog.near = 4000; fog.far = 40000; scene.background.set(0x9cc0e0); }
+  if (quakeEx !== (m === 'table' ? TABLE_EX : 1)) quakeLayout();
   world.updateMatrixWorld(true); setCam(); if (m === 'scan') looks.dome.visible = false; else looks.setMode(m === 'stand' ? 'stand' : 'table', cam.far, scene.background); /* (0.7.1: the look's sky, air and background; a scan keeps its dark room) */
 }
 // Your height: on the ground, unless you are following the GPS and it says you are well above the ground (a tower, a
@@ -224,6 +237,59 @@ function settle(dt) {
 }
 let fog = null;
 function setCam() { const close = mode !== 'stand', near = close ? 0.05 : 0.3, far = close ? 60 : 3 * size; if (cam.near !== near || cam.far !== far) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); lens.key = ''; } }
+
+// ---------- (0.7.4) earthquakes ----------
+// The page asks USGS for the earthquakes inside the place (src/quakes.js) and sends them here. Each is drawn where it
+// started: a ring on the ground above it (the epicentre), a dot at its true depth below (the focus, or hypocentre), and
+// a line between them. The dots and lines are drawn through the ground, as if it were glass. Size goes with magnitude
+// (each step of one magnitude about 1.6 times wider); colour with age: ember for the past day, amber for the past
+// week, grey before that. On the table the heights are drawn 1.5 times, and so are the depths. Rest the ring on one, or
+// pinch, for its magnitude, time and depth (and USGS's aftershock forecast, for the large ones).
+const QMAX = 300, QCOL = [[86400e3, 0xf08466], [7 * 86400e3, 0xf5a524], [Infinity, 0x8695a0]];
+let quakes = [], quakeGroup = null, qRings = null, qDots = null, qLines = null, qMark = null, quakeEx = 0, quakesOn = true, aimedQuake = null, quakePicks = 0, quakeKey = '';
+const qm = new THREE.Matrix4(), qq = new THREE.Quaternion(), qs = new THREE.Vector3(), qp = new THREE.Vector3(), qc = new THREE.Color(), FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+function makeQuakes() {
+  quakeGroup = new THREE.Group(); world.add(quakeGroup);
+  qRings = new THREE.InstancedMesh(new THREE.RingGeometry(0.72, 1, 32), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, fog: false }), QMAX);
+  qDots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, fog: false }), QMAX);
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(QMAX * 6), 3)); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(QMAX * 6), 3));
+  qLines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false, fog: false }));
+  qMark = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshBasicMaterial({ color: 0xe8edf0, wireframe: true, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, fog: false }));
+  qRings.renderOrder = 14; qLines.renderOrder = 15; qDots.renderOrder = 16; qMark.renderOrder = 17; /* (under the panels at your feet, 20) */
+  for (const o of [qRings, qDots, qLines, qMark]) { o.frustumCulled = false; quakeGroup.add(o); }
+  qRings.count = qDots.count = 0; qLines.geometry.setDrawRange(0, 0); qMark.visible = false;
+}
+function quakesClear() { quakes = []; quakeKey = ''; aimedQuake = null; if (qRings) quakeLayout(); }
+function quakesSet(m) { if (m.key !== siteKey || !frame) return; quakeKey = m.key; const now = Date.now();
+  quakes = (m.list || []).map((q) => { const t = mercator(q.lat, q.lon, frame.z), x = ((t.x - frame.x0) / 3 - 0.5) * frame.size, z = ((t.y - frame.y0) / 3 - 0.5) * frame.size;
+    return { ...q, x, z, r: Math.min(size * 0.05, size * 0.006 * 1.6 ** (q.mag - 1.5)), col: QCOL.find(([age]) => now - q.t < age)[1] }; })
+    .filter((q) => Math.abs(q.x) <= size / 2 && Math.abs(q.z) <= size / 2).slice(0, QMAX);
+  quakeLayout(); }
+// (again when the ground changes under them: a detail patch, or the table's heights drawn 1.5 times)
+function quakeLayout() { if (!qRings) return; quakeEx = mode === 'table' ? TABLE_EX : 1; const lp2 = qLines.geometry.attributes.position.array, lc = qLines.geometry.attributes.color.array; let n = 0;
+  for (const q of quakes) { const g = hAt(q.x, q.z); if (Number.isNaN(g)) { q.hide = true; continue; } q.hide = false;
+    q.gy = g + q.r * 0.12; q.fy = -q.depth * 1000 - base; /* (heights here are metres above the place's lowest point, base; the depth is below sea level) */
+    qm.compose(qp.set(q.x, q.gy, q.z), FLAT, qs.set(q.r, q.r, q.r / quakeEx)); qRings.setMatrixAt(n, qm);
+    qm.compose(qp.set(q.x, q.fy, q.z), qq.identity(), qs.set(q.r * 0.55, (q.r * 0.55) / quakeEx, q.r * 0.55)); qDots.setMatrixAt(n, qm);
+    qc.set(q.col); qRings.setColorAt(n, qc); qDots.setColorAt(n, qc);
+    lp2.set([q.x, q.gy, q.z, q.x, q.fy, q.z], n * 6); lc.set([qc.r, qc.g, qc.b, qc.r, qc.g, qc.b], n * 6); n++; }
+  qRings.count = qDots.count = n; qLines.geometry.setDrawRange(0, n * 2);
+  qRings.instanceMatrix.needsUpdate = qDots.instanceMatrix.needsUpdate = true; if (qRings.instanceColor) qRings.instanceColor.needsUpdate = qDots.instanceColor.needsUpdate = true;
+  qLines.geometry.attributes.position.needsUpdate = qLines.geometry.attributes.color.needsUpdate = true; }
+// the quake the ring is on: its focus near the line of sight (within its size, or within about 0.7 degrees when far off), or
+// the ground under the ring inside its epicentre's ring; the nearest such
+const qv = new THREE.Vector3();
+function quakeHit() { if (!quakesOn || !quakes.length || !heights) return null; inv.copy(world.matrixWorld).invert(); lo3.copy(rayO).applyMatrix4(inv); ld3.copy(rayO).add(rayD).applyMatrix4(inv).sub(lo3).normalize();
+  let best = null, bs = 1;
+  for (const q of quakes) { if (q.hide) continue;
+    for (const y of [q.fy, q.gy]) { qv.set(q.x - lo3.x, y - lo3.y, q.z - lo3.z); const t = qv.dot(ld3); if (t <= 0) continue; const d = qv.addScaledVector(ld3, -t).length(), lim = Math.max(q.r * 1.1, t * 0.012), sc = d / lim; if (sc < bs) { bs = sc; best = q; } } }
+  return best; }
+const qAgo = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 90 ? m + ' minutes ago' : m < 48 * 60 ? Math.round(m / 60) + ' hours ago' : Math.round(m / 1440) + ' days ago'; };
+function showQuake(q) { quakePicks++; const d = new Date(q.t);
+  let more = ''; const wk = q.oaf && (q.oaf.find((w) => /week/.test(w.label)) || q.oaf[0]);
+  if (wk) { const pc = (m) => { const b = wk.bins.find((x) => x.mag === m); return b ? 'magnitude ' + m + ' or more ' + (b.p < 0.01 ? 'under 1%' : Math.round(b.p * 100) + '%') : null; };
+    more = '. Aftershocks in the next ' + (wk.label || 'week') + ' (USGS forecast): ' + [pc(3), pc(5)].filter(Boolean).join(', '); }
+  hint('Magnitude ' + q.mag.toFixed(1) + ' earthquake', qAgo(q.t) + ' (' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '), ' + (q.depth < 1 ? 'less than 1' : Math.round(q.depth)) + ' km deep' + more); }
 
 // ---------- what you look at ----------
 // The ring in the middle of the view; where its line meets the ground, a marker. The line is followed through the
@@ -295,6 +361,7 @@ function textPanel(lines, wide, tall, opts = {}) {
     const fill = g.createLinearGradient(0, 0, 0, H);
     if (picked) { fill.addColorStop(0, 'rgba(143,211,240,0.97)'); fill.addColorStop(1, 'rgba(68,159,202,0.97)'); }
     else if (lit) { fill.addColorStop(0, 'rgba(58,78,92,0.98)'); fill.addColorStop(1, 'rgba(30,42,50,0.98)'); }
+    else if (opts.alert) { fill.addColorStop(0, 'rgba(196,84,52,0.96)'); fill.addColorStop(1, 'rgba(122,40,22,0.96)'); } /* (0.7.2: ember, for a weather alert) */
     else { fill.addColorStop(0, opts.bg ? 'rgba(36,49,58,0.92)' : 'rgba(44,60,71,0.94)'); fill.addColorStop(1, opts.bg ? 'rgba(13,19,22,0.9)' : 'rgba(18,26,32,0.94)'); }
     g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, r); g.fillStyle = fill; g.fill();
     const shine = g.createLinearGradient(0, 0, 0, H * 0.5); shine.addColorStop(0, 'rgba(255,255,255,0.10)'); shine.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = shine; g.fill(); /* (the glass's sheen) */
@@ -339,7 +406,7 @@ function panelHit() { if (!menuOn) return null; r3.set(rayO, rayD); let best = n
   return best; }
 
 // a line of words that floats ahead for a few seconds
-// (0.7.2) the wake word was heard: a blue "Listening" sign a little below the ring, where you look, until a command
+// (0.7.5) the wake word was heard: a blue "Listening" sign a little below the ring, where you look, until a command
 // comes or 6 seconds pass. Drawn once and moved, so showing it costs no new picture.
 let listenMesh = null, listenUntil = 0;
 function makeListen() { if (listenMesh || !scene) return; listenMesh = textPanel(['Listening', 'Say a command'], 0.46, 0.13, { icon: 'mic', big: 44, small: 30 }); listenMesh.userData.draw('picked'); listenMesh.renderOrder = 21; listenMesh.visible = false; scene.add(listenMesh); }
@@ -352,6 +419,14 @@ function hint(title, line) { if (hintMesh) { scene.remove(hintMesh); hintMesh.ma
   hintMesh = textPanel([title, line], 0.7, 0.16, { big: 44, small: 32, bg: 'rgba(13,19,22,0.86)', wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-25, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 8)) * D;
   hintMesh.position.set(cam.position.x - Math.sin(hy) * Math.cos(hp) * 1.4, cam.position.y + Math.sin(hp) * 1.4, cam.position.z - Math.cos(hy) * Math.cos(hp) * 1.4); hintMesh.rotation.set(hp, hy, 0, 'YXZ'); scene.add(hintMesh); /* (placed in the world where you look, a little above the ring and never far up or down, not fixed to the head) */ hintUntil = performance.now() + 6000; }
 
+// (0.7.2) the weather banner: alerts from the National Weather Service, worked out on the page (src/weather.js). It
+// floats where you look, just above the hint line, in ember when an alert is in force, for 15 s (8 s with none), and shows again
+// whenever the alerts change.
+let wxMesh = null, wxUntil = 0, wxNext = null, wxShown = 0;
+function showWeather(b) { if (wxMesh) { scene.remove(wxMesh); wxMesh.material.map.dispose(); wxMesh.material.dispose(); wxMesh.geometry.dispose(); }
+  wxMesh = textPanel([b.title, b.line], 0.7, 0.16, { big: 44, small: 32, bg: 'weather', alert: !!b.alert, wrap: true }); fwd.set(0, 0, -1).applyQuaternion(head); const hy = Math.atan2(-fwd.x, -fwd.z), hp = Math.max(-16, Math.min(19, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 17)) * D;
+  wxMesh.position.set(-Math.sin(hy) * Math.cos(hp) * 1.4, Math.sin(hp) * 1.4, -Math.cos(hy) * Math.cos(hp) * 1.4); wxMesh.rotation.set(hp, hy, 0, 'YXZ'); scene.add(wxMesh); /* (where you look, above the hint line) */ wxUntil = performance.now() + (b.alert ? 15000 : 8000); wxShown++; self.postMessage({ wxShown }); note('showing the weather'); }
+
 // ---------- moving: a short blink to black, the move, and back (a glide at this scale would make you sick) ----------
 let afterMove = 0, moveMs = 0, fade = null, fadeT = 0, fadeAct = null, moves = 0, picks = 0, missed = 0;
 function blink(act) { if (fadeAct) return; fadeAct = act; fadeT = performance.now(); }
@@ -363,6 +438,7 @@ const pickedBy = { tap: 0, pinch: 0, rest: 0, voice: 0, pad: 0 };
 function pick(by) {
   if (!ready || fadeAct) return; picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
   if (aimedPanel) { const ap = aimedPanel; ap.userData.draw('picked'); ap.userData.lit = 'picked'; ap.userData.pickedUntil = performance.now() + 160; ap.userData.act(); return; } /* (a blue flash as it is picked) */
+  if (aimedQuake && mode !== 'scan' && mode !== 'model') { showQuake(aimedQuake); return; } /* (a pick on an earthquake says what it was; it does not move you) */
   if (mode === 'scan') { scanEnd(); return; }
   if (mode === 'model') { if (!measureDip()) missed++; return; }
   if (!aimed) { missed++; return; } const x = aimed.x, z = aimed.z;
@@ -445,7 +521,7 @@ const rightV = new THREE.Vector3();
 function controls(now) {
   const dt = lastCtl ? Math.min(0.1, (now - lastCtl) / 1000) : 0; lastCtl = now;
   // rest to pick: the same target, with the head held within 2 degrees, for long enough
-  const key = aimedPanel ? aimedPanel : aimed && ctl.restGround ? 'ground' : null, need = aimedPanel ? 1000 : 1500;
+  const key = aimedPanel ? aimedPanel : aimedQuake ? aimedQuake : aimed && ctl.restGround ? 'ground' : null, need = aimedPanel || aimedQuake ? 1000 : 1500;
   // (after any pick it waits until the head has moved 4 degrees, so one long look picks only once)
   if (!restArm && rayD.angleTo(restDir) > 4 * D) restArm = true;
   if (!ctl.rest || !key || fadeAct || (building && key === 'ground')) { restKey = null; restT = 0; } /* (while detail builds, panels still pick) */
@@ -469,8 +545,8 @@ function zoomTable(f) { if (mode !== 'table') return; const z2 = Math.max(0.5, M
   if (z2 <= 1) { tv.cx *= z2 < tv.zoom ? 0.5 : 1; tv.cz *= z2 < tv.zoom ? 0.5 : 1; }
   tv.zoom = z2; setMode('table'); }
 // a spoken command, as the page heard it
-function command(c, arg) { note('a spoken command'); voiceCmds++;
-  if (c === 'go') return pick('voice');
+function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a command'); if (by === 'voice') voiceCmds++; /* (0.7.2: only the voice's own are counted as spoken; the controller sends the same commands) */
+  if (c === 'go') return pick(by === 'voice' ? 'voice' : by || 'tap');
   if (c === 'zoomIn') return zoomTable(1.6); if (c === 'zoomOut') return zoomTable(1 / 1.6);
   if (c === 'turnLeft' || c === 'turnRight') { tv.yaw += (c === 'turnLeft' ? 1 : -1) * 30 * D; if (mode === 'table') setMode('table'); return; }
   if (c === 'table') { if (mode !== 'table') blink(() => { setMode('table'); makePanels(); }); return; }
@@ -563,7 +639,7 @@ function build() {
   menu.visible = false; scene.add(menu);
   scanMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }); scanG.visible = false; scene.add(scanG);
   fade = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); fade.renderOrder = 50; fade.position.z = -0.33; /* (inside both near planes: 0.05 m on the table, 0.3 m at full size) */ fade.visible = false; cam.add(fade);
-  makeHand(); lensBuild();
+  makeHand(); lensBuild(); makeQuakes();
 }
 
 // where the head is, from ARKit (see arBase above)
@@ -593,7 +669,8 @@ function draw(now) {
   if (!menuOn && pitch < -50 && mode !== 'scan') { menuOn = true; note('showing the places at your feet'); fwdH.set(0, 0, -1).applyQuaternion(head); menuYaw = Math.atan2(-fwdH.x, -fwdH.z) / D; /* (from the last reading, not the guess ahead: a fast nod down must not swing the menu round) */ placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
   menu.visible = menuOn && ready;
   aimedPanel = panelHit(); for (const p of panels) { const lit = p === aimedPanel; if (p.userData.lit !== lit && !(performance.now() < (p.userData.pickedUntil || 0))) { p.userData.lit = lit; p.userData.draw(lit); p.scale.setScalar(lit ? 1.04 : 1); } }
-  aimed = aimedPanel || mode === 'scan' || mode === 'model' ? null : groundHit();
+  aimed = aimedPanel || mode === 'scan' || mode === 'model' ? null : groundHit(); aimedQuake = aimedPanel || mode === 'scan' || mode === 'model' ? null : quakeHit();
+  if (aimedQuake) { qMark.position.set(aimedQuake.x, aimedQuake.fy, aimedQuake.z); qMark.scale.set(aimedQuake.r * 0.9, (aimedQuake.r * 0.9) / quakeEx, aimedQuake.r * 0.9); qMark.visible = true; } else qMark.visible = false;
   if (aimed) { lp.set(aimed.x, aimed.y, aimed.z).applyMatrix4(world.matrixWorld); marker.position.copy(lp); const dist = lp.distanceTo(rayO); marker.scale.setScalar(Math.max(0.004, dist * 0.018)); marker.visible = true; } else marker.visible = false;
   // the hand: a pinch, or the viewer's button, picks
   if (pinch && !wasPinch) pick('pinch'); wasPinch = pinch;
@@ -601,18 +678,19 @@ function draw(now) {
   ring.material.color.set(pinch ? 0x4fd08a : performance.now() - handSeen < 400 ? 0x5cb8e0 : 0xe8edf0); /* (chalk; glacier blue while a hand is seen; green on a pinch) */
   if (hintMesh) hintMesh.visible = performance.now() < hintUntil && !menuOn;
   if (listenMesh) listenMesh.visible = performance.now() < listenUntil;
+  if (wxNext && ready && !fadeAct) { showWeather(wxNext); wxNext = null; } if (wxMesh) wxMesh.visible = performance.now() < wxUntil && !menuOn;
   placeHand(performance.now()); fadeStep(now);
   looks.follow(cam); if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), predict: { on: predictOn, loaded: !!core, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { built: patchesBuilt, ms: patchMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, look: looks.now, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
 
 self.onmessage = async (e) => { const m = e.data;
   try {
-    if (m.canvas) { mono = !!m.mono; if (mono) lens.on = false; W = m.w; H = m.h; dpr = m.dpr || 1; SITES = m.sites || {}; Object.assign(lens, m.lens || {});
+    if (m.canvas) { mono = !!m.mono; tilesOnly = m.detail === 'tiles'; if (mono) lens.on = false; W = m.w; H = m.h; dpr = m.dpr || 1; SITES = m.sites || {}; Object.assign(lens, m.lens || {});
       renderer = new THREE.WebGPURenderer({ canvas: m.canvas, antialias: false, forceWebGL: !!m.webgl });
       renderer.onDeviceLost = (info) => self.postMessage({ error: 'The graphics chip was lost: ' + ((info && info.message) || '') });
       await renderer.init(); backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
@@ -646,10 +724,15 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.head) { head.fromArray(m.head); if (core && m.t) core.head_push(m.t, m.head[0], m.head[1], m.head[2], m.head[3]); }
     if (m.tap) pick(m.by || 'tap');
     if (m.ctl) Object.assign(ctl, m.ctl);
+    if (m.layers) { quakesOn = m.layers.quakes !== false; if (quakeGroup) quakeGroup.visible = quakesOn; if (!quakesOn) aimedQuake = null; }
+    if (m.quakes) quakesSet(m.quakes);
+    if (m.quakeLook != null) { const q = quakes[m.quakeLook]; if (q) { world.updateMatrixWorld(true); qv.set(q.x, m.quakeAt === 'focus' ? q.fy : q.gy, q.z).applyMatrix4(world.matrixWorld).sub(rayO.setFromMatrixPosition(cam.matrixWorld)); const l = qv.length();
+      self.postMessage({ quakeLook: [Math.atan2(-qv.x, -qv.z) / D, Math.asin(qv.y / l) / D] }); } } /* (for the checks: which way to look to see one) */
     if (m.look) { looks.apply(m.look); if (scene) looks.setMode(looks.mode, cam.far, scene.background); }
     if (m.listen) listenCue(m.listen.on, m.listen.ms);
-    if (m.cmd) command(m.cmd, m.arg);
+    if (m.cmd) command(m.cmd, m.arg, m.by);
     if (m.walk) walkIn = m.walk;
+    if (m.weather) wxNext = m.weather;
     if (m.zoomBy) zoomTable(m.zoomBy);
     if (m.turnBy) { tv.yaw += m.turnBy; if (mode === 'table') setMode('table'); }
     if (m.stop) going = false;
@@ -663,10 +746,13 @@ let wantGo = false, pendingSite = null, mono = false, northFrom = '';
 async function warm() {
   const was = [menu.visible, marker.visible, fade.visible, fade.material.opacity, hintMesh ? hintMesh.visible : false];
   const dummy = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, -2, 0.1, -1, -2, 0, -0.9, -2]), 3)).setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3)), scanMat); scanG.add(dummy); const scanWas = scanG.visible; scanG.visible = true;
-  menu.visible = true; marker.visible = true; handJoints.visible = handBones.visible = true; fade.visible = true; fade.material.opacity = 0.01; if (hintMesh) hintMesh.visible = true; makeListen(); if (listenMesh) { listenMesh.position.set(cam.position.x, cam.position.y - 0.3, cam.position.z - 1.3); listenMesh.visible = true; } /* (0.7.2: the listening sign too) */
+  menu.visible = true; marker.visible = true; handJoints.visible = handBones.visible = true; fade.visible = true; fade.material.opacity = 0.01; if (hintMesh) hintMesh.visible = true; makeListen(); if (listenMesh) { listenMesh.position.set(cam.position.x, cam.position.y - 0.3, cam.position.z - 1.3); listenMesh.visible = true; } /* (0.7.5: the listening sign too) */
+  const qn = [qRings.count, qLines.geometry.drawRange.count]; qRings.count = qDots.count = 1; qLines.geometry.setDrawRange(0, 2); qMark.visible = true; /* (the earthquake marks too, drawn once now, not the first time some come in) */
+  if (!qRings.instanceColor) { qRings.setColorAt(0, qc.set(0xf5a524)); qDots.setColorAt(0, qc); }
   try { if (renderer.compileAsync) await renderer.compileAsync(scene, cam); } catch (e) {}
   { const lw = looks.now; looks.apply(lw === 'plain' ? 'clear' : 'plain'); if (lens.on) lensRender(); else plainRender(); looks.apply(lw); } /* (0.7.1: both ways of smoothing edges drawn once, so a change of look does not pause) */
   if (lens.on) lensRender(); else plainRender();
+  qRings.count = qDots.count = qn[0]; qLines.geometry.setDrawRange(0, qn[1]); qMark.visible = false;
   for (const p of panels) { p.userData.draw(true); } if (lens.on) lensRender(); for (const p of panels) { p.userData.draw(false); p.userData.lit = false; }
   [menu.visible, marker.visible, fade.visible, fade.material.opacity] = was; scanG.remove(dummy); dummy.geometry.dispose(); scanG.visible = scanWas; handJoints.visible = handBones.visible = false; if (hintMesh) hintMesh.visible = was[4]; if (listenMesh) listenMesh.visible = false;
 }
