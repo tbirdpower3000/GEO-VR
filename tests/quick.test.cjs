@@ -628,7 +628,7 @@ server.listen(0, async () => {
     const phs = await po.evaluate(() => ({ st: window.rockScan, json: Object.keys(window.__files).filter((k) => k.endsWith('.json')) }));
     ok(phs.st.mode === 'done' && phs.st.textured && phs.json.length === 1 && /Object Capture/.test(phs.st.facts && phs.st.facts.method), 'Scan a rock with photos: the app\'s textured rock is shown with its picture and kept with a .json (' + phs.st.mode + ', ' + phs.json.join(', ') + ')');
     await po.close();
-    // (0.8.16) Start sent while the view's thread is still starting its graphics (WebGPU takes about half a second on a
+    // (0.8.19) Start sent while the view's thread is still starting its graphics (WebGPU takes about half a second on a
     // desktop): the view must still begin. Found on the PC bench: in desktop Chrome with WebGPU the page stayed at
     // "Starting", because the size that comes with Start was set on a camera not yet made. Here the view's thread is
     // started by hand, asked for WebGPU, and told Start at once, before its graphics can be ready. (In this browser WebGPU
