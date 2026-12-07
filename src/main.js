@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.9.4';
+const VERSION = '0.9.5';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -176,15 +176,17 @@ function scanStartW() {
     if (m.file) saveScan(m.file.info, m.file.glb).then((i) => { scanName = i.name; if (worker) worker.postMessage({ scanSaved: i.name }); }).catch((er) => worker && worker.postMessage({ scanSaveErr: (er && er.message) || String(er) })); };
 }
 // ---------- field notes (src/notes.js): dropped in the viewer, kept on this phone, listed on the start page ----------
+import { PAD_NAMES, padButtons } from './padmap.js';
 import { listNotes, addNote, updateNote, removeNote, pinsOf, memoOk, memoStart, memoStop, memoBusy, memoPut, memoGet, exportNotes, notesLine } from './notes.js';
 const notesRun = { dropped: 0, memos: 0, memoErr: '' }; let rbDown = 0, rbRec = false, memoWait = null;
 function notesToView() { if (worker) worker.postMessage({ notesHere: pinsOf(listNotes()) }); }
-// the right bumper: a short press drops a note; held past 0.4 s it records a voice memo until let go, then drops it
+// Y: a short press drops a note; held past 0.4 s it records a voice memo until let go, then drops it
+let noteKey = null; /* (the button that started the note: Share or Y) */
 function noteButton(isDown, pressed) {
-  if (pressed) { rbDown = performance.now(); padHit(5); }
+  if (pressed != null && !rbDown) { rbDown = performance.now(); noteKey = pressed; padHit(pressed); }
   if (isDown && rbDown && !rbRec && performance.now() - rbDown > 400) { rbRec = true;
     if (!memoOk()) { notesRun.memoErr = 'this browser cannot record'; } else memoStart().then((ok) => { if (!ok) notesRun.memoErr = 'the microphone was not allowed'; else if (worker) worker.postMessage({ noteRec: true }); }); }
-  if (!isDown && rbDown) { rbDown = 0; if (rbRec) { rbRec = false; memoWait = memoStop(); } else memoWait = null; worker.postMessage({ cmd: 'note', by: 'pad' }); } }
+  if (!isDown && rbDown) { rbDown = 0; noteKey = null; if (rbRec) { rbRec = false; memoWait = memoStop(); } else memoWait = null; worker.postMessage({ cmd: 'note', by: 'pad' }); } }
 async function noteKeep(f) {
   const dips = (ar.scan && ar.scan.dips) || [], d = dips[dips.length - 1], recent = d && Date.now() - Date.parse(d.time) < 120000;
   const n = addNote({ place: f.place, lat: f.lat, lon: f.lon, elev: f.elev, text: f.text || '', standing: !!f.standing, dip: recent ? { words: d.words, rough: !!d.rough } : null, scan: f.onScan ? scanName || 'the scan on the table' : '' });
@@ -392,8 +394,9 @@ $('view').addEventListener('pointercancel', touchEnd);
 // (0.6.0) a game controller (an Xbox one, paired with the phone over Bluetooth, shows up as a standard gamepad in
 // Safari and in the app): read here each picture, while running. Left stick walks (or slides the table model); right
 // stick turns the table model, or looks round where there is no motion sensor; A picks (the same as a pinch); B goes
-// back to the table; X builds detail where the ring is; Y goes to Where I am; the left bumper starts a LiDAR scan and
-// finishes it (iPhone app; Brian, 7 Dec: the left bumper, which was free; the right one is free now); the triggers zoom; the D-pad's up and
+// back to the table; X builds detail where the ring is; Share (or Y) drops a field note (held: a voice memo); a press of
+// the left stick goes to Where I am (src/padmap.js has the whole map); the left bumper starts a LiDAR scan and finishes it (iPhone app). Nothing needs the right
+// bumper (Brian, 7 Dec: his does not work; C6); the triggers zoom; the D-pad's up and
 // down step through the places and its left and right turn the model; Menu stops and shows the start page.
 // (0.8.4) The View button (the small one left of the Xbox button) shows or hides a card of what each button does; it
 // shows by itself for 12 s at Start with the controller chosen. Picks are felt where the browser can rumble the
@@ -405,7 +408,8 @@ let guideLine = 'Guide: not shown', guideAt = -1;
 const guideWanted = () => { if (Q.get('guide') === '1') return true; if (Q.get('guide') === '0' || Q.get('auto') === '1') return false; try { return localStorage.getItem('geoGuide') !== 'done'; } catch (e) { return false; } };
 let padOn = false, padRaf = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0, padRumbles = 0, padCan = null, padCards = 0, padBtn = {};
 // (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
-const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 8: 'View', 9: 'Menu', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+// (0.9.5) the buttons and what each does are in src/padmap.js, one place for this, the button card and the C6 check
+const PB = (act) => padButtons(act), anyPress = (press, act) => PB(act).find((i) => press(i));
 function padHit(i) { padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padBtn[n] = (padBtn[n] || 0) + 1; }
 // (0.8.12) Safari on the iPhone has no rumble for a controller (navigator.getGamepads gives no vibrationActuator there;
 // the owner's 0.8.7 report: "this browser cannot rumble the controller"). The iPhone app's native part (number 3 on)
@@ -432,16 +436,17 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
   if (Math.abs(lx - padWalk[0]) > 0.02 || Math.abs(ly - padWalk[1]) > 0.02) { padWalk = [lx, ly]; worker.postMessage({ walk: { x: lx, y: ly } }); }
   if (rx || ry) { if (dragLook) { lookYP.yaw += rx * 2.5; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 2)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 1.5 * D }); }
   const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (rt > 0.1 || lt > 0.1) worker.postMessage({ zoomBy: 1 + (rt - lt) * 0.025 });
-  if (press(0)) { padHit(0); worker.postMessage({ tap: true, by: 'pad' }); }
-  if (press(1)) { padHit(1); worker.postMessage({ cmd: 'table', by: 'pad' }); rumble('back'); }
-  if (press(8)) { padHit(8); padCards++; worker.postMessage({ padCard: 'toggle' }); }
-  if (press(2)) { padHit(2); worker.postMessage({ cmd: 'detail', by: 'pad' }); }
-  if (press(3)) { padHit(3); worker.postMessage({ cmd: 'here', by: 'pad' }); }
-  if (press(4)) { padHit(4); worker.postMessage({ cmd: 'scan', by: 'pad' }); } /* (the left bumper: a LiDAR scan starts, and the next press finishes it) */
-  noteButton(down(5), press(5)); /* (the right bumper: a field note; held, with a voice memo) */
+  let i;
+  if ((i = anyPress(press, 'pick')) != null) { padHit(i); worker.postMessage({ tap: true, by: 'pad' }); }
+  if ((i = anyPress(press, 'back')) != null) { padHit(i); worker.postMessage({ cmd: 'table', by: 'pad' }); rumble('back'); }
+  if ((i = anyPress(press, 'card')) != null) { padHit(i); padCards++; worker.postMessage({ padCard: 'toggle' }); }
+  if ((i = anyPress(press, 'detail')) != null) { padHit(i); worker.postMessage({ cmd: 'detail', by: 'pad' }); }
+  if ((i = anyPress(press, 'here')) != null) { padHit(i); worker.postMessage({ cmd: 'here', by: 'pad' }); } /* (Where I am: a press of the left stick; also a panel in the menu) */
+  if ((i = anyPress(press, 'scan')) != null) { padHit(i); worker.postMessage({ cmd: 'scan', by: 'pad' }); } /* (the left bumper: a LiDAR scan starts, and the next press finishes it) */
+  { const nb = PB('note'), held = nb.find((k) => down(k)), hit = nb.find((k) => press(k)); noteButton(held != null || (noteKey != null && down(noteKey)), hit); } /* (Share, or Y where Share cannot be read: a field note; held, with a voice memo. Never the right bumper: Brian's does not work, 7 Dec, C6) */
   if (press(14)) { padHit(14); worker.postMessage({ cmd: 'turnLeft', by: 'pad' }); } if (press(15)) { padHit(15); worker.postMessage({ cmd: 'turnRight', by: 'pad' }); }
-  if (press(12) || press(13)) { padHit(press(13) ? 13 : 12); const ks = Object.keys(SITES), i = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((i < 0 ? 0 : i) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k, by: 'pad' }); }
-  if (press(9)) { padHit(9); padWas = []; stop(); return; }
+  if (press(12) || press(13)) { padHit(press(13) ? 13 : 12); const ks = Object.keys(SITES), j = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((j < 0 ? 0 : j) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k, by: 'pad' }); }
+  if ((i = anyPress(press, 'stop')) != null) { padHit(i); padWas = []; stop(); return; }
   padWas = bt.map((b, i) => down(i)); }
 
 // the voice (Safari and Chrome have a speech recogniser built in; the phone asks once for the microphone). What it
