@@ -12,7 +12,8 @@ Status: the app is built by GitHub on a Mac in the cloud. It has not yet been in
   (a "Barometer (app)" line). On the web site there is no such line. The native part is
   `ios/App/App/CapacitorView.swift`; the page's side is `../src/barometer.js`.
 - **No status bar or home bar**, and the screen stays awake while the app is open (the phone is in a viewer).
-- The permission prompts for the camera (the hand finder) and Motion & Fitness (head turning and the barometer) carry
+- The permission prompts for the camera (the hand finder), location (placing the terrain where you stand) and Motion &
+  Fitness (head turning and the barometer) carry
   their own words, set in `ios/App/App/Info.plist`.
 
 Everything else (the head tracking, the lens fitting, the hand finder, three.js) is the web page itself. It still
@@ -50,7 +51,8 @@ Each time (first install, and every 7 days):
 7. First time only: on the phone, Settings, General, **VPN & Device Management**, tap your Apple ID under Developer
    App, and tap **Trust**.
 
-Then open GEO-VR from the home screen. It asks for Motion & Fitness and the camera on the first Start; allow both.
+Then open GEO-VR from the home screen. It asks for Motion & Fitness, the camera and your location on the first
+Start; allow all three.
 Use it as the site: Start, phone in the viewer, Stop, Copy report.
 
 AltStore (altstore.io) does the same job and can refresh the 7 days over Wi-Fi while the PC runs AltServer;

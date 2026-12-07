@@ -22,11 +22,27 @@ let SITES = {}, siteKey = '', site = null, size = 20000, base = 0, heights = nul
 const world = new THREE.Group(); // the terrain's own place: on the table, or round you at full size
 let tableTop = null, mode = 'table', spot = { x: 0, z: 0 };
 
+// (step 2) Where you are: the phone's GPS position, and the nine elevation tiles round it (Terrain Tiles on AWS, zoom
+// 12, each about 9.8 km across at the equator and less further north), fetched and stitched here. You are put at your
+// own spot in them, at full size.
+const TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
+let geo = null, here = null, following = false; /* (here: the stitched place's corner tile and size; following: your spot moves with the GPS) */
+function mercator(lat, lon, z) { const n = 2 ** z, la = lat * D; return { x: ((lon + 180) / 360) * n, y: ((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2) * n }; }
+function hereXZ(lat, lon) { const m = mercator(lat, lon, here.z); return { x: ((m.x - here.x0) / 3 - 0.5) * here.size, z: ((m.y - here.y0) / 3 - 0.5) * here.size }; }
+async function hereTiles() {
+  if (!geo) throw new Error('No GPS position yet'); const z = 12, m = mercator(geo.lat, geo.lon, z), x0 = Math.floor(m.x) - 1, y0 = Math.floor(m.y) - 1;
+  const c = new OffscreenCanvas(768, 768), g = c.getContext('2d', { willReadFrequently: true });
+  await Promise.all([0, 1, 2].flatMap((j) => [0, 1, 2].map(async (i) => { const r = await fetch(TILES + z + '/' + (x0 + i) + '/' + (y0 + j) + '.png'); if (!r.ok) throw new Error('An elevation tile could not load (' + r.status + ')'); g.drawImage(await createImageBitmap(await r.blob()), i * 256, j * 256); })));
+  const tileM = (40075016.686 * Math.cos(geo.lat * D)) / 2 ** z;
+  here = { z, x0, y0, size: 3 * tileM, lat: geo.lat, lon: geo.lon };
+  return { c, s: { name: 'Where you are, ' + geo.lat.toFixed(4) + ', ' + geo.lon.toFixed(4), sizeM: 3 * tileM } };
+}
 async function loadSite(k) {
-  const s = SITES[k]; if (!s) return; const t0 = performance.now(); note('changing place');
-  const r = await fetch(new URL('../demo/sites/' + k + '.png', import.meta.url)); if (!r.ok) throw new Error('The terrain tile could not load (' + r.status + ')');
-  const bmp = await createImageBitmap(await r.blob()); const N = bmp.width, c = new OffscreenCanvas(N, N), g = c.getContext('2d', { willReadFrequently: true });
-  g.drawImage(bmp, 0, 0); const px = g.getImageData(0, 0, N, N).data;
+  const t0 = performance.now(); let s = SITES[k], c, N; note('changing place');
+  if (k === 'here') { const h = await hereTiles(); c = h.c; s = h.s; N = 768; }
+  else { if (!s) return; const r = await fetch(new URL('../demo/sites/' + k + '.png', import.meta.url)); if (!r.ok) throw new Error('The terrain tile could not load (' + r.status + ')');
+    const bmp = await createImageBitmap(await r.blob()); N = bmp.width; c = new OffscreenCanvas(N, N); c.getContext('2d', { willReadFrequently: true }).drawImage(bmp, 0, 0); }
+  const g = c.getContext('2d', { willReadFrequently: true }), px = g.getImageData(0, 0, N, N).data;
   const hN = new Float32Array(N * N); let lo = 1e9, hi = -1e9;
   for (let i = 0; i < N * N; i++) { const h = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768; hN[i] = h; if (h < lo) lo = h; if (h > hi) hi = h; }
   siteKey = k; site = s; size = s.sizeM; base = lo;
@@ -49,12 +65,14 @@ async function loadSite(k) {
     g2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g2.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); g2.setIndex(new THREE.BufferAttribute(idx, 1));
     terrainTex = new THREE.DataTexture(img, N, N, THREE.RGBAFormat); terrainTex.flipY = false; terrainTex.colorSpace = THREE.SRGBColorSpace; terrainTex.magFilter = THREE.LinearFilter; terrainTex.minFilter = THREE.LinearMipmapLinearFilter; terrainTex.generateMipmaps = true; terrainTex.anisotropy = 4; terrainTex.needsUpdate = true;
     terrainMat = new THREE.MeshBasicNodeMaterial({ map: terrainTex }); terrain = new THREE.Mesh(g2, terrainMat); terrain.frustumCulled = false; world.add(terrain);
-  } else { terrainTex.image.data.set(img); terrainTex.needsUpdate = true; }
+  } else if (terrainTex.image.width === N) { terrainTex.image.data.set(img); terrainTex.needsUpdate = true; }
+  else { const t2 = new THREE.DataTexture(img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) t2[k2] = terrainTex[k2]; t2.needsUpdate = true; terrainTex.dispose(); terrainTex = t2; terrainMat.map = t2; terrainMat.needsUpdate = true; } /* (a picture of another size: Where you are's is 768 across) */
   const pos = terrain.geometry.attributes.position.array;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k2 = j * M + i; pos[k2 * 3] = (i / (M - 1) - 0.5) * size; pos[k2 * 3 + 1] = heights[k2]; pos[k2 * 3 + 2] = (j / (M - 1) - 0.5) * size; }
   terrain.geometry.attributes.position.needsUpdate = true; terrain.geometry.computeBoundingSphere();
-  buildMs = performance.now() - t0; self.postMessage({ saveSite: k });
-  setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there. Look down at your feet for other places.');
+  buildMs = performance.now() - t0; if (k !== 'here') self.postMessage({ saveSite: k });
+  if (k === 'here') { standHere(); hint('Where you are', northKnown ? 'Lined up with north by the compass. Walk, and you move in it.' : 'No compass yet: north may be off. Walk, and you move in it.'); }
+  else { following = false; setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there. Look down at your feet for other places.'); }
 }
 // the height of the ground (metres above the lowest point) at x, z in the terrain's own metres; NaN off the edge
 function hAt(x, z) { if (!heights) return NaN; const fx = (x / size + 0.5) * (M - 1), fz = (z / size + 0.5) * (M - 1); if (fx < 0 || fz < 0 || fx > M - 1 || fz > M - 1) return NaN;
@@ -62,11 +80,30 @@ function hAt(x, z) { if (!heights) return NaN; const fx = (x / size + 0.5) * (M 
   return G[j * M + i] * (1 - u) * (1 - v) + G[j * M + i + 1] * u * (1 - v) + G[(j + 1) * M + i] * (1 - u) * v + G[(j + 1) * M + i + 1] * u * v; }
 
 // the two ways of seeing it: a model on a table 1.4 m across, its heights 1.5 times, or at full size with you standing at a spot
+// The terrain is turned so its north lies where the compass says north is (step 2), slowly, so the ground does not swing.
+let northYaw = 0, northTarget = 0, northKnown = false, northAcc = -1;
+const UP = new THREE.Vector3(0, 1, 0), wp = new THREE.Vector3();
 function setMode(m, x, z) {
-  mode = m;
+  mode = m; world.rotation.y = northYaw;
   if (m === 'table') { const s = TABLE_W / size; world.scale.set(s, s * TABLE_EX, s); world.position.set(0, -0.62, -1.15); tableTop.visible = true; scene.fog = null; scene.background.set(0x1b2430); }
-  else { spot = { x, z }; const g = hAt(x, z); world.scale.set(1, 1, 1); world.position.set(-x, -(g + EYE_H), -z); tableTop.visible = false; scene.fog = fog; scene.background.set(0x9cc0e0); }
+  else { spot = { x, z }; const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; scene.background.set(0x9cc0e0); }
   world.updateMatrixWorld(true); setCam();
+}
+// Your height: on the ground, unless you are following the GPS and it says you are well above the ground (a tower, a
+// bridge, a plane), by more than its own error. The phone's barometer would say it better, but Safari does not let a
+// web page read it (checked 7 Dec 2026); an app wrapped round this page could.
+let gpsAbove = null; /* (how far above the ground the GPS puts you, in metres, for the report) */
+function standY(g) { if (!(following && geo && geo.alt != null && siteKey === 'here')) return g;
+  gpsAbove = geo.alt - (g + base); return gpsAbove > Math.max(3, geo.altAcc || 99) ? g + gpsAbove : g; }
+function standHere() { if (!here || !geo) return; const p = hereXZ(geo.lat, geo.lon); following = true; setMode('stand', p.x, p.z); makePanels(); }
+// each picture: north eased toward the compass's, and, while following, your spot eased toward the GPS's
+function settle(dt) {
+  let d = northTarget - northYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+  const step = Math.min(Math.abs(d), (Math.abs(d) > 20 * D ? 90 : 3) * D * dt); /* (a big first turn quickly, while you look; small ones at 3 degrees a second) */
+  let moved = false; if (step > 1e-5) { northYaw += Math.sign(d) * step; moved = true; }
+  if (following && here && geo && mode === 'stand' && siteKey === 'here') { const p = hereXZ(geo.lat, geo.lon), dx = p.x - spot.x, dz = p.z - spot.z, dist = Math.hypot(dx, dz);
+    if (dist > 0.05) { const k = Math.min(1, dt * 1.5); spot.x += dx * k; spot.z += dz * k; moved = true; } }
+  if (moved) { if (mode === 'stand') setMode('stand', spot.x, spot.z); else setMode('table'); }
 }
 let fog = null;
 function setCam() { const near = mode === 'table' ? 0.05 : 0.3, far = mode === 'table' ? 60 : 3 * size; if (cam.near !== near || cam.far !== far) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); lens.key = ''; } }
@@ -131,6 +168,7 @@ const menu = new THREE.Group();
 function makePanels() {
   for (const p of panels) { menu.remove(p); p.geometry.dispose(); p.material.map.dispose(); p.material.dispose(); } panels = [];
   const items = [];
+  if (geo && !(siteKey === 'here' && following)) items.push({ lines: ['Where I am', 'GPS, ' + Math.round(geo.acc) + ' m'], act: () => blink(() => { if (siteKey === 'here' && here && Math.hypot(hereXZ(geo.lat, geo.lon).x, hereXZ(geo.lat, geo.lon).z) < here.size * 0.35) standHere(); else loadSite('here').catch((e) => { self.postMessage({ error: e.message }); hint('Where you are', e.message); }); }) });
   if (mode === 'stand') items.push({ lines: ['Back to the table'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
   for (const [k, s] of Object.entries(SITES)) items.push({ lines: [s.name.split(',')[0], k === siteKey ? 'here now' : (s.name.split(',')[1] || '').trim()], act: () => { if (k !== siteKey) blink(() => loadSite(k).catch((e) => self.postMessage({ error: e.message }))); } });
   items.forEach((it, q) => { const p = textPanel(it.lines, 0.3, 0.13); p.userData.act = it.act; p.userData.slot = q - (items.length - 1) / 2; panels.push(p); menu.add(p); });
@@ -160,8 +198,8 @@ function pick() {
   if (!ready || fadeAct) return; picks++; note('a pick');
   if (aimedPanel) { aimedPanel.userData.act(); return; }
   if (!aimed) { missed++; return; } moves++; const x = aimed.x, z = aimed.z;
-  if (mode === 'table') blink(() => { setMode('stand', x, z); makePanels(); hint(site.name.split(',')[0], 'Pinch on the ground to walk there. Look at your feet for the table.'); });
-  else blink(() => setMode('stand', x, z));
+  if (mode === 'table') blink(() => { following = false; setMode('stand', x, z); makePanels(); hint(site.name.split(',')[0], 'Pinch on the ground to walk there. Look at your feet for the table.'); });
+  else blink(() => { if (following) { following = false; makePanels(); } setMode('stand', x, z); });
 }
 
 // ---------- fitting each eye's picture to the viewer's lenses (VR Portal's own, VR-Portal-WebGpu src/draw-worker.js) ----------
@@ -246,11 +284,11 @@ function build() {
 }
 
 // ---------- each picture ----------
-let worstWhy = '', last = 0, pictures = 0, late = 0, worst = 0, drawMs = [], sinceReport = 0, pinch = false, wasPinch = false, handSeen = 0;
+let prevNow = 0, worstWhy = '', last = 0, pictures = 0, late = 0, worst = 0, drawMs = [], sinceReport = 0, pinch = false, wasPinch = false, handSeen = 0;
 function draw(now) {
   if (!going) return; raf(draw);
   if (last) { const gap = now - last; pictures++; if (gap > 25) late++; if (gap > worst) { worst = gap; worstWhy = gap > 100 ? (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started') : ''; } } last = now;
-  const t0 = performance.now();
+  const t0 = performance.now(); settle(last ? Math.min(0.1, (now - prevNow) / 1000) : 0); prevNow = now;
   cam.quaternion.copy(head); cam.updateMatrixWorld();
   // what the ring is on
   rayO.setFromMatrixPosition(cam.matrixWorld); rayD.set(0, 0, -1).applyQuaternion(cam.quaternion);
@@ -268,7 +306,7 @@ function draw(now) {
   if (lens.on) lensRender(); else plainRender();
   drawMs.push(performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, mode: mode === 'table' ? 'on the table' : 'standing at full size', site: site ? site.name : '', buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, worstWhy, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: mode === 'table' ? 'on the table' : 'standing at full size', site: site ? site.name : '', buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
 }
 
@@ -279,11 +317,13 @@ self.onmessage = async (e) => { const m = e.data;
       renderer.onDeviceLost = (info) => self.postMessage({ error: 'The graphics chip was lost: ' + ((info && info.message) || '') });
       await renderer.init(); backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
       renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); build();
-      await loadSite(m.site); await warm(); ready = true; if (wantGo) { going = true; last = 0; raf(draw); } }
-    if (m.site && !m.canvas && ready && m.site !== siteKey) await loadSite(m.site);
+      await loadSite(m.site); await warm(); ready = true; if (pendingSite && pendingSite !== siteKey) { const k = pendingSite; pendingSite = null; await loadSite(k); } if (wantGo) { going = true; last = 0; raf(draw); } }
+    if (m.site && !m.canvas) { if (!ready) pendingSite = m.site; else if (m.site !== siteKey) await loadSite(m.site); }
     if (m.go) { if (m.size) { W = m.size.w; H = m.size.h; if (renderer) { renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; } }
       if (ready) { if (!going) { going = true; last = 0; raf(draw); } } else wantGo = true; }
     if (m.size && !m.go && renderer) { W = m.size.w; H = m.size.h; renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; }
+    if (m.geo) { const first = !geo; geo = m.geo; if (first && ready) makePanels(); }
+    if (m.north != null) { northTarget = m.north; northAcc = m.northAcc; if (!northKnown) { northKnown = true; } }
     if (m.cam) { if (m.cam.w && m.cam.h) picAspect = Math.min(m.cam.w, m.cam.h) / Math.max(m.cam.w, m.cam.h); if (m.cam.across) camAcross = m.cam.across; }
     if (m.size && m.size.rot != null) rot = m.size.rot;
     if (m.lens) { Object.assign(lens, m.lens); lens.key = ''; }
@@ -293,7 +333,7 @@ self.onmessage = async (e) => { const m = e.data;
     if (m.handPort) m.handPort.onmessage = (ev) => { const h = ev.data; if (h.hand) { handSeen = performance.now(); pinch = !!h.pinch; handPtsIn = h.hand; } else pinch = false; };
   } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
 };
-let wantGo = false;
+let wantGo = false, pendingSite = null;
 // Before Start, everything that can show is drawn once, out of sight of the person (the start page covers the screen):
 // the places at your feet, the words ahead, the marker and the blink. Their graphics-chip programs are made now, not
 // the first time each shows (on the phone, 7 Dec 2026, one picture came 399 ms late).

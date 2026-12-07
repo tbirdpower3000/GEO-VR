@@ -20,6 +20,10 @@ picture to the 2015 Cardboard's lenses (and its saved lens settings), and the ha
 (`src/hand-worker.js` and `wasm/portal_core.wasm`, copied from VR-Portal-WebGpu at commit 73a32e8). The view is drawn in
 a background thread of its own, as there.
 
+**Step 2 (version 0.3.0)** adds Where I am: choose it at Start, or look at your feet in the viewer. The phone's GPS
+finds you, the elevation around you is fetched, and you stand at your own spot at full size, with its north turned to
+real north by the compass. Walk, and you move in it.
+
 At full size the ground close by is soft: the elevation tiles have one point every 40 metres or so.
 
 `demo/` is the first browser terrain demo: real elevation tiles turned into a 3D model in a background thread,

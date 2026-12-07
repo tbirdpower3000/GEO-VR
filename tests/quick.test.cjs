@@ -1,6 +1,6 @@
 // The quick check, in a desktop browser (Playwright's Chromium, drawn with WebGL 2): the page starts with the made-up
 // head, the terrain is built, pictures are drawn, a pick on the model stands you at full size, the places show at your
-// feet, and nothing throws. It does not show that anything works on a phone.
+// feet, and nothing throws; then, with a made-up GPS position, Where I am fetches its tiles and stands you there. It does not show that anything works on a phone.
 //   node tests/quick.test.cjs
 // Where jsDelivr cannot be reached, set THREE_DIR to a folder holding three@0.178.0 (its package folder).
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -28,6 +28,20 @@ server.listen(0, async () => {
     ok(errs.length === 0, 'nothing threw' + (errs.length ? ': ' + errs.join('; ') : ''));
     const rep = await p.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Pictures a second/.test(rep) && /Picks: \d+/.test(rep), 'Stop makes a report');
+    // (step 2) Where you are: a made-up GPS position and height; the elevation tiles are all one bundled tile
+    const p2 = await b.newPage({ viewport: { width: 844, height: 390 } }); p2.on('pageerror', (e) => errs.push(e.message));
+    if (process.env.THREE_DIR) await p2.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    let tiles = 0; await p2.route(/elevation-tiles-prod\/terrarium\/12\//, (rt) => { tiles++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' } }); });
+    await p2.addInitScript(() => { try { localStorage.setItem('geoSite', 'here'); } catch (e) {} });
+    await p2.goto('http://localhost:' + port + '/index.html?auto=1&webgl=1&geo=46.2,-122.2,9000');
+    await p2.waitForFunction(() => window.geoVR && window.geoVR.last() && /Where you are/.test(window.geoVR.last().site), null, { timeout: 30000 });
+    await p2.waitForTimeout(1200); s = await p2.evaluate(() => window.geoVR.last());
+    ok(tiles === 9, 'nine elevation tiles are fetched round the GPS position (' + tiles + ')');
+    ok(s.mode === 'standing at full size' && s.gps && s.gps.following, 'Where I am stands you at your own spot, following the GPS');
+    ok(s.gps && s.gps.above > 3, 'a GPS height well above the ground lifts you (' + Math.round(s.gps && s.gps.above) + ' m above)');
+    const rep2 = await p2.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+    ok(/GPS: \d+ fixes/.test(rep2) && /Compass:/.test(rep2), 'the report has the GPS and the compass');
+    ok(errs.length === 0, 'nothing threw with the GPS' + (errs.length ? ': ' + errs.join('; ') : ''));
   } catch (e) { ok(false, 'the check ran to its end: ' + e.message); }
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 });

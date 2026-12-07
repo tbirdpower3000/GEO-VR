@@ -61,7 +61,7 @@ jobs:
         run: |
           APP=build/Build/Products/Release-iphoneos/App.app
           test -f "$APP/public/index.html"            # the web page is inside
-          plutil -p "$APP/Info.plist" | grep -E "NSCameraUsageDescription|NSMotionUsageDescription|CFBundleShortVersionString"
+          plutil -p "$APP/Info.plist" | grep -E "NSLocationWhenInUseUsageDescription|NSCameraUsageDescription|NSMotionUsageDescription|CFBundleShortVersionString"
           rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/
           zip -qry GEO-VR.ipa Payload
           ls -l GEO-VR.ipa
