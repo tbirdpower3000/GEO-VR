@@ -29,7 +29,7 @@ import { handMoves, moves2, handTurn } from './view/hand-moves.js';
 import { lens, heat, lensBuild, lensRender, plainRender, eyesPace, heatS, eyes, heatSet } from './view/lenses.js';
 import { V } from './view/state.js';
 import { ease as kease, HEX } from './hud-kit.js'; /* (0.11.0: the one look for every card and readout, src/hud-kit.js) */
-import { flight } from './flight.js'; import { warnMake, warnStep, warnShown } from './view/flight-warn.js'; /* (0.11.8: flight's warnings, C11) */ /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
+import { flight } from './flight.js'; import { warnMake, warnStep, warnShown } from './view/flight-warn.js'; /* (0.11.9: flight's warnings, C11) */ /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
 // What the parts in src/view/ read from this thread (and the few they set), by name: each is a getter on the live
 // value here, so a part sees what this file sees. A part that needs another name adds a line below.
 Object.defineProperties(V, {

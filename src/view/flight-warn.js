@@ -1,4 +1,4 @@
-// (0.11.8) Jet flight's warnings in the headset (Brian, 8 Dec: "I want it to bleed in turns, stall and have cockpit
+// (0.11.9) Jet flight's warnings in the headset (Brian, 8 Dec: "I want it to bleed in turns, stall and have cockpit
 // warnings"; C11): the most urgent of STALL, PULL UP, SPEED, OVER G and OVERSPEED (src/flight.js decides which), on one
 // small glass card held just below the middle of your view, ember for PULL UP and STALL, sandstone for the others. It
 // fades in and out and pulses while it lasts; a new warning gives one rumble on a controller that can. No sound (C10).

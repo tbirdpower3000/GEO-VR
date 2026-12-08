@@ -1,9 +1,9 @@
-// (0.10.11, 0.11.8) Jet flight: the camera flown like a real jet. Brian, 8 Dec: "feel like I am in a fighter jet or a
+// (0.10.11, 0.11.9) Jet flight: the camera flown like a real jet. Brian, 8 Dec: "feel like I am in a fighter jet or a
 // spaceship from the future when I move around"; "it doesn't need a cockpit or sound effects just the movement of the
 // camera" (CORRECTIONS.md C10); then, after trying it: "I want it to bleed in turns, stall and have cockpit warnings"
 // (C11). Plain sums with no three.js, so the checks can run them in Node.
 //
-// The flight model (0.11.8) is a point mass with lift, drag and thrust, the way open flight models such as JSBSim build
+// The flight model (0.11.9) is a point mass with lift, drag and thrust, the way open flight models such as JSBSim build
 // it up from published figures, made simple enough to run every picture on a phone:
 //   - Lift: the load the wing can pull (in g) grows with the square of the speed and the thickness of the air:
 //     n_avail = (v / vStall)^2 * (air density / sea level's), never past the airframe's gMax.

@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.11.8';
+const VERSION = '0.11.9';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -293,7 +293,7 @@ function drawStart() {
     if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
     if (m.peakArea) { const a = m.peakArea; peaksFor(a).then((r) => { peakInfo = r; if (worker) worker.postMessage({ peaks: { key: a.key, list: r.list } }); }); } /* (0.9.0: peak names, src/peaks.js) */
     if (m.handSeen) handSeenAt = performance.now();
-    if (m.rumble) rumble(m.rumble, 'pad', 'warning'); /* (0.11.8: jet flight's warnings: felt, never heard) */
+    if (m.rumble) rumble(m.rumble, 'pad', 'warning'); /* (0.11.9: jet flight's warnings: felt, never heard) */
     if (m.feel) { rumble(m.feel, m.by, m.guideAt != null ? 'guide' : 'pick'); sfx(m.feel === 'miss' ? 'miss' : m.feel === 'back' ? 'back' : 'pick'); }
     if (m.sfx) { sfx(m.sfx); if (m.focus) rumble('tick', 'pad', 'focus'); } /* (0.11.0: the focus moved to a tile: a tick, heard and, where the controller can, felt) */ /* (0.8.4: a pick made with the controller, felt in it; 0.8.12: in the app, any pick) */
     if (m.guideAt != null) guideAt = m.guideAt;

@@ -14,7 +14,7 @@ module.exports = async ({ b, port, ok, errs, path, testsDir, nws, cors, root }) 
     ok(under === 0 && f.snaps === 0 && f.lifted > 2000, 'diving at a 45 degree mountainside at full speed, you are lifted smoothly over it, never into it (lifted ' + Math.round(f.lifted) + ' m, ' + f.snaps + ' jumps)');
     f.start(0, 0, 0, 0); for (let i = 0; i < 600; i++) f.step(1 / 60, { sx: 1 }, flat, half);
     ok(Math.abs(f.lean() - LEAN_MAX) < 1e-6 && f.hdg < -1, 'a full bank turns you right, the view leaning no more than ' + Math.round(LEAN_MAX * 180 / Math.PI) + ' degrees');
-    // (0.11.8, Brian 8 Dec: "I want it to bleed in turns, stall and have cockpit warnings"; C11)
+    // (0.11.9, Brian 8 Dec: "I want it to bleed in turns, stall and have cockpit warnings"; C11)
     const t = flight(); t.start(0, 0, 0, 0); t.v = 300; for (let i = 0; i < 90; i++) t.step(1 / 60, { sx: 1 }, flat, half); const v0 = t.v, h0 = t.hdg;
     for (let i = 0; i < 300; i++) t.step(1 / 60, { sx: 0.001, sy: -0.85 }, flat, half);
     ok(t.v < v0 - 25 && t.n > 5 && t.stalls === 0 && h0 - t.hdg > 1, 'a hard turn pulls over 5 g and bleeds speed (' + Math.round(v0) + ' to ' + Math.round(t.v) + ' m/s in 5 s, ' + t.n.toFixed(1) + ' g, no stall)');
