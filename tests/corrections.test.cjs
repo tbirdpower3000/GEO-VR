@@ -188,5 +188,16 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(/pass\.across \|\| V\.camAcross/.test(v), 'C12 the see-through picture is sized from the camera it opened');
 }
 
+// ---- C13 (8 Dec 2026): the Tools ring of 15 was too crowded; Brian picked "Category pages", and "the wheel allows move
+// with the controller". A few groups, each its own small wheel; every tool on exactly one page; the D-pad and sticks aim.
+{
+  const src = read('src/padmap.js'), m = read('src/main.js');
+  let G = [], T = []; try { [G, T] = new Function(src.replace(/export const /g, 'const ') + '; return [typeof TOOL_GROUPS === "undefined" ? [] : TOOL_GROUPS, TOOLS];')(); } catch (e) { ok(false, 'C13 src/padmap.js can be read', e.message); }
+  const named = G.flatMap((g) => g.tools || []), lost = T.filter((t) => named.filter((x) => x === t.id).length !== 1).map((t) => t.id);
+  ok(G.length >= 3 && G.length <= 6 && G.every((g) => g.name && (g.tools || []).filter((id) => T.some((t) => t.id === id)).length >= 1 && g.tools.length <= 6), 'C13 the Tools wheel has three to six groups of at most six tools (' + G.map((g) => g.name + ' ' + (g.tools || []).length).join(', ') + ')');
+  ok(T.length > 0 && lost.length === 0, 'C13 every tool is in exactly one group', 'not in exactly one: ' + lost.join(', '));
+  ok(/toolsList\(\)/.test(m) && /tools\.level === 'groups'/.test(m) && /toolsNearest\(/.test(m) && /press\(12\)/.test(m), 'C13 the page sends the wheel one page at a time and aims it with the D-pad and the sticks');
+}
+
 console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');
 process.exit(failed ? 1 : 0);

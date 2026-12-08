@@ -81,9 +81,9 @@ module.exports = async ({ b, port, ok, pace, errs, path, nws }) => {
   await p4.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; }); await p4.waitForTimeout(1100);
   s = await p4.evaluate(() => window.geoVR.last());
   pace(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z) > 10, 'the controller\'s left stick walks you (' + Math.round(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z)) + ' m)');
-  await btn(4); await btn(15); await btn(0); /* (0.9.8, Brian 8 Dec: LB opens the Tools ring; A uses the tool aimed at: one step right to the field note, after Jet flight (0.11.7); C6, C7) */
+  await btn(4); await btn(15); await btn(0); await btn(0); /* (0.9.8, Brian 8 Dec: LB opens the Tools wheel; 0.11.19: its groups first, Fly at the top and Field on the right: right, A opens Field, A uses its first tool, the field note; C6, C7) */
   const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
-  ok(/LB 1/.test(rep4) && !/RB \d/.test(rep4) && /Tools opened 1 times \(Field note 1\)/.test(rep4) && /Field notes: [01] dropped/.test(rep4), 'LB opens the Tools ring, and A there drops a field note (' + ((/Tools opened[^;)]*\)?/.exec(rep4) || [''])[0]) + '; ' + (/controller on \([^)]*\)/.exec(rep4) || ['none'])[0] + ')');
+  ok(/LB 1/.test(rep4) && !/RB \d/.test(rep4) && /Tools opened 1 times \(Field note 1\), groups opened: Field 1/.test(rep4) && /Field notes: [01] dropped/.test(rep4), 'LB opens the Tools wheel; Field, then A, drops a field note (' + ((/Tools opened[^;)]*\)?/.exec(rep4) || [''])[0]) + '; ' + (/controller on \([^)]*\)/.exec(rep4) || ['none'])[0] + ')');
   ok(/Control with: the controller \(the hand finder and hand moves off\); button card shown \d+ times, \d+ rumbles/.test(rep4) && !/^Hand moves: /m.test(rep4) && !/^Hand: /m.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');
   // choosing Hands on the start page starts the hand finder; choosing the controller again ends it, and it is kept
   await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 30000); /* (the finder says it has started once its model has loaded: 5 s was too short on GitHub's machines) */ const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
@@ -91,6 +91,6 @@ module.exports = async ({ b, port, ok, pace, errs, path, nws }) => {
   ok(hd !== 'not started' && /^off/.test(back[0]) && back[1] === 'pad' && back[2] === 'true', 'Hands starts the hand finder; Controller ends it, and the choice is kept (' + JSON.stringify([hd, back]) + ')');
   ok(/Weather: outside the US for the middle of the place/.test(rep4), 'outside the US the weather says US only, with no error');
   ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
-  ok(/presses: B 1, A 2/.test(rep4) && /controller A 1/.test(rep4), 'the report counts each controller button, and A\'s picks apart from touches (A twice: once a pick, once in the Tools ring; ' + (/controller on \([^)]*\)/.exec(rep4) || [''])[0] + ')');
+  ok(/presses: B 1, A 3/.test(rep4) && /controller A 1/.test(rep4), 'the report counts each controller button, and A\'s picks apart from touches (A three times: once a pick, twice in the Tools wheel; ' + (/controller on \([^)]*\)/.exec(rep4) || [''])[0] + ')');
   ok(/; 2 spoken commands/.test(rep4), /* (0.8.1: "Geo" ... "zoom in", then "Geo, go there"; "Geo" alone and talk without it are not commands) */ 'the controller\'s buttons are not counted as spoken commands (' + (/\d+ spoken commands/.exec(rep4) || ['none'])[0] + ')');
 };
