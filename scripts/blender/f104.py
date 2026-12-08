@@ -367,7 +367,7 @@ STAIN_BRONZE, STAIN_BLUE = (0.55, 0.43, 0.31), (0.36, 0.38, 0.48)
 cols_out = []
 for p in me.polygons:
     m = FM[p.index]; panel = FP[p.index]; line = FL[p.index]; n = p.normal
-    hp = h01(panel); tone = 0.80 + 0.20 * hp; warm = 0.012 * (h01(panel, 'w') - 0.5)
+    hp = h01(panel); tone = 0.84 + 0.16 * hp; warm = 0.012 * (h01(panel, 'w') - 0.5)
     for li in p.loop_indices:
         x, y, z = me.vertices[me.loops[li].vertex_index].co; s = L / 2 - y
         if m == GLASS: c = [1, 1, 1]
@@ -398,7 +398,6 @@ vs = [v.co for v in plane.data.vertices]; lo = Vector([min(v[i] for v in vs) for
 mid = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z)); plane.data.transform(Matrix.Translation(-mid)); plane.data.update()
 size = hi - lo
 tris = sum(len(p.vertices) - 2 for p in plane.data.polygons)
-print('rings %d, columns %d' % (len(rings), NC))
 print('F-104 size (m): across %.2f, long %.2f, tall %.2f; faces %d, triangles %d' % (size.x, size.y, size.z, len(plane.data.polygons), tris))
 
 def stamp(path, size):
