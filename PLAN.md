@@ -377,3 +377,10 @@ Decided along the way:
   and the place round you when the places at your feet show. scripts/load-bench.cjs measures a patch and its sharpening.
   Measured by: on the phone, the worst gaps while detail builds and sharpens (the 0.10.0 run had 124 to 134 ms), the
   Photos line's tiles that did not come, and whether any patch pops or goes dark. Not yet tried on the phone.
+- 0.10.12, what rock (the owner, 8 Dec 2026, from the list of what Rockd and other field apps do: "1 and 2", 1 being
+  "look at a spot to see what rock it is"): Tools, What rock (or "what rock" said) puts a card under the ring with the
+  rock's name, age, make-up and kind, from Macrostrat's /geologic_units/map (the finest map's unit when several answer)
+  and the map it is from (/defs/sources: name, year, scale). The ring must rest 0.4 s on a new spot (about 100 m from
+  the last); one question at a time, answers kept for the run. src/view/rock-lens.js. The edge figure is a rule of thumb
+  (half a millimetre at the map's scale), not measured. Not yet tried on the phone: to measure, the card's wait after
+  the ring rests, and whether the card under the ring is easy to read in the Cardboard viewer.

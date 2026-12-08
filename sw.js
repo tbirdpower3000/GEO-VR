@@ -34,6 +34,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'src/view/note-pins.js',
   'src/view/panels.js',
   'src/view/quakes.js',
+  'src/view/rock-lens.js',
   'src/view/scan.js',
   'src/view/sources-card.js',
   'src/view/state.js',

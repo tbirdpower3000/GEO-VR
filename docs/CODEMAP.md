@@ -37,6 +37,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | A map layer draped on the ground | `src/layers.js` | `src/sources.js`, `index.html` (Settings, Map layers) |
 | Earthquakes | `src/quakes.js` | `src/view/quakes.js`, `src/main.js` (quakesAsk) |
 | Weather | `src/weather.js` | `src/main.js` (wxRefresh), `src/view/hud.js` (showWeather) |
+| What rock (aim the ring, see the rock's name, age and kind) | `src/view/rock-lens.js` | `src/padmap.js` (TOOLS), draw-worker (command 'rock') |
 | Under the ground | `src/under.js` | draw-worker (underToggle, underColumn) |
 | The full-size view's extras (compass band, peaks, sun) | `src/standing.js`, `src/peaks.js` | |
 | Far ground detail, close-up detail | `src/lod.js`, draw-worker section "detail on demand" | `src/tile-worker.js` |
@@ -139,6 +140,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/view/panels.js` | 12 | The panels at your feet (the places, the way back), and the text panel maker every card uses |
 | `src/view/quakes.js` | 7 | Earthquakes in the view: rings, depth dots, the picked quake's card |
 | `src/view/scan.js` | 10 | The LiDAR scan in the view, the scan against the map, strike and dip |
+| `src/view/rock-lens.js` | 11 | What rock: the card under the ring naming the rock there (name, age, kind), from Macrostrat |
 | `src/view/sources-card.js` | 4 | The Sources card in the headset (rule C8) |
 | `src/view/state.js` | 0.4 | `V`: the view's own values, as the parts read them |
 | `src/view/tools-ring.js` | 3 | The Tools ring drawn in the headset |
