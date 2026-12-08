@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.11.18';
+const VERSION = '0.11.19';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -188,7 +188,7 @@ function scanStartW() {
     if (m.file) saveScan(m.file.info, m.file.glb).then((i) => { scanName = i.name; if (worker) worker.postMessage({ scanSaved: i.name }); }).catch((er) => worker && worker.postMessage({ scanSaveErr: (er && er.message) || String(er) })); };
 }
 // ---------- field notes (src/notes.js): dropped in the viewer, kept on this phone, listed on the start page ----------
-import { PAD_NAMES, padButtons, TOOLS } from './padmap.js';
+import { PAD_NAMES, padButtons, TOOLS, TOOL_GROUPS, groupTools } from './padmap.js';
 import { lagLine } from './lag.js'; import { ringLine, ringShort } from './ring-run.js'; /* (0.11.12: how fast the app answers; your reactions in Ring run) */
 import { compareWords } from './compare.js'; /* (0.10.6: the report's Scan and compare line) */
 import { sfx, soundWake, soundOn, sounds } from './sound.js'; /* (0.11.0: the console's sound cues) */
@@ -474,8 +474,18 @@ function droneWindNow() {
 }
 let padThr = [0, 0], droneOn = false, padStick2 = [0, 0]; /* (0.11.13: while a drone flies, the right stick and the D-pad are its) */ const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v) * PAD_DEAD) / (1 - PAD_DEAD));
 // (0.9.8) the Tools ring: its state on the page, drawn by the view ({ tools })
-const tools = { open: false, sel: 0, last: 0, opened: 0, stick: 0, used: {} };
-function toolsShow() { if (worker) worker.postMessage({ tools: { open: tools.open, sel: tools.sel, items: TOOLS.map((t) => [t.name, t.sub]) } }); }
+// (0.11.19, Brian 8 Dec: "category pages") two levels: LB opens the wheel of groups (TOOL_GROUPS); A opens a group's own
+// wheel of tools, A there uses one, B goes back to the groups (B on the groups closes). The D-pad or either stick points
+// at a place on the wheel (up is the top one), as a console's wheel does; the left stick stops walking while it is open.
+const tools = { open: false, level: 'groups', gsel: 0, sel: 0, lastG: 0, lastIn: {}, opened: 0, aim: -1, used: {}, groups: {} };
+function toolsList() { return tools.level === 'groups' ? TOOL_GROUPS : groupTools(TOOL_GROUPS[tools.gsel].id); }
+function toolsShow() { if (!worker) return; const g = TOOL_GROUPS[tools.gsel], inG = tools.level === 'tools', list = toolsList(), at = inG ? tools.sel : tools.gsel;
+  worker.postMessage({ tools: { open: tools.open, level: tools.level, sel: at, title: inG ? g.name : 'Tools', count: inG ? (at + 1) + ' of ' + list.length : list.length + ' groups',
+    use: inG ? 'Use' : 'Open', back: inG ? 'Back' : 'Close', items: inG ? list.map((t) => [t.name, t.sub]) : list.map((x) => [x.name, x.sub, groupTools(x.id).length]) } }); }
+// the place on a wheel of n nearest to a direction (radians, 0 right, a quarter turn down; the wheel's first is at the top)
+function toolsNearest(n, dir) { let best = 0, bd = 9; for (let q = 0; q < n; q++) { const an = -Math.PI / 2 + (q * 2 * Math.PI) / n, d = Math.abs(Math.atan2(Math.sin(dir - an), Math.cos(dir - an))); if (d < bd - 1e-6) { bd = d; best = q; } } return best; }
+queueMicrotask(() => Object.assign(window.geoVR, { tools: () => ({ open: tools.open, level: tools.level, group: TOOL_GROUPS[tools.gsel].id, sel: tools.level === 'tools' ? tools.sel : tools.gsel, items: toolsList().map((t) => t.id) }) })); /* (for the checks: tests/quick/34-tools-wheel.cjs) */
+function toolsAim(q) { const inG = tools.level === 'tools'; if (q === (inG ? tools.sel : tools.gsel)) return false; if (inG) tools.sel = q; else tools.gsel = q; toolsShow(); sfx('move'); rumble('tick', 'pad', 'focus'); return true; }
 function toolsClose() { tools.open = false; toolsShow(); }
 function padStart() { padOn = true; padWas = []; padT = 0; cancelAnimationFrame(padRaf); padRaf = requestAnimationFrame(padRead); }
 function padStop() { padOn = false; cancelAnimationFrame(padRaf); }
@@ -484,22 +494,28 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller'; { const ts = g.timestamp || 0, nw = performance.now(); padStamp = ts > nw - 100 && ts <= nw ? ts : 0; } /* (0.11.17: the iPhone's controller time is on another clock (a 2000 ms press in Brian's 0.11.12 run): used only when it is from the last 0.1 s on this page's clock, else the time of reading) */
   const ax = g.axes || [], bt = g.buttons || [], down = (i) => !!(bt[i] && (bt[i].pressed || bt[i].value > 0.5)), press = (i) => down(i) && !padWas[i];
   const lx = dz(ax[0] || 0), ly = -dz(ax[1] || 0), rx = dz(ax[2] || 0), ry = dz(ax[3] || 0);
-  if (Math.abs(lx - padWalk[0]) > 0.02 || Math.abs(ly - padWalk[1]) > 0.02) { padWalk = [lx, ly]; worker.postMessage({ walk: { x: lx, y: ly } }); }
+  { const wlx = tools.open ? 0 : lx, wly = tools.open ? 0 : ly; if (Math.abs(wlx - padWalk[0]) > 0.02 || Math.abs(wly - padWalk[1]) > 0.02) { padWalk = [wlx, wly]; worker.postMessage({ walk: { x: wlx, y: wly } }); } } /* (0.11.19: the left stick aims the Tools wheel while it is open) */
   if (droneOn && !tools.open) { if (Math.abs(rx - padStick2[0]) > 0.02 || Math.abs(ry - padStick2[1]) > 0.02) { padStick2 = [rx, ry]; worker.postMessage({ stick2: padStick2 }); } }
   else if ((rx || ry) && !tools.open) { if (dragLook) { lookYP.yaw += rx * 120 * dt; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 90 * dt)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 60 * D * dt }); } /* (full over: 60 degrees a second) */
   const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (Math.abs(lt - padThr[0]) > 0.02 || Math.abs(rt - padThr[1]) > 0.02 || (lt === 0) !== (padThr[0] === 0) || (rt === 0) !== (padThr[1] === 0)) { padThr = [lt, rt]; worker.postMessage({ thr: padThr }); } /* (0.10.11: held, for jet flight's speed) */ if (rt > 0.1 || lt > 0.1) worker.postMessage({ zoomBy: Math.pow(2, (rt - lt) * 1.2 * dt) }); /* (a full pull: a bit over twice as big each second; it was 4.4 times a second at 60 Hz) */
   let i;
   if (rbDown) noteButton(noteKey != null && down(noteKey), null); /* (a note being dropped: held A records a memo) */
-  // (0.9.8) the Tools ring (LB): while it is open the D-pad or the right stick aims, A uses the tool, B or LB closes it
+  // (0.9.8) the Tools wheel (LB): while it is open the D-pad or a stick points, A opens the group or uses the tool, B goes
+  // back a level (or closes), LB closes it
   if (tools.open) {
-    const st = Math.abs(rx) > 0.6 ? Math.sign(rx) : 0, stepBy = press(15) || press(13) || (st > 0 && tools.stick <= 0) ? 1 : press(14) || press(12) || (st < 0 && tools.stick >= 0) ? -1 : 0; tools.stick = st;
-    if (stepBy) { tools.sel = (tools.sel + stepBy + TOOLS.length) % TOOLS.length; toolsShow(); sfx('move'); rumble('tick', 'pad', 'focus'); }
-    if (press(0)) { padHit(0); sfx('pick'); const t = TOOLS[tools.sel]; tools.last = tools.sel; tools.used[t.id] = (tools.used[t.id] || 0) + 1; toolsClose();
-      if (t.id === 'note') noteButton(true, 0); else if (t.id === 'atlas') atlasCycle(); else worker.postMessage({ cmd: t.cmd, by: 'pad' }); }
-    else if ((i = anyPress(press, 'back')) != null || (i = anyPress(press, 'tools')) != null) { padHit(i); toolsClose(); sfx('close'); }
+    const n = toolsList().length, sx = Math.abs(rx) + Math.abs(ry) > Math.abs(lx) + Math.abs(ly) ? rx : lx, sy = Math.abs(rx) + Math.abs(ry) > Math.abs(lx) + Math.abs(ly) ? ry : -ly; /* (either stick; ly was turned up-positive above, ry is down-positive) */
+    const dp = press(12) ? 12 : press(15) ? 15 : press(13) ? 13 : press(14) ? 14 : null;
+    if (dp != null) { padHit(dp); toolsAim(toolsNearest(n, { 12: -Math.PI / 2, 15: 0, 13: Math.PI / 2, 14: Math.PI }[dp])); }
+    if (Math.hypot(sx, sy) > 0.6) { const q = toolsNearest(n, Math.atan2(sy, sx)); if (q !== tools.aim) { tools.aim = q; toolsAim(q); } } else tools.aim = -1;
+    if (press(0)) { padHit(0);
+      if (tools.level === 'groups') { const g = TOOL_GROUPS[tools.gsel]; tools.level = 'tools'; tools.sel = Math.min(tools.lastIn[g.id] || 0, groupTools(g.id).length - 1); tools.aim = -1; tools.groups[g.id] = (tools.groups[g.id] || 0) + 1; toolsShow(); sfx('open'); rumble('tick', 'pad', 'focus'); }
+      else { sfx('pick'); const g = TOOL_GROUPS[tools.gsel], t = groupTools(g.id)[tools.sel]; tools.lastG = tools.gsel; tools.lastIn[g.id] = tools.sel; tools.used[t.id] = (tools.used[t.id] || 0) + 1; toolsClose();
+        if (t.id === 'note') noteButton(true, 0); else if (t.id === 'atlas') atlasCycle(); else worker.postMessage({ cmd: t.cmd, by: 'pad' }); } }
+    else if ((i = anyPress(press, 'back')) != null) { padHit(i); if (tools.level === 'tools') { tools.level = 'groups'; tools.aim = -1; toolsShow(); sfx('back'); } else { toolsClose(); sfx('close'); } }
+    else if ((i = anyPress(press, 'tools')) != null) { padHit(i); toolsClose(); sfx('close'); }
     if ((i = anyPress(press, 'stop')) != null) { padHit(i); toolsClose(); padWas = []; stop(); return; }
     padWas = bt.map((b, k) => down(k)); return; }
-  if ((i = anyPress(press, 'tools')) != null) { padHit(i); sfx('open'); tools.open = true; tools.sel = tools.last; tools.opened++; tools.stick = 0; toolsShow(); }
+  if ((i = anyPress(press, 'tools')) != null) { padHit(i); sfx('open'); tools.open = true; tools.level = 'groups'; tools.gsel = tools.lastG; tools.opened++; tools.aim = -1; toolsShow(); } /* (opens on the groups, at the group last used) */
   if ((i = anyPress(press, 'pick')) != null) { padHit(i); worker.postMessage({ tap: true, by: 'pad' }); }
   if ((i = anyPress(press, 'back')) != null) { padHit(i); worker.postMessage({ cmd: 'table', by: 'pad' }); rumble('back', 'pad', 'B'); sfx('back'); }
   if ((i = anyPress(press, 'card')) != null) { padHit(i); padCards++; worker.postMessage({ padCard: 'toggle' }); sfx('open'); }
@@ -689,7 +705,7 @@ function reportText() {
   const off = layers.filter((l) => /^[^:]+: off$/.test(l)).map((l) => l.split(':')[0].toLowerCase().replace('3d', '3D'));
   const pad = padSeen ? padSeen.replace(/\(.*?\)/g, '').replace(/\s*Extended Gamepad.*$/i, '').trim().slice(0, 40) : '';
   const controls = [
-    'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' + rumbleSplit() : 'this browser cannot rumble the controller') + (feltBy.phone ? ', ' + feltBy.phone + ' picks felt in the phone' : '') + (stats.pulses ? ', ' + stats.pulses + ' picks shown by the ring' : '') + (tools.opened ? '; Tools opened ' + tools.opened + ' times' + (Object.keys(tools.used).length ? ' (' + Object.entries(tools.used).map(([k, n]) => (TOOLS.find((t) => t.id === k) || { name: k }).name + ' ' + n).join(', ') + ')' : '') : '') + '; sounds ' + (soundOn() ? sounds.played + ' cues' + (lastStats && lastStats.focusMoves ? ', the focus moved ' + lastStats.focusMoves + ' times' : '') : 'off')),
+    'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' + rumbleSplit() : 'this browser cannot rumble the controller') + (feltBy.phone ? ', ' + feltBy.phone + ' picks felt in the phone' : '') + (stats.pulses ? ', ' + stats.pulses + ' picks shown by the ring' : '') + (tools.opened ? '; Tools opened ' + tools.opened + ' times' + (Object.keys(tools.used).length ? ' (' + Object.entries(tools.used).map(([k, n]) => (TOOLS.find((t) => t.id === k) || { name: k }).name + ' ' + n).join(', ') + ')' : '') + (Object.keys(tools.groups).length ? ', groups opened: ' + Object.entries(tools.groups).map(([k, n]) => (TOOL_GROUPS.find((g) => g.id === k) || { name: k }).name + ' ' + n).join(', ') : '') : '') + '; sounds ' + (soundOn() ? sounds.played + ' cues' + (lastStats && lastStats.focusMoves ? ', the focus moved ' + lastStats.focusMoves + ' times' : '') : 'off')),
     ringLine(lastStats && lastStats.rings), /* (0.11.12: Ring run and flight warnings, timed) */
     guideLine,
     'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') + (CTL.wake ? ' (wake word "' + CTL.wake + '", heard ' + wakes + ' times)' : ' (no wake word)') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + pad + ', ' + padPresses + ' presses' + (padPresses ? ': ' + Object.entries(padBtn).map(([k, n]) => k + ' ' + n).join(', ') : '') + ')' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => ({ tap: 'touch (the viewer\'s button)', key: 'Space key', pad: 'controller A' }[k] || k) + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
