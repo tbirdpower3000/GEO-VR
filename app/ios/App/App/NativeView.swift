@@ -181,7 +181,7 @@ struct NativeLensUniforms {
 // (app 9) one thing the page put in the scene. Four float4 a point: place, normal, colour, picture place (u, v).
 final class NativeObj {
     let vbuf: MTLBuffer, ibuf: MTLBuffer?, count: Int, kind: Int // kind: 0 triangles, 1 points, 2 lines
-    var tex: MTLTexture?, m = matrix_identity_float4x4, show = true, space = 0, size: Float = 3, unlit = false
+    var tex: MTLTexture?, m = matrix_identity_float4x4, show = true, space = 0, size: Float = 3, unlit = false, face = false
     init(vbuf: MTLBuffer, ibuf: MTLBuffer?, count: Int, kind: Int) { self.vbuf = vbuf; self.ibuf = ibuf; self.count = count; self.kind = kind }
 }
 
@@ -258,6 +258,7 @@ enum NativeSceneMaker {
         if let v = op["space"] as? String { o.space = v == "table" ? 1 : v == "head" ? 2 : 0 }
         if let v = op["size"] as? NSNumber { o.size = v.floatValue }
         if let v = op["unlit"] as? Bool { o.unlit = v }
+        if let v = op["face"] as? Bool { o.face = v } // (always turned to the eyes: labels and cards)
     }
 }
 
@@ -287,6 +288,14 @@ final class NativeHooks {
     func run(_ dt: Double, _ state: [String: Any]) -> [[String: Any]] {
         guard count > 0, let js = try? JSONSerialization.data(withJSONObject: state), let st = String(data: js, encoding: .utf8) else { return [] }
         return ctx.evaluateScript("__run(\(dt), \(st))")?.toArray() as? [[String: Any]] ?? []
+    }
+    // (app 9) nativeGround(x, z): the ground's height in metres at a spot (NaN off the ground), for the hooks
+    func setGround(_ t: NativeTerrain?) {
+        let ground: @convention(block) (Double, Double) -> Double = { x, z in
+            guard let t = t, abs(Float(x)) <= t.size / 2, abs(Float(z)) <= t.size / 2 else { return .nan }
+            return Double(t.ground(Float(x), Float(z)))
+        }
+        ctx.setObject(unsafeBitCast(ground, to: AnyObject.self), forKeyedSubscript: "nativeGround" as NSString)
     }
     func tell(_ data: Any) {
         guard let js = try? JSONSerialization.data(withJSONObject: ["d": data]), let st = String(data: js, encoding: .utf8) else { return }
@@ -708,7 +717,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                     self.groundName = ""; self.groundTex = nil
                     self.terrain = m; self.placeIdx = idx; self.tv = (0, 1, 0, 0); self.stand = .zero
                     if self.flying { self.flight?.stop(); self.flying = false; self.standing = true }
-                    self.flight?.setGround(m)
+                    self.flight?.setGround(m); self.hooks?.setGround(m)
                     self.loads.append("\(p.name) \(ms) ms")
                 } else {
                     self.errs.append("\(p.name): \(failed.isEmpty ? "the heights could not be read" : failed)")
@@ -1091,7 +1100,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 loadingIdx = -1; terrain = g; groundName = op["name"] as? String ?? "the page's ground"; groundTex = NativeSceneMaker.texture(device, op["tex"])
                 tv = (0, 1, 0, 0); stand = .zero
                 if flying { flight?.stop(); flying = false; standing = true }
-                flight?.setGround(g); loads.append(groundName + " (from the page)")
+                flight?.setGround(g); hooks?.setGround(g); loads.append(groundName + " (from the page)")
             } else { errs.append("scene: the ground could not be made") }
         case "sky":
             if let c = op["rgb"] as? [NSNumber], c.count >= 3 { sky = simd_float4(c[0].floatValue, c[1].floatValue, c[2].floatValue, 1) } else { sky = nil }
@@ -1168,12 +1177,17 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
 
     // the page's objects, in one eye: world (the ground's metres, with the ground), table (the table's own metres) or head
     private func drawObjs(_ enc: MTLRenderCommandEncoder, proj: simd_float4x4, viewM: simd_float4x4, ground: simd_float4x4, table: simd_float4x4,
-                          sun: simd_float4, fogC: simd_float4, fog: simd_float4) {
+                          sun: simd_float4, fogC: simd_float4, fog: simd_float4, eyes: simd_float3x3) {
         guard !objs.isEmpty, let op = objPipe, let pp = ptsPipe else { return }
         for (_, o) in objs where o.show {
             let base = o.space == 1 ? table : o.space == 2 ? matrix_identity_float4x4 : ground
-            let mv = o.space == 2 ? base * o.m : viewM * base * o.m
-            var u = NativeObjUniforms(mvp: proj * mv, normal: (base * o.m).inverse.transpose, sun: sun, fogColour: fogC, fogRange: fog,
+            var full = base * o.m
+            if o.face, o.space != 2 { // turned to face the eyes, keeping its place and size
+                let sc = simd_length(simd_float3(full.columns.0.x, full.columns.0.y, full.columns.0.z))
+                full = simd_float4x4(columns: (simd_float4(eyes.columns.0 * sc, 0), simd_float4(eyes.columns.1 * sc, 0), simd_float4(eyes.columns.2 * sc, 0), full.columns.3))
+            }
+            let mv = o.space == 2 ? full : viewM * full
+            var u = NativeObjUniforms(mvp: proj * mv, normal: full.inverse.transpose, sun: sun, fogColour: fogC, fogRange: fog,
                                       flags: simd_float4(o.tex != nil ? 1 : 0, o.size * Float(view.traitCollection.displayScale * sharp), o.unlit || o.kind != 0 ? 1 : 0, 0))
             enc.setRenderPipelineState(o.kind == 1 ? pp : op)
             enc.setVertexBuffer(o.vbuf, offset: 0, index: 0)
@@ -1290,7 +1304,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 enc.setFragmentBytes(&u, length: MemoryLayout<NativeUniforms>.stride, index: 1)
                 enc.drawIndexedPrimitives(type: .triangle, indexCount: t.count, indexType: .uint32, indexBuffer: t.ibuf, indexBufferOffset: 0)
                 if !objs.isEmpty {
-                    drawObjs(enc, proj: proj, viewM: viewM, ground: model, table: tableM, sun: sun, fogC: fogC, fog: simd_float4(fog.x, fog.y, 0, 0))
+                    drawObjs(enc, proj: proj, viewM: viewM, ground: model, table: tableM, sun: sun, fogC: fogC, fog: simd_float4(fog.x, fog.y, 0, 0), eyes: eyeBasis)
                     enc.setRenderPipelineState(pipe); enc.setVertexBuffer(t.vbuf, offset: 0, index: 0); enc.setFragmentTexture(groundTex ?? blank, index: 0)
                 }
                 if let pm = planeM, let md = self.model, let mp = modelPipe {

@@ -77,6 +77,7 @@ a cockpit, reaction timing). The page side is in `src/native-view.js`; the app s
     unlit?, show? }`. pos, nrm and uv are Float32Array as base64 (`nativeArray`), col RGBA bytes, idx Uint32Array, tex a
     PNG or JPEG as base64. space: `world` (the ground's metres, x east, y up, z south, centre 0), `table` (metres on
     the table) or `head` (fixed to the eyes). m: 16 numbers, column by column, as three.js's `Matrix4.elements`.
+    face: `true` keeps it turned to the eyes (labels, cards: a picture on a flat square).
   - `set` `{ id, m?, show?, space?, size?, unlit?, tex? }`, `remove` `{ id }`, `clear`.
   - `ground` `{ name, n, size, heights, tex? }`: an n by n grid of heights in metres (Float32Array, row by row from the
     north-west corner) over `size` metres, with a picture over it if given.
@@ -91,7 +92,8 @@ a cockpit, reaction timing). The page side is in `src/native-view.js`; the app s
   eyes' right, up and back, 9 numbers), `headPos`, `stand`, `table`, `ground` `{ size, low, high }`, `flight` (in
   flight), `pad` `{ lx, ly, rx, ry, lt, rt, down: [...], presses: [[name, time], ...] }` (each press since the last
   picture, with the controller's own time for it), `alt` (the barometer's height change since opening, metres),
-  `kPa` and `fps`. The page adds one hook of its own that only counts its seconds, so each app 9 result shows the
+  `kPa` and `fps`. A hook can also call `nativeGround(x, z)` for the ground's height at a spot (NaN off it), for
+  the ring where you look, a drone's floor or a lander's height. The page adds one hook of its own that only counts its seconds, so each app 9 result shows the
   hooks ran.
 - **The lenses.** The native view now fits each eye to the 2015 Cardboard's lenses with the page's own figures and sums
   (`src/view/lenses.js`): each eye drawn flat with the field the lens shows (90 by 90 degrees on a 6.1-inch iPhone),
