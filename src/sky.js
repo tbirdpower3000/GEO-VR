@@ -1,4 +1,4 @@
-// (0.11.8) Sky sums for the Sextant (Tools ring): where the Sun and the navigators' stars are at a given moment, the
+// (0.11.9) Sky sums for the Sextant (Tools ring): where the Sun and the navigators' stars are at a given moment, the
 // height a body should have seen from a spot, and a position worked out from heights measured with the phone (a star
 // fix), as a navigator does it with a sextant, an almanac and sight reduction. Brian, 8 Dec 2026: "can we add a
 // sextant to this too so we can compare star sightings to gps".
@@ -9,7 +9,7 @@
 //   together a few km on the ground at most: tiny beside a phone's own error.
 // - The Sun: the low-precision formulas in Jean Meeus, Astronomical Algorithms (2nd ed., 1998), chapter 25: about 0.01
 //   degree (under 1 km on the ground).
-// - The Moon and the planets (0.11.8, from VR Portal's Sky viewer): Astronomy Engine 2.1.19 (MIT, Don Cross), the
+// - The Moon and the planets (0.11.9, from VR Portal's Sky viewer): Astronomy Engine 2.1.19 (MIT, Don Cross), the
 //   same file the Sky viewer uses, wrapped as a module (src/vendor/astronomy.js); about 1 arc minute. The Moon is near
 //   enough for where you stand on the Earth to shift it by up to a degree (parallax): put in from its distance.
 // - Refraction (the air lifts a low body): Bennett's formula (as in Meeus, chapter 16). The sight is a gravity sight (a

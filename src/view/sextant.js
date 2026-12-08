@@ -1,4 +1,4 @@
-// (0.11.8) The Sextant: take sights of stars (and the Sun) with the phone's sense of down, work out where you are from
+// (0.11.9) The Sextant: take sights of stars (and the Sun) with the phone's sense of down, work out where you are from
 // them as a navigator does (almanac, sight reduction, lines of position: src/sky.js), and see how far that star fix is
 // from the GPS. Brian, 8 Dec 2026: "can we add a sextant to this too so we can compare star sightings to gps".
 // Tools ring (LB), Sextant: on; again or B: off. Voice: "sextant" (on or off), "take a sight".
@@ -8,7 +8,7 @@
 //   longer). The body nearest the ring (within 6 degrees) is the one sighted.
 // - Through the camera (Tools, See-through) the ring goes on the real star. Without it, what you sight is the drawn star:
 //   a practice run that checks the phone's sensors, not a position from the sky. The card says which.
-// - (0.11.8, Brian 8 Dec: "can we pull data from the sky viewer we made to improve this") From VR Portal's Sky viewer
+// - (0.11.9, Brian 8 Dec: "can we pull data from the sky viewer we made to improve this") From VR Portal's Sky viewer
 //   (apps/sky): the Moon and planets to sight (its Astronomy Engine), and its star file and constellation lines, drawn
 //   faint round the bodies so you can tell which star is which (assets/sky/, read once when the Sextant first opens).
 //   The card says the twilight from the Sun's height: nautical twilight is the navigator's time for star sights.

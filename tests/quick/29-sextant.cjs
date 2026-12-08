@@ -1,4 +1,4 @@
-// (0.11.8) The Sextant: the sky sums on their own in node (the stars and the Sun, sight reduction, a star fix made with
+// (0.11.9) The Sextant: the sky sums on their own in node (the stars and the Sun, sight reduction, a star fix made with
 // no GPS), then in the view: Tools, Sextant, a made-up head held on three stars in turn, A for each sight, and the star
 // fix against a made-up GPS spot in mid-ocean (no real place). The sky's clock is set to a fixed night; it runs on while
 // the sights are taken, so the head (aimed for that one moment) is a few km off by the third sight, as it should be.

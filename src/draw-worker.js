@@ -25,7 +25,7 @@ import { pinsMake, pinsScale, dropNote } from './view/note-pins.js';
 import { compareIn, compareTool, cmpStep, cmpClose } from './view/compare-card.js';
 import { rockLens, rockLensStep, rockLensStats } from './view/rock-lens.js'; /* (0.11.1: What rock, the card under the ring) */ /* (0.10.6: scan and compare) */
 import { deepTool, deepClose, deepStep, deepCounts } from './view/deep-time.js'; /* (0.11.2: deep time) */
-import { sxTool, sxClose, sxOn, sxSight, sxStep, sxCounts, sxClock } from './view/sextant.js'; /* (0.11.8: the Sextant, star sights against the GPS) */
+import { sxTool, sxClose, sxOn, sxSight, sxStep, sxCounts, sxClock } from './view/sextant.js'; /* (0.11.9: the Sextant, star sights against the GPS) */
 import { handMoves, moves2, handTurn } from './view/hand-moves.js';
 import { lens, heat, lensBuild, lensRender, plainRender, eyesPace, heatS, eyes, heatSet } from './view/lenses.js';
 import { V } from './view/state.js';
@@ -694,7 +694,7 @@ const pickedBy = { tap: 0, key: 0, pinch: 0, rest: 0, voice: 0, pad: 0 }; /* (ta
 function pick(by) {
   if (!ready || fadeAct) return; picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
   const feel = (k) => { pulse(k); self.postMessage({ feel: k, by }); }; /* (0.8.4: felt in the controller, where it can rumble; 0.8.12: every pick, by any means, is also seen as a pulse of the ring, and in the iPhone app felt in the phone when no controller can rumble) */
-  if (sxOn()) { sxSight(); return; } /* (0.11.8: with the Sextant on, A takes a sight) */
+  if (sxOn()) { sxSight(); return; } /* (0.11.9: with the Sextant on, A takes a sight) */
   if (aimedPanel) { feel('panel'); const ap = aimedPanel; ap.userData.draw('picked'); ap.userData.lit = 'picked'; ap.userData.litT = performance.now(); ap.userData.pickedUntil = performance.now() + 160; ap.userData.act(); return; } /* (a blue flash as it is picked) */
   if (aimedQuake && mode !== 'scan' && mode !== 'model') { feel('panel'); showQuake(aimedQuake); return; } /* (a pick on an earthquake says what it was; it does not move you) */
   if (mode === 'scan') { feel('move'); scanEnd(); return; }
@@ -778,7 +778,7 @@ function clipTable(on) { if (!tableClip) return; const r = world.rotation.y, hal
 function slideLim() { return size / 2 * Math.max(0.15, 1 - 1 / tv.zoom); }
 // a spoken command, as the page heard it
 function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a command'); if (by === 'voice') voiceCmds++; /* (0.7.2: only the voice's own are counted as spoken; the controller sends the same commands) */
-  if (c === 'sextant') { sxTool(arg); return; } if (c === 'sight') { sxSight(); return; } if (c === 'skyclock') { sxClock(arg); return; } /* (0.11.8: Tools, Sextant; A takes a sight while it is on) */
+  if (c === 'sextant') { sxTool(arg); return; } if (c === 'sight') { sxSight(); return; } if (c === 'skyclock') { sxClock(arg); return; } /* (0.11.9: Tools, Sextant; A takes a sight while it is on) */
   if (c === 'go') return pick(by === 'voice' ? 'voice' : by || 'tap');
   if (c === 'jet') { if (fl.on) flyLand(); else flyStart(); return; } /* (0.10.11: Tools ring, Jet flight; again to land) */
   if (c === 'table' && sxClose()) return; /* (B closes the Sextant) */

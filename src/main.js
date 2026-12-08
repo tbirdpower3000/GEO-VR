@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.11.8';
+const VERSION = '0.11.9';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -518,7 +518,7 @@ function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0
   // (after the review) two words each, so a single "left", "back" or "OK" in talk near you does nothing
   if (has('zoom in')) return ['zoomIn']; if (has('zoom out')) return ['zoomOut'];
   if (has('turn left')) return ['turnLeft']; if (has('turn right')) return ['turnRight'];
-  if (has('reset view', 'reset map', 'reset table')) return ['reset']; if (has('more detail', 'build detail', 'add detail')) return ['detail']; if (has('rocks off', 'rock card off', 'hide the rock', 'what rock off')) return ['rock', 'off']; if (has('what rock', 'which rock', 'name the rock')) return ['rock', 'on']; if (has('take a sight', 'take sight', 'mark the star', 'mark it')) return ['sight']; if (has('sextant off', 'close the sextant')) return ['sextant', 'off']; if (has('sextant', 'star sight', 'star fix')) return ['sextant', 'on']; /* (0.11.8: the Sextant) */
+  if (has('reset view', 'reset map', 'reset table')) return ['reset']; if (has('more detail', 'build detail', 'add detail')) return ['detail']; if (has('rocks off', 'rock card off', 'hide the rock', 'what rock off')) return ['rock', 'off']; if (has('what rock', 'which rock', 'name the rock')) return ['rock', 'on']; if (has('take a sight', 'take sight', 'mark the star', 'mark it')) return ['sight']; if (has('sextant off', 'close the sextant')) return ['sextant', 'off']; if (has('sextant', 'star sight', 'star fix')) return ['sextant', 'on']; /* (0.11.9: the Sextant) */
   if (has('where am i', 'where i am')) return ['here'];
   if (has('take off', 'jet flight', 'start flying', 'fly mode')) return ['jet']; /* (0.11.7: "Geo, take off"; again to land) */
   if (has('underground', 'under the ground', 'look under', 'cut away')) return ['under'];
@@ -614,7 +614,7 @@ const TROUBLE = /\b(serious|critical) \d+ s|Low Power Mode on|last failure|last 
 // (0.10.0) the Earth globe: how often it was opened and picked on; never where (the spots stay on the phone)
 function globeLine(g) { if (!g || !g.opened) return null;
   return 'Earth globe: opened ' + g.opened + (g.opened === 1 ? ' time' : ' times') + '; ' + g.picks + ' spots picked (' + g.places + ' opened a GEO-VR place, ' + g.spots + ' built a new one); maps changed ' + g.layers + ' times, ended on ' + (g.layer || '?') + (g.grids ? '' : '; the height, gravity and geoid numbers did not load'); }
-// (0.11.8) the Sextant's report line: sights and how far the star fix was from the GPS. Never a position.
+// (0.11.9) the Sextant's report line: sights and how far the star fix was from the GPS. Never a position.
 function sextantLine(x) { if (!x || !x.opened) return 'not opened (Tools ring: LB, then Sextant; or say "Geo, sextant")';
   const f = x.fix; return 'opened ' + x.opened + ' time' + (x.opened > 1 ? 's' : '') + '; ' + x.sights + ' bod' + (x.sights === 1 ? 'y' : 'ies') + ' sighted (' + x.taken + ' sights' + (x.shaky ? ', ' + x.shaky + ' shaky' : '') + (x.none ? ', ' + x.none + ' with no star near the ring' : '') + ')' + (x.cam ? ', through the camera' : ', drawn stars (practice)') +
     (f ? '; fix ' + (f.twin ? 'not settled (two spots fit)' : f.km == null ? 'made, no GPS to compare' : f.km + ' km (' + Math.round(f.km / 1.852) + ' nm) ' + f.dir + ' of GPS') + ', heights miss by ' + f.rmsMin + "'" : '; no fix'); }
