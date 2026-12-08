@@ -25,12 +25,12 @@ import { pinsMake, pinsScale, dropNote } from './view/note-pins.js';
 import { compareIn, compareTool, cmpStep, cmpClose } from './view/compare-card.js';
 import { rockLens, rockLensStep, rockLensStats } from './view/rock-lens.js'; /* (0.11.1: What rock, the card under the ring) */ /* (0.10.6: scan and compare) */
 import { deepTool, deepClose, deepStep, deepCounts } from './view/deep-time.js'; /* (0.11.2: deep time) */
-import { sxTool, sxClose, sxOn, sxSight, sxStep, sxCounts, sxClock } from './view/sextant.js'; /* (0.11.9: the Sextant, star sights against the GPS) */
+import { sxTool, sxClose, sxOn, sxSight, sxStep, sxCounts, sxClock } from './view/sextant.js'; /* (0.11.10: the Sextant, star sights against the GPS) */
 import { handMoves, moves2, handTurn } from './view/hand-moves.js';
 import { lens, heat, lensBuild, lensRender, plainRender, eyesPace, heatS, eyes, heatSet } from './view/lenses.js';
 import { V } from './view/state.js';
 import { ease as kease, HEX } from './hud-kit.js'; /* (0.11.0: the one look for every card and readout, src/hud-kit.js) */
-import { flight } from './flight.js'; /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
+import { flight } from './flight.js'; import { warnMake, warnStep, warnShown } from './view/flight-warn.js'; /* (0.11.9: flight's warnings, C11) */ /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
 // What the parts in src/view/ read from this thread (and the few they set), by name: each is a getter on the live
 // value here, so a part sees what this file sees. A part that needs another name adds a line below.
 Object.defineProperties(V, {
@@ -694,7 +694,7 @@ const pickedBy = { tap: 0, key: 0, pinch: 0, rest: 0, voice: 0, pad: 0 }; /* (ta
 function pick(by) {
   if (!ready || fadeAct) return; picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
   const feel = (k) => { pulse(k); self.postMessage({ feel: k, by }); }; /* (0.8.4: felt in the controller, where it can rumble; 0.8.12: every pick, by any means, is also seen as a pulse of the ring, and in the iPhone app felt in the phone when no controller can rumble) */
-  if (sxOn()) { sxSight(); return; } /* (0.11.9: with the Sextant on, A takes a sight) */
+  if (sxOn()) { sxSight(); return; } /* (0.11.10: with the Sextant on, A takes a sight) */
   if (aimedPanel) { feel('panel'); const ap = aimedPanel; ap.userData.draw('picked'); ap.userData.lit = 'picked'; ap.userData.litT = performance.now(); ap.userData.pickedUntil = performance.now() + 160; ap.userData.act(); return; } /* (a blue flash as it is picked) */
   if (aimedQuake && mode !== 'scan' && mode !== 'model') { feel('panel'); showQuake(aimedQuake); return; } /* (a pick on an earthquake says what it was; it does not move you) */
   if (mode === 'scan') { feel('move'); scanEnd(); return; }
@@ -721,15 +721,17 @@ function flyStart() {
   if (mode !== 'stand' && mode !== 'table') { hint('Jet flight', 'Open a place first: flight is over the ground.'); return; }
   const go = () => { const x = mode === 'stand' ? spot.x : aimed ? aimed.x : tv.cx, z = mode === 'stand' ? spot.z : aimed ? aimed.z : tv.cz; if (following) { following = false; makePanels(); }
     fwd.set(0, 0, -1).applyQuaternion(head); bodyYaw = Math.atan2(-fwd.x, -fwd.z); if (mode !== 'stand') setMode('stand', x, z);
-    fl.start(spot.x, spot.z, hAt(spot.x, spot.z), bodyYaw - northYaw); flyStarts++; flyMs = performance.now(); setMode('stand', fl.x, fl.z); if (un && un.on) { un.close(); lodStep(true); }
-    hint('Jet flight', 'Right trigger: faster. Left trigger: slower. Left stick: turn and climb. B: land.'); };
+    let gTop = hAt(spot.x, spot.z); { const hd = bodyYaw - northYaw; for (let d = 250; d <= 3000; d += 250) { const h = hAt(spot.x - Math.sin(hd) * d, spot.z - Math.cos(hd) * d); if (h > gTop) gTop = h; } } /* (0.11.8: taken off over the highest ground in the first 3 km ahead, so no PULL UP at once) */
+    fl.start(spot.x, spot.z, gTop, bodyYaw - northYaw); flyStarts++; flyMs = performance.now(); setMode('stand', fl.x, fl.z); if (un && un.on) { un.close(); lodStep(true); }
+    hint('Jet flight', 'Right trigger: throttle up. Left trigger: down. Left stick: roll; pull back to climb and turn harder. B: land.'); };
   pulse('panel'); if (mode === 'table') blink(go, 'Jet flight'); else go(); }
-function flyEnd() { if (!fl.on) return; fl.stop(); flyLands++; flyIn = [0, 0]; }
+function flyEnd() { if (!fl.on) return; fl.stop(); flyLands++; flyIn = [0, 0]; warnStep('', 1, 0); }
 function flyLand() { pulse('back'); const x = fl.x, z = fl.z; blink(() => { flyEnd(); setMode('stand', x, z); }); }
 function flyStep(dt) { const w = walkIn || { x: 0, y: 0 };
-  const turned = fl.step(dt, { sx: w.x, sy: w.y, thr: flyIn[1] || 0, brk: flyIn[0] || 0 }, hAt, size / 2);
+  const turned = fl.step(dt, { sx: w.x, sy: w.y, thr: flyIn[1] || 0, brk: flyIn[0] || 0 }, hAt, size / 2, base);
+  if (warnStep(fl.on ? fl.warn.text : '', dt, performance.now())) self.postMessage({ rumble: /PULL UP|STALL/.test(fl.warn.text) ? 'miss' : 'panel' }); /* (0.11.8: a new warning, felt once in the controller; never a sound, C10) */
   northYaw = bodyYaw - fl.hdg; if (turned || fl.v > 0 || w.y) setMode('stand', fl.x, fl.z); }
-function flyStats() { return { on: fl.on, v: Math.round(fl.v), above: fl.on ? Math.round(fl.y - hAt(fl.x, fl.z)) : null, top: Math.round(fl.top), km: Math.round(fl.flown / 100) / 10, lifted: Math.round(fl.lifted), edgeTurns: fl.edgeTurns, snaps: fl.snaps, starts: flyStarts, lands: flyLands, lean: Math.round(fl.lean() / D) }; }
+function flyStats() { return { on: fl.on, v: Math.round(fl.v), above: fl.on ? Math.round(fl.y - hAt(fl.x, fl.z)) : null, top: Math.round(fl.top), km: Math.round(fl.flown / 100) / 10, lifted: Math.round(fl.lifted), edgeTurns: fl.edgeTurns, snaps: fl.snaps, stalls: fl.stalls, bled: Math.round(fl.bled), g: Math.round(fl.n * 10) / 10, thr: Math.round(fl.thr * 100), warn: warnShown(), warned: Object.fromEntries(Object.entries(fl.warned).filter(([k]) => k !== 'last')), starts: flyStarts, lands: flyLands, lean: Math.round(fl.lean() / D) }; }
 
 // ---------- (easier controls, 7 Dec 2026) ----------
 // Ways to pick and move besides the pinch and the viewer's button, each switched on or off on the start page, so the
@@ -778,7 +780,7 @@ function clipTable(on) { if (!tableClip) return; const r = world.rotation.y, hal
 function slideLim() { return size / 2 * Math.max(0.15, 1 - 1 / tv.zoom); }
 // a spoken command, as the page heard it
 function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a command'); if (by === 'voice') voiceCmds++; /* (0.7.2: only the voice's own are counted as spoken; the controller sends the same commands) */
-  if (c === 'sextant') { sxTool(arg); return; } if (c === 'sight') { sxSight(); return; } if (c === 'skyclock') { sxClock(arg); return; } /* (0.11.9: Tools, Sextant; A takes a sight while it is on) */
+  if (c === 'sextant') { sxTool(arg); return; } if (c === 'sight') { sxSight(); return; } if (c === 'skyclock') { sxClock(arg); return; } /* (0.11.10: Tools, Sextant; A takes a sight while it is on) */
   if (c === 'go') return pick(by === 'voice' ? 'voice' : by || 'tap');
   if (c === 'jet') { if (fl.on) flyLand(); else flyStart(); return; } /* (0.10.11: Tools ring, Jet flight; again to land) */
   if (c === 'table' && sxClose()) return; /* (B closes the Sextant) */
@@ -816,7 +818,7 @@ let handNow = false, handFresh = false; /* (set here and read in src/view/hand-m
 // ---------- building the scene ----------
 function build() {
   scene = new THREE.Scene(); scene.background = new THREE.Color(0x221c17); fog = new THREE.Fog(0x9cc0e0, 4000, 40000); scene.add(looks.dome); /* (the terrain's own fog is in its shader, src/looks.js; this one is for the rest) */
-  cam = new THREE.PerspectiveCamera(80, W / 2 / H, 0.05, 60); scene.add(cam);
+  cam = new THREE.PerspectiveCamera(80, W / 2 / H, 0.05, 60); scene.add(cam); warnMake(THREE, cam);
   stereo = new THREE.StereoCamera(); stereo.eyeSep = 0.064;
   tableClip = new THREE.ClippingGroup(); tableClip.clippingPlanes = [0, 1, 2, 3].map(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6)); scene.add(tableClip); tableClip.add(world); /* (0.10.3: on the table the model is cut at the table's edges, so zoomed in it stays on the table instead of reaching round you) */
   // the room the table stands in: the table, and a floor round you 1.6 m down

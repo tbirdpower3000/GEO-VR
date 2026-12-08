@@ -12,11 +12,11 @@
 export const PAD_MAP = [
   { act: 'pick', buttons: [0], badge: 'A', name: 'Pick', what: 'what the ring is on; in Tools: use' },
   { act: 'back', buttons: [1], badge: 'B', name: 'Back', what: 'to the table; in Tools: close' },
-  { act: 'walk', axes: [0, 1], badge: 'LS', name: 'Left stick', what: 'walk, or slide the table; flying: turn, climb' },
+  { act: 'walk', axes: [0, 1], badge: 'LS', name: 'Left stick', what: 'walk, or slide the table; flying: roll; pull back to climb' },
   { act: 'detail', buttons: [2], badge: 'X', name: 'Build detail', what: 'where the ring is' },
   { act: 'turn', axes: [2, 3], badge: 'RS', name: 'Right stick', what: 'turn the table; in Tools: aim' },
   { act: 'here', buttons: [3], badge: 'Y', name: 'Where I am', what: 'go to your spot' },
-  { act: 'zoom', buttons: [6, 7], badge: 'T', name: 'Triggers', what: 'zoom out, zoom in; flying: slower, faster' },
+  { act: 'zoom', buttons: [6, 7], badge: 'T', name: 'Triggers', what: 'zoom out, zoom in; flying: throttle down, up' },
   { act: 'step', buttons: [12, 13, 14, 15], badge: 'D', name: 'D-pad', what: 'places, turn; in Tools: aim' },
   { act: 'tools', buttons: [4], badge: 'LB', name: 'Tools', what: 'notes, LiDAR scan, look...' },
   { act: 'card', buttons: [8], badge: 'V', name: 'View', what: 'this card' },
@@ -33,7 +33,7 @@ export const TOOLS = [
   { id: 'look', name: 'Look', sub: 'the next light', cmd: 'look' },
   { id: 'under', name: 'Under the ground', sub: 'again: close', cmd: 'under' },
   { id: 'deeptime', name: 'Deep time', sub: 'again: further back', cmd: 'deeptime' }, /* (0.11.2, Brian 8 Dec: the same spot millions of years ago, sea or land) */
-  { id: 'sextant', name: 'Sextant', sub: 'star sights vs GPS', cmd: 'sextant' }, /* (0.11.9, Brian 8 Dec: "add a sextant ... so we can compare star sightings to gps"; A: sight, B or again: close) */
+  { id: 'sextant', name: 'Sextant', sub: 'star sights vs GPS', cmd: 'sextant' }, /* (0.11.10, Brian 8 Dec: "add a sextant ... so we can compare star sightings to gps"; A: sight, B or again: close) */
   { id: 'earth', name: 'Earth globe', sub: 'spin it, pick a spot', cmd: 'earth' }, /* (0.10.0: the atlas's Earth; again: back to the table) */
   { id: 'atlas', name: 'Gravity map', sub: 'gravity, geoid, off', cmd: 'atlas' }, /* (0.10.4: the atlas's gravity and geoid laid on the ground; the page steps it, src/main.js atlasCycle) */
   { id: 'sources', name: 'Sources', sub: 'where the data is from', cmd: 'sources' }, /* (0.10.1, Brian 8 Dec: say where data comes from and how accurate it is; C8) */

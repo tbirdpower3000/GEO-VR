@@ -13,7 +13,7 @@ import { scanMeshes } from './scan.js';
 import { scanCompared } from './compare-card.js';
 import { rockLensStats } from './rock-lens.js';
 import { deepCounts } from './deep-time.js';
-import { sxCounts } from './sextant.js'; /* (0.11.9) */
+import { sxCounts } from './sextant.js'; /* (0.11.10) */
 import { V } from './state.js'; /* (what this part reads from the view's thread: src/draw-worker.js fills it) */
 let srcMesh = null, srcShown = 0;
 function srcToggle() {
