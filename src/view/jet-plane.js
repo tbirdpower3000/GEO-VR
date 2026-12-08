@@ -81,14 +81,22 @@ function rigMake() {
 }
 // once, as the scene is built (before the first picture's programs are made)
 export function planeLights(world) { world.add(rigMake()); }
-// (0.11.12) the plane fetched and its programs made before Start, as it will be drawn, so the first flight does not pay
-// for them: compile(obj) is the view's compileAsDrawn
-export function planeWarm(compile) { return planeLoad().then(() => (plane ? Promise.all([compile(plane), compile(trail)]) : null)).catch(() => {}); }
+// (0.11.12) the plane's programs made as it will be drawn, off the picture, before it is first shown, so the first flight
+// does not pay for them: planeWarm(compile) once at the start hands over the view's compileAsDrawn; planeWarm() starts
+// it (the Tools ring opening, or a take-off), and the plane is drawn only once it is ready (till then the camera flies
+// alone). Not at the start itself: fetching and making it there slowed the first seconds of every run.
+let compileFn = null, warmP = null, ready = false;
+export function planeWarm(compile) {
+  if (compile) { compileFn = compile; return null; }
+  if (warmP || !compileFn) return warmP || planeLoad();
+  warmP = planeLoad().then(() => (plane ? Promise.all([compileFn(plane), compileFn(trail)]) : null)).catch(() => {}).then(() => { ready = true; });
+  return warmP;
+}
 export const planeView = () => view;
 // starting and landing: shown, or put away (the flight itself is in src/draw-worker.js's jet flight section)
 let shown = false;
 export function planeShow(on) {
-  if (on) { planeLoad(); ST.views[view]++; } shown = on;
+  if (on) { planeWarm(); ST.views[view]++; } shown = on;
   if (!plane) return; /* (still loading: planeStep puts it in once it is here) */
   if (on) trail.userData.pts = [];
   plane.visible = trail.visible = on; /* (the lights stay as they are: rigMake) */
@@ -105,7 +113,7 @@ const q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), v = new T
 // x, y, z, hdg, bank, pitch, v); thr: the triggers held [left, right]; dt seconds. Returns { x, y, z } for the eye.
 export function planeStep(f, thr, dt) {
   const ax = -Math.sin(f.hdg), az = -Math.cos(f.hdg);
-  if (!plane) { return { x: f.x, y: f.y, z: f.z }; } /* (still loading: the camera flies alone, as before) */
+  if (!plane || !ready) { return { x: f.x, y: f.y, z: f.z }; } /* (still loading, or its programs still being made: the camera flies alone, as before) */
   if (!plane.parent) V.world.add(plane, trail); if (!rig.parent) V.world.add(rig); if (!plane.visible) { trail.userData.pts = []; plane.visible = trail.visible = shown; }
   /* (in the seat too: the nose and the wings are seen from the pilot's eye; the canopy's inside faces are not drawn) */
   plane.position.set(f.x, f.y - mid, f.z); plane.rotation.set(f.pitch || 0, f.hdg, -(f.bank || 0)); plane.updateMatrix();
