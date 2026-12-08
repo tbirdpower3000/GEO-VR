@@ -9,6 +9,7 @@ is their published work, reformatted.
 - Amante & Eakins (2009), ETOPO1, via Fatiando a Terra earth-topography-10arcmin: https://github.com/fatiando-data/earth-topography-10arcmin
 - Förste et al. (2014), EIGEN-6C4 gravity, via Fatiando a Terra earth-gravity-10arcmin: https://github.com/fatiando-data/earth-gravity-10arcmin
 - EIGEN-6C4 geoid via Fatiando a Terra earth-geoid-10arcmin: https://github.com/fatiando-data/earth-geoid-10arcmin
+- gravity10.bin and geoid10.bin (and grids10.json): the same two grids every 1/6 degree (release v1; doi 10.5281/zenodo.5882207 and 10.5281/zenodo.5882205), gravity less WGS84 normal gravity (Boule), used for the gravity and geoid laid on the ground.
 - WGS84 normal gravity from Boule (Fatiando a Terra): https://www.fatiando.org/boule
 - Celestia Content: Earth colour, cloud and night textures (see repository for licence; derived from NASA Blue Marble Next Generation, the Mappamondo map and Natural Earth II): https://github.com/CelestiaProject/CelestiaContent
 - NASA Earth Observatory, Blue Marble and Night Lights: https://earthobservatory.nasa.gov/

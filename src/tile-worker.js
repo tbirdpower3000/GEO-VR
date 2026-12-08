@@ -12,15 +12,25 @@ import { readTiff } from './tiff.js';
 const counter = typeof BroadcastChannel === 'function' ? new BroadcastChannel('geo-tile-count') : null;
 let packs = null; const saved = () => packs || (packs = (self.caches ? caches.open('geo-tiles') : Promise.reject(new Error('no cache'))).catch(() => null));
 // (0.10.4) the atlas's gravity and geoid (src/layers.js, 'atlas:' addresses): drawn here from the Earth globe's own
-// numbers (assets/earth/grids.bin: 720 by 361, rows from 90 N, columns from 180 W, every half degree), read once
+// numbers, read once. (0.10.8) First the finer grids (assets/earth/gravity10.bin and geoid10.bin, grids10.json: every
+// 1/6 degree, about 18 km, 2161 by 1081, rows from 90 N, columns from 180 W to 180 E both included; made on the PC from
+// Fatiando a Terra's EIGEN-6C4 grids); if they cannot load, the globe's own half-degree grids.bin (720 by 361).
 let atlas = null;
+const FINE = { fa: 'gravity10.bin', geo: 'geoid10.bin' };
 function atlasGrids() { return atlas || (atlas = (async () => { const base = new URL('../assets/earth/', import.meta.url);
+  try { const meta = await (await fetch(new URL('grids10.json', base))).json(), by = {};
+    for (const id of Object.keys(FINE)) { const g = meta.grids.find((m) => m.file === FINE[id]), r = await fetch(new URL(g.file, base)); if (!r.ok) throw new Error(r.status);
+      by[id] = { a: new Int16Array(await r.arrayBuffer(), 0, meta.rows * meta.cols), scale: g.scale, unit: g.unit }; }
+    return { rows: meta.rows, cols: meta.cols, per: 6, wrap: false, fine: true, by }; }
+  catch (e) { /* (the finer grids missing: the half-degree ones) */ }
   const meta = await (await fetch(new URL('earth.json', base))).json(), r = await fetch(new URL(meta.grids.file, base)); if (!r.ok) throw new Error('the atlas grids did not load (' + r.status + ')');
   const buf = await r.arrayBuffer(), g = meta.grids, by = {}; for (const m of g.list) by[m.id] = { a: new Int16Array(buf, m.offset, g.rows * g.cols), scale: m.scale, unit: m.unit };
-  return { rows: g.rows, cols: g.cols, by }; })().catch((e) => { atlas = null; throw e; })); }
-// a value at a spot, smoothly between the grid's points
-function atlasAt(G, id, lat, lon) { const t = G.by[id], fy = Math.max(0, Math.min(G.rows - 1, (90 - lat) * 2)), fx = ((((lon + 180) * 2) % G.cols) + G.cols) % G.cols;
-  const y0 = Math.floor(fy), y1 = Math.min(G.rows - 1, y0 + 1), x0 = Math.floor(fx), x1 = (x0 + 1) % G.cols, u = fx - x0, v = fy - y0, a = t.a, C = G.cols;
+  return { rows: g.rows, cols: g.cols, per: 2, wrap: true, fine: false, by }; })().catch((e) => { atlas = null; throw e; })); }
+// a value at a spot, smoothly between the grid's points (per: points a degree; wrap: the last column joins the first,
+// else the last column is 180 E itself)
+function atlasAt(G, id, lat, lon) { const t = G.by[id], P = G.per, C = G.cols, fy = Math.max(0, Math.min(G.rows - 1, (90 - lat) * P));
+  let fx = (lon + 180) * P; if (G.wrap) fx = ((fx % C) + C) % C; else fx = Math.max(0, Math.min(C - 1, (((fx % (C - 1)) + (C - 1)) % (C - 1))));
+  const y0 = Math.floor(fy), y1 = Math.min(G.rows - 1, y0 + 1), x0 = Math.floor(fx), x1 = G.wrap ? (x0 + 1) % C : Math.min(C - 1, x0 + 1), u = fx - x0, v = fy - y0, a = t.a;
   return ((a[y0 * C + x0] * (1 - u) + a[y0 * C + x1] * u) * (1 - v) + (a[y1 * C + x0] * (1 - u) + a[y1 * C + x1] * u) * v) * t.scale; }
 // blue below, warm brown above, near white at nothing (no yellow: CORRECTIONS.md C1)
 const DIV = [[0, [25, 45, 120]], [0.2, [50, 105, 190]], [0.4, [160, 195, 230]], [0.5, [240, 236, 228]], [0.6, [232, 184, 150]], [0.8, [201, 110, 66]], [1, [120, 32, 25]]];
@@ -38,7 +48,7 @@ async function atlasTile(url, L) { const [, id, z, x, y] = /^atlas:(\w+)\/(\d+)\
 // the lowest, highest and middle value over a place's edges [west, south, east, north], for the hint and the report
 async function atlasSpan(id, bnd) { const G = await atlasGrids(); let lo = Infinity, hi = -Infinity;
   for (let j = 0; j <= 8; j++) for (let i = 0; i <= 8; i++) { const w = atlasAt(G, id, bnd[1] + ((bnd[3] - bnd[1]) * j) / 8, bnd[0] + ((bnd[2] - bnd[0]) * i) / 8); lo = Math.min(lo, w); hi = Math.max(hi, w); }
-  return { lo, hi, mid: atlasAt(G, id, (bnd[1] + bnd[3]) / 2, (bnd[0] + bnd[2]) / 2), unit: G.by[id].unit }; }
+  return { lo, hi, mid: atlasAt(G, id, (bnd[1] + bnd[3]) / 2, (bnd[0] + bnd[2]) / 2), unit: G.by[id].unit, fine: G.fine }; }
 async function getTile(url, signal, L) { if (url.startsWith('atlas:')) return atlasTile(url, L);
   const c = await saved(); const hit = c && await c.match(url).catch(() => null);
   if (hit) { if (counter) counter.postMessage('pack'); return hit; }
