@@ -1,3 +1,5 @@
+// (0.11.10) The iPhone app's Swift view (app 8) runs this very file as a plain script in JavaScriptCore, with its
+// "export" words dropped (app/ios/App/App/NativeView.swift, NativeFlight): keep it free of imports.
 // (0.10.11, 0.11.9) Jet flight: the camera flown like a real jet. Brian, 8 Dec: "feel like I am in a fighter jet or a
 // spaceship from the future when I move around"; "it doesn't need a cockpit or sound effects just the movement of the
 // camera" (CORRECTIONS.md C10); then, after trying it: "I want it to bleed in turns, stall and have cockpit warnings"

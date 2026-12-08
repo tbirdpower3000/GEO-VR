@@ -1,4 +1,4 @@
-// (0.11.10) Ring run and how fast the app answers (Brian, 8 Dec: "add in code to measure reaction time", "maybe create a
+// (0.11.11) Ring run and how fast the app answers (Brian, 8 Dec: "add in code to measure reaction time", "maybe create a
 // small game for the plane"). The sums in Node first (a made-up pilot flies a round; nobody at the stick misses every
 // ring; the delay counts), then in the view: Tools, Ring run takes off and shows a ring, a stick move toward it is timed,
 // B ends the round, and the report has both lines.
