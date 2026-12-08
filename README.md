@@ -126,6 +126,20 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.6** (app number 7) times the native view's late pictures by when each one reached the screen, not by
+when its drawing started, which wobbles by a millisecond or two; pictures never shown are counted too. The native view now
+follows the head with ARKit (turn and position in metres, as the page's view does), and it stays the way round it opened, so looking down cannot turn the picture upside down. By
+default it mixes the two: ARKit for where the head is, the gyro's newest reading for which way it faces, guessed 25 ms
+ahead (D-pad up steps through ARKit and gyro, ARKit alone, the motion sensors alone). GitHub's Mac now builds the app
+only when its native part changes, every Monday, or by hand, and keeps Xcode's build cache between builds
+(see app/README.md).
+
+**Version 0.11.5** fixes a freeze of about half a second when a detail patch went in as you walked (528 ms on the
+phone in 0.11.4). Two shader programs were being built in the middle of a picture: the coloured edge that marks a new
+patch made a fresh material each time, and the patch's own programs made at Start did not match a real patch. Both are
+now made at Start, for both eyes and both looks. A check in the quick test makes sure placing a patch builds no new
+program. Checked in a desktop browser; not yet on a phone.
+
 **Version 0.11.4** adds a trial of the headset view written in Swift, inside the iPhone app (app number 6), to compare
 with the web page's view on the same phone. On the start page, "Try the native view (Swift, trial)" opens the picked
 place as the same table: the same height tiles, size, eyes and side-by-side picture, drawn with Apple's Metal, the

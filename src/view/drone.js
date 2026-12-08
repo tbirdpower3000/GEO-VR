@@ -1,4 +1,4 @@
-// (0.11.6) Fly drone: your drone from My drones (drones.html), at its true size on the ground in front of you, flown with
+// (0.11.7) Fly drone: your drone from My drones (drones.html), at its true size on the ground in front of you, flown with
 // the controller in the usual drone layout (src/drone.js has the sums and the sticks). Tools ring (LB), Fly drone; again
 // or B: stop. Brian, 8 Dec 2026: "build a way to import 3-d model drones and have the ability to test them in the engine".
 // - It lands 3 m ahead of where you look (further for a big one), nose away from you.

@@ -112,7 +112,20 @@ Sideloadly is the simpler start.
 
 ## How the app is built
 
-`.github/workflows/ios-app.yml` runs on a GitHub Mac whenever the page or this folder changes. It copies the page in,
+When a GitHub Mac builds the app (from 0.11.6):
+
+| When | Why | Goes on the iphone-app release |
+|---|---|---|
+| A pull request changes the native part (`ios/`, `capacitor.config.json`, `package*.json`, `copy-web.cjs`, the workflow) | Proves the Swift compiles before it is merged | No (the .ipa is under the run's Artifacts) |
+| `main` after such a change is merged | The app to put on the phone | Yes |
+| `main` every Monday, 10:00 UTC | Fresh built-in page for offline use, and a new .ipa for the 7-day Sideloadly refresh | Yes |
+| By hand (Actions, iPhone app, Run workflow) | When wanted | Yes, if run on `main` |
+
+A change to the page alone needs no new app: the installed app opens the site's page, so it gets the change the next
+time it starts. Such a change is checked on Linux (`app-copy.yml`), not on a Mac. Each Mac build keeps Xcode's build
+cache from the one before (irgaly/xcode-cache), so a small Swift change is not compiled from scratch.
+
+`.github/workflows/ios-app.yml` does the build. It copies the page in,
 packs three.js and the hand finder in beside it, builds the app with Xcode without signing it, and packs
 `GEO-VR.ipa`. Each run keeps the file for 30 days under the
 run's Artifacts; a run on `main` also replaces the file on the "iphone-app" release. Only `main`'s build goes on the

@@ -1,4 +1,4 @@
-// (0.11.6) Fly drone: how a drone moves over the place, flown with a controller in the usual drone layout ("mode 2").
+// (0.11.7) Fly drone: how a drone moves over the place, flown with a controller in the usual drone layout ("mode 2").
 // Brian, 8 Dec 2026: "build a way to import 3-d model drones and have the ability to test them in the engine"; he chose
 // "fly like the real thing". This step flies it simply (the sticks set speeds, eased); the next step puts its weight,
 // motors, battery and the wind in. Plain sums with no three.js, so the checks run them in Node.

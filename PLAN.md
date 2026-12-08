@@ -394,3 +394,9 @@ Decided along the way:
   the last); one question at a time, answers kept for the run. src/view/rock-lens.js. The edge figure is a rule of thumb
   (half a millimetre at the map's scale), not measured. Not yet tried on the phone: to measure, the card's wait after
   the ring rests, and whether the card under the ring is easy to read in the Cardboard viewer.
+- 0.11.5, no freeze as detail goes in (the owner's phone run, 8 Dec 2026: a 528 ms gap "while placing the detail", "it
+  froze when I started walking"): the new patch's edge flash now uses one material made at Start (a new one each time
+  had its programs built in the middle of a picture, for both eyes and both faces), and the detail patches' materials
+  are drawn at Start with an index and two pictures, as a real patch is, for both looks (before, the program made then
+  did not match). The quick test checks that placing a patch builds no new program. Measured by: the worst gap while
+  walking with detail building by itself. Not yet tried on the phone.

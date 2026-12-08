@@ -1,5 +1,5 @@
-// (0.11.5) My drones (drones.html): add a drone's 3D model, see it turning at its true size, fix which way is up and
-// which way the nose points, and keep it on this device (src/drones.js). (0.11.6) Keeping it also bakes it into one
+// (0.11.7) My drones (drones.html): add a drone's 3D model, see it turning at its true size, fix which way is up and
+// which way the nose points, and keep it on this device (src/drones.js). (0.11.7) Keeping it also bakes it into one
 // coloured mesh in metres (bake, below) that the view flies: Tools ring, Fly drone (src/view/drone.js). The file is checked first (src/drone-file.js), then opened with three.js's own loaders (pinned, r178).
 // window.dronePage is what tests/quick/28-drones.cjs reads.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.module.js';
@@ -74,7 +74,7 @@ function place() {
 }
 function guess() { const s = unitBox(cur.up); cur.span = spanOf(s); const u = guessUnits(cur.file.format, cur.span); cur.unit = u.unit; cur.sure = u.sure; cur.scale = u.m; }
 
-// ---------- (0.11.6) the mesh the view flies ----------
+// ---------- (0.11.7) the mesh the view flies ----------
 // Every part of the model, as placed in the preview (stood up, nose to -z, sized, its middle at x = z = 0 and its lowest
 // point at y = 0), joined into one mesh with a colour on each point: the part's colour, times its own point colours,
 // times the average of its picture where it has one (the view draws no pictures on a drone: smooth before sharp).

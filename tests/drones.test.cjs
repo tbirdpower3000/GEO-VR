@@ -34,7 +34,7 @@ const bytes = (s) => new TextEncoder().encode(s);
   ok(spanOf([0.3, 0.1, 0.35]) === 0.35, 'the width across the arms is the larger flat side');
   ok(factsLine({ size: [0.35, 0.09, 0.35], tris: 48000 }) === '35 cm across, 9.0 cm tall, 48,000 triangles', 'the facts line reads plainly: ' + factsLine({ size: [0.35, 0.09, 0.35], tris: 48000 }));
   ok(/simplified/.test(factsLine({ size: [1, 0.2, 1], tris: 600000 })), 'over 500,000 triangles it says it will be simplified');
-  // (0.11.6) flying it (src/drone.js): it sits until the left stick lifts it, climbs, holds its height when let go, flies
+  // (0.11.7) flying it (src/drone.js): it sits until the left stick lifts it, climbs, holds its height when let go, flies
   // where the right stick says, turns on the left stick, never goes into the ground, and stays inside the place
   const { droneFly, V_FWD } = await src('drone.js'), flat = () => 0, hill = (x, z) => Math.max(0, -z - 20) * 0.5; /* (a 1 in 2 slope rising north of 20 m) */
   const d = droneFly(); d.start(0, 0, 0, 0); for (let i = 0; i < 60; i++) d.step(1 / 60, { rx: 1, ry: 1 }, flat, 500);
