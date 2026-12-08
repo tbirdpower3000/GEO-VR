@@ -1,5 +1,5 @@
-// (0.11.8) My drones (drones.html): add a drone's 3D model, see it turning at its true size, fix which way is up and
-// which way the nose points, and keep it on this device (src/drones.js). (0.11.8) Keeping it also bakes it into one
+// (0.11.10) My drones (drones.html): add a drone's 3D model, see it turning at its true size, fix which way is up and
+// which way the nose points, and keep it on this device (src/drones.js). (0.11.10) Keeping it also bakes it into one
 // coloured mesh in metres (bake, below) that the view flies: Tools ring, Fly drone (src/view/drone.js). The file is checked first (src/drone-file.js), then opened with three.js's own loaders (pinned, r178).
 // window.dronePage is what tests/quick/28-drones.cjs reads.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.module.js';
@@ -7,7 +7,7 @@ import { sniff, guessUnits, upAxis, spanOf, factsLine, ACCEPT, FORMATS, MAX_BYTE
 import { listDrones, getDrone, saveDrone, removeDrone, setChosen, chosenId } from './drones.js';
 import { decimate } from './scans.js'; /* (meshoptimizer, as the scans use it: a drone over 500,000 triangles is simplified to fly smoothly) */
 import { SIMPLIFY_TRIS } from './drone-file.js';
-import { TEMPLATES, specOf } from './drone.js'; /* (0.11.8: how it flies, from its own figures) */
+import { TEMPLATES, specOf } from './drone.js'; /* (0.11.10: how it flies, from its own figures) */
 const EX = 'https://cdn.jsdelivr.net/npm/three@0.178.0/examples/jsm/';
 const $ = (id) => document.getElementById(id);
 const st = window.dronePage = { mode: 'list', problem: '', facts: null, ms: 0, count: 0, add: (f) => addFile(f) };
@@ -61,7 +61,7 @@ function triangles(o) { let n = 0; o.traverse((m) => { if (m.isMesh && m.geometr
 // the model's box in its own units, once stood up (up: which of its axes is up)
 function standUp(up) { upr.rotation.set(up === 2 ? -Math.PI / 2 : 0, 0, up === 0 ? Math.PI / 2 : 0); }
 function unitBox(up) { const s = turn.scale.x, q = turn.rotation.y; turn.scale.setScalar(1); turn.rotation.y = 0; holder.position.set(0, 0, 0); standUp(up); holder.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(upr); turn.scale.setScalar(s); turn.rotation.y = q; return b.getSize(new THREE.Vector3()).toArray(); }
-// (0.11.8) How it flies: its figures, shown in the units a drone's maker gives (grams, minutes, km/h), kept in SI
+// (0.11.10) How it flies: its figures, shown in the units a drone's maker gives (grams, minutes, km/h), kept in SI
 // (src/drone.js SPEC_KEYS). Each starts from a typical kind of drone; typing one makes them its own (specsFrom 'typed').
 const SPEC_UI = [
   ['massTakeoff', 'Weight, ready to fly (g)', 1000, 1], ['thrustMax', 'Thrust, all motors together (g)', 1000 / 9.81, 10], ['batteryWh', 'Battery (Wh)', 1, 0.1],
@@ -93,7 +93,7 @@ function place() {
 }
 function guess() { const s = unitBox(cur.up); cur.span = spanOf(s); const u = guessUnits(cur.file.format, cur.span); cur.unit = u.unit; cur.sure = u.sure; cur.scale = u.m; }
 
-// ---------- (0.11.8) the mesh the view flies ----------
+// ---------- (0.11.10) the mesh the view flies ----------
 // Every part of the model, as placed in the preview (stood up, nose to -z, sized, its middle at x = z = 0 and its lowest
 // point at y = 0), joined into one mesh with a colour on each point: the part's colour, times its own point colours,
 // times the average of its picture where it has one (the view draws no pictures on a drone: smooth before sharp).

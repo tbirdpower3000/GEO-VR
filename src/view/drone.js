@@ -1,4 +1,4 @@
-// (0.11.8: its own figures, wind, battery, crashes) Fly drone: your drone from My drones (drones.html), at its true size on the ground in front of you, flown with
+// (0.11.10: its own figures, wind, battery, crashes) Fly drone: your drone from My drones (drones.html), at its true size on the ground in front of you, flown with
 // the controller in the usual drone layout (src/drone.js has the sums and the sticks). Tools ring (LB), Fly drone; again
 // or B: stop. Brian, 8 Dec 2026: "build a way to import 3-d model drones and have the ability to test them in the engine".
 // - It lands 3 m ahead of where you look (further for a big one), nose away from you.
@@ -16,10 +16,10 @@ import { V } from './state.js';
 
 const d = droneFly(), ST = { starts: 0, stops: 0, views: { chase: 0, fpv: 0, watch: 0 }, err: '', windBy: 'none', typical: false };
 let said = '', windKmh = 0, again = false, snap = null, minBat = 100;
-// (0.11.8) each flight's own figures, added to the drone's record when it ends (My drones shows them) and to the run report
+// (0.11.10) each flight's own figures, added to the drone's record when it ends (My drones shows them) and to the run report
 const take = () => ({ flown: d.flown, air: d.air, crashes: d.crashes, landings: d.landings });
 function ended() { if (!snap || !meshId) return; const n = take(), f = { flownM: Math.round(n.flown - snap.flown), airS: Math.round(n.air - snap.air), crashes: n.crashes - snap.crashes, landings: n.landings - snap.landings, top: Math.round(d.top * 10) / 10, battery: Math.round(d.battery * 100) };
-  snap = null; logFlight(meshId, f).catch(() => {}); } /* (0.11.8: the last warning shown, so each is said once) */
+  snap = null; logFlight(meshId, f).catch(() => {}); } /* (0.11.10: the last warning shown, so each is said once) */
 let mesh = null, meshId = '', name = '', tris = 0, span = 0.35, cam = 'chase', bodyYaw = 0, from = null, stick2 = [0, 0], busy = false;
 const LIN = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 function build(m) {
@@ -34,7 +34,7 @@ function build(m) {
 }
 export const droneOn = () => d.on;
 export function droneInput(s) { stick2 = [s[0] || 0, s[1] || 0]; }
-// (0.11.8) the wind, sent by the page when a flight starts (src/main.js droneWindNow: the weather's reading or a test wind)
+// (0.11.10) the wind, sent by the page when a flight starts (src/main.js droneWindNow: the weather's reading or a test wind)
 export function droneWind(w) { d.setWind(w); ST.windBy = (w && w.by) || 'none'; windKmh = Math.round(((w && w.speed) || 0) * 3.6);
   if (d.on && windKmh > 0 && d.spec.windMax * 3.6 < windKmh) say('wind', 'Fly drone: windy', 'Wind ' + windKmh + ' km/h (' + (ST.windBy === 'weather' ? 'the weather service\'s nearest station' : 'test wind') + '), more than it is made for (' + Math.round(d.spec.windMax * 3.6) + ' km/h).'); }
 const say = (k, t, l) => { if (said === k) return; said = k; hint(t, l); };
@@ -83,7 +83,7 @@ export function droneStep(dt) {
   if (V.mode !== 'stand') { ended(); d.stop(); ST.stops++; if (mesh) mesh.visible = false; V.camYOver = null; self.postMessage({ droneOn: false }); return; } /* (another view took over: the flight ends) */
   const w = V.walkIn || { x: 0, y: 0 };
   const was = d.landed; d.step(dt, { lx: w.x, ly: w.y, rx: stick2[0], ry: stick2[1] }, V.hAt, V.size / 2); place(); if (!d.landed) minBat = Math.min(minBat, d.battery * 100);
-  // (0.11.8) what it has to say, once each: too heavy, the battery, a crash
+  // (0.11.10) what it has to say, once each: too heavy, the battery, a crash
   if (d.crashed) say('crash', 'Fly drone: crashed', 'It hit the ground at ' + d.crashed.speed + ' m/s. Fly drone again to start over, or B to stop.');
   else if (d.tooHeavy && d.landed && w.y > 0) say('heavy', 'Fly drone: too heavy', d.spec.problem);
   else if (d.warn === 'empty') say('empty', 'Fly drone: battery empty', 'The motors have stopped.');

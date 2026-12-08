@@ -1,4 +1,4 @@
-// (0.11.8) My drones, step 1: what a drone's 3D file is, checked before anything is drawn (Brian, 8 Dec 2026: "build a
+// (0.11.10) My drones, step 1: what a drone's 3D file is, checked before anything is drawn (Brian, 8 Dec 2026: "build a
 // way to import 3-d model drones and have the ability to test them in the engine"; spec: the Claude Doc "GEO-VR drone
 // import and test: spec"). Plain sums with no three.js, so tests/drones.test.cjs runs them in Node.
 //

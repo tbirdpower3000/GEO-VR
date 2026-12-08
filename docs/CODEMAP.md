@@ -33,7 +33,8 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | The Tools ring (LB) | `src/padmap.js` (TOOLS), `src/view/tools-ring.js` | `src/main.js` (toolsShow) |
 | A voice command | `src/main.js` (voiceCommand) | draw-worker (command) |
 | A card that floats in the headset | `src/view/hud.js` | |
-| The guided first 30 seconds | `src/guide.js` | `src/view/deep-time.js` | 9 | Deep time in the view: the card with that time's map, and the sea drawn over the ground |
+| The guided first 30 seconds | `src/guide.js` | `src/view/flight-warn.js` | 2 | Jet flight's warnings in the headset: STALL, PULL UP, SPEED, OVER G, OVERSPEED |
+| `src/view/deep-time.js` | 9 | Deep time in the view: the card with that time's map, and the sea drawn over the ground |
 | `src/view/guide-card.js` |
 | A map layer draped on the ground | `src/layers.js` | `src/sources.js`, `index.html` (Settings, Map layers) |
 | Earthquakes | `src/quakes.js` | `src/view/quakes.js`, `src/main.js` (quakesAsk) |
@@ -54,7 +55,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | Scan a rock (rock.html) | `src/rock.js`, `src/rock-fuse.js`, `src/rock-worker.js`, `src/rock-fake.js` | |
 | My drones (add a drone's 3D model, true size, how it flies (its figures), the test wind; keeping it bakes the mesh the view flies) | `src/drone-page.js`, `src/drone-file.js`, `src/drones.js`, `drones.html` | `tests/drones.test.cjs`, `tests/quick/28-drones.cjs` |
 | Fly drone (Tools ring: your drone over the place; chase, its camera, watch; wind from `src/main.js` droneWindNow, battery and crash words) | `src/view/drone.js`, `src/drone.js` | `src/padmap.js` (TOOLS), `src/main.js` (padRead: right stick and D-pad while it flies), draw-worker (controls, command), `tests/quick/29-fly-drone.cjs` |
-| Jet flight | `src/flight.js` | draw-worker section "jet flight", `src/padmap.js` (TOOLS), `src/main.js` (padRead: the triggers) |
+| Jet flight | `src/flight.js` (the flight model and its warnings) | draw-worker section "jet flight", `src/view/flight-warn.js`, `src/padmap.js` (TOOLS), `src/main.js` (padRead: the triggers) |
 | Hand moves | `src/gestures.js` | `src/view/hand-moves.js`, `src/view/hand.js` |
 | The lenses | `src/view/lenses.js` (VR Portal's own, from VR-Portal-WebGpu's `src/draw-worker.js`: change it there first) | |
 | The run report (Copy report) | `src/main.js` (reportText) | `scripts/report-row.cjs`, `REPORTS.md` |
@@ -110,7 +111,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/drone-page.js` | 12 | My drones (`drones.html`): add a drone's model, see it turning at true size, fix up and nose, keep it |
 | `src/drones.js` | 2 | My drones: the drones kept on this device (IndexedDB), each with its file, size, source and licence |
 | `src/draw-worker.js` | 106 | The view, in its own thread (see its sections above; its parts are in `src/view/`) |
-| `src/flight.js` | 4 | Jet flight: the camera flown like a jet (speed, bank, climb, never into the ground, turned home at the edge) |
+| `src/flight.js` | 8 | Jet flight's model: lift, drag, thrust, the bleed in turns, stalls, warnings, never into the ground, turned home at the edge |
 | `src/gestures.js` | 4 | Hand moves read from the hand finder's points |
 | `src/globe.js` | 13 | The Earth globe, from the Planetary Modeling Atlas |
 | `src/guide.js` | 4 | The guided first 30 seconds: its steps |
