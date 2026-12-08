@@ -47,12 +47,14 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | How the terrain and sky look | `src/looks.js` | |
 | The Earth globe, the Moon globe | `src/globe.js` (body param) | draw-worker section "the Earth globe"; Tools entry in `src/padmap.js`; Moon pack in `assets/moon/` |
 | Buildings and city 3D | `src/city3d.js`, `src/city-ui.js` | `src/vendor/3d-tiles.js` (made by a script, do not edit) |
-| Data sources, accuracy and edit links (rule C8) | `src/sources.js`, `src/sources-ui.js` | `src/view/sources-card.js` |
+| Data sources, accuracy and edit links (rule C8) | `src/sources.js`, `src/sources-ui.js` | `src/view/sextant.js` | 16 | The Sextant in the view: the drawn sky, the ring's sight (A), the card with the star fix against the GPS |
+| `src/view/sources-card.js` |
 | Field notes | `src/notes.js` | `src/main.js` section "field notes", `src/view/note-pins.js` |
 | LiDAR scan in the viewer | `src/arkit.js`, `src/scan-worker.js`, `src/scans.js`, `src/vsmap.js`, `src/dip.js` | `src/view/scan.js` |
 | Scan and compare (a scan against the USGS lidar, what changed) | `src/compare.js`, `src/view/compare-card.js` | `src/scan-worker.js` (lidarFetch, finish), `src/view/scan.js` (lidarAsk) |
 | How every saved 3D scan is written (the mesh standard: .glb, metres, frame, source, no place) | `src/mesh-std.js`, `docs/MESHES.md` | `src/scans.js` (toGlb, scanInfo), `tests/mesh.test.cjs`, `scripts/check-mesh.cjs` |
 | Scan a rock (rock.html) | `src/rock.js`, `src/rock-fuse.js`, `src/rock-worker.js`, `src/rock-fake.js` | |
+| The Sextant (star sights, a star fix against the GPS) | `src/sky.js`, `src/view/sextant.js`, `assets/sky/` (VR Portal Sky viewer's stars and constellation lines) | `src/padmap.js` (TOOLS), draw-worker (command 'sextant', pick), `src/main.js` (sextantLine), `src/sources.js` (sky) |
 | Jet flight | `src/flight.js` (the flight model and its warnings) | draw-worker section "jet flight", `src/view/flight-warn.js`, `src/padmap.js` (TOOLS), `src/main.js` (padRead: the triggers) |
 | Apollo 11 landing (step 1: the lander's flight and autopilot; plan: the "Apollo 11 landing in GEO-VR" doc) | `src/lander.js` | `assets/models/lm5.json` (the figures, each with its source), `tests/lander.test.cjs` |
 | Jet flight's plane (the F-104), 3rd and 1st person, its exhaust | `src/view/jet-plane.js` | `assets/models/f104.glb` (made by `scripts/blender/f104.py`), draw-worker "jet flight" (planeStep), `src/main.js` (D-pad up: jetView) |
@@ -138,6 +140,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/rock.js` | 18 | Scan a rock's page (rock.html) |
 | `src/scan-worker.js` | 11 | The LiDAR scan's pieces, made ready to draw, in their own thread |
 | `src/scans.js` | 12 | Saved LiDAR scans, kept on the phone |
+| `src/sky.js` | 12 | The Sextant's sums: the navigational stars, the Sun, sight reduction, the star fix (no view needed) |
 | `src/sound.js` | 3 | Sound cues (tick, pick, back, open, alert), made on the spot; Settings > Sounds |
 | `src/sources-ui.js` | 2 | Settings, Data sources |
 | `src/sources.js` | 13 | Where each piece of data comes from, its accuracy, where to correct it |
@@ -167,6 +170,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/view/state.js` | 0.4 | `V`: the view's own values, as the parts read them |
 | `src/view/tools-ring.js` | 3 | The Tools ring drawn in the headset |
 | `src/vendor/3d-tiles.js` | 200 | Made by `scripts/vendor-3d-tiles.cjs`. Do not edit or read it |
+| `src/vendor/astronomy.js` | 117 | Astronomy Engine 2.1.19 (MIT), the Sky viewer's copy, made a module by `scripts/vendor-astronomy.cjs`. Do not edit or read it |
 
 ## Elsewhere
 

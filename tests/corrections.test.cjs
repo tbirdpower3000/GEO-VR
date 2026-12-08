@@ -62,7 +62,10 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
         if ((place(a, b) && !isPublic(a, b) && !(place(b, a) && isPublic(b, a))) || (!place(a, b) && place(b, a) && !isPublic(b, a))) hits.push(`line ${i + 1}`); } });
     return hits; };
   const BIN = /\.(png|jpe?g|gif|webp|ico|wasm|woff2?|glb|tiff?|bin|mp4|mov|pdf|ipa|zip)$/i, hits = [];
-  for (const f of files) { if (BIN.test(f)) continue; const p = path.join(ROOT, f); if (!fs.existsSync(p) || fs.statSync(p).size > 4e6) continue;
+  // src/vendor/ holds third-party libraries copied as they are (Astronomy Engine): their number pairs are orbit
+  // constants, not places. Brian agreed to skip it (8 Dec). Nothing of ours goes there.
+  const VENDOR = /^src\/vendor\//;
+  for (const f of files) { if (BIN.test(f) || VENDOR.test(f)) continue; const p = path.join(ROOT, f); if (!fs.existsSync(p) || fs.statSync(p).size > 4e6) continue;
     for (const h of scan(fs.readFileSync(p, 'utf8'))) hits.push(`${f} ${h}`); }
   ok(hits.length === 0, 'C3 no coordinates outside the public demo places', 'found (the numbers are not shown here): ' + hits.join(', '));
   const base = git('merge-base HEAD origin/main'), head = git('rev-parse HEAD');
@@ -130,7 +133,7 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(unknown.length === 0, 'C8 every Map layers switch is known to this check', 'add these to the check and to src/sources.js: ' + unknown.join(', '));
   const missing = [...want].filter((k) => !byLayer(k).length);
   ok(missing.length === 0, `C8 every map layer has a source entry (${want.size} layers)`, 'no entry for: ' + missing.join(', '));
-  const READOUTS = ['terrain', 'detail', 'column', 'weather', 'peaks', 'north', 'notes', 'scans', 'compare', 'deep-rock', 'deep-plates'], noRead = READOUTS.filter((k) => !byId(k));
+  const READOUTS = ['terrain', 'detail', 'column', 'weather', 'peaks', 'north', 'notes', 'scans', 'compare', 'deep-rock', 'deep-plates', 'sky'], noRead = READOUTS.filter((k) => !byId(k));
   // (the Earth globe, 0.10.0) every map in its pack and its named places
   let pack = null; try { pack = JSON.parse(read('assets/earth/earth.json')); } catch (e) {}
   if (pack) { const gl = (pack.layers || []).map((l) => l.id).filter((id) => !SOURCES.some((s) => s.globe && s.globe.includes(id)));

@@ -52,6 +52,10 @@ Status: the app is built by GitHub on a Mac in the cloud. It has not yet been in
   than the web page, with the head's turn from the motion sensors and the Xbox controller. Its figures (pictures a
   second, worst gap, chip time, heat, battery) show on the start page when it closes, to compare with the page's own
   report. Terrain only for now. Built only on GitHub's Mac; not yet tried on a phone.
+  App 7 added ARKit (with the gyro mixed in; D-pad up steps through the head modes) and the orientation lock. App 8
+  adds jet flight (LB; the page's own `src/flight.js` run by JavaScriptCore), the plane from the page's model in third
+  person (right stick press in flight), see-through with ARKit's camera picture (D-pad down), and the 120 pictures a
+  second setting (`CADisableMinimumFrameDurationOnPhone`), which X now really reaches.
 - **No status bar or home bar**, and the screen stays awake while the app is open (the phone is in a viewer).
 - The permission prompts for the camera (ARKit, the hand finder and the scan), location (placing the terrain where you stand) and Motion &
   Fitness (head turning and the barometer) carry
