@@ -56,7 +56,7 @@ const blk = { sum: 0, top: 0, what: '' }; const busy = (what, ms) => { blk.sum +
 // (sandstone, Brian 7 Dec 20:42 UTC) the action colour, the chalk of the ring at rest, and blue kept only for what is live
 const ACCENT = 0xc9854a, CHALK = 0xf0ebe4, LIVE = 0x6cc4e6;
 const M = 257, TABLE_W = 1.4, TABLE_EX = 1.5, EYE_H = 1.6;
-// (0.10.2) zoomed in on the table, the ground grows wider but its heights stop growing at twice: at eight times a volcano
+// (0.10.3) zoomed in on the table, the ground grows wider but its heights stop growing at twice: at eight times a volcano
 // stood over a metre tall and the model reached past you, so you stood inside the terrain
 const tableEx = () => TABLE_EX * Math.min(tv.zoom, 2) / tv.zoom;
 let tBaseY = new Float32Array(M * M), tLod = null, lodOn = true, lodTick = 0; /* (0.9.0: the heights as drawn before the far ground is thinned, src/lod.js) */
@@ -1161,7 +1161,7 @@ function build() {
   scene = new THREE.Scene(); scene.background = new THREE.Color(0x221c17); fog = new THREE.Fog(0x9cc0e0, 4000, 40000); scene.add(looks.dome); /* (the terrain's own fog is in its shader, src/looks.js; this one is for the rest) */
   cam = new THREE.PerspectiveCamera(80, W / 2 / H, 0.05, 60); scene.add(cam);
   stereo = new THREE.StereoCamera(); stereo.eyeSep = 0.064;
-  tableClip = new THREE.ClippingGroup(); tableClip.clippingPlanes = [0, 1, 2, 3].map(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6)); scene.add(tableClip); tableClip.add(world); /* (0.10.2: on the table the model is cut at the table's edges, so zoomed in it stays on the table instead of reaching round you) */
+  tableClip = new THREE.ClippingGroup(); tableClip.clippingPlanes = [0, 1, 2, 3].map(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6)); scene.add(tableClip); tableClip.add(world); /* (0.10.3: on the table the model is cut at the table's edges, so zoomed in it stays on the table instead of reaching round you) */
   // the room the table stands in: the table, and a floor round you 1.6 m down
   tableTop = new THREE.Group(); scene.add(tableTop);
   // (native polish) the model stands on a stone pedestal, lighter in the middle where the model sits and darker to its
