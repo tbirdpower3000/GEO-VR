@@ -296,3 +296,20 @@ Decided along the way:
   often it was opened and picked, never where. Measured by: on the phone, pictures a second and the worst gap while
   spinning the globe and on opening it (its pictures are made then, in the dark), and whether the ring lands where
   you aim. Not yet tried on the phone. Not offline: the globe's files (about 3 MB) are not in the saved copy.
+- 0.10.3, zoom and movement fixed (the owner, 8 Dec: "the zoom and movement seem to be messed up"): the triggers and the right stick go by
+  time, not by picture (they zoomed 4.4 times a second at 60 Hz, faster on a 120 or 144 Hz screen; now about twice a
+  second, and 60 degrees a second); zoomed in on the table the model is cut at the table's edges and its heights stop
+  growing past twice, so it no longer reaches round you; the globe zooms to six times, standing back so the spot under
+  the ring stays there. tests/controls.test.cjs drives every control with a made-up controller (CHROME=1 for the
+  installed Chrome).
+  On the PC (Chrome, RTX 3060, 75 Hz
+  screen) the bot passed 30 of 30 with the fix and failed 17 of 30 on 0.10.1.
+- 0.10.4, the atlas's gravity and geoid on the ground (the owner, 8 Dec, chose "drape the atlas's gravity and relief
+  maps over the 3D terrain"): two Map layers, Gravity (atlas) and Geoid (atlas), drawn in the tile thread from the Earth
+  globe's own numbers (assets/earth/grids.bin; nothing fetched or saved) as a colour wash (blue below, warm brown above,
+  no yellow) with a contour line every 5 mGal or half metre. In the viewer: Tools (LB), Gravity map steps gravity,
+  geoid, off; the voice says "gravity map", "geoid map", "gravity off". Turned on, a card says the range across the
+  place ("+12 to +48 mGal across this place") and that one value every half degree (about 55 km) shows only the broad
+  trend. The atlas's relief is not draped: the place's own terrain is far finer (10 to 30 m). Both have Sources entries
+  (C8). Measured by: the drape time in the report's layer line, and whether the trend reads on the phone. Not yet
+  tried on the phone.

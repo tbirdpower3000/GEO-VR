@@ -58,10 +58,13 @@ const blk = { sum: 0, top: 0, what: '' }; const busy = (what, ms) => { blk.sum +
 // (sandstone, Brian 7 Dec 20:42 UTC) the action colour, the chalk of the ring at rest, and blue kept only for what is live
 const ACCENT = 0xc9854a, CHALK = 0xf0ebe4, LIVE = 0x6cc4e6;
 const M = 257, TABLE_W = 1.4, TABLE_EX = 1.5, EYE_H = 1.6;
+// (0.10.3) zoomed in on the table, the ground grows wider but its heights stop growing at twice: at eight times a volcano
+// stood over a metre tall and the model reached past you, so you stood inside the terrain
+const tableEx = () => TABLE_EX * Math.min(tv.zoom, 2) / tv.zoom;
 let tBaseY = new Float32Array(M * M), tLod = null, lodOn = true, lodTick = 0; /* (0.9.0: the heights as drawn before the far ground is thinned, src/lod.js) */
 let loHi = { lo: 0, hi: 1 }, SITES = {}, siteKey = '', site = null, size = 20000, base = 0, heights = null, terrain = null, terrainMat = null, terrainTex = null, buildMs = 0;
 const world = new THREE.Group(); // the terrain's own place: on the table, or round you at full size
-let tableTop = null, mode = 'table', spot = { x: 0, z: 0 };
+let tableTop = null, mode = 'table', spot = { x: 0, z: 0 }, tableClip = null;
 
 // (step 2) Where you are: the phone's GPS position, and the nine elevation tiles round it (Terrain Tiles on AWS, zoom
 // 12, each about 9.8 km across at the equator and less further north), fetched and stitched here. You are put at your
@@ -102,11 +105,14 @@ function tileJob(job) { return new Promise((ok, bad) => { const id = ++tileN; ti
 let drapedSig = '', layerOn = {}, restyling = 0, rockMode = false, rockPicks = 0, rockErr = '', creditSeen = {}, hintLater = null; const layStats = {}; for (const id of Object.keys(LAYERS)) layStats[id] = { asked: 0, got: 0, failed: 0, ms: 0 };
 const anyLayer = () => Object.keys(LAYERS).some((id) => layerOn[id]), layerSig = () => Object.keys(LAYERS).filter((id) => layerOn[id]).join(',');
 function drapeOf(fr, zWant) { return anyLayer() && fr ? drapeFor(layerOn, { z: fr.z, x0: fr.x0, y0: fr.y0, n: 3 }, zWant) : undefined; }
-function drapeCount(r) { const d = r.drapeStats; if (!d) return; for (const id in d.by) { for (const k of ['asked', 'got', 'failed']) layStats[id][k] += d.by[id][k]; layStats[id].ms = Math.max(layStats[id].ms || 0, d.by[id].ms || 0); } if (d.err) rockErr = d.err; }
+function drapeCount(r, place) { const d = r.drapeStats; if (!d) return; for (const id in d.by) { for (const k of ['asked', 'got', 'failed']) layStats[id][k] += d.by[id][k]; layStats[id].ms = Math.max(layStats[id].ms || 0, d.by[id].ms || 0); if (d.by[id].span && place) layStats[id].span = d.by[id].span; } if (d.err) rockErr = d.err; }
 function creditNow(quiet) {
   // (0.9.0) standing, the credits are in the compass band (src/standing.js), not a card in the middle of the view
   if (standing) standing.mapCredit(Object.keys(LAYERS).filter((id) => layerOn[id] && layStats[id].got > 0).map((id) => LAYERS[id].credit.replace(/ \(.*$/, '')).join(' \u00b7 '));
-  for (const id of Object.keys(LAYERS)) if (layerOn[id] && !creditSeen[id] && layStats[id].got > 0) { if (mode === 'stand') continue; creditSeen[id] = 1; if (quiet) hintLater = ['Map data', LAYERS[id].credit]; else hint('Map data', LAYERS[id].credit); } }
+  for (const id of Object.keys(LAYERS)) { const sp = LAYERS[id].local && layStats[id].span, key = sp ? spanText(id, sp) : 1;
+    if (layerOn[id] && creditSeen[id] !== key && layStats[id].got > 0) { if (mode === 'stand') continue; creditSeen[id] = key; const h = sp ? [LAYERS[id].name.replace(/ \(atlas\)/, '') + ' here', key + ' One value every half degree (about 55 km apart), so only the broad trend shows. ' + LAYERS[id].credit.replace(/;.*$/, '') + '.'] : ['Map data', LAYERS[id].credit]; if (quiet) hintLater = h; else hint(h[0], h[1]); } } }
+// (0.10.4) the atlas's value over the place, in words: "+12 to +48 mGal across this place."
+function spanText(id, s) { const L = LAYERS[id], f = (v) => (v > 0 ? '+' : v < 0 ? '\u2212' : '') + Math.abs(v).toFixed(L.unit === 'm' ? 1 : 0); return (Math.abs(s.hi - s.lo) < (L.unit === 'm' ? 0.1 : 1) ? f(s.mid) + ' ' + s.unit + ' over this place.' : f(s.lo) + ' to ' + f(s.hi) + ' ' + s.unit + ' across this place.'); }
 function siteFrame(k, s) { if (k === 'here') return here ? { z: here.z, x0: here.x0, y0: here.y0, size: s.sizeM } : null;
   if (k === 'spot') return spotAt ? { z: spotAt.z, x0: spotAt.x0, y0: spotAt.y0, size: spotAt.size } : null;
   const t = /^(\d+)\/(\d+)-\d+\/(\d+)-\d+$/.exec(s.tiles || ''); return t ? { z: +t[1], x0: +t[2], y0: +t[3], size: s.sizeM } : null; }
@@ -115,7 +121,7 @@ async function loadSite(k, keep) {
   if (k === 'here') { const h = hereJob(keep); s = h.s; tiles = h.tiles; }
   else if (k === 'spot') { if (!spotAt) return; const z = spotAt.z, x0 = spotAt.x0, y0 = spotAt.y0; s = { name: spotAt.name, sizeM: spotAt.size }; tiles = [0, 1, 2].flatMap((j) => [0, 1, 2].map((i) => [TILES + z + '/' + (x0 + i) + '/' + (y0 + j) + '.png', i, j])); }
   else { if (!s) return; tiles = [[new URL('../demo/sites/' + k + '.png', import.meta.url).href, 0, 0]]; }
-  drapedSig = layerSig(); const fr = siteFrame(k, s), r = await tileJob({ tiles, n: k === 'here' || k === 'spot' ? 3 : 1, M, sizeM: s.sizeM, what: 'The terrain', drape: drapeOf(fr, fr ? fr.z + 1 : 0) }); note('placing the new place'); const tPl = performance.now(); drapeCount(r);
+  drapedSig = layerSig(); const fr = siteFrame(k, s), r = await tileJob({ tiles, n: k === 'here' || k === 'spot' ? 3 : 1, M, sizeM: s.sizeM, what: 'The terrain', drape: drapeOf(fr, fr ? fr.z + 1 : 0) }); note('placing the new place'); const tPl = performance.now(); drapeCount(r, true);
   const N = r.N, img = r.img, lo = r.lo, hi = r.hi;
   if (keep) { if (siteKey !== k) return; } /* (the person went elsewhere while it was made: this picture is for the old place) */
   else { if (un && un.on) un.close(); siteKey = k; site = s; size = s.sizeM; gpsF = null; gpsAt = null; base = lo; looks.U.base.value = lo; loHi = { lo, hi }; clearPatches(); Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); }
@@ -335,11 +341,11 @@ const tv = { yaw: 0, zoom: 1, cx: 0, cz: 0 }, TABLE_AT = new THREE.Vector3(0, -0
 function setMode(m, x, z) {
   const was = mode; if (m !== mode) rebase();
   mode = m; world.rotation.y = northYaw + (m === 'table' ? tv.yaw : 0); world.visible = m === 'table' || m === 'stand'; scanG.visible = m === 'scan' || m === 'model'; if (globe) globe.show(m === 'globe'); pinsScale(); /* (field notes' pins, sized for the table or for standing) */
-  if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * TABLE_EX, s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; /* (0.6.5: the fog is never taken away, only pushed out of reach: taking it away and back made every move between the table and full size rebuild the terrain's graphics-chip program, a 455 ms stall on the phone) */ scene.background.set(0x221c17); }
+  if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * tableEx(), s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; /* (0.6.5: the fog is never taken away, only pushed out of reach: taking it away and back made every move between the table and full size rebuild the terrain's graphics-chip program, a 455 ms stall on the phone) */ scene.background.set(0x221c17); }
   else if (m === 'model' || m === 'globe') { tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x221c17); }
   else if (m === 'scan') { tableTop.visible = false; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x05080c); }
   else { spot = { x, z }; looks.sunTurn(northYaw); looks.ringsAt(x, z); const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; fog.near = 4000; fog.far = 40000; scene.background.set(0x9cc0e0); }
-  if (quakeEx !== (m === 'table' ? TABLE_EX : 1)) quakeLayout();
+  if (quakeEx !== (m === 'table' ? tableEx() : 1)) quakeLayout(); clipTable(m === 'table');
   if (was !== m) lodStep(true);
   if (m === 'stand' && un && un.on && un.inside(spot.x, spot.z)) { un.close(); lodStep(true); } /* (walked into the hole: it closes) */
   if (skirt) skirt.visible = m === 'stand' && skirtOn;
@@ -439,7 +445,7 @@ function quakesSet(m) { if (m.key !== siteKey || !frame) return; quakeKey = m.ke
     .filter((q) => Math.abs(q.x) <= size / 2 && Math.abs(q.z) <= size / 2).slice(0, QMAX);
   quakeLayout(); }
 // (again when the ground changes under them: a detail patch, or the table's heights drawn 1.5 times)
-function quakeLayout() { if (!qRings) return; quakeEx = mode === 'table' ? TABLE_EX : 1; const lp2 = qLines.geometry.attributes.position.array, lc = qLines.geometry.attributes.color.array; let n = 0;
+function quakeLayout() { if (!qRings) return; quakeEx = mode === 'table' ? tableEx() : 1; const lp2 = qLines.geometry.attributes.position.array, lc = qLines.geometry.attributes.color.array; let n = 0;
   for (const q of quakes) { const g = hAt(q.x, q.z); if (Number.isNaN(g)) { q.hide = true; continue; } q.hide = false;
     q.gy = g + q.r * 0.12; q.fy = -q.depth * 1000 - base; /* (heights here are metres above the place's lowest point, base; the depth is below sea level) */
     qm.compose(qp.set(q.x, q.gy, q.z), FLAT, qs.set(q.r, q.r, q.r / quakeEx)); qRings.setMatrixAt(n, qm);
@@ -728,7 +734,7 @@ let srcMesh = null, srcUntil = 0, srcShown = 0;
 function srcToggle() {
   if (srcUntil > performance.now()) { srcUntil = 0; pulse('back'); return; }
   const cs = city ? city.stats() : null;
-  const list = sourcesInUse({ ...layerOn, city: !!(cs && cs.on) }, { city: cs && cs.source, standing: mode === 'stand', under: !!(un && un.on), detail: patches.length > 0, weather: !!wxQuiet || wxShown > 0, notes: noteLL.length > 0, scans: scanMeshes.size > 0 || mode === 'model' });
+  const list = sourcesInUse({ ...layerOn, city: !!(cs && cs.on) }, { city: cs && cs.source, standing: mode === 'stand', under: !!(un && un.on), detail: patches.length > 0, weather: !!wxQuiet || wxShown > 0, notes: noteLL.length > 0, scans: scanMeshes.size > 0 || mode === 'model', globe: mode === 'globe' && globe && globe.layerNow() ? globe.layerNow().id : '' });
   if (srcMesh) { scene.remove(srcMesh); srcMesh.material.map.dispose(); srcMesh.material.dispose(); srcMesh.geometry.dispose(); }
   // (0.11.0) the kit's card: each source a row with its name, what it shows here and how sure, and the way to fix it
   const rows = list.slice(0, 8), W = 1024, M = 20, rowH = 112, H = M * 2 + 150 + rows.length * rowH + 96;
@@ -995,14 +1001,23 @@ function controls(now) {
     if (mode === 'stand') { const v = 40 * dt, wx = (fx * walkIn.y + rx * walkIn.x) * v, wz = (fz * walkIn.y + rz * walkIn.x) * v; wp.set(wx, 0, wz).applyAxisAngle(UP, -northYaw);
       const nx = spot.x + wp.x, nz = spot.z + wp.z; if (!Number.isNaN(hAt(nx, nz))) { if (following) { following = false; makePanels(); } setMode('stand', nx, nz); } }
     else if (mode === 'table') { const v = (0.4 * dt) / ((TABLE_W / size) * tv.zoom); wp.set(-(fx * walkIn.y + rx * walkIn.x) * v, 0, -(fz * walkIn.y + rz * walkIn.x) * v).applyAxisAngle(UP, -world.rotation.y);
-      tv.cx = Math.max(-size / 2, Math.min(size / 2, tv.cx - wp.x)); tv.cz = Math.max(-size / 2, Math.min(size / 2, tv.cz - wp.z)); setMode('table'); } }
+      const lim = slideLim(); tv.cx = Math.max(-lim, Math.min(lim, tv.cx - wp.x)); tv.cz = Math.max(-lim, Math.min(lim, tv.cz - wp.z)); setMode('table'); } }
 }
 let lastCtl = 0;
 // zoom the table in or out, keeping the spot under the ring (or the middle) where it is
 function zoomTable(f) { if (mode !== 'table') return; const z2 = Math.max(0.5, Math.min(8, tv.zoom * f)); if (z2 === tv.zoom) return;
   if (aimed && f > 1) { tv.cx += (aimed.x - tv.cx) * (1 - tv.zoom / z2); tv.cz += (aimed.z - tv.cz) * (1 - tv.zoom / z2); }
   if (z2 <= 1) { tv.cx *= z2 < tv.zoom ? 0.5 : 1; tv.cz *= z2 < tv.zoom ? 0.5 : 1; }
-  tv.zoom = z2; setMode('table'); }
+  tv.zoom = z2; const lim = slideLim(); tv.cx = Math.max(-lim, Math.min(lim, tv.cx)); tv.cz = Math.max(-lim, Math.min(lim, tv.cz)); setMode('table'); }
+// the four cuts round the table's square (turned with the model); away from the table they stand far off, never taken
+// away, so the ground's graphics-chip program is not rebuilt at each move
+const cutU = new THREE.Vector3(), cutC = new THREE.Vector3();
+function clipTable(on) { if (!tableClip) return; const r = world.rotation.y, half = TABLE_W / 2; cutC.copy(TABLE_AT);
+  tableClip.clippingPlanes.forEach((p, i) => { if (!on) { p.normal.set(0, 1, 0); p.constant = 1e6; return; }
+    const sg = i & 1 ? -1 : 1; if (i < 2) cutU.set(Math.cos(r), 0, -Math.sin(r)); else cutU.set(Math.sin(r), 0, Math.cos(r));
+    p.normal.copy(cutU).multiplyScalar(-sg); p.constant = sg * cutU.dot(cutC) + half; }); }
+// how far the table's model may slide from its middle: zoomed in, only so far that the table stays covered
+function slideLim() { return size / 2 * Math.max(0.15, 1 - 1 / tv.zoom); }
 // a spoken command, as the page heard it
 function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a command'); if (by === 'voice') voiceCmds++; /* (0.7.2: only the voice's own are counted as spoken; the controller sends the same commands) */
   if (c === 'go') return pick(by === 'voice' ? 'voice' : by || 'tap');
@@ -1167,7 +1182,7 @@ function build() {
   scene = new THREE.Scene(); scene.background = new THREE.Color(0x221c17); fog = new THREE.Fog(0x9cc0e0, 4000, 40000); scene.add(looks.dome); /* (the terrain's own fog is in its shader, src/looks.js; this one is for the rest) */
   cam = new THREE.PerspectiveCamera(80, W / 2 / H, 0.05, 60); scene.add(cam);
   stereo = new THREE.StereoCamera(); stereo.eyeSep = 0.064;
-  scene.add(world);
+  tableClip = new THREE.ClippingGroup(); tableClip.clippingPlanes = [0, 1, 2, 3].map(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6)); scene.add(tableClip); tableClip.add(world); /* (0.10.3: on the table the model is cut at the table's edges, so zoomed in it stays on the table instead of reaching round you) */
   // the room the table stands in: the table, and a floor round you 1.6 m down
   tableTop = new THREE.Group(); scene.add(tableTop);
   // (native polish) the model stands on a stone pedestal, lighter in the middle where the model sits and darker to its
@@ -1240,7 +1255,7 @@ function draw(now) {
   for (const p of panels) { const u = p.userData, lit = p === aimedPanel; if (u.lit !== lit && !(performance.now() < (u.pickedUntil || 0))) { u.lit = lit; u.draw(lit); u.litT = performance.now(); }
     const e = Math.min(1, (performance.now() - (u.litT || 0)) / 140), sc = u.lit === true ? 1 + 0.05 * kease.back(e) : u.lit === 'picked' ? 0.97 + 0.03 * kease.out(e) : 1.05 - 0.05 * kease.out(e); p.scale.setScalar(u.litT ? sc : 1); } /* (the focus lifts the tile with a small overshoot in 0.14 s, a pick presses it in) */
   aimed = aimedPanel || mode === 'scan' || mode === 'model' || mode === 'globe' ? null : groundHit(); aimedQuake = aimedPanel || mode === 'scan' || mode === 'model' || mode === 'globe' ? null : quakeHit();
-  aimedGlobe = mode === 'globe' && !aimedPanel && globe ? globe.hit(rayO, rayD) : null; if (globe) globe.update(frameDt, cam, aimedGlobe);
+  aimedGlobe = mode === 'globe' && !aimedPanel && globe ? globe.hit(rayO, rayD) : null; if (globe) globe.update(frameDt, cam, aimedGlobe); if (mode === 'globe' && tableTop) tableTop.visible = globe.view.zoom < 1.25; /* (zoomed, the globe would sink through the pedestal: it goes, and the globe hangs in the room) */
   if (aimedQuake) { qMark.position.set(aimedQuake.x, aimedQuake.fy, aimedQuake.z); qMark.scale.set(aimedQuake.r * 0.9, (aimedQuake.r * 0.9) / quakeEx, aimedQuake.r * 0.9); qMark.visible = true; } else qMark.visible = false;
   if (aimed) { lp.set(aimed.x, aimed.y, aimed.z).applyMatrix4(world.matrixWorld); marker.position.copy(lp); const dist = lp.distanceTo(rayO); marker.scale.setScalar(Math.max(0.004, dist * 0.018)); marker.visible = true; } else marker.visible = false;
   // the hand: a pinch, or the viewer's button, picks
@@ -1257,7 +1272,7 @@ function draw(now) {
   if (mode === 'stand') { lodStep(false); autoDetail(performance.now()); } standing.update(cam, now, mode === 'stand' && !menuOn && ready, northYaw, spot); if (un.on) un.update(cam); looks.follow(cam); renderer.info.reset(); if (lens.on) lensRender(); else plainRender(); chipCount();
   drawMs.push(performance.now() - t0); busy('the picture itself', performance.now() - t0); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now; eyesPace(pictures, late, now); if (going) heatS[heat]++;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, focusMoves, missed, notesDropped, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), standing: standing ? standing.counts() : null, under: un ? un.counts() : null, lod: { on: lodOn, skirt: !!(skirt && skirt.visible), tris: lodTris, full: (terrain ? (M - 1) * (M - 1) * 2 : 0) + patches.length * (PM - 1) * (PM - 1) * 2 }, guideNow: guide.active ? guide.line() : null, heat: { now: heat, s: heatS.slice() }, eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed, from: eyes.from == null ? 1 : eyes.from }, predict: { on: predictOn, loaded: !!core, jumps: headJumps, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : aimedGlobe ? 'globe' : '', globeAim: aimedGlobe ? [aimedGlobe.lat, aimedGlobe.lon, aimedGlobe.site || ''] : null, detail: { auto: autoOn, autoBuilt, built: patchesBuilt, ms: patchMs, lidarMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table', globe: 'looking at the Earth globe' }[mode], globe: globe ? globe.stats() : null, site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, pulses, moving: { holds, holdMs: Math.round(holdMs), held: fadeAct === HOLD }, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, sources: { on: performance.now() < srcUntil, shown: srcShown }, hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, city3d: city ? city.stats() : null, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, focusMoves, missed, notesDropped, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D), cx: Math.round(tv.cx), cz: Math.round(tv.cz), lim: Math.round(slideLim()), cut: !!(tableClip && tableClip.clippingPlanes[0].constant < 1e5), tall: Math.round(tableEx() * 100) / 100 }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), standing: standing ? standing.counts() : null, under: un ? un.counts() : null, lod: { on: lodOn, skirt: !!(skirt && skirt.visible), tris: lodTris, full: (terrain ? (M - 1) * (M - 1) * 2 : 0) + patches.length * (PM - 1) * (PM - 1) * 2 }, guideNow: guide.active ? guide.line() : null, heat: { now: heat, s: heatS.slice() }, eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed, from: eyes.from == null ? 1 : eyes.from }, predict: { on: predictOn, loaded: !!core, jumps: headJumps, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : aimedGlobe ? 'globe' : '', globeAim: aimedGlobe ? [aimedGlobe.lat, aimedGlobe.lon, aimedGlobe.site || ''] : null, detail: { auto: autoOn, autoBuilt, built: patchesBuilt, ms: patchMs, lidarMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table', globe: 'looking at the Earth globe' }[mode], globe: globe ? globe.stats() : null, site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, atlas: { gravity: { on: !!layerOn.gravity, got: layStats.gravity.got, span: layStats.gravity.span || null }, geoid: { on: !!layerOn.geoid, got: layStats.geoid.got, span: layStats.geoid.span || null } }, pulses, moving: { holds, holdMs: Math.round(holdMs), held: fadeAct === HOLD }, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, sources: { on: performance.now() < srcUntil, shown: srcShown }, hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, city3d: city ? city.stats() : null, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
