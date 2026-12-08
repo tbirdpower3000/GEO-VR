@@ -6,7 +6,7 @@
 // table on a hot phone, minL 1: every 2nd point, but never in a chunk kept whole).
 // The heights used to pick and to stand on (hAt in src/draw-worker.js) are never touched: only what is drawn.
 //   const lod = makeGridLod(M, C);
-//   lod.update({ ex, ez, x0, z0, cell, maxL, full, keep(ci, cj), hide(ci, cj) }) -> true when the chunks' steps changed
+//   lod.update({ ex, ez, ey, x0, z0, cell, maxL, full, keep(ci, cj), hide(ci, cj) }) -> true when the chunks' steps changed
 //   lod.apply(geometry, baseY, skip) -> triangles drawn (writes the index and the heights, sets the draw range); skip(i, j):
 //     a cell (by the grid point at its middle, in cells) left out
 export const STEP_AT = 80; /* (a chunk goes to every 2nd point past 80 cells from the eye, every 4th past 160) */
@@ -23,7 +23,9 @@ export function makeGridLod(M, C) {
         else if (!(o.keep && o.keep(ci, cj))) if (o.full) L = Math.min(o.minL || 0, o.maxL); else {
           // the distance across the ground from the eye to the nearest edge of the chunk, in cells
           const cx = o.x0 + (ci + 0.5) * C * o.cell, cz = o.z0 + (cj + 0.5) * C * o.cell, half = (C * o.cell) / 2;
-          const d = Math.hypot(Math.max(0, Math.abs(o.ex - cx) - half), Math.max(0, Math.abs(o.ez - cz) - half)) / o.cell;
+          // (0.11.16) and the eye's height over the ground (o.ey, metres; flying), so from the air the ground below is drawn
+          // as coarse as it looks: a chunk 2 km below is as far as one 2 km away
+          const d = Math.hypot(Math.max(0, Math.abs(o.ex - cx) - half), Math.max(0, Math.abs(o.ez - cz) - half), o.ey || 0) / o.cell;
           // a little either way of each step is left alone, so walking along a boundary does not flick it back and forth
           const was = level[k], up = (l) => STEP_AT * 2 ** (l - 1); L = 0;
           while (L < o.maxL && d > up(L + 1) * (was > L ? 0.9 : 1.1)) L++;

@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GEO-VR tracker</title>
+<meta name="claude:search" content="A one-page project tracker for the GEO-VR terrain viewer prototype. It lists what needs the owner now, each workstream and its open pull request, a now, next and later roadmap with field-tool phases and hardware ideas, key links and standing decisions. Warm dark sandstone look with sandstone and blue status marks, like a project status board or roadmap.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* VOICE work: a status board read on a phone, dense and calm
+   IDEA a field instrument's logbook page: readings, a survey traverse of versions, the day's to-do
+   PICTURE the traverse: each version a station on one line, done, live, in review, planned
+   COLOUR GEO-VR's own: sandstone look: warm dark ground and cards, light ink, ember = needs you, glacier = live, sandstone = in review
+   TYPE Space Grotesk headings + the phone's system font
+   LAYOUT one column on a phone; two columns from 900px, Needs you always first */
+:root{color-scheme:dark;--bg:#14110e;--card:#1c1814;--line:#2e2720;--ink:#f0ebe4;--dim:#b8afa4;--sand:#c9854a;--glacier:#6cc4e6;--ember:#f08466}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+a{color:var(--glacier)}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,6vw,44px)}
+h2{font-size:22px;margin-bottom:12px}
+h3{font-size:17px}
+.wrap{max-width:1180px;margin:0 auto;padding:20px max(16px,4vw) 48px}
+.top{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between;margin-bottom:18px}
+.meta{color:var(--dim);font-size:14px}
+.figs{display:flex;flex-wrap:wrap;gap:8px 22px}
+.figs b{display:block;font:700 26px/1 "Space Grotesk",sans-serif}
+.figs span{font-size:13px;color:var(--dim)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.need{border-color:color-mix(in srgb,var(--ember) 55%,var(--line));margin-bottom:18px}
+.need h2{color:var(--ember)}
+.need ol{margin:0;padding-left:1.3em;display:grid;gap:12px}
+.need li::marker{color:var(--ember);font-weight:700}
+.need li b{display:block}
+.need li span{color:var(--dim);font-size:15px}
+.trav{margin-bottom:18px}
+.line{display:flex;overflow-x:auto;padding:6px 2px 4px;scroll-snap-type:x proximity}
+.st{flex:1 0 92px;position:relative;padding-top:30px;scroll-snap-align:start}
+.st::before{content:"";position:absolute;top:10px;left:0;right:0;height:3px;background:var(--line)}
+.st.d::before{background:var(--ink)}
+.st i{position:absolute;top:2px;left:4px;width:19px;height:19px;border-radius:50%;border:3px solid var(--line);background:var(--bg)}
+.st.d i{background:var(--ink);border-color:var(--ink)}
+.st.l i{background:var(--glacier);border-color:var(--glacier);box-shadow:0 0 0 5px color-mix(in srgb,var(--glacier) 30%,transparent)}
+.st.r i{border-color:var(--sand)}
+.st b{display:block;font:700 15px "Space Grotesk",sans-serif;white-space:nowrap}
+.st span{display:block;font-size:13px;color:var(--dim);padding-right:8px;line-height:1.3}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--dim);margin-top:10px}
+.key em{font-style:normal;display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.grid{display:grid;gap:18px}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}}
+.ws{display:grid;gap:0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:11px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0;padding-top:0}
+.row p{margin:0;grid-column:1/-1;font-size:14px;color:var(--dim)}
+.chip{font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px;white-space:nowrap;align-self:start;border:1px solid}
+.c-done{color:var(--ink);border-color:var(--line)}
+.c-live{color:var(--glacier);border-color:var(--glacier)}
+.c-rev{color:var(--sand);border-color:var(--sand)}
+.c-hold{color:var(--ember);border-color:var(--ember)}
+.road{display:grid;gap:14px}
+.road h3{margin-bottom:6px}
+.road ul,.dec ul{margin:0;padding-left:1.1em;display:grid;gap:5px;font-size:15px}
+.road .now h3{color:var(--glacier)}
+.road .next h3{color:var(--sand)}
+.ph{display:grid;gap:6px;margin-top:4px;padding:0;list-style:none;counter-reset:p}
+.ph li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;font-size:15px;counter-increment:p}
+.ph li::before{content:counter(p);width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:700 13px "Space Grotesk",sans-serif;border:2px solid var(--line);color:var(--dim)}
+.ph li.on::before{border-color:var(--glacier);color:var(--glacier)}
+.ph li.half::before{border-color:var(--ink);color:var(--ink)}
+.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px}
+.links a{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink);min-height:44px}
+.links a span{display:block;font-size:13px;color:var(--dim)}
+.links a:hover,.links a:focus-visible{border-color:var(--glacier);outline:none}
+.dec li b{color:var(--ink)}
+.dec li{color:var(--dim)}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 8px 7px 0;border-top:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:600;border-top:0}
+td.n{white-space:nowrap}
+.foot{margin-top:18px}
+.foot p{margin:0 0 8px;font-size:15px}
+@media(max-width:600px){.card{padding:15px}.need li span{font-size:14px}}
+@media(prefers-reduced-motion:no-preference){.st.l i{animation:pulse 2.4s ease-in-out infinite}@keyframes pulse{50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--glacier) 0%,transparent)}}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top">
+<div>
+<h1>GEO-VR tracker</h1>
+<div class="meta">Status as of 8 Dec 2026, 2:25 PM Eastern, from GitHub and the project's threads</div>
+<p class="meta" id="appbuild" hidden></p>
+</div>
+<div class="figs">
+<div><b>0.11.14</b><span>live on the site</span></div>
+<div><b>4</b><span>pull requests open</span></div>
+<div><b>118</b><span>merged so far</span></div>
+<div><b>0.11.12</b><span>last tried on phone</span></div>
+</div>
+</div>
+
+<section class="card need" id="needs-you">
+<h2>Needs you now</h2>
+<ol>
+<li><b>Try 0.11.14 on the phone</b><span>Sextant, see-through, drones, Ring run and the F-104 all merged this afternoon. Jet flight no longer freezes as it starts or lands.</span></li>
+<li><b>Three threads have work ready for you</b><span>Apollo 11 plan, the native Swift view (app 8 ran on your phone) and the see-through ultra-wide camera (PR 123).</span></li>
+<li><b>main's iPhone app build failed</b><span>at 1:21 PM, after app 8 merged. The release still holds the 11:36 AM build; app 9 is being built from a branch.</span></li>
+<li><b>Two stray threads</b><span>"big-artifact-patch" and "geo-vr-router" are waiting at their first question.</span></li>
+</ol>
+</section>
+
+<section class="card trav" aria-label="Versions so far">
+<h2>Where the build is</h2>
+<div class="line" id="line"></div>
+<div class="key"><span><em style="background:var(--ink)"></em>Merged</span><span><em style="background:var(--glacier)"></em>Live now</span><span><em style="border:2px solid var(--sand)"></em>In review</span><span><em style="border:2px solid var(--line)"></em>Planned</span></div>
+</section>
+
+<div class="grid">
+<section class="card">
+<h2>Workstreams</h2>
+<div class="ws" id="ws"></div>
+</section>
+
+<div class="grid" style="grid-template-columns:minmax(0,1fr)">
+<section class="card road">
+<h2>Roadmap</h2>
+<div class="now"><h3>Now</h3><ul>
+<li>Try 0.11.14 on the phone: sextant, see-through, drones, F-104</li>
+<li>App 9 (Swift view) and Apollo 11 landing, step 1</li>
+</ul></div>
+<div class="next"><h3>Next</h3><ul>
+<li>LiDAR rock scans and strike and dip tried on the phone</li>
+<li>The PC's graphics card as an optional extra over the computer link</li>
+</ul></div>
+<div><h3>Later: field-tool phases</h3>
+<ol class="ph">
+<li class="half"><span><b>Browser site viewer.</b> Built; phone timings still to log.</span></li>
+<li class="on"><span><b>Geosite layers.</b> Weather, quakes, geology and photos tried on the phone; field notes on main.</span></li>
+<li><span><b>Phone as field kit.</b> Photogrammetry of a rock, voice notes, works with no signal.</span></li>
+<li><span><b>Field sensor rig.</b> Off-the-shelf rig plus thermal camera and RTK position at one real site.</span></li>
+<li><span><b>Headset prototype.</b> Chip chosen from phase 3 and 4 numbers.</span></li>
+</ol></div>
+<div><h3>Hardware ideas on the list</h3><ul>
+<li>Thermal camera for springs, vents and wildlife</li>
+<li>Far LiDAR for daylight range, near depth sensor for close work</li>
+<li>Tracking cameras with a fast motion sensor on its own chip</li>
+<li>RTK satellite position, a few centimetres</li>
+<li>5 GHz Wi-Fi motion sensing for animals (a research risk outdoors)</li>
+<li>Sunlight-readable display, full-day battery, dust and rain sealing</li>
+</ul></div>
+</section>
+</div>
+</div>
+
+<section class="card foot" style="margin-top:18px">
+<h2>Open pull requests</h2>
+<div class="tbl"><table>
+<thead><tr><th>PR</th><th>Version</th><th>What</th><th>State</th></tr></thead>
+<tbody id="prs"><tr><td colspan="4">None open right now.</td></tr></tbody>
+</table></div>
+</section>
+
+<section class="card foot">
+<h2>Key links</h2>
+<div class="links" id="links"></div>
+</section>
+
+<section class="card foot dec">
+<h2>Standing decisions</h2>
+<ul>
+<li><b>Software prototype first.</b> No hardware, pitch or patent yet; outdoor use first.</li>
+<li><b>iPhone builds back on</b> since 3:16 PM, 7 Dec, at your request. Other threads' queued builds wait in line, not cancelled.</li>
+<li><b>No Mac, no paid Apple account.</b> GitHub builds the app; you sideload it from Windows with Sideloadly and reinstall every 7 days.</li>
+<li><b>PC graphics card is optional.</b> The phone works fully on its own; a PC only adds better models.</li>
+<li><b>Your location stays out</b> of the repo, the reports and the screen bar.</li>
+<li><b>Look: sandstone.</b> Warm dark surfaces, one sandstone button per screen (you chose it over glacier blue, 7 Dec), no amber or yellow anywhere. Clear day is the default picture.</li>
+<li><b>How work moves.</b> Threads keep going without waiting for go-aheads; a pull request merges once desktop checks pass and you answer its card.</li>
+<li><b>Its own repo,</b> GEO-VR, borrowing from VR-Portal-WebGpu. Vercel is ignored for now.</li>
+</ul>
+</section>
+
+<section class="card foot">
+<h2>Keeping this current</h2>
+<p>I refresh this page and the feature map every 2 hours, 8:17 AM to 10:17 PM Eastern, and post a short update only when something needs you. Say <b>"refresh the tracker"</b> for one now.</p>
+<p>Both pages are also in the GEO-VR repo, under docs/status/, and on the site. They are updated there after each new iPhone app build, and the "Latest iPhone app build" line at the top is read live from GitHub, so it is right the moment a build lands.</p>
+</section>
+</div>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const stations=[
+["d","0.2","Terrain in the viewer, pinch"],["d","0.3","GPS and compass"],["d","0.4","Detail on demand, reports"],
+["d","0.5","Easier controls"],["d","0.6.0","Review fixes, true north"],["d","0.6.5","New look, last phone report"],
+["d","0.7.0","ARKit and LiDAR"],["d","0.7.5","Lidar detail, quakes, geology"],["d","0.7.9","Hand moves, photos, PC link"],
+["d","0.8.2","Wake word, Picture choice"],["d","0.8.7","Offline, controller first"],["d","0.8.21","Guide, report, lidar fix"],["d","0.9.2","Standing view, 3D buildings"],["d","0.9.7","Field notes, one button map, last phone report"],["d","0.9.9","Tools ring, under the ground"],["d","0.10.2","Earth globe, data sources, last phone report"],["d","0.10.10","Globe zoom, scan and compare, seamless loading"],["d","0.11.2","Jet flight, What rock, deep time"],["d","0.11.4","Native Swift view (trial)"],["d","0.11.6","Native view (app 7)"],["d","0.11.9","Jet flight handling, last phone report 0.11.8"],
+["d","0.11.10","Sextant"],["d","0.11.11","See-through"],["d","0.11.13","Ring run, My drones"],["l","0.11.14","Smoother jet flight, F-104"],["r","app 9","Swift view, next app"],["p","Field kit","Logbook, rock models"]];
+document.getElementById('line').innerHTML=stations.map(s=>`<div class="st ${s[0]}"><i></i><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div>`).join('');
+const C={done:["c-done","Done"],live:["c-live","Working"],rev:["c-rev","In review"],hold:["c-hold","Stopped"],wait:["c-hold","Needs you"]};
+const ws=[
+["Core viewer","done","Terrain, detail on demand without freezes, seamless loading."],
+["Jet flight","live","0.11.14 on the site: the F-104 plane, Ring run and reaction times, no freeze at take-off or landing."],
+["Native Swift view","live","App 8 ran 350 s on your phone at 62.9 fps (PR 124 logs it). App 9 is building from a branch; main's app build failed."],
+["See-through","live","On main (0.11.11). PR 123 moves it to the ultra-wide camera to fill the eye."],
+["Drones","done","My drones and Fly drone on main (0.11.13)."],
+["Space and stars","rev","Sextant on main (0.11.10). Apollo 11 landing step 1 (PR 115) is ready for you to look at."],
+["Geology tools","done","What rock, deep time, under the ground, gravity and geoid."],
+["Earth globe","done","On the phone; zooms to 800 times, hill-shaded."],
+["Checks","rev","Quick check now runs in three parallel jobs (PR 119). The 1:58 PM run on main failed on a timing line; PR 122 steadies it."],
+["Handoffs","done","Handoff papers for each long piece of work in docs/handoffs/."],
+["Plans and research","done","Next-phase plan, competitor map, orbit-to-ground research, reviews."],
+["Tracker and feature map","done","Also kept in the repo under docs/status/, with the latest app build read live."]];
+document.getElementById('ws').innerHTML=ws.map(w=>`<div class="row"><h3>${esc(w[0])}</h3><span class="chip ${C[w[1]][0]}">${C[w[1]][1]}</span><p>${esc(w[2])}</p></div>`).join('');
+const R="https://github.com/tbirdpower3000/GEO-VR/pull/";
+const prs=[
+[124,"","Phone report: first app 8 run of the Swift view","Draft"],[123,"0.11.13","See-through uses the ultra-wide camera","Draft"],
+[122,"","Quick check: hand-moves pinch runs once","Draft"],[115,"","Apollo 11 landing, step 1","Draft"]];
+document.getElementById('prs').innerHTML=prs.map(p=>`<tr><td class="n"><a href="${R}${p[0]}">#${p[0]}</a></td><td class="n">${esc(p[1])}</td><td>${esc(p[2])}</td><td class="n">${esc(p[3])}</td></tr>`).join('')||'<tr><td colspan="4">None open right now.</td></tr>';
+const links=[
+["Feature map","features.html","Every feature, its name and status"],
+["These pages in the repo","https://tbirdpower3000.github.io/GEO-VR/docs/status/","Same tracker and feature map, on the site"],
+["Live site","https://tbirdpower3000.github.io/GEO-VR/","What the phone opens"],
+["GitHub repo","https://github.com/tbirdpower3000/GEO-VR","Code, plan, reports"],
+["Pull requests","https://github.com/tbirdpower3000/GEO-VR/pulls","Everything in review"],
+["iPhone app release","https://github.com/tbirdpower3000/GEO-VR/releases/tag/iphone-app","Latest app build to download"],
+["Design canvas","https://claude.ai/artifact/DQc1PY5V39Thvqak54NXNZ","Brand, screens, colours"],
+["Code review","https://claude.ai/artifact/LqsEPiKn4UL2FkUrBRBaCf","35 findings by workstream"],
+["Field geology plan","https://claude.ai/artifact/7ifMzzNDJX1tjmX6hZWfT8","Your sketch, five phases"],
+["Headset brief","https://claude.ai/artifact/QSfMmJpvn68shG9ZWiS4g2","Sensors, requirements R1 to R15"],
+["Data pipeline spec","https://claude.ai/artifact/QxQjLTPAVh8Rj6Z2Jy3pM9","Cloud and sensors to 3D"],
+["Open data sources","https://claude.ai/artifact/BTUro75a2D6owjd5Nurx4j","Ranked terrain and geology data"],
+["Picture looks","https://claude.ai/artifact/AKZmTjRuY1cWmoSdv7VZDA","Screenshots of each look"],
+["Hand moves ranking","https://claude.ai/artifact/PzR1NMxBVcChm3oLjrrnwu","Easiest gestures first"],
+["Simulated wearer plan","https://claude.ai/artifact/7ZXDrf3hCjm15CeyHaXFrH","Testing without walking"],
+["Plan in the repo","https://github.com/tbirdpower3000/GEO-VR/blob/main/PLAN.md","Every step and why"]];
+document.getElementById('links').innerHTML=links.map(l=>`<a href="${l[1]}">${esc(l[0])}<span>${esc(l[2])}</span></a>`).join('');
+}
+</script>
+<script>
+/* Latest iPhone app build, read live from GitHub's iphone-app release, so it is right after every app build.
+   ASOF is when this page's own lists were last refreshed: a newer build gets a note. */
+(function(){const ASOF="2026-12-08T19:25:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
+const j=u=>fetch(A+u).then(r=>r.ok?r.json():null).catch(()=>null);
+j('releases/tags/iphone-app').then(async r=>{if(!r||!el)return;const a=(r.assets||[]).find(x=>/\.ipa$/.test(x.name));if(!a)return;
+const sha=((r.body||'').match(/main at ([0-9a-f]{7})/)||[])[1]||'';const c=sha?await j('commits/'+sha):null;
+const v=((c&&c.commit.message.match(/^(\d+\.\d+\.\d+)/))||[])[1]||'';
+const t=new Date(a.updated_at).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+el.innerHTML='Latest iPhone app build: '+t+' Eastern, from main '+(v?v+' ':'')+(sha?'('+sha+')':'')+' · <a href="'+r.html_url+'">download</a>'+(new Date(a.updated_at)>new Date(ASOF)?' · newer than this page, a refresh is on its way':'');el.hidden=false;});})();
+</script>
+</body>
+</html>
