@@ -54,6 +54,8 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | Scan and compare (a scan against the USGS lidar, what changed) | `src/compare.js`, `src/view/compare-card.js` | `src/scan-worker.js` (lidarFetch, finish), `src/view/scan.js` (lidarAsk) |
 | How every saved 3D scan is written (the mesh standard: .glb, metres, frame, source, no place) | `src/mesh-std.js`, `docs/MESHES.md` | `src/scans.js` (toGlb, scanInfo), `tests/mesh.test.cjs`, `scripts/check-mesh.cjs` |
 | Scan a rock (rock.html) | `src/rock.js`, `src/rock-fuse.js`, `src/rock-worker.js`, `src/rock-fake.js` | |
+| How fast the app answers (press or head reading to the picture) | `src/lag.js` | draw-worker (lagStep), `src/main.js` (padHit, reportText) |
+| Ring run (the reaction game in jet flight) | `src/ring-run.js`, `src/view/ring-run.js` | `src/padmap.js` (TOOLS), draw-worker (controls, command 'rings') |
 | My drones (add a drone's 3D model, true size, how it flies (its figures), the test wind; keeping it bakes the mesh the view flies) | `src/drone-page.js`, `src/drone-file.js`, `src/drones.js`, `drones.html` | `tests/drones.test.cjs`, `tests/quick/31-drones.cjs` |
 | Fly drone (Tools ring: your drone over the place; chase, its camera, watch; wind from `src/main.js` droneWindNow, battery and crash words) | `src/view/drone.js`, `src/drone.js` | `src/padmap.js` (TOOLS), `src/main.js` (padRead: right stick and D-pad while it flies), draw-worker (controls, command), `tests/quick/32-fly-drone.cjs` |
 | See-through (the camera in both eyes: Room, Walk) | `src/view/pass-through.js`, `src/pass-cam.js` | `src/padmap.js` (TOOLS), draw-worker (command 'pass') |
@@ -124,6 +126,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/guide.js` | 4 | The guided first 30 seconds: its steps |
 | `src/hud-kit.js` | 15 | The headset's one look: every card, label, legend, button prompt and fade (rules: `docs/hud-style.md`) |
 | `src/hand-worker.js` | 6 | The hand finder's thread. VR Portal's own: change it there first |
+| `src/lag.js` | 2 | How fast the app answers: a controller press, or a head reading, to the picture drawn (middle and worst) |
 | `src/layers.js` | 3 | Map layers draped over the terrain: the list |
 | `src/link.js` | 11 | The phone-to-computer link, shared by both sides |
 | `src/lod.js` | 5 | Far ground drawn with fewer triangles |
@@ -139,6 +142,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/pc.js` | 19 | The computer's page (pc.html) |
 | `src/peaks.js` | 3 | Peak names round a place |
 | `src/quakes.js` | 6 | Earthquakes from the USGS catalogue |
+| `src/ring-run.js` | 7 | Ring run: a round of rings over the ground in jet flight, your reaction to each timed; flight warnings timed too |
 | `src/rock-fake.js` | 4 | A made-up rock for Scan a rock on a computer and in the checks |
 | `src/rock-fuse.js` | 15 | Scan a rock: LiDAR distances merged into a shape |
 | `src/rock-worker.js` | 6 | Scan a rock's own thread |
@@ -171,6 +175,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/view/panels.js` | 12 | The panels at your feet (the places, the way back), and the text panel maker every card uses |
 | `src/view/quakes.js` | 7 | Earthquakes in the view: rings, depth dots, the picked quake's card |
 | `src/view/scan.js` | 10 | The LiDAR scan in the view, the scan against the map, strike and dip |
+| `src/view/ring-run.js` | 4 | Ring run in the view: the ring, its cards, the round's end |
 | `src/view/rock-lens.js` | 11 | What rock: the card under the ring naming the rock there (name, age, kind), from Macrostrat |
 | `src/view/sources-card.js` | 4 | The Sources card in the headset (rule C8) |
 | `src/view/state.js` | 0.4 | `V`: the view's own values, as the parts read them |
