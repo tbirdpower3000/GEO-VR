@@ -126,6 +126,13 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.10** fixes the long freezes in jet flight. The plane's lights were added to the scene as a flight began
+and hidden as it ended, and that made the graphics chip rebuild the program for everything drawn (2.6 s frozen on the
+phone). The lights now stay in the scene from the start, and the plane is made ready before Start. No detail patches are
+built while flying. Stalls and warnings are less touchy: a full pull at speed is a hard turn, not a stall (only a full
+pull when slow stalls), SPEED is for slow flight only, and a warning stays up at least 1.5 s instead of flickering on
+and off. Checked in a desktop browser; not yet on a phone.
+
 **Version 0.11.9** makes jet flight fly like a real jet. Speed comes from lift, drag and thrust: a hard turn pulls up
 to about 7 g and bleeds speed, and pulling too hard while slow stalls the jet (the nose drops and the wings rock until you
 ease off). The jet warns STALL, SPEED, PULL UP, OVER G and OVERSPEED on a small card in the headset, with one controller

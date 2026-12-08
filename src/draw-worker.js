@@ -29,8 +29,8 @@ import { handMoves, moves2, handTurn } from './view/hand-moves.js';
 import { lens, heat, lensBuild, lensRender, plainRender, eyesPace, heatS, eyes, heatSet } from './view/lenses.js';
 import { V } from './view/state.js';
 import { ease as kease, HEX } from './hud-kit.js'; /* (0.11.0: the one look for every card and readout, src/hud-kit.js) */
-import { flight } from './flight.js'; import { warnMake, warnStep, warnShown } from './view/flight-warn.js'; /* (0.11.9: flight's warnings, C11) */ /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
-import { planeShow, planeStep, planeCmd, planeStats, planePerf } from './view/jet-plane.js'; /* (F-104: the plane you fly, 3rd or 1st person, and its exhaust; Brian 8 Dec) */
+import { flight } from './flight.js'; import { warnMake, warnStep, warnShown, warnWarm } from './view/flight-warn.js'; /* (0.11.9: flight's warnings, C11) */ /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
+import { planeShow, planeStep, planeCmd, planeStats, planePerf, planeLights, planeWarm } from './view/jet-plane.js'; /* (F-104: the plane you fly, 3rd or 1st person, and its exhaust; Brian 8 Dec) */
 // What the parts in src/view/ read from this thread (and the few they set), by name: each is a getter on the live
 // value here, so a part sees what this file sees. A part that needs another name adds a line below.
 Object.defineProperties(V, {
@@ -447,7 +447,7 @@ async function sharpen(pp, a, lj, sig, t0) {
 let autoOn = true, autoNext = 0, autoBuilt = 0;
 function autoDetail(now) {
   if (!autoOn || mode !== 'stand' || building || !frame || fadeAct || now < autoNext) return;
-  if (fl.on && (fl.v > 60 || fl.y - hAt(fl.x, fl.z) > 400)) return; /* (0.10.11: flying fast or high, close-up detail would come too late to see) */
+  if (fl.on) return; /* (0.10.11, 0.11.10: never while flying: close-up detail comes too late to see, and each patch placed costs pictures and heat. It was built when slow and low, as after a stall) */
   if (patches.some((p) => spot.x > p.x0 + p.size * 0.2 && spot.x < p.x0 + p.size * 0.8 && spot.z > p.z0 + p.size * 0.2 && spot.z < p.z0 + p.size * 0.8)) return;
   autoNext = now + 4000; autoBuilt++; buildPatch(spot.x, spot.z, true); }
 
@@ -816,7 +816,7 @@ let handNow = false, handFresh = false; /* (set here and read in src/view/hand-m
 // ---------- building the scene ----------
 function build() {
   scene = new THREE.Scene(); scene.background = new THREE.Color(0x221c17); fog = new THREE.Fog(0x9cc0e0, 4000, 40000); scene.add(looks.dome); /* (the terrain's own fog is in its shader, src/looks.js; this one is for the rest) */
-  cam = new THREE.PerspectiveCamera(80, W / 2 / H, 0.05, 60); scene.add(cam); warnMake(THREE, cam);
+  cam = new THREE.PerspectiveCamera(80, W / 2 / H, 0.05, 60); scene.add(cam); warnMake(THREE, cam); planeLights(world); /* (0.11.10: the plane's lights, there from the start: src/view/jet-plane.js) */
   stereo = new THREE.StereoCamera(); stereo.eyeSep = 0.064;
   tableClip = new THREE.ClippingGroup(); tableClip.clippingPlanes = [0, 1, 2, 3].map(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6)); scene.add(tableClip); tableClip.add(world); /* (0.10.3: on the table the model is cut at the table's edges, so zoomed in it stays on the table instead of reaching round you) */
   // the room the table stands in: the table, and a floor round you 1.6 m down
@@ -1024,6 +1024,7 @@ async function warm() {
   const pg = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, -2, 0.1, -1, -2, 0, -0.9, -2]), 3)).setAttribute('uv', new THREE.BufferAttribute(new Float32Array(6), 2)).setAttribute('fromY', new THREE.BufferAttribute(new Float32Array(3), 1)).setIndex([0, 1, 2]); /* (with an index, as a patch has: without one its program differed) */
   const pt = texLike(new Uint8Array(16), 2), pms = [0, 1, 2, 3].map(() => { const pm = new THREE.Mesh(pg, matGet(pt)); pm.material.userData.from.value = terrainTex; pm.frustumCulled = false; world.add(pm); return pm; }); /* (0.11.5: a picture of its own and the place's to fade from, as when a patch is placed: with one picture for both, the program made here was not the one a patch needs) */
   const fg = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, -2, 0.1, -1, -2, 0, -0.9, -2]), 3)).setIndex([0, 1, 2]), fm = new THREE.Mesh(fg, flashMatGet()); fm.frustumCulled = false; fm.renderOrder = 13; world.add(fm); /* (the edge flash of a new patch) */ /* (0.10.10: the detail patches' materials, made now, not as a patch is placed) */
+  warnWarm(true); planeWarm((o) => compileAsDrawn(o, world)); /* (0.11.10: jet flight's warning card drawn once now, and the plane's programs made as soon as it is fetched, not waited for) */
   try { if (renderer.compileAsync) await renderer.compileAsync(scene, cam); } catch (e) {}
   if (lens.on) lensRender(); else plainRender();
   { const lw = looks.now; looks.apply(lw === 'plain' ? 'clear' : 'plain'); if (lens.on) lensRender(); else plainRender(); looks.apply(lw); } /* (0.7.1: both ways of smoothing edges drawn once, so a change of look does not pause) */
@@ -1031,5 +1032,5 @@ async function warm() {
   if (lens.on) lensRender(); else plainRender();
   qRings.count = qDots.count = qn[0]; qLines.geometry.setDrawRange(0, qn[1]); qMark.visible = false;
   for (const p of panels) { p.userData.draw(true); } if (lens.on) lensRender(); for (const p of panels) { p.userData.draw(false); p.userData.lit = false; }
-  [menu.visible, marker.visible, fade.visible, fade.material.opacity] = was; standing.band.visible = bandWas; scanG.remove(dummy); dummy.geometry.dispose(); scanG.visible = scanWas; handJoints.visible = handBones.visible = false; if (hintMesh) hintMesh.visible = was[4]; if (listenMesh) listenMesh.visible = false;
+  warnWarm(false); [menu.visible, marker.visible, fade.visible, fade.material.opacity] = was; standing.band.visible = bandWas; scanG.remove(dummy); dummy.geometry.dispose(); scanG.visible = scanWas; handJoints.visible = handBones.visible = false; if (hintMesh) hintMesh.visible = was[4]; if (listenMesh) listenMesh.visible = false;
 }

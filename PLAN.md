@@ -408,4 +408,9 @@ Decided along the way:
   level by themselves), warnings STALL, SPEED, PULL UP, OVER G, OVERSPEED (src/view/flight-warn.js, a card and a
   rumble, no sound). The plane model and 1st/3rd person views are the F-104 work. Measured by: on the phone, whether
   turns, stalls and warnings feel right, the report's Jet flight line (stalls, speed bled, warnings) and the late share.
+  0.11.10, after the owner's 0.11.9 run (586 s, 135 km flown, worst gap 2664 ms, 77 stalls, 106 SPEED warnings): the
+  plane's lights stay in the scene (three.js keys every object's program on the scene's lights, so showing or hiding
+  them rebuilt everything), the plane is made ready before Start, no detail patches while flying; a full pull stalls
+  only when slow, SPEED only when slow, warnings held 1.5 s. Measured by: no gap over 100 ms as a flight starts or
+  lands, and far fewer stalls and warnings for the same flying.
   Not yet tried on the phone.

@@ -49,7 +49,7 @@ function build(m) {
   plane.rotation.order = 'YXZ'; plane.frustumCulled = false; plane.visible = false;
   // its own light: only this plane is lit (the place's ground and cards are unlit, so nothing else changes): sky from
   // above and a high sun, which stays put as the plane turns, since the rig does not turn with it
-  rig = new THREE.Group(); const sun = new THREE.DirectionalLight(0xfff4e6, 2.4); sun.position.set(0.35, 1, 0.25).multiplyScalar(100); rig.add(sun, sun.target, new THREE.HemisphereLight(0xcfe0f2, 0x6b5f50, 1.5)); rig.visible = false;
+  rigMake();
   exhaust();
 }
 
@@ -70,6 +70,20 @@ function exhaust() {
   trail.userData = { N, pts: [], t: 0 };
 }
 
+// (0.11.10) the plane's lights are in the scene from the start and never taken out or hidden: in three.js every object's
+// graphics-chip program is keyed on the scene's lights, so adding or hiding a light remade the program of everything
+// drawn, in the middle of a picture (Brian's 0.11.9 run on the phone: 2.6 s frozen as a flight began, 1.4 s and 0.75 s
+// as detail was placed). Nothing else in the place is lit, so lights that stay put change nothing else.
+function rigMake() {
+  if (rig) return rig;
+  rig = new THREE.Group(); const sun = new THREE.DirectionalLight(0xfff4e6, 2.4); sun.position.set(0.35, 1, 0.25).multiplyScalar(100); rig.add(sun, sun.target, new THREE.HemisphereLight(0xcfe0f2, 0x6b5f50, 1.5));
+  return rig;
+}
+// once, as the scene is built (before the first picture's programs are made)
+export function planeLights(world) { world.add(rigMake()); }
+// (0.11.10) the plane fetched and its programs made before Start, as it will be drawn, so the first flight does not pay
+// for them: compile(obj) is the view's compileAsDrawn
+export function planeWarm(compile) { return planeLoad().then(() => (plane ? Promise.all([compile(plane), compile(trail)]) : null)).catch(() => {}); }
 export const planeView = () => view;
 // starting and landing: shown, or put away (the flight itself is in src/draw-worker.js's jet flight section)
 let shown = false;
@@ -77,7 +91,7 @@ export function planeShow(on) {
   if (on) { planeLoad(); ST.views[view]++; } shown = on;
   if (!plane) return; /* (still loading: planeStep puts it in once it is here) */
   if (on) trail.userData.pts = [];
-  plane.visible = rig.visible = trail.visible = on;
+  plane.visible = trail.visible = on; /* (the lights stay as they are: rigMake) */
 }
 // D-pad up while flying: behind the plane, or in the pilot's seat
 export function planeCmd(c) {
@@ -92,7 +106,7 @@ const q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), v = new T
 export function planeStep(f, thr, dt) {
   const ax = -Math.sin(f.hdg), az = -Math.cos(f.hdg);
   if (!plane) { return { x: f.x, y: f.y, z: f.z }; } /* (still loading: the camera flies alone, as before) */
-  if (!plane.parent) V.world.add(plane, rig, trail); if (!plane.visible) { trail.userData.pts = []; plane.visible = rig.visible = trail.visible = shown; }
+  if (!plane.parent) V.world.add(plane, trail); if (!rig.parent) V.world.add(rig); if (!plane.visible) { trail.userData.pts = []; plane.visible = trail.visible = shown; }
   /* (in the seat too: the nose and the wings are seen from the pilot's eye; the canopy's inside faces are not drawn) */
   plane.position.set(f.x, f.y - mid, f.z); plane.rotation.set(f.pitch || 0, f.hdg, -(f.bank || 0)); plane.updateMatrix();
   rig.position.set(f.x, f.y, f.z);
