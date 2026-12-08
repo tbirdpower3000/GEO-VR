@@ -34,6 +34,11 @@
 //   eye:    the head's height above the ground in metres (default 1.6)
 //   scanPiecesPerRead: how many mesh pieces each read sends (default 2); scanTiles: tiles across (default 4)
 //   swallowKeys: false lets the page's own keyboard shortcuts through as well
+//   pad:    'fake' (default: the keys above are the controller) | 'real': a real controller plugged into the computer is
+//           the controller (press a button on it once the page is open, so the browser shows it); the keys still move the head
+//
+// RECORDING (scripts/sim.cjs --record=name does this for you): __sim.record() starts, __sim.recorded() gives what was done
+// since as a tour (tests/sim/tour.cjs): the head's turns and steps, the presses and holds, the sticks, and the waits between.
 //
 // WHAT IT TELLS YOU (window.__sim)
 //   __sim.poses, __sim.pieces (scan mesh pieces sent), __sim.scans (scans started), __sim.heat (now),
@@ -45,7 +50,7 @@
 //   Tours (a list of moves played back, with checks): node scripts/sim.cjs --tour=stand-and-walk (see tests/tours/).
 (() => {
   if (window.__sim) return;
-  const O = Object.assign({ script: 'none', heat: 'nominal', rampFair: 3, rampSerious: 7, site: 'st-helens', eye: 1.6, scanPiecesPerRead: 2, scanTiles: 4, swallowKeys: true }, window.__simOpts || {});
+  const O = Object.assign({ script: 'none', heat: 'nominal', rampFair: 3, rampSerious: 7, site: 'st-helens', eye: 1.6, scanPiecesPerRead: 2, scanTiles: 4, swallowKeys: true, pad: 'fake' }, window.__simOpts || {});
   const RAD = Math.PI / 180;
   const sim = window.__sim = { opts: O, poses: 0, pieces: 0, scans: 0, depths: 0, gum: 0, battery: 0.84, rumbles: [], files: {}, pose: { yaw: 0, pitch: -30, x: 0, y: 0, z: 0 },
     pad: { presses: {}, down: {} }, started: false };
@@ -66,7 +71,10 @@
   const AX = { lx: 0, ly: 1, rx: 2, ry: 3 };
   const pad = { id: 'Xbox Wireless Controller (simulated)', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false })),
     vibrationActuator: { playEffect: (t, o) => { sim.rumbles.push([t, o && o.strongMagnitude, o && o.weakMagnitude]); return Promise.resolve('complete'); } } };
-  navigator.getGamepads = () => { pad.timestamp = performance.now(); return [pad, null, null, null]; };
+  const realPads = navigator.getGamepads ? navigator.getGamepads.bind(navigator) : () => [];
+  if (O.pad !== 'real') navigator.getGamepads = () => { pad.timestamp = performance.now(); return [pad, null, null, null]; };
+  sim.padNow = () => { const g = [...navigator.getGamepads()].filter(Boolean)[0]; return g ? { id: g.id, axes: [...g.axes], down: g.buttons.map((b) => !!(b.pressed || b.value > 0.5)) } : null; };
+  sim.realPads = () => [...realPads()].filter(Boolean).map((g) => g.id);
   sim.set = (key, value) => {
     if (key in AX) { pad.axes[AX[key]] = +value || 0; return; }
     const i = typeof key === 'number' ? key : NAMES[key]; if (i == null || i === 5) return; /* (RB is never driven) */
@@ -174,4 +182,35 @@
     setInterval(() => { const g = window.geoVR, l = g && g.last && g.last(); if (!l || !sim.started || scanned) return;
       if (l.mode === 'standing at full size') { scanned = true; g.send({ scanStart: true }); }
       else if (l.mode === 'on the table' && tries < 12) { tries++; sim.tap('A'); } }, 1500); }
+  // ---- recording: what the wearer does, as a tour (moves: tests/sim/tour.cjs) ----
+  // Read 10 times a second from what the page itself sees (the fake or the real controller, and the head): a button down
+  // under 0.4 s is a press, longer a hold; a stick is kept to a tenth, and inside the page's own dead zone (0.2) it is let
+  // go; the head, once it rests, is written as a walk (metres ahead and to the right) and a look (turn and tilt). A tour
+  // plays one move at a time, so things done at the same moment (a stick held while the head turns) play one after another.
+  const BN = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu', 12: 'Up', 13: 'Down', 14: 'Left', 15: 'Right' }; /* (no RB, 5: never recorded) */
+  let R = null;
+  const r1 = (v) => Math.round(v * 10) / 10, sec = (ms) => Math.round(ms / 100) / 10;
+  sim.record = () => { const now = performance.now(), p = sim.padNow(); if (R) clearInterval(R.iv);
+    R = { ev: [], t0: now, head: { ...P }, prev: { ...P }, moving: false, moveT: 0, lastMove: 0, down: {}, stick: { lx: 0, ly: 0, rx: 0, ry: 0 }, stickT: {}, pad: p ? p.id : 'none' };
+    const add = (at, dur, line) => R.ev.push({ at, dur, line });
+    R.iv = setInterval(() => { const t = performance.now(), g = sim.padNow();
+      if (g) { for (const k of Object.keys(BN)) { const on = !!g.down[k], was = R.down[k];
+          if (on && was == null) R.down[k] = t;
+          else if (!on && was != null) { const held = t - was; delete R.down[k]; add(was, held < 400 ? 200 : held, held < 400 ? 'press ' + BN[k] : 'hold ' + BN[k] + ' ' + sec(held)); } }
+        ['lx', 'ly', 'rx', 'ry'].forEach((a, i) => { let v = g.axes[i] || 0; v = Math.abs(v) < 0.2 ? 0 : r1(v); const old = R.stick[a];
+          if (v !== old) { if (old !== 0) add(R.stickT[a], t - R.stickT[a], 'stick ' + a + ' ' + old + ' for ' + sec(t - R.stickT[a])); R.stick[a] = v; R.stickT[a] = t; } }); }
+      const q = R.prev, still = P.yaw === q.yaw && P.pitch === q.pitch && P.x === q.x && P.z === q.z; R.prev = { ...P };
+      if (!still) { if (!R.moving) { R.moving = true; R.moveT = t; } R.lastMove = t; }
+      else if (R.moving && t - R.lastMove > 300) { R.moving = false; const h = R.head, over = Math.max(100, R.lastMove - R.moveT);
+        const dyaw = ((P.yaw - h.yaw) % 360 + 540) % 360 - 180, dm = Math.hypot(P.x - h.x, P.z - h.z);
+        if (dm > 0.2) { const y = h.yaw * RAD, dx = P.x - h.x, dz = P.z - h.z; add(R.moveT, over, 'walk ' + r1(-Math.sin(y) * dx - Math.cos(y) * dz) + ' ' + r1(Math.cos(y) * dx - Math.sin(y) * dz) + ' over ' + sec(over)); }
+        if (Math.abs(dyaw) > 2 || Math.abs(P.pitch - h.pitch) > 2) add(R.moveT, over, 'look ' + Math.round(((P.yaw % 360) + 540) % 360 - 180) + ' ' + Math.round(P.pitch) + ' over ' + sec(over));
+        R.head = { ...P }; } }, 100);
+    return true; };
+  sim.recorded = () => { if (!R) return ''; const t = performance.now(), ev = R.ev.slice();
+    for (const k of Object.keys(R.down)) ev.push({ at: R.down[k], dur: t - R.down[k], line: 'hold ' + BN[k] + ' ' + sec(t - R.down[k]) + '   # (still held when the recording stopped)' });
+    ev.sort((a, b) => a.at - b.at); let end = R.t0; const out = [];
+    for (const e of ev) { if (e.at - end > 250) out.push('wait ' + sec(e.at - end)); out.push(e.line); end = Math.max(end, e.at + e.dur); }
+    return '# Recorded in the simulator ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC (controller: ' + R.pad + ').\n' +
+      '# Add expect lines where something should have happened, then keep it in tests/tours/ to play it again.\nwait picture\n' + out.join('\n') + '\n'; };
 })();
