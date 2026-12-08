@@ -297,6 +297,31 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
     }
 
     private static var lidar: Bool { ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) }
+    // (native part 5) while the phone is hot (iOS says serious or critical), the LiDAR's distances are switched off
+    // unless a scan is running: the LiDAR fires its light many times a second whether or not anyone reads it, and the
+    // page then pauses lining the ground up with it. They come back when the phone cools. (touched on q only)
+    private var hot = false
+    private var heatWatch: NSObjectProtocol?
+    override public func load() {
+        heatWatch = NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: nil) { [weak self] _ in
+            self?.q.async { self?.heatNow() }
+        }
+        q.async { self.heatNow() }
+    }
+    private func heatNow() {
+        let t = ProcessInfo.processInfo.thermalState, h = t == .serious || t == .critical
+        if h == hot { return }
+        hot = h
+        depthSet()
+    }
+    // the LiDAR's distances on or off by the heat and the scan (on q)
+    private func depthSet() {
+        guard Self.depthOK, let s = session, let c = config else { return }
+        let want = scanning || !hot, has = c.frameSemantics.contains(.sceneDepth)
+        if want == has { return }
+        if want { c.frameSemantics.insert(.sceneDepth) } else { c.frameSemantics.remove(.sceneDepth) }
+        s.run(c) // (no reset: the tracking carries on where it was)
+    }
     private static var depthOK: Bool { ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) }
 
     @objc func available(_ call: CAPPluginCall) {
@@ -314,7 +339,14 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
             let c = ARWorldTrackingConfiguration()
             c.worldAlignment = .gravityAndHeading
             c.isLightEstimationEnabled = false
-            if Self.depthOK { c.frameSemantics.insert(.sceneDepth) }
+            // (native part 5) the smallest camera picture ARKit offers at 60 a second, 1280 or more across: the camera's
+            // picture is never shown in the headset (only the hand finder and the scan's colours read it), and a
+            // smaller one is less work for the phone's camera chip every second it runs. Brian's 0.9.2 and 0.10.2 runs
+            // reached "serious" heat in 3 to 4 minutes.
+            if let f = ARWorldTrackingConfiguration.supportedVideoFormats
+                .filter({ $0.framesPerSecond == 60 && $0.imageResolution.width >= 1280 })
+                .min(by: { $0.imageResolution.width * $0.imageResolution.height < $1.imageResolution.width * $1.imageResolution.height }) { c.videoFormat = f }
+            if Self.depthOK && !self.hot { c.frameSemantics.insert(.sceneDepth) }
             self.config = c
             self.hands = wantHands
             self.frames = 0
@@ -345,7 +377,7 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
     // ---------- each camera picture ----------
     public func session(_ session: ARSession, didUpdate frame: ARFrame) {
         frames += 1
-        if let call = startCall { startCall = nil; call.resolve(["started": true, "lidar": Self.lidar, "depth": frame.sceneDepth != nil]) }
+        if let call = startCall { startCall = nil; call.resolve(["started": true, "lidar": Self.lidar, "depth": frame.sceneDepth != nil, "video": "\(Int(frame.camera.imageResolution.width))x\(Int(frame.camera.imageResolution.height))"]) } // (native part 5: the camera picture's size, for the report)
         let cam = frame.camera
         let pose = simd_inverse(cam.viewMatrix(for: .portrait))
         let qv = simd_quatf(pose).vector
@@ -473,6 +505,7 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
         q.async {
             guard Self.lidar, let s = self.session, let c = self.config else { call.reject(Self.lidar ? "ARKit is not running." : "This phone has no LiDAR."); return }
             c.sceneReconstruction = .mesh
+            if Self.depthOK { c.frameSemantics.insert(.sceneDepth) } // (a scan colours and places its pieces with them, hot or not)
             self.dirty = []; self.removed = []; self.lastSnap = 0
             ScanBlobs.shared.clear() // (a block an earlier scan left behind is of no use now)
             self.packQ.async { self.snaps = [] }
@@ -488,6 +521,7 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
             self.scanning = false
             self.packQ.async { self.snaps = [] }
             c.sceneReconstruction = []
+            if self.hot && Self.depthOK { c.frameSemantics.remove(.sceneDepth) } // (native part 5: off again while hot)
             s.run(c)
             call.resolve()
         }
@@ -649,7 +683,7 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
     // The LiDAR's distances now (base64 of 32-bit floats, metres, 256 x 192 on an iPhone 15 Pro), with the camera then.
     @objc func depth(_ call: CAPPluginCall) {
         q.async {
-            guard let f = self.session?.currentFrame, let dm = f.sceneDepth?.depthMap else { call.reject("No LiDAR distances (no LiDAR, or ARKit is not running)."); return }
+            guard let f = self.session?.currentFrame, let dm = f.sceneDepth?.depthMap else { call.reject(self.hot && Self.depthOK ? "the LiDAR is paused while the phone is hot" : "No LiDAR distances (no LiDAR, or ARKit is not running)."); return }
             CVPixelBufferLockBaseAddress(dm, .readOnly)
             let w = CVPixelBufferGetWidth(dm), h = CVPixelBufferGetHeight(dm), row = CVPixelBufferGetBytesPerRow(dm)
             var out = [Float32](repeating: 0, count: w * h)
