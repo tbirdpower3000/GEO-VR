@@ -167,9 +167,9 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(f.length > 0 && !/three|Audio|sfx|sound\.js|Mesh|Canvas/i.test(f.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), 'C10 src/flight.js is sums only: no three.js, no drawing, no sound');
   ok(sec.length > 0 && !/new THREE\.(Mesh|Group|Line|Points|Sprite)|scene\.add|\.add\(|Audio|sfx\(|Canvas/.test(sec), 'C10 the view\'s jet flight section adds nothing round you and plays no sound');
   // (updated 8 Dec, Brian: "can we add a model in for the plane", "1st and 3rd person view", "add the jet exhaust"): the plane is
-  // drawn by src/view/jet-plane.js only; it adds the plane, its light, flame and trail, and nothing else: no card, no cockpit, no sound
+  // drawn by src/view/jet-plane.js only; it adds the plane, its lights, flame and trail, and nothing else: no card, no cockpit, no sound
   const jp = read('src/view/jet-plane.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
-  ok(jp.length > 0 && !/hud\.js|hint\(|sfx|Audio|sound|cockpit|Canvas|Sprite|scene\.add/i.test(jp) && (jp.match(/world\.add\([^)]*\)/g) || []).join() === 'world.add(plane, rig, trail)', 'C10 jet flight\'s plane draws only the plane, its exhaust and trail: no card, cockpit or sound');
+  ok(jp.length > 0 && !/hud\.js|hint\(|sfx|Audio|sound|cockpit|Canvas|Sprite|scene\.add/i.test(jp) && (jp.match(/world\.add\([^)]*\)/g) || []).every((a) => /^world\.add\((plane, trail\)|rig\)|rigMake\(\))$/.test(a)) /* (0.11.14: the lights, rig, are added once at the start, apart) */, 'C10 jet flight\'s plane draws only the plane, its exhaust and trail: no card, cockpit or sound');
 }
 
 // ---- C11 (8 Dec 2026): "I want it to bleed in turns, stall and have cockpit warnings". Jet flight has lift and drag
