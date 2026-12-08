@@ -40,6 +40,7 @@ export const TOOLS = [
   { id: 'moonland', name: 'Moon landing', sub: 'Apollo 11, easy', cmd: 'moonland' }, /* (Brian 8 Dec: ride the Apollo 11 lunar module down; the autopilot, then you fly the last part; again: back to the table) */
   { id: 'atlas', name: 'Gravity map', sub: 'gravity, geoid, off', cmd: 'atlas' }, /* (0.10.4: the atlas's gravity and geoid laid on the ground; the page steps it, src/main.js atlasCycle) */
   { id: 'sources', name: 'Sources', sub: 'where the data is from', cmd: 'sources' }, /* (0.10.1, Brian 8 Dec: say where data comes from and how accurate it is; C8) */
+  { id: 'rings', name: 'Ring run', sub: 'a reaction game in flight', cmd: 'rings' }, /* (0.11.12, Brian 8 Dec: measure reaction time; a small game for the plane. Last, so the others keep their places: from Jet flight, left once) */
 ];
 // each button's name, for the report's count of presses
 export const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu', 10: 'left stick press', 11: 'right stick press', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 16: 'Xbox', 17: 'Share' };
