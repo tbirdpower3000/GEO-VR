@@ -16,7 +16,7 @@ export function nativeText(r, place) {
   const mins = Math.floor(r.seconds / 60), secs = Math.round(r.seconds % 60);
   const heat = Object.entries(r.heat || {}).map(([k, v]) => k + ' ' + v + ' s').join(', ') || 'not read';
   const bat = r.battery0 >= 0 && r.battery1 >= 0 ? Math.round(r.battery0 * 100) + '% to ' + Math.round(r.battery1 * 100) + '%' : 'not read';
-  /* (0.11.7, Brian 8 Dec: "check end state battery": iOS hands apps the battery in 5% steps and can lag the icon, so the
+  /* (0.11.8, Brian 8 Dec: "check end state battery": iOS hands apps the battery in 5% steps and can lag the icon, so the
      page asks again once the view has closed, and says whether the phone was on charge) */
   const after = r.after && r.after.battery >= 0 ? '; iOS said ' + Math.round(r.after.battery * 100) + '% just after closing' + (r.after.charging && r.after.charging !== 'unknown' ? ' (' + r.after.charging + ')' : '') + ' (iOS gives apps 5% steps, and it can lag the battery icon)' : '';
   return [

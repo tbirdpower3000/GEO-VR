@@ -126,7 +126,7 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
-**Version 0.11.7** checks the native view's battery at the end: once the view closes, the page asks iOS again and
+**Version 0.11.8** checks the native view's battery at the end: once the view closes, the page asks iOS again and
 adds what it says, and whether the phone was on charge, to the Heat line. iOS gives apps the battery in 5% steps and
 can lag the icon at the top of the screen, so for a fair test the icon's figure before and after is the one to note.
 The Swift view also reads its end figure as it closes (in the next app build). Checked in a desktop browser; not yet
