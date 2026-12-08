@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.11.9';
+const VERSION = '0.11.10';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -189,7 +189,7 @@ function scanStartW() {
 }
 // ---------- field notes (src/notes.js): dropped in the viewer, kept on this phone, listed on the start page ----------
 import { PAD_NAMES, padButtons, TOOLS } from './padmap.js';
-import { lagLine } from './lag.js'; import { ringLine, ringShort } from './ring-run.js'; /* (0.11.9: how fast the app answers; your reactions in Ring run) */
+import { lagLine } from './lag.js'; import { ringLine, ringShort } from './ring-run.js'; /* (0.11.10: how fast the app answers; your reactions in Ring run) */
 import { compareWords } from './compare.js'; /* (0.10.6: the report's Scan and compare line) */
 import { sfx, soundWake, soundOn, sounds } from './sound.js'; /* (0.11.0: the console's sound cues) */
 try { $('sndOn').checked = soundOn(); $('sndOn').onchange = () => { try { localStorage.setItem('geoSound', $('sndOn').checked ? 'on' : 'off'); } catch (e) {} if ($('sndOn').checked) { soundWake(); sfx('pick'); } }; } catch (e) {}
@@ -294,6 +294,7 @@ function drawStart() {
     if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
     if (m.peakArea) { const a = m.peakArea; peaksFor(a).then((r) => { peakInfo = r; if (worker) worker.postMessage({ peaks: { key: a.key, list: r.list } }); }); } /* (0.9.0: peak names, src/peaks.js) */
     if (m.handSeen) handSeenAt = performance.now();
+    if (m.rumble) rumble(m.rumble, 'pad', 'warning'); /* (0.11.9: jet flight's warnings: felt, never heard) */
     if (m.feel) { rumble(m.feel, m.by, m.guideAt != null ? 'guide' : 'pick'); sfx(m.feel === 'miss' ? 'miss' : m.feel === 'back' ? 'back' : 'pick'); }
     if (m.sfx) { sfx(m.sfx); if (m.focus) rumble('tick', 'pad', 'focus'); } /* (0.11.0: the focus moved to a tile: a tick, heard and, where the controller can, felt) */ /* (0.8.4: a pick made with the controller, felt in it; 0.8.12: in the app, any pick) */
     if (m.guideAt != null) guideAt = m.guideAt;
@@ -431,7 +432,7 @@ let padOn = false, padRaf = 0, padT = 0, padSeen = '', padWas = [], padWalk = [0
 // (0.9.5) the buttons and what each does are in src/padmap.js, one place for this, the button card and the C6 check
 const PB = (act) => padButtons(act), anyPress = (press, act) => PB(act).find((i) => press(i));
 let padStamp = 0;
-function padHit(i) { if (worker) worker.postMessage({ pressT: padStamp > 0 && padStamp <= performance.now() ? performance.timeOrigin + padStamp : abs() }); /* (0.11.9: when the controller was read, for how fast the app answers) */ padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padBtn[n] = (padBtn[n] || 0) + 1; }
+function padHit(i) { if (worker) worker.postMessage({ pressT: padStamp > 0 && padStamp <= performance.now() ? performance.timeOrigin + padStamp : abs() }); /* (0.11.10: when the controller was read, for how fast the app answers) */ padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padBtn[n] = (padBtn[n] || 0) + 1; }
 // (0.8.12) Safari on the iPhone has no rumble for a controller (navigator.getGamepads gives no vibrationActuator there;
 // the owner's 0.8.7 report: "this browser cannot rumble the controller"). The iPhone app's native part (number 3 on)
 // can, through Apple's GameController haptics: a pick made with the controller is felt in the controller, and when the
@@ -622,7 +623,7 @@ function reportText() {
   const speed = [
     'Drawn with: ' + (stats.backend || '?') + (WEBGL ? ' (WebGL asked for)' : ''),
     'Pictures a second: ' + fps.toFixed(1) + '; late (more than 25 ms after the one before): ' + late + '%; worst gap after the first 2 s: ' + gap + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value; ' + (stats.drawMs.length ? Math.max(...stats.drawMs) : 0).toFixed(1) + ' in the slowest second)' + (stats.firstMs != null ? '; the first picture came ' + (stats.firstMs / 1000).toFixed(1) + ' s after Start' : ''),
-    lagLine(lastStats && lastStats.lag), /* (0.11.9) */
+    lagLine(lastStats && lastStats.lag), /* (0.11.10) */
     chipLine(),
     memLine(stats.mem),
     'Worst gaps: ' + (stats.gaps && stats.gaps.length ? stats.gaps.map((g) => g.ms + ' ms at ' + g.at + ' s, while ' + g.why + (g.page == null ? '' : g.page ? ', the page stopped too (the phone)' : ', the page kept going (the view)') + (g.own != null ? ', of which the view\'s own work ' + g.own + ' ms' + (g.top ? ', most in ' + g.top : '') + (g.own < g.ms / 2 ? ', the rest waiting on the graphics chip or iOS' : '') : '')).join('; ') : 'none over 100 ms'),
@@ -649,7 +650,7 @@ function reportText() {
     'What rock: ' + (stats.rockLens && stats.rockLens.shown ? 'opened ' + stats.rockLens.shown + ' time' + (stats.rockLens.shown > 1 ? 's' : '') + (stats.rockLens.on ? ' (on at the end)' : '') + '; ' + stats.rockLens.asked + ' spots asked, ' + stats.rockLens.named + ' rocks named' + (stats.rockLens.fromMemory ? ' (' + stats.rockLens.fromMemory + ' from memory)' : '') + (stats.rockLens.none ? ', ' + stats.rockLens.none + ' with no rock mapped' : '') + (stats.rockLens.failed ? ', ' + stats.rockLens.failed + ' failed (last: ' + stats.rockLens.err + ')' : '') : 'not opened (Tools ring: LB, then What rock; or say "Geo, what rock")'),
     'Under the ground: ' + (stats.under && stats.under.opens ? 'opened ' + stats.under.opens + ' time' + (stats.under.opens > 1 ? 's' : '') + (stats.under.on ? '; open now, ' + (stats.under.sizeM / 1000).toFixed(1) + ' km across, ' + (stats.under.depthM / 1000).toFixed(1) + ' km below sea level, ' + (stats.under.layers ? stats.under.layers + ' rock layers from Macrostrat' + (stats.under.topFromMap ? ' (the top one from its map)' : '') : 'no rock column' + (stats.under.err ? ' (' + stats.under.err + ')' : '')) + ', ' + stats.under.quakesIn + ' quakes inside' + (stats.under.leaned ? ', layers leaned by your measured dip' : '') : '; closed at the end') : 'not opened (Tools ring: LB, then Under the ground; or say "Geo, underground")'),
     'Deep time: ' + (stats.deep && stats.deep.steps ? stats.deep.steps + ' step' + (stats.deep.steps > 1 ? 's' : '') + ' back, furthest ' + stats.deep.furthest + ' million years; the rock record said sea ' + stats.deep.sea + ', land ' + stats.deep.land + ', no rock of that age ' + stats.deep.gap + ', no column ' + stats.deep.none + '; placed on the old globe ' + stats.deep.placed + ' times, coastlines ' + stats.deep.coasts + (stats.deep.errs.length ? '; failed: ' + stats.deep.errs.join(', ') : '') + (stats.deep.on ? '; open at the end (' + stats.deep.ma + ' million years' + (stats.deep.seaDrawn ? ', sea drawn' : '') + ')' : '') : 'not used (Tools ring: LB, then Deep time; or say "Geo, deep time")'), /* (0.11.2: counts only, never the spot) */
-    'Jet flight: ' + (stats.flight && stats.flight.starts ? stats.flight.starts + ' flight' + (stats.flight.starts > 1 ? 's' : '') + ', top speed ' + stats.flight.top + ' m/s (' + Math.round(stats.flight.top * 3.6) + ' km/h), ' + stats.flight.km + ' km flown, lifted over the ground ' + stats.flight.lifted + ' m, turned back at the map\'s edge ' + stats.flight.edgeTurns + ' times' + (stats.flight.on ? '; flying now' : '') : 'not used (Tools ring, Jet flight)'), /* (0.10.11) */
+    'Jet flight: ' + (stats.flight && stats.flight.starts ? stats.flight.starts + ' flight' + (stats.flight.starts > 1 ? 's' : '') + ', top speed ' + stats.flight.top + ' m/s (' + Math.round(stats.flight.top * 3.6) + ' km/h), ' + stats.flight.km + ' km flown, lifted over the ground ' + stats.flight.lifted + ' m, turned back at the map\'s edge ' + stats.flight.edgeTurns + ' times' + '; ' + (stats.flight.stalls || 0) + ' stalls, ' + (stats.flight.bled || 0) + ' m/s bled in turns; warnings ' + (Object.entries(stats.flight.warned || {}).map(([k, n]) => k + ' ' + n).join(', ') || 'none') + (stats.flight.on ? '; flying now' : '') : 'not used (Tools ring, Jet flight)'), /* (0.10.11) */
     'Buildings and city 3D: ' + city.line(stats),
     offlineLine(offlineOk() ? swCount : null),
   ];
@@ -657,7 +658,7 @@ function reportText() {
   const pad = padSeen ? padSeen.replace(/\(.*?\)/g, '').replace(/\s*Extended Gamepad.*$/i, '').trim().slice(0, 40) : '';
   const controls = [
     'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' + rumbleSplit() : 'this browser cannot rumble the controller') + (feltBy.phone ? ', ' + feltBy.phone + ' picks felt in the phone' : '') + (stats.pulses ? ', ' + stats.pulses + ' picks shown by the ring' : '') + (tools.opened ? '; Tools opened ' + tools.opened + ' times' + (Object.keys(tools.used).length ? ' (' + Object.entries(tools.used).map(([k, n]) => (TOOLS.find((t) => t.id === k) || { name: k }).name + ' ' + n).join(', ') + ')' : '') : '') + '; sounds ' + (soundOn() ? sounds.played + ' cues' + (lastStats && lastStats.focusMoves ? ', the focus moved ' + lastStats.focusMoves + ' times' : '') : 'off')),
-    ringLine(lastStats && lastStats.rings), /* (0.11.9: Ring run and flight warnings, timed) */
+    ringLine(lastStats && lastStats.rings), /* (0.11.10: Ring run and flight warnings, timed) */
     guideLine,
     'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') + (CTL.wake ? ' (wake word "' + CTL.wake + '", heard ' + wakes + ' times)' : ' (no wake word)') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + pad + ', ' + padPresses + ' presses' + (padPresses ? ': ' + Object.entries(padBtn).map(([k, n]) => k + ' ' + n).join(', ') : '') + ')' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => ({ tap: 'touch (the viewer\'s button)', key: 'Space key', pad: 'controller A' }[k] || k) + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
     hands ? 'Hand moves: ' + (CTL.hand ? 'on; ' + (stats.handMoves ? stats.handMoves.taps + ' pinches picked, ' + stats.handMoves.drags + ' drags (turned ' + stats.handMoves.turned + ' degrees, zoomed ' + stats.handMoves.zoomed.toFixed(1) + 'x), ' + stats.handMoves.palms + ' open-hand backs, ' + stats.handMoves.saves + ' pinches kept through a lost hand' : 'none yet') : 'off (a pinch picks as the fingers close)') : null,

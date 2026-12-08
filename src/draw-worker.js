@@ -29,8 +29,8 @@ import { handMoves, moves2, handTurn } from './view/hand-moves.js';
 import { lens, heat, lensBuild, lensRender, plainRender, eyesPace, heatS, eyes, heatSet } from './view/lenses.js';
 import { V } from './view/state.js';
 import { ease as kease, HEX } from './hud-kit.js'; /* (0.11.0: the one look for every card and readout, src/hud-kit.js) */
-import { ringStart, ringStep, ringStats } from './view/ring-run.js'; import { lagCount } from './lag.js'; /* (0.11.9: Ring run, the reaction game; how fast the app answers) */
-import { flight } from './flight.js'; /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
+import { ringStart, ringStep, ringStats } from './view/ring-run.js'; import { lagCount } from './lag.js'; /* (0.11.10: Ring run, the reaction game; how fast the app answers) */
+import { flight } from './flight.js'; import { warnMake, warnStep, warnShown } from './view/flight-warn.js'; /* (0.11.9: flight's warnings, C11) */ /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
 // What the parts in src/view/ read from this thread (and the few they set), by name: each is a getter on the live
 // value here, so a part sees what this file sees. A part that needs another name adds a line below.
 Object.defineProperties(V, {
@@ -722,15 +722,17 @@ function flyStart() {
   if (mode !== 'stand' && mode !== 'table') { hint('Jet flight', 'Open a place first: flight is over the ground.'); return; }
   const go = () => { const x = mode === 'stand' ? spot.x : aimed ? aimed.x : tv.cx, z = mode === 'stand' ? spot.z : aimed ? aimed.z : tv.cz; if (following) { following = false; makePanels(); }
     fwd.set(0, 0, -1).applyQuaternion(head); bodyYaw = Math.atan2(-fwd.x, -fwd.z); if (mode !== 'stand') setMode('stand', x, z);
-    fl.start(spot.x, spot.z, hAt(spot.x, spot.z), bodyYaw - northYaw); flyStarts++; flyMs = performance.now(); setMode('stand', fl.x, fl.z); if (un && un.on) { un.close(); lodStep(true); }
-    hint('Jet flight', 'Right trigger: faster. Left trigger: slower. Left stick: turn and climb. B: land.'); };
+    let gTop = hAt(spot.x, spot.z); { const hd = bodyYaw - northYaw; for (let d = 250; d <= 3000; d += 250) { const h = hAt(spot.x - Math.sin(hd) * d, spot.z - Math.cos(hd) * d); if (h > gTop) gTop = h; } } /* (0.11.8: taken off over the highest ground in the first 3 km ahead, so no PULL UP at once) */
+    fl.start(spot.x, spot.z, gTop, bodyYaw - northYaw); flyStarts++; flyMs = performance.now(); setMode('stand', fl.x, fl.z); if (un && un.on) { un.close(); lodStep(true); }
+    hint('Jet flight', 'Right trigger: throttle up. Left trigger: down. Left stick: roll; pull back to climb and turn harder. B: land.'); };
   pulse('panel'); if (mode === 'table') blink(go, 'Jet flight'); else go(); }
-function flyEnd() { if (!fl.on) return; fl.stop(); flyLands++; flyIn = [0, 0]; }
+function flyEnd() { if (!fl.on) return; fl.stop(); flyLands++; flyIn = [0, 0]; warnStep('', 1, 0); }
 function flyLand() { pulse('back'); const x = fl.x, z = fl.z; blink(() => { flyEnd(); setMode('stand', x, z); }); }
 function flyStep(dt) { const w = walkIn || { x: 0, y: 0 };
-  const turned = fl.step(dt, { sx: w.x, sy: w.y, thr: flyIn[1] || 0, brk: flyIn[0] || 0 }, hAt, size / 2);
+  const turned = fl.step(dt, { sx: w.x, sy: w.y, thr: flyIn[1] || 0, brk: flyIn[0] || 0 }, hAt, size / 2, base);
+  if (warnStep(fl.on ? fl.warn.text : '', dt, performance.now())) self.postMessage({ rumble: /PULL UP|STALL/.test(fl.warn.text) ? 'miss' : 'panel' }); /* (0.11.8: a new warning, felt once in the controller; never a sound, C10) */
   northYaw = bodyYaw - fl.hdg; if (turned || fl.v > 0 || w.y) setMode('stand', fl.x, fl.z); }
-function flyStats() { return { on: fl.on, v: Math.round(fl.v), above: fl.on ? Math.round(fl.y - hAt(fl.x, fl.z)) : null, top: Math.round(fl.top), km: Math.round(fl.flown / 100) / 10, lifted: Math.round(fl.lifted), edgeTurns: fl.edgeTurns, snaps: fl.snaps, starts: flyStarts, lands: flyLands, lean: Math.round(fl.lean() / D) }; }
+function flyStats() { return { on: fl.on, v: Math.round(fl.v), above: fl.on ? Math.round(fl.y - hAt(fl.x, fl.z)) : null, top: Math.round(fl.top), km: Math.round(fl.flown / 100) / 10, lifted: Math.round(fl.lifted), edgeTurns: fl.edgeTurns, snaps: fl.snaps, stalls: fl.stalls, bled: Math.round(fl.bled), g: Math.round(fl.n * 10) / 10, thr: Math.round(fl.thr * 100), warn: warnShown(), warned: Object.fromEntries(Object.entries(fl.warned).filter(([k]) => k !== 'last')), starts: flyStarts, lands: flyLands, lean: Math.round(fl.lean() / D) }; }
 
 // ---------- (easier controls, 7 Dec 2026) ----------
 // Ways to pick and move besides the pinch and the viewer's button, each switched on or off on the start page, so the
@@ -754,7 +756,7 @@ function controls(now) {
   if (ctl.tilt && mode === 'table' && !menuOn) { rightV.set(1, 0, 0).applyQuaternion(cam.quaternion); const roll = Math.asin(Math.max(-1, Math.min(1, rightV.y))) / D;
     if (Math.abs(roll) > 10) { tv.yaw += Math.sign(roll) * Math.min(60, (Math.abs(roll) - 10) * 3) * D * dt; setMode('table'); } }
   // the joystick: at full size you walk the way you face, up to 40 m a second; on the table it slides the model
-  if (fl.on && mode === 'stand' && !fadeAct) flyStep(dt); ringStep(dt, performance.now()); /* (0.11.9: Ring run; it ends the round when you land) */
+  if (fl.on && mode === 'stand' && !fadeAct) flyStep(dt); ringStep(dt, performance.now()); /* (0.11.10: Ring run; it ends the round when you land) */
   if (fl.on && mode === 'stand' && !fadeAct) return;
   if (mode === 'globe' && globe && walkIn && !fadeAct) globe.stick(walkIn, dt);
   if (walkIn && (walkIn.x || walkIn.y) && !fadeAct) { const yaw = Math.atan2(-rayD.x, -rayD.z), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
@@ -781,7 +783,7 @@ function slideLim() { return size / 2 * Math.max(0.15, 1 - 1 / tv.zoom); }
 // a spoken command, as the page heard it
 function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a command'); if (by === 'voice') voiceCmds++; /* (0.7.2: only the voice's own are counted as spoken; the controller sends the same commands) */
   if (c === 'go') return pick(by === 'voice' ? 'voice' : by || 'tap');
-  if (c === 'rings') return ringStart(); /* (0.11.9: Tools ring, Ring run) */
+  if (c === 'rings') return ringStart(); /* (0.11.10: Tools ring, Ring run) */
   if (c === 'jet') { if (fl.on) flyLand(); else flyStart(); return; } /* (0.10.11: Tools ring, Jet flight; again to land) */
   if (c === 'table' && fl.on) { flyLand(); return; } /* (B lands you where you are) */
   if (c === 'note') return dropNote(arg, by);
@@ -817,7 +819,7 @@ let handNow = false, handFresh = false; /* (set here and read in src/view/hand-m
 // ---------- building the scene ----------
 function build() {
   scene = new THREE.Scene(); scene.background = new THREE.Color(0x221c17); fog = new THREE.Fog(0x9cc0e0, 4000, 40000); scene.add(looks.dome); /* (the terrain's own fog is in its shader, src/looks.js; this one is for the rest) */
-  cam = new THREE.PerspectiveCamera(80, W / 2 / H, 0.05, 60); scene.add(cam);
+  cam = new THREE.PerspectiveCamera(80, W / 2 / H, 0.05, 60); scene.add(cam); warnMake(THREE, cam);
   stereo = new THREE.StereoCamera(); stereo.eyeSep = 0.064;
   tableClip = new THREE.ClippingGroup(); tableClip.clippingPlanes = [0, 1, 2, 3].map(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6)); scene.add(tableClip); tableClip.add(world); /* (0.10.3: on the table the model is cut at the table's edges, so zoomed in it stays on the table instead of reaching round you) */
   // the room the table stands in: the table, and a floor round you 1.6 m down
@@ -875,7 +877,7 @@ function chipCount() { callsSum += renderer.info.render.drawCalls; trisSum += re
 function chipStats() { const f = Math.max(1, chipFrames), o = { n: chipFrames /* (0.11.5: pictures counted, so a report of 0 draws says whether none were counted or each drew nothing) */, draws: Math.round(callsSum / f), tris: Math.round(trisSum / f), gpuMs: gpuFrames ? gpuMsSum / gpuFrames : null, timed: gpuTime && !!(renderer.backend && renderer.backend.trackTimestamp) };
   callsSum = trisSum = chipFrames = 0; gpuMsSum = 0; gpuFrames = 0; return o; }
 let prevNow = 0, picGap = 0, frameDt = 0, worstWhy = '', last = 0, pictures = 0, late = 0, worst = 0, drawMs = [], sinceReport = 0, pinch = false, wasPinch = false, handSeen = 0;
-// (0.11.9) how fast the app answers (src/lag.js): a press, or the newest head reading, to the picture just drawn
+// (0.11.10) how fast the app answers (src/lag.js): a press, or the newest head reading, to the picture just drawn
 const lagP = lagCount(), lagH = lagCount(); let pressT = 0, headT = 0, headNew = false;
 function lagStep() { const t = abs(); if (pressT) { lagP.add(t - pressT); pressT = 0; }
   if (headNew && headT && performance.now() - runT0 > 2000) lagH.add(t - headT); headNew = false; }
@@ -994,7 +996,7 @@ async function onMsg(e) { const m = e.data;
     if (m.cmd) command(m.cmd, m.arg, m.by);
     if (m.noteRec) { hint('Recording a voice memo', 'Let go to drop the note here.'); hintUntil = performance.now() + 30000; }
     if (m.notesHere) { noteLL = m.notesHere; if (ready) pinsMake(); }
-    if (m.head && m.t) { headT = m.t; headNew = true; } if (m.pressT) pressT = m.pressT; /* (0.11.9: when the reading or the press was taken, on the page) */
+    if (m.head && m.t) { headT = m.t; headNew = true; } if (m.pressT) pressT = m.pressT; /* (0.11.10: when the reading or the press was taken, on the page) */
     if (m.walk) walkIn = m.walk; if (m.thr) flyIn = m.thr; /* (the triggers, held: [left, right]) */
     if (m.weather) wxNext = m.weather;
     if (m.hudDemo === 'off') { hintUntil = wxUntil = listenUntil = 0; if (wxQuiet) { wxQuiet = null; if (ready) makePanels(); } } else if (m.hudDemo) { hint(m.hudDemo === 'data' ? 'M3.4 earthquake' : 'A hint', m.hudDemo === 'data' ? 'An example card: 2 hours ago, Dec 8, 12:40 AM.' : 'Words that say what to do next, for a few seconds.', m.hudDemo === 'data' ? { kicker: 'Earthquake (example)', stats: [['3.4', '', 'Magnitude'], ['7', 'km', 'Deep'], ['2', 'hours', 'Ago']], legend: QLEGEND, source: srcLine('quakes') } : { kicker: 'Hint' }); hintUntil = performance.now() + 30000; wxNext = { title: 'Winter Storm Warning', line: 'Severe, until 6 PM', alert: true }; listenCue(true, 30000); padWant = 'show'; } /* (held 30 s, not 6 and 8: a slow test machine drew the first picture after the hint had gone) */ /* (0.8.9, for the checks and pictures: every card at once) */

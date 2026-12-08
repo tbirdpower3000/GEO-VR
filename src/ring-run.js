@@ -1,10 +1,11 @@
-// (0.11.9) Ring run: a small game for jet flight that times your reactions (Brian, 8 Dec: "add in code to measure
+// (0.11.10) Ring run: a small game for jet flight that times your reactions (Brian, 8 Dec: "add in code to measure
 // reaction time", then "maybe create a small game for the plane"). Tools ring, Ring run: you take off (or keep flying)
 // and rings come up one at a time over the real ground, off to one side of the nose. Each ring times you from the moment
 // it shows to your first move of the left stick toward it: that is your reaction time. Fly through it (or past it) and
 // the next one comes up. Ten rings a round; the card at the end gives how many you flew through and your reactions.
-// Kept fair for a phone in a viewer: rings are big (45 m across the hole), never closer than 8 s of flight, never low
-// over the ground, and inside the map.
+// Kept fair for a phone in a viewer and for the jet's real turn (0.11.9 flight model): rings are big (60 m from the
+// middle to the edge of the hole), about 12 s of flight ahead and 8 to 20 degrees off the nose, never low over the
+// ground, and away from the map's edge (out there the ring is on the side that turns you back in).
 // Also timed here: a flight warning (STALL, PULL UP..., when the jet has them) to your first stick or trigger move.
 // Plain sums with no three.js, so the checks run them in Node (tests/quick/28-ring-run.cjs).
 //
@@ -15,7 +16,7 @@
 //   g.ring                                      the ring now: { x, y, z, nx, nz, side, shownAt, react }, or null
 //   g.warn(text, input, now)                    each picture in flight: the warning shown now ('' for none)
 //   g.sum()                                     what the report and the end card need
-export const RINGS = 10, RADIUS = 45, AHEAD_S = 9, MIN_AHEAD = 600, MAX_AHEAD = 2200, SIDE_MIN = 18, SIDE_MAX = 38, OVER = 90, GIVE_UP = 25000, MOVED = 0.35;
+export const RINGS = 10, RADIUS = 60, AHEAD_S = 12, MIN_AHEAD = 900, MAX_AHEAD = 3200, SIDE_MIN = 8, SIDE_MAX = 20, OVER = 90, GIVE_UP = 25000, MOVED = 0.35;
 const D = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const mid = (a) => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); return s[(s.length - 1) >> 1]; };
 
@@ -29,9 +30,12 @@ export function ringRun(seed) {
     // a new ring, off to one side of the nose, about AHEAD_S seconds of flight ahead
     place(jet, groundAt, half, now, inp) {
       const ax = -Math.sin(jet.hdg), az = -Math.cos(jet.hdg), dist = clamp(Math.max(jet.v, 60) * AHEAD_S, MIN_AHEAD, MAX_AHEAD);
-      let side = rnd() < 0.5 ? -1 : 1; const ang = (SIDE_MIN + rnd() * (SIDE_MAX - SIDE_MIN)) * D;
+      let side = rnd() < 0.5 ? -1 : 1; let ang = (SIDE_MIN + rnd() * (SIDE_MAX - SIDE_MIN)) * D;
       const at = (s) => { const h = jet.hdg - s * ang; return { x: jet.x - Math.sin(h) * dist, z: jet.z - Math.cos(h) * dist }; }; /* (a right turn is a smaller heading, as in src/flight.js) */
-      let p = at(side); const lim = half * 0.85; if (Math.abs(p.x) > lim || Math.abs(p.z) > lim) { side = -side; p = at(side); } /* (kept inside the map: the other side) */
+      const far = (q) => Math.max(Math.abs(q.x), Math.abs(q.z)), lim = half * 0.75;
+      if (far(jet) > half * 0.3 || far(at(side)) > lim) { if (far(at(-side)) < far(at(side))) side = -side;
+        const home = Math.atan2(jet.x, jet.z), off = Math.abs(Math.atan2(Math.sin(home - jet.hdg), Math.cos(home - jet.hdg))); ang = clamp(off * 0.4, ang, 30 * D); } /* (out toward the map's edge: the side that turns you back in, so its turn home does not spoil the ring) */
+      let p = at(side);
       p.x = clamp(p.x, -lim, lim); p.z = clamp(p.z, -lim, lim);
       // high enough over the ground under it and on the way to it, near the jet's own height
       let gTop = -Infinity; for (let k = 0; k <= 4; k++) { const h = groundAt(jet.x + (p.x - jet.x) * k / 4, jet.z + (p.z - jet.z) * k / 4); if (!Number.isNaN(h)) gTop = Math.max(gTop, h); }

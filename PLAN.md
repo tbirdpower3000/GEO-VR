@@ -400,10 +400,19 @@ Decided along the way:
   are drawn at Start with an index and two pictures, as a real patch is, for both looks (before, the program made then
   did not match). The quick test checks that placing a patch builds no new program. Measured by: the worst gap while
   walking with detail building by itself. Not yet tried on the phone.
-- 0.11.9, reaction time (the owner, 8 Dec 2026: "add in code to measure reaction time", "maybe create a small game for
+- 0.11.7 and 0.11.9, jet flight that starts and flies like a jet (the owner, 8 Dec 2026: "the flight mode sucks", "it
+  doesn't start, we are still stuck walking", then "I want it to bleed in turns, stall and have cockpit warnings",
+  CORRECTIONS.md C11). 0.11.7: ARKit's small head steps no longer land the jet; Jet flight first in the Tools ring.
+  0.11.9: a point-mass flight model in src/flight.js (the load the wing can give grows with speed squared and air
+  density; induced drag bleeds speed in hard turns; a stall past the wing's limit; throttle held where left; wings
+  level by themselves), warnings STALL, SPEED, PULL UP, OVER G, OVERSPEED (src/view/flight-warn.js, a card and a
+  rumble, no sound). The plane model and 1st/3rd person views are the F-104 work. Measured by: on the phone, whether
+  turns, stalls and warnings feel right, the report's Jet flight line (stalls, speed bled, warnings) and the late share.
+  Not yet tried on the phone.
+- 0.11.10, reaction time (the owner, 8 Dec 2026: "add in code to measure reaction time", "maybe create a small game for
   the plane"). Two measures in the run report. How fast the app answers: a controller press, and each head reading, to
   the picture drawn after it (middle and worst ms; the screen shows it a little later, which a web page cannot see).
   Your reactions: Ring run in the Tools ring, a round of ten rings over the real ground in jet flight, each timed from
-  when it shows to your first stick move toward it; and, once the jet shows warnings, each warning to your first stick
+  when it shows to your first stick move toward it; and each flight warning (STALL, PULL UP...) to your first stick
   or trigger move. Measured by: the report's "How fast the app answers" and "Your reactions" lines from a phone run with
   the controller and one round of Ring run. Not yet tried on the phone.

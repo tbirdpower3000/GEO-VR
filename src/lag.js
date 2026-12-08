@@ -1,4 +1,4 @@
-// (0.11.9) How quickly the app answers you (Brian, 8 Dec: "add in code to measure reaction time"). Two delays, each kept
+// (0.11.10) How quickly the app answers you (Brian, 8 Dec: "add in code to measure reaction time"). Two delays, each kept
 // as a count in 1 ms steps (no list that grows through a long run), so the report can give the middle and the worst:
 //   press  a controller button pressed (the time the controller says it was read) to the next picture drawn after it
 //   head   the head reading a picture was drawn from (the time it was taken on the page) to that picture drawn

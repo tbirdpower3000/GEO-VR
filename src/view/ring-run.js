@@ -1,4 +1,4 @@
-// (0.11.9) Ring run in the view: the game's rings over the ground, its cards, and the reaction timing (src/ring-run.js
+// (0.11.10) Ring run in the view: the game's rings over the ground, its cards, and the reaction timing (src/ring-run.js
 // has the sums). Tools ring, Ring run: takes off if you are not flying, then a round of ten rings; again: a new round.
 // Landing (B) ends a round. Only a ring is added round you: no cockpit and no sound (C10); a ring glides in, and
 // glows as you fly through it. Also times your reaction to a flight warning, when the jet shows one (fl.warn).
@@ -22,7 +22,7 @@ function ringGo() { wantRound = false; ringMake(); game.start(); hint('Ring run'
 function ringStep(dt, now) {
   const fl = V.fl, w = V.walkIn || { x: 0, y: 0 }, t = V.flyIn || [0, 0], inp = { sx: w.x, sy: w.y, thr: t[1] || 0, brk: t[0] || 0 };
   if (!fl.on) { if (game.on) { game.stop(); if (mesh) mesh.visible = false; hint('Ring run ended', 'Landed after ' + game.i + ' of ' + game.n + ' rings.'); } return; }
-  game.warn(fl.warn && fl.warn.text ? fl.warn.text : '', inp, now); /* (0.11.9: a warning to your first move; the jet's warnings come with src/view/flight-warn.js) */
+  game.warn(fl.warn && fl.warn.text ? fl.warn.text : '', inp, now); /* (0.11.10: a warning to your first move; the jet's warnings come with src/view/flight-warn.js) */
   if (wantRound) ringGo();
   const prev = game.ring, thr0 = game.through;
   const ev = !game.on ? '' : game.step(dt, { x: fl.x, y: fl.y, z: fl.z, hdg: fl.hdg, v: fl.v }, inp, V.hAt, V.size / 2, now), R = game.ring; /* (after a round: '' and no ring, the last one fading) */
