@@ -3,8 +3,8 @@
 // and rings come up one at a time over the real ground, off to one side of the nose. Each ring times you from the moment
 // it shows to your first move of the left stick toward it: that is your reaction time. Fly through it (or past it) and
 // the next one comes up. Ten rings a round; the card at the end gives how many you flew through and your reactions.
-// Kept fair for a phone in a viewer and for the jet's real turn (0.11.9 flight model): rings are big (60 m from the
-// middle to the edge of the hole), about 12 s of flight ahead and 8 to 20 degrees off the nose, never low over the
+// Kept fair for a phone in a viewer and for the jet's real turn (0.11.9 flight model): rings are big (80 m from the
+// middle to the edge of the hole; 0.11.14, after Brian's first run got 0 of 5 through), about 10 s of flight ahead and 8 to 20 degrees off the nose, never low over the
 // ground, and away from the map's edge (out there the ring is on the side that turns you back in).
 // Also timed here: a flight warning (STALL, PULL UP..., when the jet has them) to your first stick or trigger move.
 // Plain sums with no three.js, so the checks run them in Node (tests/quick/28-ring-run.cjs).
@@ -16,7 +16,7 @@
 //   g.ring                                      the ring now: { x, y, z, nx, nz, side, shownAt, react }, or null
 //   g.warn(text, input, now)                    each picture in flight: the warning shown now ('' for none)
 //   g.sum()                                     what the report and the end card need
-export const RINGS = 10, RADIUS = 60, AHEAD_S = 12, MIN_AHEAD = 900, MAX_AHEAD = 3200, SIDE_MIN = 8, SIDE_MAX = 20, OVER = 90, GIVE_UP = 25000, MOVED = 0.35;
+export const RINGS = 10, RADIUS = 80, AHEAD_S = 10, MIN_AHEAD = 800, MAX_AHEAD = 3200, SIDE_MIN = 8, SIDE_MAX = 20, OVER = 90, GIVE_UP = 25000, MOVED = 0.35;
 const D = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const mid = (a) => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); return s[(s.length - 1) >> 1]; };
 
@@ -24,7 +24,7 @@ export function ringRun(seed) {
   let r = (seed >>> 0) || 1; const rnd = () => { r ^= r << 13; r >>>= 0; r ^= r >> 17; r ^= r << 5; r >>>= 0; return r / 4294967296; }; /* (a fixed seed in the checks; the clock's in the game) */
   const g = {
     on: false, n: RINGS, i: 0, ring: null, through: 0, missed: 0, wrong: 0, held: 0, reacts: [], rounds: 0, done: 0, best: 0, startT: 0, endT: 0,
-    warnNow: '', warnAt: 0, warnReacts: [], warnMissed: 0, warns: 0, lastRound: null,
+    warnNow: '', warnAt: 0, warnReacts: [], warnMissed: 0, warns: 0, warnHeld: [], warnBusy: 0, lastRound: null,
     start(n) { Object.assign(g, { on: true, n: n || RINGS, i: 0, ring: null, through: 0, missed: 0, wrong: 0, held: 0, reacts: [], startT: 0, endT: 0 }); g.rounds++; },
     stop() { if (!g.on) return; g.on = false; g.ring = null; g.lastRound = g.round(); }, /* (landed mid-round: the round so far is kept) */
     // a new ring, off to one side of the nose, about AHEAD_S seconds of flight ahead
@@ -66,12 +66,17 @@ export function ringRun(seed) {
     },
     // a warning shown: timed from when it came up to the first stick or trigger move
     warn(text, inp, now) {
-      if (text && text !== g.warnNow) { if (g.warnNow && g.warnAt) g.warnMissed++; g.warnNow = text; g.warnAt = now; g.warns++; }
-      else if (!text && g.warnNow) { if (g.warnAt) g.warnMissed++; g.warnNow = ''; g.warnAt = 0; } /* (gone before you moved) */
-      if (g.warnNow && g.warnAt && now > g.warnAt && (Math.abs(inp.sx || 0) > MOVED || Math.abs(inp.sy || 0) > MOVED || (inp.thr || 0) > MOVED || (inp.brk || 0) > MOVED)) { g.warnReacts.push(now - g.warnAt); g.warnAt = 0; }
+      // (0.11.14, Brian's 0.11.12 run: "answered in 0.02 s" was the stick already pulled as the warning came) a control
+      // already past MOVED when the warning shows does not count until it has come back and moved again
+      const c = [Math.abs(inp.sx || 0), Math.abs(inp.sy || 0), inp.thr || 0, inp.brk || 0];
+      if (text && !g.warnNow) { g.warnNow = text; g.warnAt = now; g.warns++; g.warnHeld = c.map((v) => v > MOVED); if (g.warnHeld.some(Boolean)) g.warnBusy++; }
+      else if (text && text !== g.warnNow) { g.warnNow = text; g.warns++; } /* (one warning after another, no gap: the same moment to answer, timed from the first) */
+      else if (!text && g.warnNow) { if (g.warnAt) g.warnMissed++; g.warnNow = ''; g.warnAt = 0; } /* (gone before a fresh move) */
+      if (g.warnNow && g.warnAt) { c.forEach((v, k) => { if (v <= MOVED) g.warnHeld[k] = false; });
+        if (now > g.warnAt && c.some((v, k) => v > MOVED && !g.warnHeld[k])) { g.warnReacts.push(now - g.warnAt); g.warnAt = 0; } }
     },
     round() { const t = g.reacts.filter((v) => v >= 0); return { rings: g.i, of: g.n, through: g.through, mid: Math.round(mid(t)), best: t.length ? Math.round(Math.min(...t)) : 0, slow: t.length ? Math.round(Math.max(...t)) : 0, timed: t.length, wrong: g.wrong, early: !g.on && g.i < g.n, s: g.startT ? Math.round(((g.endT || g.startT) - g.startT) / 1000) : 0 }; },
-    sum() { const w = g.warnReacts; return { on: g.on, side: g.ring ? g.ring.side : 0, rounds: g.rounds, done: g.done, best: g.best, now: g.on ? g.round() : g.lastRound, warns: g.warns, warnTimed: w.length, warnMid: Math.round(mid(w)), warnSlow: w.length ? Math.round(Math.max(...w)) : 0, warnMissed: g.warnMissed }; },
+    sum() { const w = g.warnReacts; return { on: g.on, side: g.ring ? g.ring.side : 0, rounds: g.rounds, done: g.done, best: g.best, now: g.on ? g.round() : g.lastRound, warns: g.warns, warnTimed: w.length, warnMid: Math.round(mid(w)), warnSlow: w.length ? Math.round(Math.max(...w)) : 0, warnMissed: g.warnMissed, warnBusy: g.warnBusy }; },
   };
   return g;
 }
@@ -82,7 +87,7 @@ export function ringLine(s) {
   const r = s.now, parts = [];
   if (r && !r.rings && r.early) parts.push('Ring run: landed before the first ring was reached' + (r.timed ? '; reaction to it ' + sec(r.mid) : ''));
   else if (r) parts.push((s.on ? 'Ring run under way: ' : 'Ring run: ') + r.through + ' of ' + r.rings + ' rings flown through' + (s.on ? ' so far' : r.early ? ' (landed before the round of ' + r.of + ' ended)' : '') + (r.timed ? '; reaction to a ring ' + sec(r.mid) + ' (middle), best ' + sec(r.best) + ', slowest ' + sec(r.slow) + ' over ' + r.timed + (r.timed === 1 ? ' ring' : ' rings') : '; no reaction timed') + (r.wrong ? '; ' + r.wrong + ' first moves the wrong way' : '') + (s.rounds > 1 ? '; ' + s.rounds + ' rounds started, ' + s.done + ' finished, best ' + s.best + ' through' : ''));
-  if (s.warns) parts.push('flight warnings: ' + s.warns + ', answered by a stick or trigger move in ' + (s.warnTimed ? sec(s.warnMid) + ' (middle), slowest ' + sec(s.warnSlow) + ' over ' + s.warnTimed + (s.warnTimed === 1 ? ' warning' : ' warnings') : 'none') + (s.warnMissed ? ', ' + s.warnMissed + ' gone before a move' : ''));
+  if (s.warns) parts.push('flight warnings: ' + s.warns + ', answered by a fresh stick or trigger move (one begun after the warning) in ' + (s.warnTimed ? sec(s.warnMid) + ' (middle), slowest ' + sec(s.warnSlow) + ' over ' + s.warnTimed + (s.warnTimed === 1 ? ' warning' : ' warnings') : 'none') + (s.warnMissed ? ', ' + s.warnMissed + ' gone before a fresh move' : '') + (s.warnBusy ? '; ' + s.warnBusy + ' came with the stick or a trigger already held' : ''));
   return 'Your reactions: ' + parts.join('; ');
 }
 export function ringShort(s) { const r = s && s.now; return r && r.rings ? 'Ring run ' + r.through + ' of ' + r.rings + (r.timed ? ', reaction ' + Math.round(r.mid) + ' ms' : '') : ''; }

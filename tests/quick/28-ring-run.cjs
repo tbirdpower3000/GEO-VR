@@ -20,7 +20,11 @@ module.exports = async ({ b, port, ok, errs, path, nws, root }) => {
     const n = fly(false).s.now; ok(n.through === 0 && n.rings === RINGS && n.timed === 0, 'with nobody at the stick every ring is missed and no reaction is made up (' + n.through + ' through, ' + n.timed + ' timed)');
     ok(/Your reactions: Ring run: (8|9|10) of 10 rings flown through; reaction to a ring 0\.3\d s/.test(ringLine(a.s)), 'the report line reads plainly (' + ringLine(a.s) + ')');
     const w = ringRun(1); w.start(); w.warn('STALL', {}, 1000); w.warn('STALL', { sx: 0.1 }, 1200); w.warn('STALL', { thr: 0.8 }, 1450); w.warn('', {}, 2000); w.warn('PULL UP', {}, 3000); w.warn('', {}, 4000);
-    const ws = w.sum(); ok(ws.warns === 2 && ws.warnTimed === 1 && ws.warnMid === 450 && ws.warnMissed === 1, 'a flight warning is timed to the first real stick or trigger move (' + JSON.stringify(ws) + ')'); }
+    /* (0.11.14, Brian's 0.11.12 run: 0.02 s answers were the stick already pulled) a warning that comes with the stick held is timed only from a fresh move */
+    w.warn('STALL', { sy: -1 }, 5000); w.warn('STALL', { sy: -1 }, 5100); w.warn('SPEED', { sy: 0 }, 5200); w.warn('SPEED', { sy: -0.9 }, 5500); w.warn('', {}, 6000);
+    const ws = w.sum(); ok(ws.warns === 4 && ws.warnTimed === 2 && ws.warnSlow === 500 && ws.warnMissed === 1 && ws.warnBusy === 1, 'a flight warning is timed to the first fresh stick or trigger move, not one already held as it came ('  + JSON.stringify(ws) + ')'); }
+  { const mainSrc = require('fs').readFileSync(path.join(root, 'src', 'main.js'), 'utf8'); /* (0.11.14: the iPhone's controller time is on another clock: a press read off it came out at 2000 ms) */
+    ok(/padStamp = ts > nw - 100 && ts <= nw \? ts : 0/.test(mainSrc), 'a press is timed by the controller only when its time is on this page\'s clock, from the last 0.1 s; else by when it was read'); }
   { const { lagCount, lagLine } = await imp('lag.js'), l = lagCount(); [5, 12, 9, 30, 150, -3, NaN].forEach((v) => l.add(v));
     const s = l.sum(); ok(s.n === 5 && s.mid === 12 && s.worst === 150 && s.over === 1, 'the delay count gives the middle and the worst, and drops readings from a clock that went wrong (' + JSON.stringify(s) + ')');
     ok(/controller press to the next picture drawn 12 ms \(middle\), worst 150 ms over 5, 1 over 100 ms/.test(lagLine({ press: s, head: { n: 0 } })), 'its report line'); }
