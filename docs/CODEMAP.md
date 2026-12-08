@@ -50,6 +50,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | LiDAR scan in the viewer | `src/arkit.js`, `src/scan-worker.js`, `src/scans.js`, `src/vsmap.js`, `src/dip.js` | `src/view/scan.js` |
 | Scan and compare (a scan against the USGS lidar, what changed) | `src/compare.js`, `src/view/compare-card.js` | `src/scan-worker.js` (lidarFetch, finish), `src/view/scan.js` (lidarAsk) |
 | Scan a rock (rock.html) | `src/rock.js`, `src/rock-fuse.js`, `src/rock-worker.js`, `src/rock-fake.js` | |
+| Jet flight | `src/flight.js` | draw-worker section "jet flight", `src/padmap.js` (TOOLS), `src/main.js` (padRead: the triggers) |
 | Hand moves | `src/gestures.js` | `src/view/hand-moves.js`, `src/view/hand.js` |
 | The lenses | `src/view/lenses.js` (VR Portal's own, from VR-Portal-WebGpu's `src/draw-worker.js`: change it there first) | |
 | The run report (Copy report) | `src/main.js` (reportText) | `scripts/report-row.cjs`, `REPORTS.md` |
@@ -100,6 +101,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/deeptime.js` | 7 | Deep time: sea or land at a spot millions of years ago (rock record), where it was (plate model), the steps back |
 | `src/dip.js` | 4 | Strike and dip of a rock face (LiDAR step 2): the sums |
 | `src/draw-worker.js` | 106 | The view, in its own thread (see its sections above; its parts are in `src/view/`) |
+| `src/flight.js` | 4 | Jet flight: the camera flown like a jet (speed, bank, climb, never into the ground, turned home at the edge) |
 | `src/gestures.js` | 4 | Hand moves read from the hand finder's points |
 | `src/globe.js` | 13 | The Earth globe, from the Planetary Modeling Atlas |
 | `src/guide.js` | 4 | The guided first 30 seconds: its steps |
