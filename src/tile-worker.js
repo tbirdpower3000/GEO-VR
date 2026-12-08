@@ -11,7 +11,7 @@ import { readTiff } from './tiff.js';
 // comes from a saved pack or from the network is announced on the channel 'geo-tile-count', for the report's Offline line.
 const counter = typeof BroadcastChannel === 'function' ? new BroadcastChannel('geo-tile-count') : null;
 let packs = null; const saved = () => packs || (packs = (self.caches ? caches.open('geo-tiles') : Promise.reject(new Error('no cache'))).catch(() => null));
-// (0.10.3) the atlas's gravity and geoid (src/layers.js, 'atlas:' addresses): drawn here from the Earth globe's own
+// (0.10.4) the atlas's gravity and geoid (src/layers.js, 'atlas:' addresses): drawn here from the Earth globe's own
 // numbers (assets/earth/grids.bin: 720 by 361, rows from 90 N, columns from 180 W, every half degree), read once
 let atlas = null;
 function atlasGrids() { return atlas || (atlas = (async () => { const base = new URL('../assets/earth/', import.meta.url);

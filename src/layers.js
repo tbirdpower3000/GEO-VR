@@ -10,7 +10,7 @@ export const LAYERS = {
   // maxZ 14 is a guess that has not been checked against Macrostrat's own tiles; it is only a setting
   geology: { name: 'Geology', url: (z, x, y) => 'https://tiles.macrostrat.org/carto/' + z + '/' + x + '/' + y + '.png', maxZ: 14, mode: 'over', alpha: 0.6,
     credit: 'Geology: Macrostrat (CC BY 4.0) and the maps it draws on' },
-  // (0.10.3) the Planetary Modeling Atlas's gravity and geoid, the same numbers as the Earth globe's (assets/earth/grids.bin):
+  // (0.10.4) the Planetary Modeling Atlas's gravity and geoid, the same numbers as the Earth globe's (assets/earth/grids.bin):
   // not fetched, but drawn in the tile thread from that file (an 'atlas:' address). One value every half degree, about
   // 55 km apart, so over a place only the broad trend shows: a colour wash (laid on by multiplying, so where the value is near nothing the relief shows as it is) and a contour line every step. span: the
   // value that takes the strongest colour; step: the contour spacing. local: nothing to fetch or save for offline use.

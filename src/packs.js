@@ -22,7 +22,7 @@ export function frameOf(place) {
 // The addresses a pack of this place holds. opts: { layers: ['imagery', 'geology'], detailKm: 0 | 1 | 3 | 5 }.
 // Returns { urls, parts: { elevation, imagery, geology, detail }, bytes } (bytes is an estimate from typical sizes).
 export function planPack(place, opts) {
-  const fr = frameOf(place), set = new Set(), parts = { elevation: 0, imagery: 0, geology: 0, detail: 0 }, ids = (opts.layers || []).filter((id) => LAYERS[id] && !LAYERS[id].local); /* (0.10.3: the atlas layers are drawn from a page file, nothing to save) */ let bytes = 0;
+  const fr = frameOf(place), set = new Set(), parts = { elevation: 0, imagery: 0, geology: 0, detail: 0 }, ids = (opts.layers || []).filter((id) => LAYERS[id] && !LAYERS[id].local); /* (0.10.4: the atlas layers are drawn from a page file, nothing to save) */ let bytes = 0;
   if (!fr) return { urls: [], parts, bytes: 0 };
   const add = (u, kind, part) => { if (set.has(u)) return; set.add(u); parts[part]++; bytes += SIZES[kind]; };
   if (!fr.own) for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) add(ELEV + fr.z + '/' + (fr.x0 + i) + '/' + (fr.y0 + j) + '.png', 'elev12', 'elevation');

@@ -118,6 +118,7 @@ server.listen(0, async () => {
     ok(errs.length === 0, 'nothing threw' + (errs.length ? ': ' + errs.join('; ') : ''));
     const rep = await p.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Pictures a second/.test(rep) && /Picks: \d+/.test(rep), 'Stop makes a report');
+    ok(!/Under the ground: not opened/.test(rep) || /Under the ground: not opened \(Tools ring: LB/.test(rep), 'the report says Under the ground is in the Tools ring (LB), not only the spoken word (' + ((/Under the ground: .*/.exec(rep) || [''])[0]) + ')');
     { const ln = rep.split('\n'), lg = (/^For the log: (\{.*\})$/m.exec(rep) || [])[1]; let j = null; try { j = JSON.parse(lg); } catch (e) {}
       ok(/^In short: (smooth|mostly smooth|not smooth) \(\d+\.\d pictures a second, \d+% late, worst gap \d+ ms\)/.test(ln[1]) && ['SPEED', 'VIEW', 'PLACE AND MAP LAYERS', 'CONTROLS', 'SENSORS'].every((h) => ln.includes(h)) && ln.indexOf('SPEED') < ln.indexOf('CONTROLS'), 'the report opens with a short summary, then its lines under headings (' + ln[1] + ')');
       ok(j && j.v === window_v(rep) && typeof j.fps === 'number' && typeof j.late === 'number' && typeof j.gap === 'number' && Array.isArray(j.worked) && !/\d+\.\d{3,}\s*,/.test(lg), 'the report ends with one line for the log that a script can read, with no position (' + (lg || 'none').slice(0, 80) + ')');
@@ -474,7 +475,7 @@ server.listen(0, async () => {
       if (process.env.SHOT_DIR) await pa.screenshot({ path: path.join(process.env.SHOT_DIR, 'sources-card.png') });
       await pa.evaluate(() => window.geoVR.send({ cmd: 'table', by: 'pad' })); await pa.waitForTimeout(1500); s = await pa.evaluate(() => window.geoVR.last());
       ok(s.sources && !s.sources.on && s.mode === 'standing at full size', 'B closes the Sources card first, and you stay where you are (' + JSON.stringify({ src: s.sources, mode: s.mode }) + ')');
-      ok(await pa.evaluate(() => document.querySelectorAll('#srcList .src').length) >= 13, 'Settings, Data sources lists every source, with its links');
+      ok(await pa.evaluate(() => document.querySelectorAll("#srcList .src").length) >= 19, 'Settings, Data sources lists every source, with its links');
       // (the RTX 3060 run, 7 Dec: Yosemite's walls showed one old unit and no granite) the map's rock, missing from the column, goes on top
       { const { parseColumn } = await import(require('url').pathToFileURL(path.join(__dirname, '..', 'src', 'under.js')).href);
         const colJ = { success: { data: [{ unit_id: 5, unit_name: 'Old slate', t_age: 160, b_age: 300, min_thick: 500, max_thick: 900, lith: [] }, { unit_id: 4, unit_name: 'Young gravel', t_age: 0, b_age: 2, min_thick: 0, max_thick: 0, lith: [] }] } };
@@ -571,7 +572,10 @@ server.listen(0, async () => {
       await aimAt(10, 20); await pg.evaluate(() => window.geoVR.tap());
       await pg.waitForFunction(() => { const l = window.geoVR.last(); return /Picked on the globe/.test(l.site) && l.mode === 'on the table'; }, null, { timeout: 15000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last());
       ok(/Picked on the globe/.test(g.site) && etiles === 9 && g.mode === 'on the table', 'a pick anywhere else on the globe builds the terrain there from nine elevation tiles (' + g.site + ', ' + etiles + ' tiles)');
-      await pg.evaluate(() => window.geoVR.send({ layers: { gravity: true } })); await pg.waitForFunction(() => { const l = window.geoVR.last(); return l.atlas && l.atlas.gravity.got > 0 && l.atlas.gravity.span; }, null, { timeout: 15000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last()); /* (0.10.3, Brian 8 Dec: drape the atlas's gravity on the terrain) */
+      await pg.evaluate(() => window.geoVR.send({ zoomBy: 8 })); await pg.waitForTimeout(1300); g = await pg.evaluate(() => window.geoVR.last()); /* (Brian, 8 Dec: "the zoom and movement seem to be messed up": zoomed in, the model reached past you) */
+      ok(g.tableView.zoom === 8 && g.tableView.cut && g.tableView.tall < 1, 'zoomed in eight times on the table, the model is cut at the table\'s edges and its heights stop growing (' + JSON.stringify(g.tableView) + ')');
+      await pg.evaluate(() => window.geoVR.send({ zoomBy: 1 / 8 })); await pg.waitForTimeout(300);
+      await pg.evaluate(() => window.geoVR.send({ layers: { gravity: true } })); await pg.waitForFunction(() => { const l = window.geoVR.last(); return l.atlas && l.atlas.gravity.got > 0 && l.atlas.gravity.span; }, null, { timeout: 15000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last()); /* (0.10.4, Brian 8 Dec: drape the atlas's gravity on the terrain) */
       ok(g.atlas && g.atlas.gravity.got > 0 && g.atlas.gravity.span && Number.isFinite(g.atlas.gravity.span.lo) && g.atlas.gravity.span.unit === 'mGal', 'the atlas\'s gravity is laid on the ground from the globe\'s own numbers, with its range across the place (' + JSON.stringify(g.atlas && g.atlas.gravity) + ')');
       await pg.evaluate(() => window.geoVR.send({ layers: {} }));
       const rg = await pg.evaluate(() => window.geoVR.report()), gl = (rg.match(/Earth globe: .*/) || [''])[0];
