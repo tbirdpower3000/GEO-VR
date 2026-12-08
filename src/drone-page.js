@@ -1,10 +1,12 @@
 // (0.11.5) My drones (drones.html): add a drone's 3D model, see it turning at its true size, fix which way is up and
-// which way the nose points, and keep it on this device (src/drones.js). Flying it over the ground comes next (the spec's
-// step 2). The file is checked first (src/drone-file.js), then opened with three.js's own loaders (pinned, r178).
+// which way the nose points, and keep it on this device (src/drones.js). (0.11.6) Keeping it also bakes it into one
+// coloured mesh in metres (bake, below) that the view flies: Tools ring, Fly drone (src/view/drone.js). The file is checked first (src/drone-file.js), then opened with three.js's own loaders (pinned, r178).
 // window.dronePage is what tests/quick/28-drones.cjs reads.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.module.js';
 import { sniff, guessUnits, upAxis, spanOf, factsLine, ACCEPT, FORMATS, MAX_BYTES } from './drone-file.js';
-import { listDrones, getDrone, saveDrone, removeDrone } from './drones.js';
+import { listDrones, getDrone, saveDrone, removeDrone, setChosen, chosenId } from './drones.js';
+import { decimate } from './scans.js'; /* (meshoptimizer, as the scans use it: a drone over 500,000 triangles is simplified to fly smoothly) */
+import { SIMPLIFY_TRIS } from './drone-file.js';
 const EX = 'https://cdn.jsdelivr.net/npm/three@0.178.0/examples/jsm/';
 const $ = (id) => document.getElementById(id);
 const st = window.dronePage = { mode: 'list', problem: '', facts: null, ms: 0, count: 0, add: (f) => addFile(f) };
@@ -72,6 +74,31 @@ function place() {
 }
 function guess() { const s = unitBox(cur.up); cur.span = spanOf(s); const u = guessUnits(cur.file.format, cur.span); cur.unit = u.unit; cur.sure = u.sure; cur.scale = u.m; }
 
+// ---------- (0.11.6) the mesh the view flies ----------
+// Every part of the model, as placed in the preview (stood up, nose to -z, sized, its middle at x = z = 0 and its lowest
+// point at y = 0), joined into one mesh with a colour on each point: the part's colour, times its own point colours,
+// times the average of its picture where it has one (the view draws no pictures on a drone: smooth before sharp).
+const SRGB = (c) => Math.round(255 * Math.max(0, Math.min(1, c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)));
+function avgColour(img) { try { const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d'); g.drawImage(img, 0, 0, 8, 8); const d = g.getImageData(0, 0, 8, 8).data; let r = 0, gg = 0, b = 0;
+  for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; } const n = d.length / 4, L = (v) => { v /= 255 * n; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return [L(r), L(gg), L(b)]; } catch (e) { return [1, 1, 1]; } }
+async function bake() {
+  holder.updateMatrixWorld(true); const parts = [];
+  holder.traverse((m) => { if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return; parts.push(m); });
+  let n = 0, t = 0; for (const m of parts) { const g = m.geometry; n += g.attributes.position.count; t += g.index ? g.index.count : g.attributes.position.count; }
+  const pos = new Float32Array(n * 3), col = new Uint8Array(n * 4), idx = new Uint32Array(t), v = new THREE.Vector3(); let vo = 0, io = 0;
+  for (const m of parts) { const g = m.geometry, p = g.attributes.position, c = g.attributes.color, mat = Array.isArray(m.material) ? m.material[0] : m.material;
+    const base = mat && mat.color ? [mat.color.r, mat.color.g, mat.color.b] : [0.6, 0.6, 0.6], tex = mat && mat.map && mat.map.image ? avgColour(mat.map.image) : [1, 1, 1];
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); pos.set([v.x, v.y, v.z], (vo + i) * 3);
+      const k = (vo + i) * 4; for (let j = 0; j < 3; j++) col[k + j] = SRGB(base[j] * tex[j] * (c ? c.getComponent(i, j) : 1)); col[k + 3] = 255; }
+    if (g.index) for (let i = 0; i < g.index.count; i++) idx[io + i] = g.index.getX(i) + vo; else for (let i = 0; i < p.count; i++) idx[io + i] = i + vo;
+    if (m.matrixWorld.determinant() < 0) for (let i = io; i < io + (g.index ? g.index.count : p.count); i += 3) { const s = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = s; } /* (a mirrored part: its faces turned back out) */
+    vo += p.count; io += g.index ? g.index.count : p.count; }
+  let mesh = { pos, col, idx: idx.subarray(0, io - (io % 3)), simplified: false };
+  if (mesh.idx.length / 3 > SIMPLIFY_TRIS) { const span = Math.max(0.05, spanOf(cur.size)); let err = span * 0.001;
+    for (let k = 0; k < 8 && mesh.idx.length / 3 > SIMPLIFY_TRIS; k++, err *= 2) { const s = await decimate({ ...mesh, dif: null }, err); mesh = { pos: s.pos, col: s.col, idx: s.idx, simplified: true }; } }
+  mesh.tris = mesh.idx.length / 3; return mesh;
+}
+
 function say(t, bad) { $('msg').textContent = t || ''; $('msg').classList.toggle('bad', !!bad); }
 function close() { $('editor').hidden = true; cur = null; if (raw) { upr.remove(raw); raw = null; } }
 async function show(c, fresh) {
@@ -98,18 +125,19 @@ async function addFile(f) {
 function problem(t) { st.mode = 'problem'; st.problem = t; say(t, true); close(); }
 
 async function refresh() {
-  const list = await listDrones().catch(() => []), ul = $('list'); ul.textContent = ''; st.count = list.length; $('none').hidden = list.length > 0;
+  const list = await listDrones().catch(() => []), ul = $('list'), pick = await chosenId().catch(() => null); ul.textContent = ''; st.count = list.length; $('none').hidden = list.length > 0;
   for (const d of list) {
     const li = document.createElement('li'), b = document.createElement('b'), sm = document.createElement('small'), sm2 = document.createElement('small'), row = document.createElement('div');
-    b.textContent = d.name; sm.textContent = factsLine(d);
+    b.textContent = d.name + (d.id === pick ? ' · the one to fly' : ''); sm.textContent = factsLine(d);
     // C8: where it came from and its licence, with a link to the source where there is one
     const src = d.source || 'Not given', isUrl = /^https?:\/\//i.test(src);
     sm2.append('From: '); if (isUrl) { const a = document.createElement('a'); a.href = src; a.target = '_blank'; a.rel = 'noopener'; a.textContent = src.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48); sm2.append(a); } else sm2.append(src);
     sm2.append('. Licence: ' + (d.licence || 'not given') + '.');
-    row.className = 'row'; const look = document.createElement('button'), rm = document.createElement('button');
+    row.className = 'row'; const look = document.createElement('button'), rm = document.createElement('button'), fly = document.createElement('button');
+    fly.textContent = 'Fly this one'; fly.hidden = d.id === pick; fly.onclick = async () => { await setChosen(d.id); say(d.name + ' is the one to fly: Tools ring (LB), Fly drone.'); refresh(); };
     look.textContent = 'Look and change'; look.onclick = async () => { try { await show(await getDrone(d.id), false); st.mode = 'ready'; say(''); } catch (e) { say('It could not be opened: ' + ((e && e.message) || e), true); } };
     rm.textContent = 'Remove'; rm.onclick = async () => { if (!confirm('Remove ' + d.name + ' from this device?')) return; await removeDrone(d.id); if (cur && cur.id === d.id) close(); refresh(); };
-    row.append(look, rm); li.append(b, sm, sm2, row); ul.append(li);
+    row.append(fly, look, rm); li.append(b, sm, sm2, row); ul.append(li);
   }
 }
 
@@ -123,7 +151,7 @@ $('cancel').onclick = () => { close(); st.mode = 'list'; say(''); };
 $('save').onclick = async () => {
   if (!cur) return;
   const { span, unit, sure, ...keep } = cur; keep.name = $('name').value.trim() || 'My drone'; keep.source = $('source').value.trim(); keep.licence = $('licence').value.trim();
-  try { await saveDrone(keep); } catch (e) { say('It could not be kept: ' + ((e && e.message) || e), true); return; }
-  close(); st.mode = 'saved'; say(keep.name + ' is kept on this device.'); await refresh();
+  try { say('Keeping it...'); keep.mesh = await bake(); await saveDrone(keep); await setChosen(keep.id); } catch (e) { say('It could not be kept: ' + ((e && e.message) || e), true); return; }
+  close(); st.mode = 'saved'; st.flyTris = keep.mesh.tris; say(keep.name + ' is kept on this device' + (keep.mesh.simplified ? ', simplified to ' + keep.mesh.tris.toLocaleString('en-US') + ' triangles to fly smoothly' : '') + '. To fly it: open a place, press LB for the Tools ring and pick Fly drone.'); await refresh();
 };
 refresh();

@@ -35,6 +35,7 @@ export const TOOLS = [
   { id: 'earth', name: 'Earth globe', sub: 'spin it, pick a spot', cmd: 'earth' }, /* (0.10.0: the atlas's Earth; again: back to the table) */
   { id: 'atlas', name: 'Gravity map', sub: 'gravity, geoid, off', cmd: 'atlas' }, /* (0.10.4: the atlas's gravity and geoid laid on the ground; the page steps it, src/main.js atlasCycle) */
   { id: 'sources', name: 'Sources', sub: 'where the data is from', cmd: 'sources' }, /* (0.10.1, Brian 8 Dec: say where data comes from and how accurate it is; C8) */
+  { id: 'drone', name: 'Fly drone', sub: 'your drone; again or B: stop', cmd: 'drone' }, /* (0.11.6, Brian 8 Dec: test-fly the drones from My drones) */
   { id: 'jet', name: 'Jet flight', sub: 'again or B: land', cmd: 'jet' }, /* (0.10.11, Brian 8 Dec: fly like a jet; only the camera moves, C10; last in the ring, so one step left from where it opens) */
 ];
 // each button's name, for the report's count of presses

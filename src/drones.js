@@ -15,7 +15,12 @@ function idb() {
 async function tx(mode, fn) { const d = await idb(); return new Promise((ok, bad) => { const t = d.transaction(STORE, mode), s = t.objectStore(STORE), r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => bad(t.error); t.onabort = () => bad(t.error || new Error('The drone could not be kept (storage full?).')); }); }
 
 export const newId = () => 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-export async function listDrones() { const all = (await tx('readonly', (s) => s.getAll())) || []; return all.map(({ file, ...d }) => ({ ...d, format: file && file.format, bytes: file && file.bytes ? file.bytes.byteLength : 0 })).sort((a, b) => (a.added < b.added ? 1 : -1)); }
+export async function listDrones() { const all = ((await tx('readonly', (s) => s.getAll())) || []).filter((d) => d.id[0] !== '_'); return all.map(({ file, mesh, ...d }) => ({ ...d, format: file && file.format, bytes: file && file.bytes ? file.bytes.byteLength : 0 })).sort((a, b) => (a.added < b.added ? 1 : -1)); }
 export async function getDrone(id) { return tx('readonly', (s) => s.get(id)); }
 export async function saveDrone(d) { if (!d.id) d.id = newId(); if (!d.added) d.added = new Date().toISOString(); await tx('readwrite', (s) => s.put(d)); return d; }
 export async function removeDrone(id) { await tx('readwrite', (s) => s.delete(id)); }
+// (0.11.6) the one to fly: picked with "Fly this one", else the newest. The view's own thread reads it (src/view/drone.js),
+// with its mesh: the model baked into one coloured mesh in metres, nose to -z, standing on y = 0 (src/drone-page.js bake).
+export async function setChosen(id) { await tx('readwrite', (s) => s.put({ id: '_chosen', pick: id })); }
+export async function chosenId() { const c = await tx('readonly', (s) => s.get('_chosen')); if (c && c.pick && await getDrone(c.pick)) return c.pick; const l = await listDrones(); return l.length ? l[0].id : null; }
+export async function droneToFly() { const id = await chosenId(); return id ? getDrone(id) : null; }

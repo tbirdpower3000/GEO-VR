@@ -34,5 +34,26 @@ const bytes = (s) => new TextEncoder().encode(s);
   ok(spanOf([0.3, 0.1, 0.35]) === 0.35, 'the width across the arms is the larger flat side');
   ok(factsLine({ size: [0.35, 0.09, 0.35], tris: 48000 }) === '35 cm across, 9.0 cm tall, 48,000 triangles', 'the facts line reads plainly: ' + factsLine({ size: [0.35, 0.09, 0.35], tris: 48000 }));
   ok(/simplified/.test(factsLine({ size: [1, 0.2, 1], tris: 600000 })), 'over 500,000 triangles it says it will be simplified');
+  // (0.11.6) flying it (src/drone.js): it sits until the left stick lifts it, climbs, holds its height when let go, flies
+  // where the right stick says, turns on the left stick, never goes into the ground, and stays inside the place
+  const { droneFly, V_FWD } = await src('drone.js'), flat = () => 0, hill = (x, z) => Math.max(0, -z - 20) * 0.5; /* (a 1 in 2 slope rising north of 20 m) */
+  const d = droneFly(); d.start(0, 0, 0, 0); for (let i = 0; i < 60; i++) d.step(1 / 60, { rx: 1, ry: 1 }, flat, 500);
+  ok(d.landed && d.y === 0 && d.x === 0 && d.z === 0, 'on the ground only the left stick lifts it off (the right stick alone moves nothing)');
+  for (let i = 0; i < 240; i++) d.step(1 / 60, { ly: 1 }, flat, 500); const y4 = d.y;
+  ok(!d.landed && y4 > 12 && d.takeoffs === 1, 'four seconds of full climb: ' + y4.toFixed(1) + ' m up');
+  for (let i = 0; i < 60; i++) d.step(1 / 60, {}, flat, 500); const yA = d.y; for (let i = 0; i < 600; i++) d.step(1 / 60, {}, flat, 500);
+  ok(Math.abs(d.y - yA) < 0.5 && Math.abs(d.vy) < 1e-9, 'let go, it holds its height for 10 s (moved ' + Math.abs(d.y - yA).toFixed(2) + ' m)');
+  const z0 = d.z; for (let i = 0; i < 300; i++) d.step(1 / 60, { ry: 1 }, flat, 500);
+  ok(z0 - d.z > 50 && Math.abs(d.x) < 1e-6 && d.top <= V_FWD + 1e-9, 'the right stick forward flies it the way its nose points (north, ' + (z0 - d.z).toFixed(0) + ' m in 5 s, top ' + d.top.toFixed(1) + ' m/s)');
+  const h0 = d.hdg; for (let i = 0; i < 60; i++) d.step(1 / 60, { lx: 1 }, flat, 500);
+  ok(d.hdg < h0 - 0.5, 'the left stick right turns it right on the spot (' + ((h0 - d.hdg) * 180 / Math.PI).toFixed(0) + ' degrees in 1 s)');
+  const e2 = droneFly(); e2.start(0, 0, 0, 0); let under = 0; for (let i = 0; i < 60; i++) e2.step(1 / 60, { ly: 0.3 }, hill, 500);
+  for (let i = 0; i < 1200; i++) { e2.step(1 / 60, { ry: 1, ly: -0.2 }, hill, 500); if (e2.y < hill(e2.x, e2.z) - 1e-9) under++; }
+  ok(under === 0, 'flown low into a rising slope, it never goes into the ground (' + (e2.landed ? 'it set down on the slope' : e2.y.toFixed(1) + ' m') + ')');
+  const e3 = droneFly(); e3.start(0, 0, 0, 0); for (let i = 0; i < 30; i++) e3.step(1 / 60, { ly: 1 }, hill, 500); for (let i = 0; i < 60; i++) e3.step(1 / 60, {}, hill, 500);
+  let under3 = 0; for (let i = 0; i < 600; i++) { e3.step(1 / 60, { ry: 0.5 }, hill, 500); if (e3.y < hill(e3.x, e3.z) - 1e-9) under3++; }
+  ok(under3 === 0 && !e3.landed && e3.z < -40, 'held level and flown up a slope, the rising ground lifts it and it keeps flying (' + (-e3.z).toFixed(0) + ' m on, ' + (e3.y - hill(e3.x, e3.z)).toFixed(1) + ' m up)');
+  const f = droneFly(); f.start(0, 0, 0, 0); for (let i = 0; i < 60; i++) f.step(1 / 60, { ly: 1 }, flat, 100); for (let i = 0; i < 1200; i++) f.step(1 / 60, { ry: 1 }, flat, 100);
+  ok(Math.abs(f.z) <= 100 && f.edgeStops > 0, 'flown flat out at the map\'s edge it stops there, inside the place (' + f.z.toFixed(0) + ' m, half 100)');
   process.exit(fails ? 1 : 0);
 })();
