@@ -680,6 +680,10 @@ function hudStep(now, dt) {
   if (padMesh && padMesh.visible) { let pd = hud.yaw - padYaw; pd = Math.atan2(Math.sin(pd), Math.cos(pd)); /* (stand on the controller card where the two meet) */
     if (Math.abs(pd) < 40 * D) foot = Math.max(foot, padPitch + Math.atan2(padMesh.geometry.parameters.height / 2 + HUD_GAP, 1.3)); }
   if (guideMesh && guideMesh.visible) { let gd = hud.yaw - gYaw; gd = Math.atan2(Math.sin(gd), Math.cos(gd)); if (Math.abs(gd) < 40 * D) foot = Math.max(foot, gPitch + Math.atan2(guideMesh.geometry.parameters.height / 2 + HUD_GAP, 1.3)); } /* (and on the guide's card) */
+  { const tall = shown.reduce((a, [m, w]) => a + (w ? m.geometry.parameters.height + HUD_GAP : 0), 0), look = Math.asin(Math.max(-1, Math.min(1, fwd.y))), over = foot + Math.atan2(tall, HUD_R) - (look + 21 * D);
+    if (over > 0.5 * D) { const onPad = padMesh && padMesh.visible && foot > hud.pitch + 1e-4 && !(guideMesh && guideMesh.visible);
+      if (onPad && padPitch > -40 * D) { padPitch = Math.max(-40 * D, padPitch - over); padCardPlace(padYaw); padMesh.lookAt(cam ? cam.position : UP.clone().setY(0)); foot = Math.max(hud.pitch, padPitch + Math.atan2(padMesh.geometry.parameters.height / 2 + HUD_GAP, 1.3)); }
+      else if (!onPad && !(guideMesh && guideMesh.visible)) foot = Math.max(look - 24 * D, foot - over); } } /* (0.11.0: a tall stack, data cards with figures among them, keeps its top in view: the button card under it steps down, or the column does) */
   hE.set(foot, hud.yaw, 0, 'YXZ'); hDir.set(0, 0, -1).applyEuler(hE); hY.set(0, 1, 0).applyEuler(hE);
   // only cards still wanted take room; a fading card keeps its place until it is gone, and the rest slide (12 a second)
   let y = 0; const k = 1 - Math.exp(-dt * 12);
