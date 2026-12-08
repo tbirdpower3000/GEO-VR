@@ -427,3 +427,7 @@ Decided along the way:
   80 m round (was 60), drawn thicker, about 10 s ahead, with a beacon in the middle that stays about 3 degrees across.
   Measured by: the report's "How fast the app answers" (press figure under 100 ms) and "Your reactions" (rings through,
   reaction time) from a phone run. Not yet tried on the phone.
+- 0.11.19, the Tools wheel in pages (the owner, 8 Dec 2026: the wheel was too crowded; picked "category pages";
+  "the wheel allows move with the controller"). LB shows four groups (Fly, Field, Look, Sky and Earth) with a count each;
+  A opens a group's wheel, B goes back. The D-pad or either stick points at a spot on the wheel. Measured by: the report's
+  "Tools opened ... groups opened" line from a phone run, and whether the owner finds tools quicker. Not yet tried on the phone.

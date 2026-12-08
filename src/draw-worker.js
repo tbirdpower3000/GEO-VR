@@ -997,7 +997,7 @@ async function onMsg(e) { const m = e.data;
     if (m.tap) pick(m.by || 'tap');
     if (m.ctl) { const w = ctl.with; Object.assign(ctl, m.ctl); if (ready && ctl.with !== w) makePanels(); }
     if (m.padCard) padWant = m.padCard; /* (0.8.4) */
-    if (m.tools) { const was = toolsNow.open; toolsNow = m.tools; if (toolsNow.open && !was) { toolsShown++; planeWarm(); } /* (0.11.14: Jet flight is first in the ring: the plane made ready now) */ if (!toolsNow.open || ready) toolsDraw(); }
+    if (m.tools) { const was = toolsNow.open; toolsNow = m.tools; if (toolsNow.open && !was) { toolsShown++; planeWarm(); } /* (0.11.14: Jet flight is first in the ring: the plane made ready now; 0.11.19: on the Fly page, LB, A, A) */ if (!toolsNow.open || ready) toolsDraw(); }
     if (m.guide === 'start') guideWant = true; else if (m.guide === 'stop') { guide.stop(performance.now()); guideWant = false; }
     if (m.layers) { quakesOn = m.layers.quakes !== false; if (quakeGroup) quakeGroup.visible = quakesOn; if (!quakesOn) aimedQuake = null; }
     if (m.quakes) quakesSet(m.quakes);
