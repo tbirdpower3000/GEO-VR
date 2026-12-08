@@ -701,7 +701,8 @@ async function rockAt(x, z, quiet) {
   catch (e) { clearTimeout(tm); if (!quiet) { rockErr = e && e.name === 'AbortError' ? 'the rock map did not answer in 10 s' : (e && e.message) || 'the rock map failed'; hint('No rock named', rockErr); } } }
 const pickedBy = { tap: 0, key: 0, pinch: 0, rest: 0, voice: 0, pad: 0 }; /* (tap: a touch on the screen, which is what the viewer's button does; key: Space on a keyboard) */
 function pick(by) {
-  if (!ready || fadeAct) return; picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
+  if (!ready || fadeAct) return;
+  if (fl.on && !sxOn()) { flyBlocked++; return; } /* (0.11.20, the PC controller test: A while flying picked the ground and ended the flight. Flying, only flight's own controls act: C6) */ picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
   const feel = (k) => { pulse(k); self.postMessage({ feel: k, by }); }; /* (0.8.4: felt in the controller, where it can rumble; 0.8.12: every pick, by any means, is also seen as a pulse of the ring, and in the iPhone app felt in the phone when no controller can rumble) */
   if (sxOn()) { sxSight(); return; } /* (0.11.10: with the Sextant on, A takes a sight) */
   if (aimedPanel) { feel('panel'); const ap = aimedPanel; ap.userData.draw('picked'); ap.userData.lit = 'picked'; ap.userData.litT = performance.now(); ap.userData.pickedUntil = performance.now() + 160; ap.userData.act(); return; } /* (a blue flash as it is picked) */
@@ -725,6 +726,7 @@ let scanMat = null, scanErr = '', pendingModel = null; /* (set here and read in 
 // Brian, 8 Dec: feel like a fighter jet or a spaceship when moving; "it doesn't need a cockpit or sound effects just the
 // movement of the camera" (C10). The nose starts the way you look; the stick turns the whole place round you (northYaw),
 // so everything that reads northYaw (the compass band, the sun, picks) stays right. Landing blinks you to the ground.
+const FLY_BLOCK = { site: 1, detail: 1, here: 1, turnLeft: 1, turnRight: 1, go: 1 }; let flyBlocked = 0; /* (0.11.20: what the controller's other buttons send, ignored while flying; B, LB, the D-pad up, View and Menu still act) */
 const fl = flight(), leanQ = new THREE.Quaternion(), leanAx = new THREE.Vector3(); let flyIn = [0, 0], bodyYaw = 0, flyStarts = 0, flyLands = 0, flyMs = 0, flyEye = null, flyPerfSet = false; /* (flyEye: where the eye is, behind the plane or in its seat: src/view/jet-plane.js) */
 function flyStart() {
   if (mode !== 'stand' && mode !== 'table') { hint('Jet flight', 'Open a place first: flight is over the ground.'); return; }
@@ -741,7 +743,7 @@ function flyStep(dt) { const w = walkIn || { x: 0, y: 0 };
   if (warnStep(fl.on ? fl.warn.text : '', dt, performance.now())) self.postMessage({ rumble: /PULL UP|STALL/.test(fl.warn.text) ? 'miss' : 'panel' }); /* (0.11.8: a new warning, felt once in the controller; never a sound, C10) */
   if (!flyPerfSet && planePerf()) { const pp = planePerf(); for (const k of Object.keys(fl.P)) if (pp[k] != null && Number.isFinite(+pp[k]) && +pp[k] > 0) fl.P[k] = +pp[k]; flyPerfSet = true; } /* (the F-104's published figures, once its spec is loaded: assets/models/f104.json) */
   northYaw = bodyYaw - fl.hdg; flyEye = planeStep(fl, flyIn, dt); if (turned || fl.v > 0 || w.y) setMode('stand', flyEye.x, flyEye.z); }
-function flyStats() { return { on: fl.on, v: Math.round(fl.v), above: fl.on ? Math.round(fl.y - hAt(fl.x, fl.z)) : null, top: Math.round(fl.top), km: Math.round(fl.flown / 100) / 10, lifted: Math.round(fl.lifted), edgeTurns: fl.edgeTurns, snaps: fl.snaps, stalls: fl.stalls, bled: Math.round(fl.bled), g: Math.round(fl.n * 10) / 10, thr: Math.round(fl.thr * 100), warn: warnShown(), warned: Object.fromEntries(Object.entries(fl.warned).filter(([k]) => k !== 'last')), starts: flyStarts, lands: flyLands, lean: Math.round(fl.lean() / D), plane: planeStats() }; }
+function flyStats() { return { on: fl.on, blocked: flyBlocked, v: Math.round(fl.v), above: fl.on ? Math.round(fl.y - hAt(fl.x, fl.z)) : null, top: Math.round(fl.top), km: Math.round(fl.flown / 100) / 10, lifted: Math.round(fl.lifted), edgeTurns: fl.edgeTurns, snaps: fl.snaps, stalls: fl.stalls, bled: Math.round(fl.bled), g: Math.round(fl.n * 10) / 10, thr: Math.round(fl.thr * 100), warn: warnShown(), warned: Object.fromEntries(Object.entries(fl.warned).filter(([k]) => k !== 'last')), starts: flyStarts, lands: flyLands, lean: Math.round(fl.lean() / D), plane: planeStats() }; }
 
 // ---------- (easier controls, 7 Dec 2026) ----------
 // Ways to pick and move besides the pinch and the viewer's button, each switched on or off on the start page, so the
@@ -793,6 +795,7 @@ function slideLim() { return size / 2 * Math.max(0.15, 1 - 1 / tv.zoom); }
 // a spoken command, as the page heard it
 function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a command'); if (by === 'voice') voiceCmds++; /* (0.7.2: only the voice's own are counted as spoken; the controller sends the same commands) */
   if (c === 'sextant') { sxTool(arg); return; } if (c === 'sight') { sxSight(); return; } if (c === 'skyclock') { sxClock(arg); return; } /* (0.11.10: Tools, Sextant; A takes a sight while it is on) */
+  if (fl.on && FLY_BLOCK[c]) { flyBlocked++; return; } /* (0.11.20, the PC controller test: D-pad down while flying went to the next place and ended the flight; X, Y and the D-pad's turns likewise. Flying, only flight's own controls act: C6) */
   if (c === 'go') return pick(by === 'voice' ? 'voice' : by || 'tap');
   if (c === 'rings') return ringStart(); /* (0.11.12: Tools ring, Ring run) */
   if (droneCmd(c, arg)) return; /* (0.11.13: Fly drone, its views, and B to stop) */

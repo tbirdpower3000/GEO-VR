@@ -110,6 +110,8 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(map.length > 0 && twice.length === 0, 'C6 no controller button has two actions (' + map.length + ' actions)', twice.join('; '));
   ok(!owner[5], 'C6 nothing is on the right bumper (button 5)', 'button 5: ' + owner[5]);
   ok(!/\b(press|down)\(\s*5\s*\)/.test(m), 'C6 src/main.js reads no press of the right bumper', 'found press(5) or down(5)');
+  // (0.11.20, the PC controller test: D-pad down while flying went to the next place, and A picked the ground, each ending the flight)
+  ok(/if \(fl\.on && !sxOn\(\)\) \{ flyBlocked\+\+; return; \}/.test(d) && /FLY_BLOCK = \{[^}]*site[^}]*detail[^}]*here[^}]*turnLeft[^}]*turnRight[^}]*go[^}]*\}/.test(d) && /if \(fl\.on && FLY_BLOCK\[c\]\)/.test(d), 'C6 while flying, only flight\'s own controls act: A, X, Y and the D-pad\'s places and turns are ignored');
   ok(/from '\.\.?\/padmap\.js'/.test(d) && /PAD_MAP\.slice/.test(d) && !/\[\s*'RB'\s*,/.test(d), 'C6 the button card is drawn from src/padmap.js, with no right bumper row');
   ok(owner[3] === 'here' && !map.some((p) => p.act === 'note') && tools.some((t) => t.id === 'note'), 'C7 field notes are in the Tools ring, not on a button; Y is Where I am', 'Y: ' + owner[3]);
 }
