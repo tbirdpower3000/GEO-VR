@@ -29,6 +29,7 @@ export const TOOLS = [
   { id: 'scan', name: 'LiDAR scan', sub: 'again: finish', cmd: 'scan' },
   { id: 'look', name: 'Look', sub: 'the next light', cmd: 'look' },
   { id: 'under', name: 'Under the ground', sub: 'again: close', cmd: 'under' },
+  { id: 'earth', name: 'Earth globe', sub: 'spin it, pick a spot', cmd: 'earth' }, /* (0.10.0: the atlas's Earth; again: back to the table) */
   { id: 'sources', name: 'Sources', sub: 'where the data is from', cmd: 'sources' }, /* (0.9.10, Brian 8 Dec: say where data comes from and how accurate it is; C8) */
 ];
 // each button's name, for the report's count of presses

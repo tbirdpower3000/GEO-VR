@@ -1,0 +1,124 @@
+// (0.10.0) The Earth globe, from the Planetary Modeling Atlas (github.com/tbirdpower3000/planetary-atlas-v15mk2):
+// its pictures, its grids of height, gravity and geoid, and its named places, made into assets/earth/ by
+// scripts/earth-pack.py. The globe stands on the pedestal where the table model stands, 80 cm across. The sticks spin
+// and tip it, the triggers make it bigger; the ring on it says what is under it (a place's name, and the height,
+// gravity or geoid there), and a pick opens GEO-VR's own terrain at that spot: a bundled place when the spot is in one
+// (Mount St. Helens, say), otherwise the nine elevation tiles round the spot, as Where I am does round the GPS.
+// It runs in the view's thread (src/draw-worker.js). Other worlds can use the same pack shape later.
+const D = Math.PI / 180;
+const R0 = 0.4, AT = [0, -0.2, -1.15]; /* (80 cm across, just above the pedestal's top) */
+const SAND = 0xc9854a, CHALK = 0xf0ebe4, LIVE = 0x6cc4e6;
+let Z = null;
+
+export function makeGlobe(THREE, { scene, label, base }) {
+  Z = new THREE.Vector3(0, 0, 1);
+  const group = new THREE.Group(), spinner = new THREE.Group(); group.add(spinner); group.visible = false; scene.add(group);
+  group.position.set(AT[0], AT[1], AT[2]);
+  let pack = null, grids = null, gridsAsked = false, layer = 0, sphere = null, air = null, pins = null, siteDots = null, aimMark = null, tag = null, tagKey = '', tagAt = 0;
+  const tex = {}; let loading = null;
+  const view = { spin: 0, tilt: 0, zoom: 1, spinT: 0, tiltT: 0, zoomT: 1 };
+  const counts = { opened: 0, picks: 0, places: 0, spots: 0, layers: 0, spun: 0 };
+  let SITES = {};
+
+  // a latitude and longitude to a point on the unit sphere, as three.js's sphere lays its picture (west edge at 180 W)
+  const unit = (lat, lon, v = new THREE.Vector3()) => { const p = (lon + 180) * D, c = Math.cos(lat * D); return v.set(-Math.cos(p) * c, Math.sin(lat * D), Math.sin(p) * c); };
+  const latLon = (v) => { const lat = Math.asin(Math.max(-1, Math.min(1, v.y))) / D; let lon = Math.atan2(v.z, -v.x) / D - 180; if (lon < -180) lon += 360; return { lat, lon }; };
+
+  async function picture(name) {
+    if (tex[name]) return tex[name];
+    const r = await fetch(base + name); if (!r.ok) throw new Error('the globe picture ' + name + ' did not load (' + r.status + ')');
+    const bmp = await createImageBitmap(await r.blob(), { imageOrientation: 'flipY' }); /* (turned upside down here, as three.js's sphere wants it; ImageBitmaps cannot be flipped on the graphics chip) */
+    const t = new THREE.Texture(bmp); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; tex[name] = t; return t;
+  }
+  async function getGrids() { if (gridsAsked) return; gridsAsked = true;
+    try { const r = await fetch(base + pack.grids.file); if (!r.ok) throw new Error(r.status); const b = await r.arrayBuffer(); grids = {}; const n = pack.grids.rows * pack.grids.cols;
+      for (const g of pack.grids.list) grids[g.id] = { a: new Int16Array(b, g.offset, n), scale: g.scale, unit: g.unit }; } catch (e) { grids = null; } }
+  // a grid's value at a spot (rows from 90 N, columns from 180 W, every half degree; the nearest four, blended)
+  function value(id, lat, lon) { const g = grids && grids[id]; if (!g) return null; const R = pack.grids.rows, C = pack.grids.cols, st = 180 / (R - 1);
+    const y = Math.max(0, Math.min(R - 1.001, (90 - lat) / st)), x = (((lon + 180) % 360) + 360) % 360 / st, i = Math.floor(y), j = Math.floor(x) % C, j1 = (j + 1) % C, fy = y - i, fx = x - Math.floor(x), a = g.a;
+    return ((a[i * C + j] * (1 - fx) + a[i * C + j1] * fx) * (1 - fy) + (a[(i + 1) * C + j] * (1 - fx) + a[(i + 1) * C + j1] * fx) * fy) * g.scale; }
+
+  async function load() {
+    if (pack) return; if (loading) return loading;
+    loading = (async () => {
+      const r = await fetch(base + 'earth.json'); if (!r.ok) throw new Error('the Earth pack did not load (' + r.status + ')'); pack = await r.json();
+      const t = await picture(pack.layers[layer].pic);
+      sphere = new THREE.Mesh(new THREE.SphereGeometry(R0, 96, 48), new THREE.MeshBasicMaterial({ map: t, fog: false })); spinner.add(sphere);
+      // a thin rim of air round the edge, as the atlas draws it
+      air = new THREE.Mesh(new THREE.SphereGeometry(R0 * 1.035, 64, 32), new THREE.MeshBasicMaterial({ color: LIVE, transparent: true, opacity: 0.16, side: THREE.BackSide, depthWrite: false, fog: false })); group.add(air);
+      // the atlas's named places as small dots (launch sites blue, craters and features chalk), GEO-VR's own places larger, in sandstone
+      const dot = new THREE.SphereGeometry(1, 10, 6), list = pack.places.filter((p) => p[3] !== 'feature');
+      pins = new THREE.InstancedMesh(dot, new THREE.MeshBasicMaterial({ fog: false }), Math.max(1, list.length)); const m = new THREE.Matrix4(), v = new THREE.Vector3(), c = new THREE.Color();
+      list.forEach((p, i) => { unit(p[1], p[2], v).multiplyScalar(R0 * 1.002); m.makeScale(0.0028, 0.0028, 0.0028).setPosition(v); pins.setMatrixAt(i, m); pins.setColorAt(i, c.set(p[3] === 'port' || p[3] === 'ret' ? LIVE : CHALK)); });
+      pins.count = list.length; spinner.add(pins);
+      siteDots = new THREE.Group(); spinner.add(siteDots); placeSites();
+      aimMark = new THREE.Mesh(new THREE.RingGeometry(0.006, 0.0095, 32), new THREE.MeshBasicMaterial({ color: SAND, transparent: true, opacity: 0.95, depthTest: false, side: THREE.DoubleSide, fog: false })); aimMark.renderOrder = 26; aimMark.visible = false; scene.add(aimMark);
+      getGrids();
+    })();
+    try { await loading; } finally { loading = null; }
+  }
+  function placeSites() { if (!siteDots) return; for (const c of [...siteDots.children]) { siteDots.remove(c); c.geometry.dispose(); c.material.dispose(); }
+    for (const s of Object.values(SITES)) { const lat = (s.north + s.south) / 2, lon = (s.east + s.west) / 2, v = unit(lat, lon).multiplyScalar(R0 * 1.004);
+      const d = new THREE.Mesh(new THREE.RingGeometry(0.004, 0.0075, 24), new THREE.MeshBasicMaterial({ color: SAND, side: THREE.DoubleSide, fog: false })); d.position.copy(v); d.quaternion.setFromUnitVectors(Z, v.clone().normalize()); siteDots.add(d); } }
+  function setSites(s) { SITES = s || {}; placeSites(); }
+
+  // turn the globe so a spot faces you (the globe sits about 15 degrees below your eyes)
+  function faceTo(lat, lon, now) { const v = unit(lat, lon); view.spinT = -Math.atan2(v.x, v.z); view.tiltT = Math.max(-75, Math.min(75, lat - 10)) * D;
+    if (now) { unwrap(); view.spin = view.spinT; view.tilt = view.tiltT; } }
+  function unwrap() { while (view.spinT - view.spin > Math.PI) view.spinT -= 2 * Math.PI; while (view.spinT - view.spin < -Math.PI) view.spinT += 2 * Math.PI; }
+  function spinBy(a) { view.spinT += a; counts.spun++; }
+  function tiltBy(a) { view.tiltT = Math.max(-75 * D, Math.min(75 * D, view.tiltT + a)); }
+  function zoomBy(f) { view.zoomT = Math.max(1, Math.min(3, view.zoomT * f)); }
+  // the left stick: sideways spins, up and down tips (slower when the globe is big, so the ground under the ring moves alike)
+  function stick(w, dt) { if (!w || (!w.x && !w.y)) return; view.spinT -= w.x * 70 * D * dt / view.zoom; tiltBy(w.y * 50 * D * dt / view.zoom); if (Math.abs(w.x) > 0.3) counts.spun += dt; }
+
+  async function nextLayer() { if (!pack) return null; layer = (layer + 1) % pack.layers.length; counts.layers++; const L = pack.layers[layer];
+    try { const t = await picture(L.pic); if (pack.layers[layer] === L) { sphere.material.map = t; sphere.material.needsUpdate = true; } } catch (e) { return { label: L.label, err: e.message }; }
+    tagKey = ''; return { label: L.label, note: L.note }; }
+  const layerNow = () => (pack ? pack.layers[layer] : null);
+
+  // where the ring's line meets the globe, if it does
+  const inv = new THREE.Matrix4(), o = new THREE.Vector3(), d = new THREE.Vector3(), c3 = new THREE.Vector3(), hp = new THREE.Vector3();
+  function hit(rayO, rayD) { if (!group.visible || !sphere) return null; group.updateMatrixWorld(true);
+    const r = R0 * view.zoom; c3.setFromMatrixPosition(group.matrixWorld); o.copy(rayO).sub(c3); const b = o.dot(rayD), cc = o.lengthSq() - r * r, disc = b * b - cc; if (disc < 0) return null;
+    const t = -b - Math.sqrt(disc); if (t < 0) return null; hp.copy(rayD).multiplyScalar(t).add(rayO); const world = hp.clone();
+    inv.copy(spinner.matrixWorld).invert(); hp.applyMatrix4(inv).normalize(); const ll = latLon(hp); return { ...ll, at: world, normal: world.clone().sub(c3).normalize(), ...near(ll.lat, ll.lon) }; }
+  // the named place nearest the spot: GEO-VR's own place when the spot is inside one, else an atlas place within reach
+  function near(lat, lon) {
+    for (const [k, s] of Object.entries(SITES)) { const pad = Math.max(0.15, 1 / view.zoom); /* (a degree round the place: on the globe a place is a few millimetres, so the ring need not land inside it exactly) */ if (lat >= s.south - pad && lat <= s.north + pad && lon >= s.west - pad && lon <= s.east + pad) return { site: k, name: s.name.split(',')[0] }; }
+    let best = null, bd = 1e9; const reach = 2.2 / view.zoom, cl = Math.cos(lat * D);
+    for (const p of pack.places) { let dl = Math.abs(p[2] - lon); if (dl > 180) dl = 360 - dl; const dd = Math.hypot(p[1] - lat, dl * cl); if (dd < bd) { bd = dd; best = p; } }
+    return best && bd < reach ? { name: best[0], kind: pack.kinds[best[3]] || '', note: best[4] || '' } : {}; }
+  const fmt = (v) => Math.round(v).toLocaleString('en-US');
+  function lines(h) {
+    const L = layerNow(), where = Math.abs(h.lat).toFixed(1) + '° ' + (h.lat >= 0 ? 'N' : 'S') + ', ' + Math.abs(h.lon).toFixed(1) + '° ' + (h.lon >= 0 ? 'E' : 'W');
+    const top = value('topo', h.lat, h.lon), bits = [];
+    if (L.grid === 'fa') { const g = value('fa', h.lat, h.lon); if (g != null) bits.push('Gravity ' + (g >= 0 ? '+' : '') + fmt(g) + ' mGal'); }
+    else if (L.grid === 'geo') { const g = value('geo', h.lat, h.lon); if (g != null) bits.push('Geoid ' + (g >= 0 ? '+' : '') + g.toFixed(1) + ' m'); }
+    if (top != null) bits.push(top < 0 ? 'Sea floor ' + fmt(-top) + ' m down' : 'Height ' + fmt(top) + ' m');
+    const title = h.site ? h.name : h.name ? h.name + (h.kind ? ' (' + h.kind.toLowerCase() + ')' : '') : where;
+    return [title, (h.site ? 'GEO-VR place: pick to stand in it. ' : '') + bits.join(' · ')]; }
+
+  // each picture: ease the turn and size, and show what the ring is on
+  function update(dt, cam, h) {
+    if (!group.visible) { if (aimMark) aimMark.visible = false; if (tag) tag.visible = false; return; }
+    const k = 1 - Math.exp(-dt * 7); unwrap(); view.spin += (view.spinT - view.spin) * k; view.tilt += (view.tiltT - view.tilt) * k; view.zoom += (view.zoomT - view.zoom) * k;
+    spinner.rotation.set(view.tilt, view.spin, 0, 'XYZ'); group.scale.setScalar(view.zoom);
+    group.position.set(AT[0], AT[1] + (view.zoom - 1) * R0 * 0.9, AT[2] - (view.zoom - 1) * R0 * 0.8); /* (bigger, it rises off the pedestal and stands back, so it never comes into your face) */
+    if (air) air.material.opacity = 0.16;
+    if (!h) { aimMark.visible = false; if (tag && performance.now() - tagAt > 1200) tag.visible = false; return; }
+    aimMark.visible = true; aimMark.position.copy(h.at).addScaledVector(h.normal, 0.002); aimMark.lookAt(hp.copy(h.at).add(h.normal)); aimMark.scale.setScalar(h.site ? 1.5 : 1);
+    const key = lines(h).join('|'), now = performance.now();
+    if (key !== tagKey && now - tagAt > 120) { tagKey = key; tagAt = now; if (tag) { scene.remove(tag); tag.material.map.dispose(); tag.material.dispose(); tag.geometry.dispose(); }
+      tag = label(key.split('|'), 0.5, 0.12, { icon: h.site ? 'mountain' : 'globe', small: 28, big: 40, wrap: true }); scene.add(tag); }
+    if (tag) { tagAt = key === tagKey ? now : tagAt; c3.setFromMatrixPosition(group.matrixWorld); tag.position.set(c3.x, c3.y + R0 * view.zoom + 0.12, c3.z); tag.lookAt(cam.position); tag.visible = true; } }
+
+  function show(on) { group.visible = !!on; if (!on) { if (aimMark) aimMark.visible = false; if (tag) tag.visible = false; } }
+  function opened() { counts.opened++; }
+  function picked(h) { counts.picks++; if (h.site) counts.places++; else counts.spots++; }
+  const stats = () => ({ ...counts, spun: Math.round(counts.spun), layer: pack ? pack.layers[layer].label : '', loaded: !!pack, grids: !!grids });
+  // for the checks: which way to look (yaw, pitch in degrees) to put the ring on a spot, with the globe as it is
+  function lookAt(lat, lon, camPos) { group.updateMatrixWorld(true); const v = unit(lat, lon).multiplyScalar(R0).applyMatrix4(spinner.matrixWorld).sub(camPos), l = v.length(); return [Math.atan2(-v.x, -v.z) / D, Math.asin(v.y / l) / D]; }
+  const credit = () => (pack ? 'The globe\'s maps are from the Planetary Modeling Atlas: NASA Blue Marble, Celestia, ETOPO1 relief, EIGEN-6C4 gravity and geoid, the Earth Impact Database (all credits in assets/earth/SOURCES.md)' : '');
+  return { load, show, update, hit, faceTo, spinBy, tiltBy, zoomBy, stick, nextLayer, layerNow, setSites, opened, picked, stats, lookAt, credit, group, get ready() { return !!pack; }, get view() { return view; } };
+}
