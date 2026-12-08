@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.11.8';
+const VERSION = '0.11.9';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -189,6 +189,7 @@ function scanStartW() {
 }
 // ---------- field notes (src/notes.js): dropped in the viewer, kept on this phone, listed on the start page ----------
 import { PAD_NAMES, padButtons, TOOLS } from './padmap.js';
+import { lagLine } from './lag.js'; import { ringLine, ringShort } from './ring-run.js'; /* (0.11.9: how fast the app answers; your reactions in Ring run) */
 import { compareWords } from './compare.js'; /* (0.10.6: the report's Scan and compare line) */
 import { sfx, soundWake, soundOn, sounds } from './sound.js'; /* (0.11.0: the console's sound cues) */
 try { $('sndOn').checked = soundOn(); $('sndOn').onchange = () => { try { localStorage.setItem('geoSound', $('sndOn').checked ? 'on' : 'off'); } catch (e) {} if ($('sndOn').checked) { soundWake(); sfx('pick'); } }; } catch (e) {}
@@ -429,7 +430,8 @@ let padOn = false, padRaf = 0, padT = 0, padSeen = '', padWas = [], padWalk = [0
 // (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
 // (0.9.5) the buttons and what each does are in src/padmap.js, one place for this, the button card and the C6 check
 const PB = (act) => padButtons(act), anyPress = (press, act) => PB(act).find((i) => press(i));
-function padHit(i) { padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padBtn[n] = (padBtn[n] || 0) + 1; }
+let padStamp = 0;
+function padHit(i) { if (worker) worker.postMessage({ pressT: padStamp > 0 && padStamp <= performance.now() ? performance.timeOrigin + padStamp : abs() }); /* (0.11.9: when the controller was read, for how fast the app answers) */ padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padBtn[n] = (padBtn[n] || 0) + 1; }
 // (0.8.12) Safari on the iPhone has no rumble for a controller (navigator.getGamepads gives no vibrationActuator there;
 // the owner's 0.8.7 report: "this browser cannot rumble the controller"). The iPhone app's native part (number 3 on)
 // can, through Apple's GameController haptics: a pick made with the controller is felt in the controller, and when the
@@ -458,7 +460,7 @@ function padStart() { padOn = true; padWas = []; padT = 0; cancelAnimationFrame(
 function padStop() { padOn = false; cancelAnimationFrame(padRaf); }
 function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationFrame(padRead);
   const dt = padT ? Math.min(0.1, Math.max(0, (t - padT) / 1000)) : 1 / 60; padT = t; /* (0.10.3: sticks and triggers go by the time since the last picture, not per picture: a 120 or 144 Hz screen read them twice as often and turned and zoomed twice as fast) */
-  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller';
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller'; padStamp = g.timestamp || 0;
   const ax = g.axes || [], bt = g.buttons || [], down = (i) => !!(bt[i] && (bt[i].pressed || bt[i].value > 0.5)), press = (i) => down(i) && !padWas[i];
   const lx = dz(ax[0] || 0), ly = -dz(ax[1] || 0), rx = dz(ax[2] || 0), ry = dz(ax[3] || 0);
   if (Math.abs(lx - padWalk[0]) > 0.02 || Math.abs(ly - padWalk[1]) > 0.02) { padWalk = [lx, ly]; worker.postMessage({ walk: { x: lx, y: ly } }); }
@@ -620,6 +622,7 @@ function reportText() {
   const speed = [
     'Drawn with: ' + (stats.backend || '?') + (WEBGL ? ' (WebGL asked for)' : ''),
     'Pictures a second: ' + fps.toFixed(1) + '; late (more than 25 ms after the one before): ' + late + '%; worst gap after the first 2 s: ' + gap + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value; ' + (stats.drawMs.length ? Math.max(...stats.drawMs) : 0).toFixed(1) + ' in the slowest second)' + (stats.firstMs != null ? '; the first picture came ' + (stats.firstMs / 1000).toFixed(1) + ' s after Start' : ''),
+    lagLine(lastStats && lastStats.lag), /* (0.11.9) */
     chipLine(),
     memLine(stats.mem),
     'Worst gaps: ' + (stats.gaps && stats.gaps.length ? stats.gaps.map((g) => g.ms + ' ms at ' + g.at + ' s, while ' + g.why + (g.page == null ? '' : g.page ? ', the page stopped too (the phone)' : ', the page kept going (the view)') + (g.own != null ? ', of which the view\'s own work ' + g.own + ' ms' + (g.top ? ', most in ' + g.top : '') + (g.own < g.ms / 2 ? ', the rest waiting on the graphics chip or iOS' : '') : '')).join('; ') : 'none over 100 ms'),
@@ -654,6 +657,7 @@ function reportText() {
   const pad = padSeen ? padSeen.replace(/\(.*?\)/g, '').replace(/\s*Extended Gamepad.*$/i, '').trim().slice(0, 40) : '';
   const controls = [
     'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' + rumbleSplit() : 'this browser cannot rumble the controller') + (feltBy.phone ? ', ' + feltBy.phone + ' picks felt in the phone' : '') + (stats.pulses ? ', ' + stats.pulses + ' picks shown by the ring' : '') + (tools.opened ? '; Tools opened ' + tools.opened + ' times' + (Object.keys(tools.used).length ? ' (' + Object.entries(tools.used).map(([k, n]) => (TOOLS.find((t) => t.id === k) || { name: k }).name + ' ' + n).join(', ') + ')' : '') : '') + '; sounds ' + (soundOn() ? sounds.played + ' cues' + (lastStats && lastStats.focusMoves ? ', the focus moved ' + lastStats.focusMoves + ' times' : '') : 'off')),
+    ringLine(lastStats && lastStats.rings), /* (0.11.9: Ring run and flight warnings, timed) */
     guideLine,
     'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') + (CTL.wake ? ' (wake word "' + CTL.wake + '", heard ' + wakes + ' times)' : ' (no wake word)') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + pad + ', ' + padPresses + ' presses' + (padPresses ? ': ' + Object.entries(padBtn).map(([k, n]) => k + ' ' + n).join(', ') : '') + ')' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => ({ tap: 'touch (the viewer\'s button)', key: 'Space key', pad: 'controller A' }[k] || k) + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
     hands ? 'Hand moves: ' + (CTL.hand ? 'on; ' + (stats.handMoves ? stats.handMoves.taps + ' pinches picked, ' + stats.handMoves.drags + ' drags (turned ' + stats.handMoves.turned + ' degrees, zoomed ' + stats.handMoves.zoomed.toFixed(1) + 'x), ' + stats.handMoves.palms + ' open-hand backs, ' + stats.handMoves.saves + ' pinches kept through a lost hand' : 'none yet') : 'off (a pinch picks as the fingers close)') : null,
@@ -683,11 +687,12 @@ function reportText() {
     stats.detail && stats.detail.built && !bad('detail') && 'detail', LAYERS.quakes && quakeLast && !quakeLast.failed && 'quakes',
     stats.geology && stats.geology.on && stats.geology.tiles.got && !bad('geology') && 'geology', stats.imagery && stats.imagery.on && stats.imagery.tiles.got && !bad('photos') && 'photos',
   ].filter(Boolean);
-  const short = 'In short: ' + smooth + ' (' + fps.toFixed(1) + ' pictures a second, ' + late + '% late, worst gap ' + gap + ' ms)' + (worked.length ? '. Worked: ' + worked.join(', ') : '') + '. ' + (look.length ? 'To look at: ' + look.join('; ') + '.' : 'Nothing failed.');
+  const short = 'In short: ' + smooth + ' (' + fps.toFixed(1) + ' pictures a second, ' + late + '% late, worst gap ' + gap + ' ms)' + (worked.length ? '. Worked: ' + worked.join(', ') : '') + (ringShort(lastStats && lastStats.rings) ? '. ' + ringShort(lastStats.rings) : '') + '. ' + (look.length ? 'To look at: ' + look.join('; ') + '.' : 'Nothing failed.');
   // one line a script can read (scripts/report-row.cjs turns it into a REPORTS.md row); no position, as in every line
   const log = { v: VERSION, ran: inApp ? 'app' : HOME ? 'home screen' : 'safari', s: secs, gpu: stats.backend || '?', fps: +fps.toFixed(1), late, gap, drawMs: +med(stats.drawMs).toFixed(1),
     firstMs: stats.firstMs != null ? Math.round(stats.firstMs) : null, place: stats.site || '?', ended: stats.mode || '?', picks: stats.picks || 0, moved: stats.moves || 0, lens: !!(L && L.fov), look: LOOK, with: hands ? 'hands' : 'controller',
-    hand: handStats.looks ? { found: Math.round((100 * handStats.found) / handStats.looks), pinches: handStats.pinches } : null, detail: (stats.detail && stats.detail.built) || 0, worked, trouble: look.length };
+    hand: handStats.looks ? { found: Math.round((100 * handStats.found) / handStats.looks), pinches: handStats.pinches } : null, detail: (stats.detail && stats.detail.built) || 0, worked, trouble: look.length,
+    pressMs: lastStats && lastStats.lag && lastStats.lag.press.n ? lastStats.lag.press.mid : null, headMs: lastStats && lastStats.lag && lastStats.lag.head.n ? lastStats.lag.head.mid : null, ringMs: lastStats && lastStats.rings && lastStats.rings.now && lastStats.rings.now.timed ? lastStats.rings.now.mid : null };
   return ['GEO-VR ' + VERSION + appLabel + ', ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ', ' + secs + ' s', short]
     .concat(...parts.map(([h, ls]) => ['', h, ...ls]), '', 'For the log: ' + JSON.stringify(log)).join('\n');
 }

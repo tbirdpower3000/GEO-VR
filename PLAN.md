@@ -400,3 +400,10 @@ Decided along the way:
   are drawn at Start with an index and two pictures, as a real patch is, for both looks (before, the program made then
   did not match). The quick test checks that placing a patch builds no new program. Measured by: the worst gap while
   walking with detail building by itself. Not yet tried on the phone.
+- 0.11.9, reaction time (the owner, 8 Dec 2026: "add in code to measure reaction time", "maybe create a small game for
+  the plane"). Two measures in the run report. How fast the app answers: a controller press, and each head reading, to
+  the picture drawn after it (middle and worst ms; the screen shows it a little later, which a web page cannot see).
+  Your reactions: Ring run in the Tools ring, a round of ten rings over the real ground in jet flight, each timed from
+  when it shows to your first stick move toward it; and, once the jet shows warnings, each warning to your first stick
+  or trigger move. Measured by: the report's "How fast the app answers" and "Your reactions" lines from a phone run with
+  the controller and one round of Ring run. Not yet tried on the phone.
