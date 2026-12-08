@@ -120,6 +120,16 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.1** adds deep time: the same spot millions of years ago. Open Tools (LB) and pick Deep time, or say "Geo,
+deep time": each use goes one step further back (66, 150, 252, 310, 400 and 500 million years ago), then back to today;
+B closes it. A card says whether the spot was under the sea or dry land then, from the rock laid down at that time
+(Macrostrat's rock column, mostly North America), names that rock, and shows where on Earth the spot was then with that
+time's coastlines (the GPlates Web Service and the PALEOMAP plate model). Where no rock of that age is left, it says so
+rather than guess. Where the spot was under the sea, the sea is drawn over today's ground, and standing under it the view
+turns to water. That sea is a sketch: today's ground is under it, not the ground of then, and its depth is a round
+figure. Only the spot rounded to about 10 km is sent to GPlates. Checked in a desktop browser with made-up answers from
+both services; the real services have not been reached from this setup, and it has not been tried on a phone.
+
 **Version 0.9.9** lets you see into the ground. Open Tools (LB) and pick Under the ground, or say "Geo, underground": standing, the
 ground opens just ahead of your feet; on the table, it opens under the ring. The walls of the hole show the rock layers
 under that spot from Macrostrat's rock column (macrostrat.org, CC BY 4.0), sea level and every kilometre below it, and

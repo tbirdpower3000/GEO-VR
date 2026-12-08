@@ -33,11 +33,13 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | The Tools ring (LB) | `src/padmap.js` (TOOLS), `src/view/tools-ring.js` | `src/main.js` (toolsShow) |
 | A voice command | `src/main.js` (voiceCommand) | draw-worker (command) |
 | A card that floats in the headset | `src/view/hud.js` | |
-| The guided first 30 seconds | `src/guide.js` | `src/view/guide-card.js` |
+| The guided first 30 seconds | `src/guide.js` | `src/view/deep-time.js` | 9 | Deep time in the view: the card with that time's map, and the sea drawn over the ground |
+| `src/view/guide-card.js` |
 | A map layer draped on the ground | `src/layers.js` | `src/sources.js`, `index.html` (Settings, Map layers) |
 | Earthquakes | `src/quakes.js` | `src/view/quakes.js`, `src/main.js` (quakesAsk) |
 | Weather | `src/weather.js` | `src/main.js` (wxRefresh), `src/view/hud.js` (showWeather) |
 | Under the ground | `src/under.js` | draw-worker (underToggle, underColumn) |
+| Deep time (the spot millions of years ago) | `src/deeptime.js`, `src/view/deep-time.js` | `src/padmap.js` (TOOLS), `src/sources.js` (deep-rock, deep-plates) |
 | The full-size view's extras (compass band, peaks, sun) | `src/standing.js`, `src/peaks.js` | |
 | Far ground detail, close-up detail | `src/lod.js`, draw-worker section "detail on demand" | `src/tile-worker.js` |
 | How the terrain and sky look | `src/looks.js` | |
@@ -95,6 +97,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/city-ui.js` | 4 | Settings, Map layers: Buildings and city 3D |
 | `src/city3d.js` | 11 | Buildings and city 3D in the view (3D Tiles), optional, online only |
 | `src/compare.js` | 10 | Scan and compare: a LiDAR scan lined up on the USGS lidar map, what changed |
+| `src/deeptime.js` | 7 | Deep time: sea or land at a spot millions of years ago (rock record), where it was (plate model), the steps back |
 | `src/dip.js` | 4 | Strike and dip of a rock face (LiDAR step 2): the sums |
 | `src/draw-worker.js` | 106 | The view, in its own thread (see its sections above; its parts are in `src/view/`) |
 | `src/gestures.js` | 4 | Hand moves read from the hand finder's points |

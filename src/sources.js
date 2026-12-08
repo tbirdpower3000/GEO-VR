@@ -167,6 +167,19 @@ export const SOURCES = [
     accuracy: 'The shading and lift come from heights about 2.4 km apart at zoom 6 down to about 40 m at zoom 12 (less towards the poles), lit from the north-west with the slopes steepened (up to about 4 times at zoom 9) so the shape reads; the lift is three times the true height, and the sea is kept flat. The colour does not get sharper past zoom 8 (about 610 m a pixel): only the shape of the ground does.',
     fix: { url: 'https://github.com/tilezen/joerd/issues', label: 'Report bad heights to Tilezen (its issue list); the tiles are a fixed copy, so a fix may not come' },
     about: 'https://registry.opendata.aws/terrain-tiles/' },
+  // (0.11.1) deep time (Tools: Deep time): the spot millions of years ago (src/deeptime.js, src/view/deep-time.js)
+  { id: 'deep-rock', short: 'Sea or land from the rock laid down then; an area summary', name: 'Deep time: sea or land then', shows: 'Tools: Deep time, the card\'s "This spot" line, the rock from then, and the sea drawn over the ground',
+    from: 'Macrostrat\'s rock columns (the units under a spot, their ages and the setting each was laid down in, such as "shallow subtidal" or "eolian")',
+    licence: 'CC BY 4.0; credit: Macrostrat',
+    accuracy: 'A summary for a whole area, mostly North America: it says what rock of that age is known under the area and the setting it formed in, not a survey of the spot. Ages are usually right to within a few million years. Where no rock of that age is left, it says so rather than guess. Where a rock has no setting given, sea or land is guessed from the rock type and marked "probably". The sea is drawn over today\'s ground as a sketch: shallow 40 m, deep 400 m, round figures, not measured, and the ground of then was a different shape.',
+    fix: { url: 'https://github.com/UW-Macrostrat/macrostrat/issues', label: 'Report to Macrostrat (its issue list)' },
+    about: 'https://macrostrat.org/' },
+  { id: 'deep-plates', short: 'Plate model: hundreds of km off, more the further back', name: 'Deep time: where the spot was, and the coastlines', shows: 'Tools: Deep time, the "Where it was" line and the small map of that time',
+    from: 'GPlates Web Service (EarthByte, University of Sydney), with the PALEOMAP plate model and coastlines (C. R. Scotese, PALEOMAP Project); the spot is sent rounded to 0.1 degree',
+    licence: 'Not yet confirmed: the GPlates software is open source (GPL), but the web service\'s and the PALEOMAP model\'s own terms could not be read when this was written. Credit: GPlates, EarthByte, C. R. Scotese (PALEOMAP Project)',
+    accuracy: 'A model of how the plates moved, one of several that disagree: positions can be off by hundreds of kilometres, more before about 200 million years ago, and the older coastlines are best guesses drawn from rocks and fossils. Where a spot\'s plate is not in the model at that time, no place is shown.',
+    fix: { url: 'https://github.com/GPlates/gplates-web-service/issues', label: 'Report to the GPlates Web Service (its issue list)' },
+    about: 'https://www.gplates.org/' },
 ];
 // the sources in use now. on: the layers switched on ({ imagery, geology, quakes, city }), city: 'osm' | 'google' |
 // 'google-ion' | 'scans', plus what the view is showing ({ standing, under, notes, scans, compare, globe: the globe's map id when on the globe }).
@@ -178,7 +191,7 @@ export function sourcesInUse(on = {}, now = {}) {
     if (s.id === 'buildings') return !!on.city && now.city !== 'google' && now.city !== 'google-ion' && now.city !== 'scans';
     if (s.id === 'google3d') return !!on.city && (now.city === 'google' || now.city === 'google-ion');
     if (s.layer) return !!on[s.layer];
-    if (s.id === 'column') return !!now.under; if (s.id === 'peaks') return !!now.standing; if (s.id === 'detail') return !!now.detail;
+    if (s.id === 'column') return !!now.under; if (s.id === 'deep-rock' || s.id === 'deep-plates') return !!now.deep; if (s.id === 'peaks') return !!now.standing; if (s.id === 'detail') return !!now.detail;
     if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'compare') return !!now.compare; if (s.id === 'scans') return !!now.scans;
     return false; });
 }

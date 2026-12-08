@@ -10,12 +10,13 @@ import { wxShown } from './hud.js';
 import { fwd } from './panels.js';
 import { scanMeshes } from './scan.js';
 import { scanCompared } from './compare-card.js';
+import { deepCounts } from './deep-time.js';
 import { V } from './state.js'; /* (what this part reads from the view's thread: src/draw-worker.js fills it) */
 let srcMesh = null, srcShown = 0;
 function srcToggle() {
   if (V.srcUntil > performance.now()) { V.srcUntil = 0; V.pulse('back'); return; }
   const cs = V.city ? V.city.stats() : null;
-  const list = sourcesInUse({ ...V.layerOn, city: !!(cs && cs.on) }, { city: cs && cs.source, standing: V.mode === 'stand', under: !!(V.un && V.un.on), detail: V.patches.length > 0, weather: !!V.wxQuiet || wxShown > 0, notes: V.noteLL.length > 0, scans: scanMeshes.size > 0 || V.mode === 'model', compare: V.mode === 'model' && scanCompared(), globe: V.mode === 'globe' && V.globe && V.globe.layerNow() ? V.globe.layerNow().id : '' });
+  const list = sourcesInUse({ ...V.layerOn, city: !!(cs && cs.on) }, { city: cs && cs.source, standing: V.mode === 'stand', under: !!(V.un && V.un.on), deep: deepCounts().on, detail: V.patches.length > 0, weather: !!V.wxQuiet || wxShown > 0, notes: V.noteLL.length > 0, scans: scanMeshes.size > 0 || V.mode === 'model', compare: V.mode === 'model' && scanCompared(), globe: V.mode === 'globe' && V.globe && V.globe.layerNow() ? V.globe.layerNow().id : '' });
   if (srcMesh) { V.scene.remove(srcMesh); srcMesh.material.map.dispose(); srcMesh.material.dispose(); srcMesh.geometry.dispose(); }
   const rows = list.slice(0, 8), W = 1024, H = 150 + rows.length * 104 + 70, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
   const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.96)'); fill.addColorStop(1, 'rgba(28,24,20,0.96)');
