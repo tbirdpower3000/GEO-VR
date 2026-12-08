@@ -3,7 +3,6 @@
 *.glb
 !tests/fixtures/*.glb
 !tests/fixtures/city3d/*.glb
-!assets/models/*.glb
 scan-*.json
 node_modules/
 test-output/

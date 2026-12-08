@@ -122,6 +122,9 @@ jobs:
       # real engine's limits, and every figure in assets/models/lm5.json names its source (under a second)
       - name: The Apollo 11 lander
         run: node tests/lander.test.cjs
+      # the Moon globe pack (assets/moon/): files, sizes, Apollo 11's place, a Sources entry for every layer (under a second)
+      - name: The Moon pack
+        run: node tests/moon-pack.test.cjs
       # (C8) every Fix and About link in Settings, Data sources still answers; a site that is down should not stop a
       # merge, so this only reports (read its lines in the log)
       - name: Data source links answer (report only)
