@@ -102,14 +102,17 @@ async function app9Extras() {
   if ((await nativeCan()).api < 9) return {};
   const scene = [];
   for (const fn of scenes) { try { const ops = await fn(); if (Array.isArray(ops)) scene.push(...ops); } catch (e) {} }
-  return { scene, hooks: hooks.slice() };
+  /* (Brian 8 Dec: "can we fix the lenses in Swift") the start page's own lens switch and size, as the page uses them */
+  const on = $('lensOn'), size = $('lensSize');
+  return { scene, hooks: hooks.slice(), lens: on ? !!on.checked : true, lensSize: size && +size.value > 0 ? +size.value : 100 };
 }
 function app9Line(r) {
   if (!(r.api >= 9)) return null;
+  const lens = r.lens ? 'Lens: fitted to the 2015 Cardboard (as the page), each eye ' + r.lensEye + ' pixels' + (r.lensFov && r.lensFov.length ? ', seeing ' + Math.round(r.lensFov[0]) + ' degrees across and ' + Math.round(r.lensFov[1]) + ' up and down' : '') : 'Lens: not fitted (switched off on the start page)';
   const counts = Object.entries(r.hookCounts || {}).map(([k, v]) => k + ' ' + v).join(', ');
   return 'App 9 ways in: ' + r.hooks + (r.hooks === 1 ? ' hook' : ' hooks') + (counts ? ' (' + counts + ')' : '') + (r.hookErrors || r.hookLastError ? '; hook errors ' + (r.hookErrors || 0) + (r.hookLastError ? ' (last: ' + r.hookLastError + ')' : '') : '') +
     '; ' + r.ops + ' scene changes (' + r.pageOps + ' sent while open), ' + r.objects + ' things in the scene' + (r.ground ? ', ground: ' + r.ground : '') +
-    '; rumbles ' + r.rumbles + ', taps ' + r.taps + ', spoken ' + r.says + ', messages ' + r.messages + '; barometer height change ' + (Math.round((r.altM || 0) * 10) / 10) + ' m';
+    '; rumbles ' + r.rumbles + ', taps ' + r.taps + ', spoken ' + r.says + ', messages ' + r.messages + '; barometer height change ' + (Math.round((r.altM || 0) * 10) / 10) + ' m\n' + lens;
 }
 
 function setup() {

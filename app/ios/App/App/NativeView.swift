@@ -98,6 +98,7 @@ public class NativeViewPlugin: CAPPlugin, CAPBridgedPlugin {
         let b64: (String) -> Data? = { k in call.getString(k).flatMap { Data(base64Encoded: $0) } }
         extra.modelPos = b64("modelPos"); extra.modelNrm = b64("modelNrm"); extra.modelCol = b64("modelCol"); extra.modelIdx = b64("modelIdx")
         // (app 9) the first scene ops and the hooks' scripts
+        extra.lens = call.getBool("lens", true); extra.lensSize = Float(call.getDouble("lensSize", 100))
         extra.sceneOps = call.options["scene"] as? [[String: Any]] ?? []
         extra.hooks = call.options["hooks"] as? [String] ?? []
         DispatchQueue.main.async {
@@ -132,6 +133,49 @@ struct NativeExtras {
     var flightJs = "", perf: [String: Double] = [:], modelName = ""
     var modelPos: Data?, modelNrm: Data?, modelCol: Data?, modelIdx: Data?
     var sceneOps: [[String: Any]] = [], hooks: [String] = []
+    var lens = true, lensSize: Float = 100 // (app 9) the 2015 Cardboard's lenses, as the page's own (src/view/lenses.js)
+}
+
+// (app 9, Brian 8 Dec: "can we fix the lenses in Swift") The page's lens fitting (src/view/lenses.js), the same figures
+// and sums: Google's viewer profile for the 2015 Cardboard (lenses 63.9 mm apart, 39.3 mm from the screen, centres 35 mm
+// above the edge the phone rests on, stretch 1 + k1 r^2 + k2 r^4). Each eye is drawn flat, with the field of view the
+// lens really shows (wider towards the nose and the outside edge as the screen allows, up to 45 degrees), into a picture
+// of its own; that is then put on the screen through the opposite of the lens's stretch, centred on the lens.
+struct NativeLens {
+    static let lensSep: Float = 63.9, toScreen: Float = 39.3, baseline: Float = 35, k1: Float = 0.33582564, k2: Float = 0.55348791, maxDeg: Float = 45
+    static let ptPerMm: Float = 460 / 3 / 25.4, bezelMm: Float = 2.8, eyeCap: Float = 2200
+    var outer: Float = 1, inner: Float = 1, up: Float = 1, down: Float = 1, ew = 64, eh = 64
+    var size = simd_float2(1, 1), centre = [simd_float2(0.5, 0.5), simd_float2(0.5, 0.5)], cap: Float = 1
+    static func stretch(_ r: Float) -> Float { r * (1 + k1 * r * r + k2 * r * r * r * r) }
+    // w, h: the whole screen in points (landscape); pr: pixels a point; pct: the picture's size (the page's lens size)
+    init(w: Float, h: Float, pr: Float, pct: Float) {
+        let mm = Self.ptPerMm * (pct / 100), wmm = w / mm, hmm = h / mm, d = Self.toScreen
+        let top = tan(Self.maxDeg * .pi / 180); cap = top
+        let see = { (dist: Float) -> Float in min(top, NativeLens.stretch(max(0, dist) / d)) }
+        let below = min(hmm * 0.7, max(hmm * 0.3, Self.baseline - Self.bezelMm))
+        outer = see((wmm - Self.lensSep) / 2); inner = see(Self.lensSep / 2); down = see(below); up = see(hmm - below)
+        let perTan = d * mm * pr, k = min(1, Self.eyeCap / ((outer + inner) * perTan), Self.eyeCap / ((up + down) * perTan))
+        ew = max(64, Int(((outer + inner) * perTan * k).rounded())); eh = max(64, Int(((up + down) * perTan * k).rounded()))
+        size = simd_float2(wmm / d, hmm / d)
+        centre = [simd_float2(0.5 - Self.lensSep / 2 / wmm, below / hmm), simd_float2(0.5 + Self.lensSep / 2 / wmm, below / hmm)]
+    }
+    // the eye's tangents: left, right, down, up (eye 0 is the left: its outer side is on the left)
+    func tans(_ eye: Int) -> simd_float4 { eye == 0 ? simd_float4(outer, inner, down, up) : simd_float4(inner, outer, down, up) }
+    // an off-centre view for that eye (Metal's depth, 0 to 1)
+    func proj(_ eye: Int, _ near: Float, _ far: Float) -> simd_float4x4 {
+        let t = tans(eye), l = -t.x, r = t.y, b = -t.z, u = t.w, z = far / (near - far)
+        return simd_float4x4(columns: (simd_float4(2 / (r - l), 0, 0, 0), simd_float4(0, 2 / (u - b), 0, 0),
+                                       simd_float4((r + l) / (r - l), (u + b) / (u - b), z, -1), simd_float4(0, 0, z * near, 0)))
+    }
+    var fovDeg: (across: Float, upDown: Float) { ((atan(outer) + atan(inner)) * 180 / .pi, (atan(up) + atan(down)) * 180 / .pi) }
+}
+
+// what the lens pass hands the chip for one eye (the same layout as the Metal struct LU)
+struct NativeLensUniforms {
+    var screen: simd_float4 // x, y: the screen in pixels; z: this eye's place in the eyes' picture (0 or 0.5); w: unused
+    var sizeC: simd_float4  // x, y: the screen in lens units; z, w: the lens centre, 0-1 across and up
+    var tans: simd_float4   // left, right, down, up
+    var k: simd_float4      // k1, k2, the edge, unused
 }
 
 // (app 9) one thing the page put in the scene. Four float4 a point: place, normal, colour, picture place (u, v).
@@ -515,6 +559,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
     private var claimed = Set<String>(), presses: [[Any]] = [], hud = "", sky: simd_float4? = nil, groundName = "", groundTex: MTLTexture?
     private let altimeter = CMAltimeter(), speech = AVSpeechSynthesizer()
     private var pressObs: NSObjectProtocol?, camVideoRange = false, camFormatErr = ""
+    private var lens: NativeLens?, lensKey = "", lensTex: MTLTexture?, lensDepth: MTLTexture?, lensPipe: MTLRenderPipelineState?, lensPass: MTLRenderPassDescriptor?
     private var relAlt: Double = 0, pressure: Double = 0, padEngine: CHHapticEngine?, rumbles = 0, says = 0, taps = 0, messages = 0
 
     init(device: MTLDevice, places: [NativePlace], start: Int, extra: NativeExtras) {
@@ -705,6 +750,20 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         float f = clamp((i.d - u.fogRange.x) / max(u.fogRange.y - u.fogRange.x, 1.0), 0.0, 1.0);
         return float4(mix(i.c * l, u.fogColour.rgb, f), 1.0);
     }
+    // (app 9) the lenses: each eye's flat picture put on the screen through the opposite of the lens's stretch
+    struct LU { float4 screen; float4 sizeC; float4 tans; float4 k; };
+    struct LO { float4 pos [[position]]; };
+    vertex LO vlens(uint id [[vertex_id]]) { LO o; o.pos = float4(id == 1 ? 3.0 : -1.0, id == 2 ? 3.0 : -1.0, 0.0, 1.0); return o; }
+    fragment float4 flens(LO i [[stage_in]], constant LU& u [[buffer(0)]], texture2d<float> eyes [[texture(0)]]) {
+        constexpr sampler sm(filter::linear, address::clamp_to_edge);
+        float2 su = float2(i.pos.x / u.screen.x, 1.0 - i.pos.y / u.screen.y); // (0-1 across the whole screen, up from the bottom)
+        float2 p = (su - u.sizeC.zw) * u.sizeC.xy; float r2 = dot(p, p);
+        float2 v = p * (1.0 + r2 * u.k.x + r2 * r2 * u.k.y);
+        float2 t = float2((v.x + u.tans.x) / (u.tans.x + u.tans.y), (v.y + u.tans.z) / (u.tans.z + u.tans.w));
+        if (t.x < 0.0 || t.x > 1.0 || t.y < 0.0 || t.y > 1.0) return float4(0, 0, 0, 1);
+        float shade = 1.0 - smoothstep(u.k.z * 0.87, u.k.z, length(v));
+        return float4(eyes.sample(sm, float2(u.screen.z + t.x * 0.5, 1.0 - t.y)).rgb * shade, 1.0);
+    }
     // (app 9) the page's scene objects: place, normal, colour and picture place a point
     struct OU { float4x4 mvp; float4x4 normal; float4 sun; float4 fogColour; float4 fogRange; float4 flags; };
     struct OO { float4 pos [[position]]; float3 n; float4 c; float2 uv; float d; float ps [[point_size]]; };
@@ -764,6 +823,8 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             objPipe = try device.makeRenderPipelineState(descriptor: d)
             d.fragmentFunction = lib.makeFunction(name: "fpts")
             ptsPipe = try device.makeRenderPipelineState(descriptor: d)
+            d.vertexFunction = lib.makeFunction(name: "vlens"); d.fragmentFunction = lib.makeFunction(name: "flens")
+            lensPipe = try device.makeRenderPipelineState(descriptor: d)
         } catch { shaderErr = error.localizedDescription; errs.append("the drawing program: " + shaderErr) }
         let ds = MTLDepthStencilDescriptor(); ds.depthCompareFunction = .less; ds.isDepthWriteEnabled = true
         depthState = device.makeDepthStencilState(descriptor: ds)
@@ -966,6 +1027,26 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
 
     // ---------- (app 8) see-through: ARKit's camera picture ----------
 
+    // (app 9) the lens fitting for this screen and sharpness, and the eyes' own picture (both eyes side by side)
+    private func lensFit() {
+        guard extra.lens else { lens = nil; return }
+        let b = mtk.bounds.size, ds = mtk.drawableSize
+        let key = "\(b.width)x\(b.height) \(ds.width)x\(ds.height) \(extra.lensSize)"
+        if key == lensKey, lens != nil { return }
+        lensKey = key
+        guard b.width > 0, b.height > 0 else { lens = nil; return }
+        let L = NativeLens(w: Float(max(b.width, b.height)), h: Float(min(b.width, b.height)), pr: Float(min(2.5, max(ds.width, ds.height) / max(b.width, b.height))), pct: extra.lensSize) // (at most 2.5 pixels a point, as the page: each eye 1186 across)
+        let cd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: L.ew * 2, height: L.eh, mipmapped: false)
+        cd.usage = [.renderTarget, .shaderRead]; cd.storageMode = .private
+        let dd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: L.ew * 2, height: L.eh, mipmapped: false)
+        dd.usage = .renderTarget; dd.storageMode = .private
+        guard let ct = device.makeTexture(descriptor: cd), let dt = device.makeTexture(descriptor: dd) else { lens = nil; return }
+        let rp = MTLRenderPassDescriptor()
+        rp.colorAttachments[0].texture = ct; rp.colorAttachments[0].loadAction = .clear; rp.colorAttachments[0].storeAction = .store
+        rp.depthAttachment.texture = dt; rp.depthAttachment.loadAction = .clear; rp.depthAttachment.storeAction = .dontCare; rp.depthAttachment.clearDepth = 1
+        lensTex = ct; lensDepth = dt; lensPass = rp; lens = L
+    }
+
     private func camTextures() -> (MTLTexture, MTLTexture, CVMetalTexture, CVMetalTexture, CGAffineTransform)? {
         guard seeThrough, let cache = camCache, let f = ar.currentFrame else { return nil }
         let pb = f.capturedImage
@@ -982,7 +1063,8 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         guard let yr = yRef, let cr = cRef, let yt = CVMetalTextureGetTexture(yr), let ct = CVMetalTextureGetTexture(cr) else { return nil }
         let ds = mtk.drawableSize
         // from the eye's own 0-1 corners into the camera picture's (ARKit's display transform, turned back)
-        let t = f.displayTransform(for: orientation, viewportSize: CGSize(width: ds.width / 2, height: ds.height)).inverted()
+        let vp = lens.map { CGSize(width: $0.ew, height: $0.eh) } ?? CGSize(width: ds.width / 2, height: ds.height)
+        let t = f.displayTransform(for: orientation, viewportSize: vp).inverted()
         return (yt, ct, yr, cr, t)
     }
 
@@ -1123,8 +1205,14 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         readPad(dt, head)
         runHooks(dt, head)
         head = headBasis()
-        guard let pipe = pipeline, let q = queue, let rp = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
+        lensFit()
+        guard let pipe = pipeline, let q = queue, let screenRp = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
               let cb = q.makeCommandBuffer() else { return }
+        let lensed = lens != nil && lensPass != nil && lensPipe != nil
+        let rp = lensed ? lensPass! : screenRp
+        // each eye's place in the picture drawn now: its half of the screen, or its half of the eyes' own picture
+        let eyeW = lensed ? Double(lens!.ew) : Double(view.drawableSize.width) / 2, eyeH = lensed ? Double(lens!.eh) : Double(view.drawableSize.height)
+        let eyeVP = { (eye: Int) in MTLViewport(originX: Double(eye) * eyeW, originY: 0, width: eyeW, height: eyeH, znear: 0, zfar: 1) }
         rp.colorAttachments[0].clearColor = standing || flying ? MTLClearColor(red: 0.62, green: 0.70, blue: 0.80, alpha: 1)
                                                      : MTLClearColor(red: 0x22 / 255.0, green: 0x1c / 255.0, blue: 0x17 / 255.0, alpha: 1)
         let cam = camTextures()
@@ -1135,14 +1223,13 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         if let c = cam, let cp = camPipe {
             let (yt, ct, yr, cr, tf) = c
             // the camera's picture first, in each eye, with nothing written to depth: the ground and plane go over it
-            let ds = view.drawableSize, w = Double(ds.width) / 2, h = Double(ds.height)
             var m = [simd_float4(Float(tf.a), Float(tf.b), Float(tf.c), Float(tf.d)), simd_float4(Float(tf.tx), Float(tf.ty), 0, 0)]
             enc.setRenderPipelineState(cp); enc.setDepthStencilState(camDepth); enc.setCullMode(.none)
             enc.setVertexBytes(&m, length: MemoryLayout<simd_float4>.stride * 2, index: 0)
             enc.setFragmentTexture(yt, index: 0); enc.setFragmentTexture(ct, index: 1)
             var look = simd_float4(camVideoRange ? 1 : 0, 0.35, 1.18, 0); enc.setFragmentBytes(&look, length: MemoryLayout<simd_float4>.stride, index: 0)
             for eye in 0..<2 {
-                enc.setViewport(MTLViewport(originX: Double(eye) * w, originY: 0, width: w, height: h, znear: 0, zfar: 1))
+                enc.setViewport(eyeVP(eye))
                 enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             }
             cb.addCompletedHandler { _ in _ = yr; _ = cr } // (the camera's textures held until the chip is done with them)
@@ -1175,9 +1262,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             enc.setFragmentTexture(groundTex ?? blank, index: 0)
             let tableM = Self.translate(tableAt) * Self.yaw(tv.yaw)
             let normal = model.inverse.transpose
-            let ds = view.drawableSize
-            let w = Double(ds.width) / 2, h = Double(ds.height)
-            let proj = Self.perspective(fovY, Float(w / max(h, 1)), near, far)
+            let flat = Self.perspective(fovY, Float(eyeW / max(eyeH, 1)), near, far)
             let sun = simd_float4(simd_normalize(simd_float3(-0.4, 0.8, 0.45)), 0)
             // (app 8) in flight: the head turned with the jet's heading, leaned into its bank; in third person, behind the plane
             var eyeBasis = head, planeM: simd_float4x4? = nil
@@ -1198,8 +1283,9 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 let rt = eyeBasis.transpose
                 var viewM = simd_float4x4(columns: (simd_float4(rt.columns.0, 0), simd_float4(rt.columns.1, 0), simd_float4(rt.columns.2, 0), simd_float4(0, 0, 0, 1)))
                 viewM.columns.3 = simd_float4(-(rt * at), 1)
+                let proj = lens?.proj(eye, near, far) ?? flat
                 var u = NativeUniforms(mvp: proj * viewM * model, normal: normal, sun: sun, fogColour: fogC, fogRange: fog)
-                enc.setViewport(MTLViewport(originX: Double(eye) * w, originY: 0, width: w, height: h, znear: 0, zfar: 1))
+                enc.setViewport(eyeVP(eye))
                 enc.setVertexBytes(&u, length: MemoryLayout<NativeUniforms>.stride, index: 1)
                 enc.setFragmentBytes(&u, length: MemoryLayout<NativeUniforms>.stride, index: 1)
                 enc.drawIndexedPrimitives(type: .triangle, indexCount: t.count, indexType: .uint32, indexBuffer: t.ibuf, indexBufferOffset: 0)
@@ -1219,6 +1305,25 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             }
         }
         enc.endEncoding()
+        // (app 9) the lenses: both eyes' pictures onto the screen, each through its lens
+        if lensed, let L = lens, let lp = lensPipe, let tex = lensTex {
+            screenRp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+            screenRp.colorAttachments[0].loadAction = .clear
+            if let le = cb.makeRenderCommandEncoder(descriptor: screenRp) {
+                let ds = view.drawableSize
+                le.setRenderPipelineState(lp); le.setDepthStencilState(camDepth); le.setCullMode(.none)
+                le.setFragmentTexture(tex, index: 0)
+                for eye in 0..<2 {
+                    var lu = NativeLensUniforms(screen: simd_float4(Float(ds.width), Float(ds.height), eye == 0 ? 0 : 0.5, 0),
+                                                sizeC: simd_float4(L.size.x, L.size.y, L.centre[eye].x, L.centre[eye].y),
+                                                tans: L.tans(eye), k: simd_float4(NativeLens.k1, NativeLens.k2, L.cap, 0))
+                    le.setViewport(MTLViewport(originX: Double(eye) * Double(ds.width) / 2, originY: 0, width: Double(ds.width) / 2, height: Double(ds.height), znear: 0, zfar: 1))
+                    le.setFragmentBytes(&lu, length: MemoryLayout<NativeLensUniforms>.stride, index: 0)
+                    le.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                }
+                le.endEncoding()
+            }
+        }
         let clock = gpu
         cb.addCompletedHandler { b in
             let g = b.gpuEndTime - b.gpuStartTime
@@ -1284,6 +1389,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 "app": 8, "flightReady": flight != nil, "flights": flights, "flySecs": flySecs, "thirdSecs": thirdSecs, "topSpeed": Double(topSpeed),
                 "flownKm": Double(flownKm), "stalls": stallsAll, "warnings": warnCounts, "seeSecs": seeSecs,
                 "model": model != nil ? extra.modelName : "", "modelTris": model?.tris ?? 0,
+                "lens": lens != nil, "lensEye": lens.map { "\($0.ew) x \($0.eh)" } ?? "", "lensFov": lens.map { [Double($0.fovDeg.across), Double($0.fovDeg.upDown)] } ?? [],
                 "api": NativeViewPlugin.api, "hooks": hooks?.count ?? 0, "hookErrors": hookErrs, "hookLastError": hookLastErr.isEmpty ? (hooks?.err ?? "") : hookLastErr,
                 "hookCounts": hookCounts, "ops": opsDone, "pageOps": pageOps, "objects": objs.count, "ground": groundName,
                 "rumbles": rumbles, "says": says, "taps": taps, "messages": messages, "altM": relAlt]

@@ -93,6 +93,10 @@ a cockpit, reaction timing). The page side is in `src/native-view.js`; the app s
   picture, with the controller's own time for it), `alt` (the barometer's height change since opening, metres),
   `kPa` and `fps`. The page adds one hook of its own that only counts its seconds, so each app 9 result shows the
   hooks ran.
+- **The lenses.** The native view now fits each eye to the 2015 Cardboard's lenses with the page's own figures and sums
+  (`src/view/lenses.js`): each eye drawn flat with the field the lens shows (90 by 90 degrees on a 6.1-inch iPhone),
+  then put on the screen through the opposite of the lens's stretch, centred on each lens. It follows the start page's
+  lens switch and size. Brian, 8 Dec: "can we fix the lenses in Swift".
 - **The camera to the page.** `ARTracking.camera({ on, fps, width })` (on the page, `nativeCamera`): while ARKit
   runs, a `camera` event for each picture with an upright JPEG, ARKit's time, the camera's turn and place, and the
   lens. For the web See-through with ARKit on.
