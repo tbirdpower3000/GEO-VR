@@ -8,14 +8,18 @@
 //   own storage (src/drones.js); nothing is sent anywhere.
 // (A part of the view's thread, src/draw-worker.js, which imports it. What it needs from there comes through V.)
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
-import { droneToFly } from '../drones.js';
+import { droneToFly, logFlight } from '../drones.js';
 import { droneFly, TEMPLATES } from '../drone.js';
 import { hint } from './hud.js';
 import { fwd } from './panels.js';
 import { V } from './state.js';
 
 const d = droneFly(), ST = { starts: 0, stops: 0, views: { chase: 0, fpv: 0, watch: 0 }, err: '', windBy: 'none', typical: false };
-let said = '', windKmh = 0, again = false; /* (0.11.8: the last warning shown, so each is said once) */
+let said = '', windKmh = 0, again = false, snap = null, minBat = 100;
+// (0.11.8) each flight's own figures, added to the drone's record when it ends (My drones shows them) and to the run report
+const take = () => ({ flown: d.flown, air: d.air, crashes: d.crashes, landings: d.landings });
+function ended() { if (!snap || !meshId) return; const n = take(), f = { flownM: Math.round(n.flown - snap.flown), airS: Math.round(n.air - snap.air), crashes: n.crashes - snap.crashes, landings: n.landings - snap.landings, top: Math.round(d.top * 10) / 10, battery: Math.round(d.battery * 100) };
+  snap = null; logFlight(meshId, f).catch(() => {}); } /* (0.11.8: the last warning shown, so each is said once) */
 let mesh = null, meshId = '', name = '', tris = 0, span = 0.35, cam = 'chase', bodyYaw = 0, from = null, stick2 = [0, 0], busy = false;
 const LIN = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 function build(m) {
@@ -48,17 +52,17 @@ async function start() {
     if (V.mode !== 'stand') V.setMode('stand', ax, az);
     fwd.set(0, 0, -1).applyQuaternion(V.head); bodyYaw = Math.atan2(-fwd.x, -fwd.z);
     const hdg = bodyYaw - V.northYaw, ahead = Math.max(3, span * 8), x = V.spot.x - Math.sin(hdg) * ahead, z = V.spot.z - Math.cos(hdg) * ahead;
-    if (!again || !from) from = { x: V.spot.x, z: V.spot.z, yaw: V.northYaw }; again = false; d.start(x, z, V.hAt(x, z), hdg); cam = 'chase'; ST.starts++; ST.views.chase++;
+    if (!again || !from) from = { x: V.spot.x, z: V.spot.z, yaw: V.northYaw }; again = false; d.start(x, z, V.hAt(x, z), hdg); snap = take(); cam = 'chase'; ST.starts++; ST.views.chase++;
     if (!mesh.parent) V.world.add(mesh); mesh.visible = true; place(); self.postMessage({ droneOn: true });
     const sp = d.spec; hint('Fly drone: ' + name, (sp.ok ? '' : sp.problem + ' ') + 'Left stick: up, down and turn. Right stick: fly. D-pad up: its camera; down: watch it. B: stop.' + (ST.typical ? ' (Typical mini drone figures: set its own in My drones.)' : '')); };
   V.pulse('panel'); if (V.mode === 'table') V.blink(go, 'Fly drone'); else go();
 }
-function stop() { if (!d.on) return; d.stop(); ST.stops++; stick2 = [0, 0]; if (mesh) mesh.visible = false; V.camYOver = null; self.postMessage({ droneOn: false });
+function stop() { if (!d.on) return; ended(); d.stop(); ST.stops++; stick2 = [0, 0]; if (mesh) mesh.visible = false; V.camYOver = null; self.postMessage({ droneOn: false });
   if (from) { const f = from; V.blink(() => { V.northYaw = f.yaw; V.setMode('stand', f.x, f.z); }); } }
 
 // commands from the page: 'drone' (the Tools ring: start, or stop when flying), 'droneCam' with 'fpv' or 'watch' (D-pad)
 export function droneCmd(c, arg) {
-  if (c === 'drone') { if (d.on && !d.crashed) { V.pulse('back'); stop(); } else { if (d.on) { d.stop(); ST.stops++; again = true; } start(); } return true; } /* (after a crash, Fly drone starts it over) */
+  if (c === 'drone') { if (d.on && !d.crashed) { V.pulse('back'); stop(); } else { if (d.on) { ended(); d.stop(); ST.stops++; again = true; } start(); } return true; } /* (after a crash, Fly drone starts it over) */
   if (c === 'droneCam' && d.on) { const want = arg === cam ? 'chase' : arg; cam = want === 'fpv' || want === 'watch' ? want : 'chase'; ST.views[cam]++; V.pulse('panel');
     if (cam === 'watch' && from) { V.camYOver = null; V.northYaw = from.yaw; V.setMode('stand', from.x, from.z); }
     hint('Fly drone', cam === 'fpv' ? 'Its own camera. D-pad up again: behind it.' : cam === 'watch' ? 'Watching from where you stood. D-pad down again: behind it.' : 'Behind it.'); return true; }
@@ -76,9 +80,9 @@ function place() {
 }
 export function droneStep(dt) {
   if (!d.on) return;
-  if (V.mode !== 'stand') { d.stop(); ST.stops++; if (mesh) mesh.visible = false; V.camYOver = null; self.postMessage({ droneOn: false }); return; } /* (another view took over: the flight ends) */
+  if (V.mode !== 'stand') { ended(); d.stop(); ST.stops++; if (mesh) mesh.visible = false; V.camYOver = null; self.postMessage({ droneOn: false }); return; } /* (another view took over: the flight ends) */
   const w = V.walkIn || { x: 0, y: 0 };
-  const was = d.landed; d.step(dt, { lx: w.x, ly: w.y, rx: stick2[0], ry: stick2[1] }, V.hAt, V.size / 2); place();
+  const was = d.landed; d.step(dt, { lx: w.x, ly: w.y, rx: stick2[0], ry: stick2[1] }, V.hAt, V.size / 2); place(); if (!d.landed) minBat = Math.min(minBat, d.battery * 100);
   // (0.11.8) what it has to say, once each: too heavy, the battery, a crash
   if (d.crashed) say('crash', 'Fly drone: crashed', 'It hit the ground at ' + d.crashed.speed + ' m/s. Fly drone again to start over, or B to stop.');
   else if (d.tooHeavy && d.landed && w.y > 0) say('heavy', 'Fly drone: too heavy', d.spec.problem);
@@ -89,9 +93,9 @@ export function droneStep(dt) {
 }
 export function droneStats() {
   const g = d.on ? V.hAt(d.x, d.z) : NaN;
-  return { on: d.on, name: d.on ? name : '', cam, tris, span: Math.round(span * 1000) / 1000, above: d.on && !Number.isNaN(g) ? Math.round((d.y - g) * 10) / 10 : null, landed: d.landed,
+  return { on: d.on, name, cam, tris, span: Math.round(span * 1000) / 1000, above: d.on && !Number.isNaN(g) ? Math.round((d.y - g) * 10) / 10 : null, landed: d.landed,
     v: Math.round(Math.hypot(d.vf, d.vs, d.vy) * 10) / 10, top: Math.round(d.top * 10) / 10, high: Math.round(d.high * 10) / 10, air: Math.round(d.air), flown: Math.round(d.flown), takeoffs: d.takeoffs,
     starts: ST.starts, stops: ST.stops, views: { ...ST.views }, err: ST.err,
     battery: Math.round(d.battery * 1000) / 10, warn: d.warn, crashed: d.crashed, crashes: d.crashes, landings: d.landings, tooHeavy: d.tooHeavy, push: Math.round(d.push * 100) / 100,
-    lean: Math.round(d.lean * 180 / Math.PI), wind: windKmh, windNow: Math.round(d.windNow * 36) / 10, windBy: ST.windBy, drift: Math.round(d.drift * 10) / 10, typical: ST.typical, twr: Math.round(d.spec.twr * 100) / 100 };
+    lean: Math.round(d.lean * 180 / Math.PI), wind: windKmh, windNow: Math.round(d.windNow * 36) / 10, windBy: ST.windBy, drift: Math.round(d.drift * 10) / 10, typical: ST.typical, minBat: Math.round(minBat), twr: Math.round(d.spec.twr * 100) / 100 };
 }

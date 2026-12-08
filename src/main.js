@@ -450,6 +450,14 @@ function rumble(kind, by = 'pad', why = 'pick') { const f = RUMBLE[kind]; if (!f
     window.Capacitor.nativePromise('PadHaptics', 'play', { kind: kind === 'tick' ? 'miss' : kind, pad: by === 'pad' }).then((r) => { const w = r && r.by; if (w === 'controller') { padCan = true; rumbled(why); } else if (w === 'phone') { if (by === 'pad' && padCan == null) padCan = false; feltBy.phone++; } })
       .catch(() => { nativeFeel = false; }); return; }
   if (by === 'pad') padCan = false; }
+// (0.11.8) the run report's Fly drone line: what the drone did this run (each flight is also kept with the drone itself)
+function droneLine(s) {
+  if (!s || !s.starts) return 'Fly drone: not used (Tools ring, Fly drone)';
+  const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's'), wind = s.windBy === 'weather' ? s.wind + ' km/h from the weather service' : s.windBy === 'none' ? 'calm (no weather reading)' : 'test wind ' + s.windBy + ' (' + s.wind + ' km/h)';
+  return 'Fly drone: ' + pl(s.starts, 'flight') + ' of ' + (s.name || 'a drone') + ' (' + (s.typical ? 'typical figures' : 'its own figures') + ', thrust ' + s.twr + ' times its weight); '
+    + s.flown + ' m flown, top ' + s.top + ' m/s (' + Math.round(s.top * 3.6) + ' km/h), highest ' + s.high + ' m, ' + s.air + ' s in the air, battery down to ' + s.minBat + ' %; '
+    + pl(s.takeoffs, 'takeoff') + ', ' + pl(s.landings, 'landing') + ', ' + pl(s.crashes, 'crash').replace('crashs', 'crashes') + '; wind: ' + wind + (s.tooHeavy ? '; too heavy to lift off' : '') + (s.err ? '; error: ' + s.err : '') + (s.on ? '; flying now' : '');
+}
 // (0.11.8) the wind a flying drone meets: the weather's latest reading (National Weather Service station, US only), or a
 // test wind picked in My drones (localStorage 'geoDroneWind': live, calm, breeze, strong). m/s; from: radians from north.
 function droneWindNow() {
@@ -660,6 +668,7 @@ function reportText() {
     'Under the ground: ' + (stats.under && stats.under.opens ? 'opened ' + stats.under.opens + ' time' + (stats.under.opens > 1 ? 's' : '') + (stats.under.on ? '; open now, ' + (stats.under.sizeM / 1000).toFixed(1) + ' km across, ' + (stats.under.depthM / 1000).toFixed(1) + ' km below sea level, ' + (stats.under.layers ? stats.under.layers + ' rock layers from Macrostrat' + (stats.under.topFromMap ? ' (the top one from its map)' : '') : 'no rock column' + (stats.under.err ? ' (' + stats.under.err + ')' : '')) + ', ' + stats.under.quakesIn + ' quakes inside' + (stats.under.leaned ? ', layers leaned by your measured dip' : '') : '; closed at the end') : 'not opened (Tools ring: LB, then Under the ground; or say "Geo, underground")'),
     'Deep time: ' + (stats.deep && stats.deep.steps ? stats.deep.steps + ' step' + (stats.deep.steps > 1 ? 's' : '') + ' back, furthest ' + stats.deep.furthest + ' million years; the rock record said sea ' + stats.deep.sea + ', land ' + stats.deep.land + ', no rock of that age ' + stats.deep.gap + ', no column ' + stats.deep.none + '; placed on the old globe ' + stats.deep.placed + ' times, coastlines ' + stats.deep.coasts + (stats.deep.errs.length ? '; failed: ' + stats.deep.errs.join(', ') : '') + (stats.deep.on ? '; open at the end (' + stats.deep.ma + ' million years' + (stats.deep.seaDrawn ? ', sea drawn' : '') + ')' : '') : 'not used (Tools ring: LB, then Deep time; or say "Geo, deep time")'), /* (0.11.2: counts only, never the spot) */
     'Jet flight: ' + (stats.flight && stats.flight.starts ? stats.flight.starts + ' flight' + (stats.flight.starts > 1 ? 's' : '') + ', top speed ' + stats.flight.top + ' m/s (' + Math.round(stats.flight.top * 3.6) + ' km/h), ' + stats.flight.km + ' km flown, lifted over the ground ' + stats.flight.lifted + ' m, turned back at the map\'s edge ' + stats.flight.edgeTurns + ' times' + (stats.flight.on ? '; flying now' : '') : 'not used (Tools ring, Jet flight)'), /* (0.10.11) */
+    droneLine(stats.drone), /* (0.11.8) */
     'Buildings and city 3D: ' + city.line(stats),
     offlineLine(offlineOk() ? swCount : null),
   ];

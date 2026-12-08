@@ -23,4 +23,7 @@ export async function removeDrone(id) { await tx('readwrite', (s) => s.delete(id
 // with its mesh: the model baked into one coloured mesh in metres, nose to -z, standing on y = 0 (src/drone-page.js bake).
 export async function setChosen(id) { await tx('readwrite', (s) => s.put({ id: '_chosen', pick: id })); }
 export async function chosenId() { const c = await tx('readonly', (s) => s.get('_chosen')); if (c && c.pick && await getDrone(c.pick)) return c.pick; const l = await listDrones(); return l.length ? l[0].id : null; }
+// (0.11.8) a flight's figures added to the drone's own record: { flights, flownM, airS, crashes, landings, top, last }
+export async function logFlight(id, f) { const d = await getDrone(id); if (!d) return; const l = d.log || { flights: 0, flownM: 0, airS: 0, crashes: 0, landings: 0, top: 0 };
+  d.log = { flights: l.flights + 1, flownM: l.flownM + f.flownM, airS: l.airS + f.airS, crashes: l.crashes + f.crashes, landings: l.landings + f.landings, top: Math.max(l.top, f.top), last: { ...f, at: new Date().toISOString() } }; await saveDrone(d); }
 export async function droneToFly() { const id = await chosenId(); return id ? getDrone(id) : null; }

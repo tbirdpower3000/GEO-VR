@@ -147,7 +147,7 @@ async function refresh() {
   const list = await listDrones().catch(() => []), ul = $('list'), pick = await chosenId().catch(() => null); ul.textContent = ''; st.count = list.length; $('none').hidden = list.length > 0;
   for (const d of list) {
     const li = document.createElement('li'), b = document.createElement('b'), sm = document.createElement('small'), sm2 = document.createElement('small'), row = document.createElement('div');
-    b.textContent = d.name + (d.id === pick ? ' · the one to fly' : ''); sm.textContent = factsLine(d) + '. ' + specsLine(d);
+    b.textContent = d.name + (d.id === pick ? ' · the one to fly' : ''); sm.textContent = factsLine(d) + '. ' + specsLine(d) + (d.log && d.log.flights ? ' Flown ' + d.log.flights + (d.log.flights === 1 ? ' time' : ' times') + ': ' + (d.log.flownM >= 1000 ? (d.log.flownM / 1000).toFixed(1) + ' km' : d.log.flownM + ' m') + ', ' + (d.log.airS < 60 ? d.log.airS + ' s' : Math.round(d.log.airS / 60) + ' min') + ' in the air, top ' + Math.round(d.log.top * 3.6) + ' km/h, ' + d.log.crashes + (d.log.crashes === 1 ? ' crash' : ' crashes') + '.' : '');
     // C8: where it came from and its licence, with a link to the source where there is one
     const src = d.source || 'Not given', isUrl = /^https?:\/\//i.test(src);
     sm2.append('From: '); if (isUrl) { const a = document.createElement('a'); a.href = src; a.target = '_blank'; a.rel = 'noopener'; a.textContent = src.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48); sm2.append(a); } else sm2.append(src);

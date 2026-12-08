@@ -51,6 +51,12 @@ module.exports = async ({ b, port, ok, errs, path, nws }) => {
   await pj.evaluate(() => window.geoVR.send({ cmd: 'table', by: 'pad' })); await until(() => !window.geoVR.last().drone.on); await pj.waitForTimeout(900);
   const s = await pj.evaluate(() => window.geoVR.last());
   ok(!s.drone.on && s.drone.stops === 1 && s.mode === 'standing at full size', 'B stops the flight and puts you back where you stood (' + s.mode + ')');
+  // (0.11.8) the flight report: a line in the run report, and the flight kept with the drone (My drones shows it)
+  const rep = await pj.evaluate(() => window.geoVR.report()), line = (/Fly drone:.*/.exec(rep) || [''])[0];
+  ok(/Fly drone: 1 flight of test flyer \(its own figures, thrust 2\.42 times its weight\); \d+ m flown, top [\d.]+ m\/s .* 1 takeoff, 0 landings, 0 crashes; wind: test wind calm/.test(line), 'the report has the Fly drone line (' + line + ')');
+  const pd2 = await ctx.newPage(); await pd2.goto('http://localhost:' + port + '/drones.html'); await pd2.waitForFunction(() => window.dronePage && window.dronePage.count === 2, null, { timeout: 15000 }).catch(() => {});
+  const listed = await pd2.evaluate(() => document.getElementById('list').textContent); await pd2.close();
+  ok(/Flown 1 time: \d+ m, \d+ (s|min) in the air, top \d+ km\/h, 0 crashes/.test(listed), 'My drones keeps the flight with the drone (' + ((/Flown[^.]*\./.exec(listed) || [''])[0]) + ')');
   ok(!errs.some((e) => /^(fly drone|drones\.html)/.test(e)), 'Fly drone: nothing threw' + (errs.filter((e) => /^(fly drone|drones\.html)/.test(e)).length ? ' (' + errs.filter((e) => /^(fly drone|drones\.html)/.test(e)).join('; ') + ')' : ''));
   await ctx.close();
 };
