@@ -112,7 +112,7 @@ Sideloadly is the simpler start.
 
 ## How the app is built
 
-When a GitHub Mac builds the app (from 0.11.5):
+When a GitHub Mac builds the app (from 0.11.6):
 
 | When | Why | Goes on the iphone-app release |
 |---|---|---|

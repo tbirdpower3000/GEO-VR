@@ -126,7 +126,7 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
-**Version 0.11.5** (app number 7) times the native view's late pictures by when each one reached the screen, not by
+**Version 0.11.6** (app number 7) times the native view's late pictures by when each one reached the screen, not by
 when its drawing started, which wobbles by a millisecond or two; pictures never shown are counted too. The native view now
 follows the head with ARKit (turn and position in metres, as the page's view does), and it stays the way round it opened, so looking down cannot turn the picture upside down. By
 default it mixes the two: ARKit for where the head is, the gyro's newest reading for which way it faces, guessed 25 ms
