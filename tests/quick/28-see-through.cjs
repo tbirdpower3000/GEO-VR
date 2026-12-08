@@ -13,7 +13,8 @@ module.exports = async ({ b, port, ok, errs, path }) => {
       const cv = document.createElement('canvas'); cv.width = 640; cv.height = 360; const g = cv.getContext('2d');
       const paint = () => { g.fillStyle = '#ff0000'; g.fillRect(0, 0, 320, 360); g.fillStyle = '#0000ff'; g.fillRect(320, 0, 320, 360); g.fillStyle = '#00ff00'; g.fillRect(0, 0, 640, 90); };
       paint(); const iv = setInterval(paint, 40); const s = cv.captureStream(30); window.__cam.open++;
-      s.getTracks().forEach((t) => { const st = t.stop.bind(t); t.stop = () => { clearInterval(iv); window.__cam.open--; st(); }; }); return s; };
+      s.getTracks().forEach((t) => { const st = t.stop.bind(t); t.stop = () => { clearInterval(iv); window.__cam.open--; st(); }; const dev = c.video.deviceId ? c.video.deviceId.exact : 'wide'; window.__cam.dev = dev; t.getSettings = () => ({ deviceId: dev }); }); return s; };
+    if (window.__ultra && navigator.mediaDevices) navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput', label: 'Front Camera', deviceId: 'front' }, { kind: 'videoinput', label: 'Back Camera', deviceId: 'wide' }, { kind: 'videoinput', label: 'Back Ultra Wide Camera', deviceId: 'uw' }]; /* (as an iPhone with an ultra-wide camera lists them, once the camera is allowed) */
     if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = fake; else Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: fake } }); });
   await pg.addInitScript(fakeCam);
   await pg.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1&ahead=0');
@@ -46,7 +47,7 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   const kept = await pg.evaluate(() => localStorage.getItem('geoPass'));
   const rep = await pg.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
   const line = (/See-through \(camera\): [^\n]*/.exec(rep) || [''])[0];
-  ok(kept === 'off' && /ended off; \d+ camera pictures sent, \d+ drawn at 960 x 540, \d+ degrees across; stepped 3 times/.test(line), 'the step is kept for the next Start, and the report has a See-through line (' + line + ')');
+  ok(kept === 'off' && /ended off; \d+ camera pictures sent, \d+ drawn at 960 x 540, 68 degrees across \(main camera\); stepped 3 times/.test(line), 'the step is kept for the next Start, and the report has a See-through line (' + line + ')');
   ok(errs.length === 0, 'nothing threw in see-through' + (errs.length ? ': ' + errs.join('; ') : ''));
   await pg.close();
   // (0.11.11) the start page's See-through tile: the viewer starts at once, with the camera in front (Walk)
@@ -60,4 +61,14 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   const p2s = await p2.evaluate(() => ({ msg: document.getElementById('msg').textContent, pass: window.geoVR && window.geoVR.last() && window.geoVR.last().pass, panel: document.getElementById('panel').hidden }));
   ok(p2s.panel && p2s.pass && p2s.pass.on === 'walk' && p2s.pass.shown > 3, 'the start page\'s See-through tile starts the viewer with the camera in front, Walk (' + JSON.stringify(p2s) + ')');
   await p2.evaluate(() => window.geoVR.stop()); await p2.close();
+  // (0.11.15) where the phone has an ultra-wide back camera, See-through uses it: the room fills the eye at true size
+  const p3 = await b.newPage({ viewport: { width: 844, height: 390 } }); p3.on('pageerror', (e) => errs.push(e.message));
+  if (process.env.THREE_DIR) await p3.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+  await p3.addInitScript(() => { window.__ultra = true; }); await p3.addInitScript(fakeCam);
+  await p3.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1&ahead=0&pass=walk');
+  await p3.waitForFunction(() => { const l = window.geoVR && window.geoVR.last(); return l && l.pass && l.pass.on === 'walk' && l.pass.shown > 3; }, null, { timeout: 40000 }).catch(() => {});
+  const u = await p3.evaluate(() => ({ pass: window.geoVR.last().pass, dev: window.__cam.dev, open: window.__cam.open }));
+  const rep3 = await p3.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+  ok(u.pass && u.pass.across === 104 && u.dev === 'uw' && /104 degrees across \(ultra-wide camera\)/.test(rep3), 'with an ultra-wide back camera, See-through opens it and draws its picture 104 degrees across (' + JSON.stringify(u) + '; ' + ((/See-through \(camera\): [^\n]*/.exec(rep3) || [''])[0]) + ')');
+  await p3.close();
 };
