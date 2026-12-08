@@ -155,10 +155,10 @@ export const SOURCES = [
     fix: { url: 'https://forum.earthdata.nasa.gov/', label: 'Report a problem to NASA Earthdata (its user forum, which covers GIBS)' },
     about: 'https://nasa-gibs.github.io/gibs-api-docs/' },
   // (0.10.6) past NASA's finest zoom: hill shading and a slight lift from the terrain's own elevation tiles (src/globe.js)
-  { id: 'globe-shading', globe: ['colour', 'relief'], short: 'Heights ~600 m to ~40 m apart as you zoom; the colour stays at ~610 m', name: 'Globe close-up shading and lift (elevation tiles)', shows: 'the Earth globe zoomed in past about 45 times, Colour or Relief map: the hill shading and the raised ground in front of you',
-    from: 'Terrain Tiles on AWS (Mapzen/Tilezen, the "terrarium" set, zoom 9 to 12), the same set the terrain uses: in the US from USGS 3DEP, elsewhere mostly SRTM; the colour under it is NASA\'s zoom-8 Blue Marble tile, stretched',
+  { id: 'globe-shading', globe: ['colour', 'relief'], short: 'Heights ~2.4 km to ~40 m apart as you zoom; the colour stays at ~610 m', name: 'Globe close-up shading and lift (elevation tiles)', shows: 'the Earth globe zoomed in past about 6 times, Colour or Relief map: the hill shading and the raised ground in front of you',
+    from: 'Terrain Tiles on AWS (Mapzen/Tilezen, the "terrarium" set, zoom 6 to 12), the same set the terrain uses: in the US from USGS 3DEP, elsewhere mostly SRTM; the colour under it is NASA\'s zoom-8 Blue Marble tile, stretched',
     licence: 'Open data; credit: Mapzen, USGS 3DEP, NASA SRTM and the other sources Tilezen lists',
-    accuracy: 'The shading and lift come from heights about 300 m apart at zoom 9 down to about 40 m at zoom 12 (less towards the poles), lit from the north-west with the slopes steepened (up to about 4 times at zoom 9) so the shape reads; the lift is three times the true height, and the sea is kept flat. The colour does not get sharper past zoom 8 (about 610 m a pixel): only the shape of the ground does.',
+    accuracy: 'The shading and lift come from heights about 2.4 km apart at zoom 6 down to about 40 m at zoom 12 (less towards the poles), lit from the north-west with the slopes steepened (up to about 4 times at zoom 9) so the shape reads; the lift is three times the true height, and the sea is kept flat. The colour does not get sharper past zoom 8 (about 610 m a pixel): only the shape of the ground does.',
     fix: { url: 'https://github.com/tilezen/joerd/issues', label: 'Report bad heights to Tilezen (its issue list); the tiles are a fixed copy, so a fix may not come' },
     about: 'https://registry.opendata.aws/terrain-tiles/' },
 ];

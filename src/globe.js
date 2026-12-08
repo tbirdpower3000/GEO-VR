@@ -20,7 +20,7 @@ export const GLOBE_TILES = (z, x, y) => 'https://gibs.earthdata.nasa.gov/wmts/ep
 // lacks: hill shading from the north-west (slopes steepened most at the coarser zooms, where the heights are smoothed), and the
 // near patch lifted by three times the ground's height (sea kept flat).
 export const GLOBE_ELEV = (z, x, y) => 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + z + '/' + x + '/' + y + '.png';
-const PIC_MAX = 8, ELEV_MAX = 12, EARTH_R = 6371000, LIFT_EX = 3; /* (heights lifted three times: at the true height a 1 km hill at 175 times stands 1 cm, too little to see) */
+const PIC_MAX = 8, SHADE_MIN = 6, ELEV_MAX = 12, EARTH_R = 6371000, LIFT_EX = 3; /* (heights lifted three times: at the true height a 1 km hill at 175 times stands 1 cm, too little to see) */
 let Z = null;
 
 export function makeGlobe(THREE, { scene, label, base }) {
@@ -119,7 +119,7 @@ export function makeGlobe(THREE, { scene, label, base }) {
   // a hair higher). At most 6 asked at once; at most 90 kept, the least lately wanted let go.
   const dtiles = new Map(), dcount = { asked: 0, got: 0, failed: 0, level: 0, shown: 0, shaded: 0 }; let dBusy = 0, dWant = [], dLast = 0, dOn = true;
   const dlevel = () => Math.max(0, Math.min(ELEV_MAX, Math.ceil(Math.log2(5.7 * view.zoom))));
-  function tileMesh(z, x, y) { const n = z > PIC_MAX ? 32 : Math.max(2, Math.ceil(64 / 2 ** Math.max(0, z - 2))), k = 2 ** z, lift = 1 + 0.0002 * (1 + 0.15 * z), pos = [], uv = [], idx = [], v = new THREE.Vector3();
+  function tileMesh(z, x, y) { const n = z >= SHADE_MIN ? 32 : Math.max(2, Math.ceil(64 / 2 ** Math.max(0, z - 2))), k = 2 ** z, lift = 1 + 0.0002 * (1 + 0.15 * z), pos = [], uv = [], idx = [], v = new THREE.Vector3();
     for (let j = 0; j <= n; j++) { const my = (y + j / n) / k, lat = (Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180) / Math.PI;
       for (let i = 0; i <= n; i++) { unit(lat, ((x + i / n) / k) * 360 - 180, v).multiplyScalar(R0 * lift); pos.push(v.x, v.y, v.z); uv.push(i / n, j / n); } }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
@@ -132,7 +132,7 @@ export function makeGlobe(THREE, { scene, label, base }) {
   // hill shading, lit from the north-west 45 degrees up (the ground's normal dotted with the light; no trig per pixel);
   // flat ground keeps its colour, the sea is left as it is (NASA's picture already shades the sea floor)
   function shade(px, e, z, y) { const k = 2 ** z, lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / k))), cell = (40075016 * Math.cos(lat)) / (256 * k);
-    const ex = Math.max(1.5, 4.5 - 0.75 * (z - 8)) / (2 * cell), lc = Math.cos(45 * D) * Math.SQRT1_2, lx = -lc, ly = lc, lz = Math.sin(45 * D);
+    const ex = Math.max(1.5, Math.min(4.5, 4.5 - 0.75 * (z - 8))) / (2 * cell), lc = Math.cos(45 * D) * Math.SQRT1_2, lx = -lc, ly = lc, lz = Math.sin(45 * D);
     for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const o = j * 256 + i; if (e[o] <= 0) continue;
       const gx = (e[j * 256 + Math.min(255, i + 1)] - e[j * 256 + Math.max(0, i - 1)]) * ex, gs = (e[Math.min(255, j + 1) * 256 + i] - e[Math.max(0, j - 1) * 256 + i]) * ex;
       const hs = (-gx * lx + gs * ly + lz) / Math.sqrt(gx * gx + gs * gs + 1); /* (normal east, north, up = -dz/dx, +dz/dsouth, 1) */
@@ -145,11 +145,11 @@ export function makeGlobe(THREE, { scene, label, base }) {
   async function tileLoad(t) { dBusy++; dcount.asked++;
     try { const up = Math.max(0, t.z - PIC_MAX), pz = t.z - up, px0 = t.x >> up, py0 = t.y >> up;
       const r = await fetch(GLOBE_TILES(pz, px0, py0)); if (!r.ok) throw new Error(r.status); let bmp = await createImageBitmap(await r.blob());
-      if (up) { /* finer than NASA's finest: the part of the zoom-8 picture under this tile, stretched, then shaded from the heights */
+      if (t.z >= SHADE_MIN) { /* from zoom 6 every tile is shaded and lifted alike, so no edge shows where the shaded ones end; finer than NASA's finest (8), the part of the zoom-8 picture under the tile is stretched */
         const f = 2 ** up, w = 256 / f, c = new OffscreenCanvas(256, 256), g = c.getContext('2d', { willReadFrequently: true });
         g.imageSmoothingEnabled = true; g.drawImage(bmp, (t.x - px0 * f) * w, (t.y - py0 * f) * w, w, w, 0, 0, 256, 256); bmp.close && bmp.close();
         try { const e = await elevOf(t.z, t.x, t.y); if (t.gone) return; const img = g.getImageData(0, 0, 256, 256); shade(img.data, e, t.z, t.y); g.putImageData(img, 0, 0); bump(t.mesh, e); dcount.shaded++; }
-        catch (e) { /* (no heights: the stretched picture alone) */ }
+        catch (e) { /* (no heights: the picture alone) */ }
         bmp = c.transferToImageBitmap(); }
       if (t.gone) { bmp.close && bmp.close(); return; } const tx = new THREE.Texture(bmp); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; tx.needsUpdate = true;
       t.mesh.material.map = tx; t.mesh.material.needsUpdate = true; t.ready = true; dcount.got++; }
