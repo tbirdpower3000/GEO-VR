@@ -177,7 +177,7 @@ export function sourcesInUse(on = {}, now = {}) {
     if (s.id === 'terrain' || s.id === 'north') return true;
     if (s.id === 'buildings') return !!on.city && now.city !== 'google' && now.city !== 'google-ion' && now.city !== 'scans';
     if (s.id === 'google3d') return !!on.city && (now.city === 'google' || now.city === 'google-ion');
-    if (s.id === 'geology' && now.rock) return true; /* (0.10.12: the What rock card reads the same map, with the layer on or off) */
+    if (s.id === 'geology' && now.rock) return true; /* (0.11.1: the What rock card reads the same map, with the layer on or off) */
     if (s.layer) return !!on[s.layer];
     if (s.id === 'column') return !!now.under; if (s.id === 'peaks') return !!now.standing; if (s.id === 'detail') return !!now.detail;
     if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'compare') return !!now.compare; if (s.id === 'scans') return !!now.scans;

@@ -4,7 +4,8 @@
 // A pinch ends it, and the scan is put on the table as a model to lean in to. The page reads the pieces from ARKit.
 // (Moved out of src/draw-worker.js, the view's thread, which imports it. What it needs from there comes through V.)
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
-import { hint } from './hud.js';
+import { hint, srcLine } from './hud.js';
+import { fmt } from '../hud-kit.js';
 import { makePanels } from './panels.js';
 import { fitPlane, strikeDip, dipWords } from '../dip.js';
 import { GRID as CMP_GRID } from '../compare.js';
@@ -47,7 +48,7 @@ function scanToTable() {
   box3.getCenter(bc); box3.getSize(bs); const k = 0.9 / Math.max(bs.x, bs.z, bs.y * 0.8, 0.05);
   scanG.scale.setScalar(k); scanG.position.set(-k * bc.x, -0.64 - k * box3.min.y, -1.15 - k * bc.z);
   V.setMode('model'); makePanels(); V.note('the scan on the table');
-  hint('Your scan, on the table', Math.round(bs.x * 10) / 10 + ' x ' + Math.round(bs.z * 10) / 10 + ' m, ' + Math.round(bs.y * 10) / 10 + ' m high; ' + scanPts + ' points. Pinch on a face for its strike and dip.' + (scanMapped() ? ' At your feet: its colours against the map.' : ''));
+  hint('Your scan, on the table', Math.round(bs.x * 10) / 10 + ' x ' + Math.round(bs.z * 10) / 10 + ' m, ' + Math.round(bs.y * 10) / 10 + ' m high; ' + scanPts + ' points. Pinch on a face for its strike and dip.' + (scanMapped() ? ' At your feet: its colours against the map.' : ''), { kicker: 'LiDAR scan', stats: [[(Math.round(bs.x * 10) / 10) + '\u00d7' + (Math.round(bs.z * 10) / 10), 'm', 'Across'], [String(Math.round(bs.y * 10) / 10), 'm', 'High'], [scanPts.toLocaleString('en-US'), '', 'Points']], source: srcLine('scans') });
 }
 
 // ---------- (LiDAR step 5) the scan against the map (src/vsmap.js, in the scan's thread) ----------
@@ -87,7 +88,8 @@ function bumpMarks(list) {
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), mat); b.position.set(f.at[0], f.at[1] + 0.08, f.at[2]); bumpG.add(b); }
   scanG.add(bumpG);
 }
-function mapColourHint() { hint(scanCol === 'map' ? 'Against the map' : 'The camera\'s colours', scanCol === 'map' ? 'Warm: above the map. Cool: below. Grey: on it. ' + bumpN.rock + ' rock? (blue) and ' + bumpN.plant + ' plant? (green) marked: guesses from shape and colour.' : 'As the camera saw it.'); }
+function mapColourHint() { hint(scanCol === 'map' ? 'Against the map' : 'The camera\'s colours', scanCol === 'map' ? bumpN.rock + ' rock? (sandstone balls) and ' + bumpN.plant + ' plant? (green) marked: guesses from shape and colour.' : 'As the camera saw it.',
+  scanCol === 'map' ? { kicker: 'Scan against the map', legend: [{ color: 'rgb(217,72,15)', label: 'Above, 0.5 m+', shape: 'block' }, { color: 'rgb(150,150,150)', label: 'On it', shape: 'block' }, { color: 'rgb(28,126,214)', label: 'Below, 0.5 m+', shape: 'block' }], source: srcLine('scans'), ms: 9000 } : { kicker: 'LiDAR scan', source: srcLine('scans') }); }
 
 // ---------- (LiDAR step 2) strike and dip: pinch on a face of the model (src/dip.js does the sums) ----------
 // The ring's ray is met with the scan; the scan's points within 15 cm of that spot (true size, whatever the model's
@@ -105,7 +107,7 @@ function measureDip() {
   const sd = strikeDip(f.normal, scanNorth), rough = f.flat > 0.05, words = dipWords(sd); dips++;
   dipDisc = new THREE.Mesh(new THREE.CircleGeometry(DIP_R, 40), new THREE.MeshBasicMaterial({ color: rough ? 0xf08466 : 0xc9854a, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, fog: false }));
   dipDisc.position.set(f.at[0], f.at[1], f.at[2]); dipDisc.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...f.normal)); dipDisc.renderOrder = 5; scanG.add(dipDisc);
-  hint(words, (rough ? 'A rough patch: read it as a guess. ' : '') + f.points + ' points within 15 cm, ' + Math.round(f.rms * 1000) + ' mm off flat' + '.');
+  hint(words, (rough ? 'A rough patch: read it as a guess. ' : '') + f.points + ' points within 15 cm, ' + Math.round(f.rms * 1000) + ' mm off flat' + '.', { kicker: rough ? 'Strike and dip \u00b7 rough' : 'Strike and dip', stats: [[sd.strike != null ? fmt.deg(sd.strike) : 'level', '', 'Strike'], [fmt.deg(sd.dip || 0), '', 'Dip'], [String(Math.round(f.rms * 1000)), 'mm', 'Off flat']], source: srcLine('scans'), ms: 9000 });
   if (!rough) V.lastDip = sd;
   self.postMessage({ dip: { ...sd, words, rough, points: f.points, offFlatMm: Math.round(f.rms * 1000), at: f.at.map((v) => Math.round(v * 100) / 100), time: new Date().toISOString() } });
   V.note('strike and dip'); return true;

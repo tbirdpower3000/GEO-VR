@@ -387,7 +387,7 @@ Decided along the way:
   drawn round you and nothing is played. scripts/fly-bench.cjs measures a flat-out flight on a computer.
   Measured by: on the phone, the run report's pictures a second, late share and worst gaps during a flight (the Jet
   flight line gives the top speed and distance), and whether it feels smooth or sickening. Not yet tried on the phone.
-- 0.10.12, what rock (the owner, 8 Dec 2026, from the list of what Rockd and other field apps do: "1 and 2", 1 being
+- 0.11.1, what rock (the owner, 8 Dec 2026, from the list of what Rockd and other field apps do: "1 and 2", 1 being
   "look at a spot to see what rock it is"): Tools, What rock (or "what rock" said) puts a card under the ring with the
   rock's name, age, make-up and kind, from Macrostrat's /geologic_units/map (the finest map's unit when several answer)
   and the map it is from (/defs/sources: name, year, scale). The ring must rest 0.4 s on a new spot (about 100 m from

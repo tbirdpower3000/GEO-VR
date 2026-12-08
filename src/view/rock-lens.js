@@ -1,4 +1,4 @@
-// (0.10.12) What rock: aim the ring at a spot and a card under it says what rock is there: its name, how old it is and
+// (0.11.1) What rock: aim the ring at a spot and a card under it says what rock is there: its name, how old it is and
 // what kind of rock it is, from Macrostrat's geological map (the spot sent rounded to about 100 m, as for the rock name
 // on arrival). Brian, 8 Dec 2026, after a look at Rockd and the other field apps: "1 and 2" (1: look at a spot to see
 // what rock it is). Tools ring (LB), What rock: on; again: off. Voice: "what rock" (on), "rocks off".
@@ -13,6 +13,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
 import { fwd } from './panels.js';
 import { padMesh } from './hud.js';
+import { C as KC, cardMesh, fadeStep } from '../hud-kit.js'; /* (0.11.0: the one look for every card and readout) */
 import { V } from './state.js'; /* (what this part reads from the view's thread: src/draw-worker.js fills it) */
 
 const API = 'https://macrostrat.org/api/v2/';
@@ -103,7 +104,7 @@ export function rockLensStep(now, dt) {
     if (key !== holdKey) { holdKey = key; holdT = now; }
     else if (key !== shownKey && !busy && now - holdT > 400) { const c = cache.get(key); if (c) { st.fromMemory++; show(key, c); } else ask(key, ll); } }
   if (!mesh) return; if (mesh.parent !== V.scene && V.scene) V.scene.add(mesh); /* (a new place builds a new scene) */ const u = mesh.userData, want = ok && !covered;
-  u.a = want ? Math.min(1, u.a + dt / 0.18) : Math.max(0, u.a - dt / 0.3); mesh.material.opacity = u.a * u.a * (3 - 2 * u.a); mesh.visible = u.a > 0; if (!mesh.visible) { cur.set = false; return; }
+  mesh.material.opacity = fadeStep(u, want, dt); mesh.visible = u.a > 0; if (!mesh.visible) { cur.set = false; return; }
   // under the ring, 1.3 m off, following the head smoothly (12 degrees below where you look)
   fwd.set(0, 0, -1).applyQuaternion(V.head); const ty = Math.atan2(-fwd.x, -fwd.z), tp = Math.max(-70, Math.min(20, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / V.D - 12)) * V.D;
   if (!cur.set) { cur.yaw = ty; cur.pitch = tp; cur.set = true; }
@@ -113,33 +114,30 @@ export function rockLensStep(now, dt) {
 }
 export const rockLensStats = () => ({ on: st.on, shown: st.shown, asked: st.asked, fromMemory: st.fromMemory, named: st.named, none: st.none, failed: st.failed, err: st.err, last: st.last, card: !!(mesh && mesh.visible && mesh.userData.a > 0.5) });
 
-// ---------- the card (the same glass and sandstone as the Sources and Compare cards) ----------
-function wrap(g, text, maxW, lines) { const out = []; let line = '';
-  for (const w of String(text).split(' ')) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line) { out.push(line); line = w; if (out.length === lines) break; } else line = t; }
-  if (out.length < lines && line) out.push(line); return out; }
+// ---------- the card, in the console look (src/hud-kit.js) ----------
 function draw() {
-  if (!V.scene || !st.on) return; const a = ans, info = a && a.info, W = 1024, F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
-  const H = info ? (info.about ? 500 : 420) : 280, c = new OffscreenCanvas(W, H), g = c.getContext('2d');
-  const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.95)'); fill.addColorStop(1, 'rgba(28,24,20,0.95)');
-  g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 40); g.fillStyle = fill; g.fill(); g.lineWidth = 2.5; g.strokeStyle = 'rgba(201,133,74,0.7)'; g.beginPath(); g.roundRect(5, 5, W - 10, H - 10, 38); g.stroke();
-  g.textBaseline = 'middle'; g.textAlign = 'left';
-  g.fillStyle = '#c9854a'; g.font = F(700, 26); g.fillText('WHAT ROCK' + (asking ? '  ·  asking the map...' : ''), 44, 48);
-  g.fillStyle = '#b8afa4'; g.font = F(500, 26); g.textAlign = 'right'; g.fillText('LB, What rock: off', W - 44, 48); g.textAlign = 'left';
-  if (info) {
-    let x = 44; if (info.colour) { g.fillStyle = info.colour; g.beginPath(); g.roundRect(44, 82, 60, 60, 12); g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.stroke(); x = 124; } /* (the unit's colour on the geology map) */
-    g.fillStyle = '#ffffff'; g.font = F(600, 54); g.fillText(info.name, x, 114, W - x - 44);
-    g.fillStyle = '#f0ebe4'; g.font = F(500, 36); g.fillText(info.age, 44, 184, W - 88);
-    g.fillText([info.type, info.family ? (info.type ? info.family : cap(info.family)) : ''].filter(Boolean).join(' · '), 44, 234, W - 88);
-    if (info.about) { let y = 290; g.fillStyle = '#d9d1c7'; g.font = F(500, 28); for (const l of wrap(g, info.about, W - 88, 2)) { g.fillText(l, 44, y, W - 88); y += 36; } }
-    g.fillStyle = '#c9854a'; g.font = F(500, 26); g.fillText('Macrostrat geologic map (CC BY 4.0)' + (info.from ? ': ' + info.from : ''), 44, H - 82, W - 88);
-    g.fillStyle = '#b8afa4'; g.fillText(info.edge + '. To correct it: Tools, Sources.', 44, H - 42, W - 88);
-  } else {
-    const [t, l] = !a ? ['Aim the ring at the ground', 'Hold it still a moment and the rock there is named.'] : a.none ? ['No rock mapped here', 'Macrostrat has no map unit at this spot (often water, or off its maps).'] : ['The rock map did not answer', a.err];
-    g.fillStyle = '#ffffff'; g.font = F(600, 48); g.fillText(t, 44, 118, W - 88); g.fillStyle = '#d9d1c7'; g.font = F(500, 32); g.fillText(l, 44, 176, W - 88);
-    g.fillStyle = '#b8afa4'; g.font = F(500, 26); g.fillText('Macrostrat geologic map (CC BY 4.0). The spot is sent rounded to about 100 m.', 44, H - 42, W - 88);
-  }
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; const w = 0.84;
-  const prev = mesh; mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, (w * H) / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, opacity: 0 })); mesh.renderOrder = 22;
-  mesh.userData.a = prev ? prev.userData.a : 0; if (prev) { mesh.position.copy(prev.position); mesh.quaternion.copy(prev.quaternion); mesh.material.opacity = prev.material.opacity; mesh.visible = prev.visible; } else mesh.visible = false; /* (new words in the same place: no fade out and back in) */
+  if (!V.scene || !st.on) return; const a = ans, info = a && a.info, W = 1024, M = 20, wide = 0.84;
+  const H = info ? (info.about ? 470 : 400) : 290;
+  const m = cardMesh(THREE, wide, W, H, (k) => { const g = k.g, x = M + k.sp(5), inner = W - 2 * M - k.sp(10); k.panel(M, M, W - 2 * M, H - 2 * M, {});
+    let y = k.header(x, M + k.sp(3), inner, { kicker: 'What rock' + (asking ? ' \u00b7 asking the map\u2026' : ''), right: ' ' });
+    k.prompts([['LB', 'What rock: off']], x + inner, M + k.sp(3) + k.lineH('kicker') / 2, 'right', k.sp(3.5));
+    if (info) {
+      let tx = x; const th = k.lineH('title');
+      if (info.colour) { const d = Math.round(th * 0.9); g.fillStyle = info.colour; k.round(x, y + (th - d) / 2, d, d, k.sp(1)); g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.stroke(); tx = x + d + k.sp(2); } /* (the unit's colour on the geology map) */
+      k.text('title', info.name, tx, y + th / 2, KC.white, { max: inner - (tx - x) }); y += th + k.sp(1.5);
+      k.text('label', info.age, x, y + k.lineH('label') / 2, KC.t1, { max: inner }); y += k.lineH('label') + k.sp(0.5);
+      k.text('body', [info.type, info.family ? (info.type ? info.family : cap(info.family)) : ''].filter(Boolean).join(' \u00b7 '), x, y + k.lineH('body') / 2, KC.accentHi, { max: inner }); y += k.lineH('body') + k.sp(1.5);
+      if (info.about) for (const r of k.wrap('caption', info.about, inner, 2)) { k.text('caption', r, x, y + k.lineH('caption') / 2, KC.t2, { max: inner }); y += k.lineH('caption'); }
+      k.rule(x, H - M - 96, inner);
+      k.source('Macrostrat geologic map (CC BY 4.0)' + (info.from ? ': ' + info.from : ''), x, H - M - 66, inner);
+      k.source(info.edge + '. To correct it: Tools, Sources.', x, H - M - 34, inner);
+    } else {
+      const [t, l] = !a ? ['Aim the ring at the ground', 'Hold it still a moment and the rock there is named.'] : a.none ? ['No rock mapped here', 'Macrostrat has no map unit at this spot (often water, or off its maps).'] : ['The rock map did not answer', a.err];
+      k.text('title', t, x, y + k.lineH('title') / 2, KC.white, { max: inner }); y += k.lineH('title') + k.sp(1);
+      k.text('body', l, x, y + k.lineH('body') / 2, KC.t2, { max: inner });
+      k.source('Macrostrat geologic map (CC BY 4.0). The spot is sent rounded to about 100 m.', x, H - M - 34, inner);
+    } }, W / wide);
+  m.renderOrder = 22; const prev = mesh; mesh = m;
+  mesh.userData.a = prev ? prev.userData.a : 0; if (prev) { mesh.position.copy(prev.position); mesh.quaternion.copy(prev.quaternion); mesh.material.opacity = prev.material.opacity; mesh.visible = prev.visible; } else { mesh.material.opacity = 0; mesh.visible = false; } /* (new words in the same place: no fade out and back in) */
   V.scene.add(mesh); if (prev) { V.scene.remove(prev); prev.material.map.dispose(); prev.material.dispose(); prev.geometry.dispose(); }
 }

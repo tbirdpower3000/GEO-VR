@@ -1,4 +1,4 @@
-// (0.10.12) What rock: aim the ring at a spot and the card under it names the rock there (name, age, kind, source).
+// (0.11.1) What rock: aim the ring at a spot and the card under it names the rock there (name, age, kind, source).
 // Macrostrat's answers are made-up files (tests/fixtures). The Geology layer is left off: the card is its own reading.
 // (A part of the quick check: tests/quick.test.cjs runs every file here, in order of their numbers.)
 module.exports = async ({ b, port, ok, errs, path, testsDir, cors }) => {

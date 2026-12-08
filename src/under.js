@@ -18,7 +18,12 @@
 import { label, drop } from './standing.js';
 
 const ROCK = '#6f675e', DEEP = '#4d463e', CHALK = '#F0EBE4', MUTED = '#B8AFA4', ACCENT = '#C9854A';
-const FONT = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
+import { kit, C as KC, FAMILY } from './hud-kit.js';
+const FONT = (w, px) => w + ' ' + px + 'px ' + FAMILY;
+// (0.11.0) a word on the wall on a small dark pill (the kit's look), so it reads over any rock colour
+function pill(g, text, x, y, px, color, align = 'center', maxW = 9999) { g.font = FONT(600, px); const w = Math.min(maxW, g.measureText(text).width), h = px * 1.45, x0 = align === 'center' ? x - w / 2 - px * 0.5 : x;
+  g.fillStyle = 'rgba(20,17,14,0.72)'; g.beginPath(); g.roundRect(x0, y - h / 2, w + px, h, h / 2); g.fill(); g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 1.5; g.stroke();
+  g.fillStyle = color; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(text, x0 + px * 0.5, y + 1, maxW); }
 
 // Macrostrat's /units answer made into a column, top to bottom. Units of the same age side by side (two sections of
 // one column) are kept once: the first that starts below the one before it.
@@ -55,11 +60,11 @@ export function parseColumn(j, surf) {
 
 export function makeUnder(THREE, { scene, world, hAt }) {
   const group = new THREE.Group(); group.visible = false; world.add(group);
-  let box = null, walls = [], floor = null, tag = null, col = null, dip = null, quakesIn = 0, opens = 0, northYaw = 0;
+  let tagA = 0, box = null, walls = [], floor = null, tag = null, col = null, dip = null, quakesIn = 0, opens = 0, northYaw = 0;
   const wp = new THREE.Vector3(), cp = new THREE.Vector3(), up = new THREE.Vector3();
 
   function clear() { for (const w of walls) { group.remove(w); w.geometry.dispose(); w.material.map.dispose(); w.material.dispose(); } walls = [];
-    if (floor) { group.remove(floor); floor.geometry.dispose(); floor.material.map.dispose(); floor.material.dispose(); floor = null; } drop(tag); tag = null; }
+    if (floor) { group.remove(floor); floor.geometry.dispose(); floor.material.map.dispose(); floor.material.dispose(); floor = null; } tagA = tag ? tag.userData.a : 0; drop(tag); tag = null; }
 
   // a layer boundary's height at a spot: level, or leaning down toward the measured dip direction
   const lean = (x, z) => { if (!dip || !dip.dip) return 0; const b = (dip.dipDir || 0) * Math.PI / 180, t = Math.tan(Math.min(80, dip.dip) * Math.PI / 180);
@@ -75,22 +80,23 @@ export function makeUnder(THREE, { scene, world, hAt }) {
         g.beginPath(); g.moveTo(0, ya[0]); g.lineTo(W, ya[1]); g.lineTo(W, yb[1]); g.lineTo(0, yb[0]); g.closePath(); g.fillStyle = u.color; g.fill();
         g.strokeStyle = 'rgba(20,17,14,0.55)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, yb[0]); g.lineTo(W, yb[1]); g.stroke();
         const tall0 = Math.min(yb[0] - ya[0], yb[1] - ya[1]), mid = tall0 > 300 ? (ya[0] + ya[1]) / 2 + 60 : (ya[0] + ya[1] + yb[0] + yb[1]) / 4 /* (a tall layer's name just under its top, where you look first, not far down the wall) */, tall = Math.min(yb[0] - ya[0], yb[1] - ya[1]);
-        if (tall > 26) { g.font = FONT(600, Math.min(30, Math.max(18, tall * 0.45))); g.textAlign = 'center'; g.textBaseline = 'middle';
-          const text = u.name + (u.lith ? ', ' + u.lith : ''); g.lineWidth = 4; g.strokeStyle = 'rgba(20,17,14,0.7)'; g.strokeText(text, W / 2, mid, W - 40); g.fillStyle = CHALK; g.fillText(text, W / 2, mid, W - 40); } });
+        if (tall > 30) pill(g, u.name + (u.lith ? ', ' + u.lith : ''), W / 2, mid, Math.min(28, Math.max(18, tall * 0.4)), CHALK, 'center', W - 140); });
       // below the column: not mapped
       const yz = [P0, P1].map((p) => Y(box.top0 - d + lean(p.x, p.z)));
       g.save(); g.beginPath(); g.moveTo(0, yz[0]); g.lineTo(W, yz[1]); g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.clip(); g.fillStyle = DEEP; g.fillRect(0, 0, W, H);
       g.strokeStyle = 'rgba(184,175,164,0.3)'; g.lineWidth = 3; for (let x = -H; x < W; x += 36) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.stroke(); } g.restore();
-      const yn = Math.max(yz[0], yz[1]) + 40; if (yn < H - 60) { g.font = FONT(600, 24); g.textAlign = 'center'; g.fillStyle = MUTED; g.fillText('Deeper rock: not in the column', W / 2, yn); } }
+      const yn = Math.max(yz[0], yz[1]) + 40; if (yn < H - 60) pill(g, 'Deeper rock: not in the column', W / 2, yn, 22, MUTED); }
     else { g.strokeStyle = 'rgba(184,175,164,0.18)'; g.lineWidth = 3; for (let x = -H; x < W; x += 36) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.stroke(); }
-      g.font = FONT(600, 24); g.textAlign = 'center'; g.fillStyle = MUTED; g.fillText(col && col.err ? 'Rock layers: ' + col.err : col ? 'No rock column for this spot' : 'Asking for the rock column...', W / 2, Y(box.top0) + 60, W - 40); }
+      pill(g, col && col.err ? 'Rock layers: ' + col.err : col ? 'No rock column for this spot' : 'Asking for the rock column...', W / 2, Y(box.top0) + 60, 22, MUTED, 'center', W - 60); }
     // sea level, and every kilometre under it
-    g.textBaseline = 'alphabetic'; g.font = FONT(600, 22);
+    // (0.11.0) a depth ruler down the left edge, like an instrument's: a tick every 250 m, a longer one and a figure each km
+    g.fillStyle = 'rgba(20,17,14,0.45)'; g.fillRect(0, 0, 10, H);
+    for (let m = 0; m <= box.depthM; m += 250) { const y = Y(-box.base - m); if (y < 4 || y > H - 4) continue; const km = m % 1000 === 0; g.fillStyle = km ? CHALK : 'rgba(240,235,228,0.6)'; g.fillRect(0, y - (km ? 1.5 : 1), km ? 26 : 14, km ? 3 : 2); }
     for (let km = 0; km * 1000 <= box.depthM; km++) { const y = Y(-box.base - km * 1000); if (y < 8 || y > H - 4) continue;
-      g.strokeStyle = km ? 'rgba(240,235,228,0.55)' : ACCENT; g.lineWidth = km ? 2 : 3; g.setLineDash(km ? [14, 10] : []); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); g.setLineDash([]);
-      const t = km ? km + ' km below sea level' : 'Sea level'; g.textAlign = 'left'; g.lineWidth = 4; g.strokeStyle = 'rgba(20,17,14,0.8)'; g.strokeText(t, 12, y - 8); g.fillStyle = km ? CHALK : ACCENT; g.fillText(t, 12, y - 8); }
-    g.font = FONT(500, 18); g.textAlign = 'right'; g.fillStyle = MUTED;
-    const foot = (col && col.units.length ? 'Rock column: Macrostrat (CC BY 4.0). ' : '') + (dip && dip.dip ? 'Layers leaned ' + dip.dip + '° toward ' + Math.round(dip.dipDir) + '°: your measurement carried down, a guess' : 'Layers drawn level: no dip measured here');
+      g.strokeStyle = km ? 'rgba(240,235,228,0.45)' : ACCENT; g.lineWidth = km ? 2 : 3; g.setLineDash(km ? [14, 10] : []); g.beginPath(); g.moveTo(26, y); g.lineTo(W, y); g.stroke(); g.setLineDash([]);
+      pill(g, km ? '\u2212' + km + ' km' : 'Sea level', 34, y - 18, 20, km ? CHALK : ACCENT, 'left'); }
+    g.font = FONT(500, 18); g.textAlign = 'right'; g.fillStyle = MUTED; g.textBaseline = 'alphabetic';
+    const foot = (col && col.units.length ? 'Source: Macrostrat (CC BY 4.0), an area summary: depths off by 10s to 100s of m. ' : '') + (dip && dip.dip ? 'Layers leaned ' + dip.dip + '° toward ' + Math.round(dip.dipDir) + '°: your measurement carried down, a guess' : 'Layers drawn level: no dip measured here');
     g.fillText(foot, W - 12, H - 14, W - 24);
   }
 
@@ -124,7 +130,7 @@ export function makeUnder(THREE, { scene, world, hAt }) {
     // the label above the hole
     const n = col && col.units.length ? col.units.length : 0;
     tag = label(THREE, box.title || 'Under the ring', ((x1 - x0) / 1000).toFixed(1) + ' km across, ' + (box.depthM / 1000).toFixed(1) + ' km below sea level; ' + (n ? n + ' rock layer' + (n > 1 ? 's' : '') : 'no rock column') + ', ' + quakesIn + ' quake' + (quakesIn === 1 ? '' : 's') + ' inside', { dot: ACCENT, stem: true });
-    scene.add(tag);
+    tag.userData.a = tagA; scene.add(tag);
   }
 
   const un = {
@@ -151,9 +157,9 @@ export function makeUnder(THREE, { scene, world, hAt }) {
       quakesIn = (o.quakes || []).filter((q) => !q.hide && q.x > box.x0 && q.x < box.x1 && q.z > box.z0 && q.z < box.z1).length;
       build(); group.visible = true; return box; },
     setColumn(c) { if (!box) return; col = c; build(); },
-    close() { clear(); box = null; group.visible = false; },
+    close() { clear(); tagA = 0; box = null; group.visible = false; },
     inside(x, z) { return !!box && x > box.x0 && x < box.x1 && z > box.z0 && z < box.z1; },
-    update(cam) { if (!tag) return; tag.visible = group.visible;
+    update(cam) { if (!tag) return; const u = tag.userData; u.a = group.visible ? Math.min(1, (u.a || 0) + 0.09) : 0; tag.material.opacity = u.a * u.a * (3 - 2 * u.a); tag.visible = group.visible && u.a > 0; /* (0.11.0: it fades in) */
       // the label stays the same size in the view, faces you, and stands above the hole's highest edge
       wp.set((box.x0 + box.x1) / 2, box.texTop, (box.z0 + box.z1) / 2).applyMatrix4(world.matrixWorld); cam.getWorldPosition(cp); const d = wp.distanceTo(cp), s = d * 0.075;
       tag.scale.setScalar(s); tag.quaternion.copy(cam.quaternion); tag.position.copy(wp).addScaledVector(up.set(0, 1, 0).applyQuaternion(cam.quaternion), s * 0.5 + d * 0.003); },

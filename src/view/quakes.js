@@ -7,9 +7,11 @@
 // pinch, for its magnitude, time and depth (and USGS's aftershock forecast, for the large ones).
 // (Moved out of src/draw-worker.js, the view's thread, which imports it. What it needs from there comes through V.)
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
-import { hint } from './hud.js';
+import { hint, srcLine } from './hud.js';
+import { C as KC, HEX, fmt } from '../hud-kit.js'; /* (0.11.0: the one look for every card and readout) */
 import { V } from './state.js'; /* (what this part reads from the view's thread: src/draw-worker.js fills it) */
-const QMAX = 300, QCOL = [[86400e3, 0xf08466], [7 * 86400e3, 0x6cc4e6], [Infinity, 0x958a7e]];
+const QMAX = 300, QCOL = [[86400e3, HEX.alert], [7 * 86400e3, HEX.accentHi], [Infinity, HEX.muted]]; /* (0.11.0: ember the last day, light sandstone the last week, muted older: blue is kept for live sensors) */
+const QLEGEND = [{ color: KC.alert, label: 'Last day', shape: 'ring' }, { color: KC.accentHi, label: 'Last week', shape: 'ring' }, { color: KC.muted, label: 'Older', shape: 'ring' }, { color: KC.t2, label: 'Dot: depth', shape: 'dot', size: 0.6 }];
 let quakes = [], quakeGroup = null, qRings = null, qDots = null, qLines = null, qMark = null, quakeEx = 0, quakeKey = '';
 const qm = new THREE.Matrix4(), qq = new THREE.Quaternion(), qs = new THREE.Vector3(), qp = new THREE.Vector3(), qc = new THREE.Color(), FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 function makeQuakes() {
@@ -53,6 +55,7 @@ function showQuake(q) { V.quakePicks++; const d = new Date(q.t);
   let more = ''; const wk = q.oaf && (q.oaf.find((w) => /week/.test(w.label)) || q.oaf[0]);
   if (wk) { const pc = (m) => { const b = wk.bins.find((x) => x.mag === m); return b ? 'magnitude ' + m + ' or more ' + (b.p < 0.01 ? 'under 1%' : Math.round(b.p * 100) + '%') : null; };
     more = '. Aftershocks in the next ' + (wk.label || 'week') + ' (USGS forecast): ' + [pc(3), pc(5)].filter(Boolean).join(', '); }
-  hint('Magnitude ' + q.mag.toFixed(1) + ' earthquake', qAgo(q.t) + ' (' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '), ' + (q.depth < 1 ? 'less than 1' : Math.round(q.depth)) + ' km deep' + more + '. USGS: spot within about 1 to 5 km'); } /* (0.10.1, C8: where it is from and how sure; LB, Sources for more) */
+  hint(fmt.mag(q.mag) + ' earthquake', qAgo(q.t) + ', ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (more ? more.replace(/^\. /, '. ') : '') + '.',
+    { kicker: 'Earthquake', stats: [[q.mag.toFixed(1), '', 'Magnitude'], [q.depth < 1 ? '<1' : String(Math.round(q.depth)), 'km', 'Deep'], [qAgo(q.t).split(' ')[0], qAgo(q.t).split(' ')[1], 'Ago']], legend: QLEGEND, source: srcLine('quakes'), ms: 9000 }); } /* (0.10.1, C8: where it is from and how sure; LB, Sources for more) */
 
-export { quakesClear, quakeLayout, quakes, quakeEx, showQuake, makeQuakes, quakeHit, qMark, quakeGroup, quakesSet, qv, qRings, qLines, qDots, qc };
+export { QLEGEND, quakesClear, quakeLayout, quakes, quakeEx, showQuake, makeQuakes, quakeHit, qMark, quakeGroup, quakesSet, qv, qRings, qLines, qDots, qc };

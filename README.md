@@ -126,7 +126,7 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
-**Version 0.10.12** names the rock you are looking at. Open Tools (LB) and pick What rock, or say "Geo, what rock": a
+**Version 0.11.1** names the rock you are looking at. Open Tools (LB) and pick What rock, or say "Geo, what rock": a
 card under the ring gives the rock's name, its age (the geological periods and millions of years), what it is made of
 and what kind of rock that is (sedimentary, igneous, metamorphic or loose sediment), with a short description where the
 map has one. Rest the ring on another spot for a moment and the card changes; answers are kept for the run, so looking
