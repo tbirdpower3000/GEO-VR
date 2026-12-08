@@ -29,7 +29,7 @@ import { handMoves, moves2, handTurn } from './view/hand-moves.js';
 import { lens, heat, lensBuild, lensRender, plainRender, eyesPace, heatS, eyes, heatSet } from './view/lenses.js';
 import { V } from './view/state.js';
 import { ease as kease, HEX } from './hud-kit.js'; /* (0.11.0: the one look for every card and readout, src/hud-kit.js) */
-import { passSet, passRefused, passFrame, passStep, passStats } from './view/pass-through.js'; /* (0.11.7: see-through, the camera in both eyes) */
+import { pass, passSet, passRefused, passFrame, passStep, passStats } from './view/pass-through.js'; /* (0.11.7: see-through, the camera in both eyes) */
 import { flight } from './flight.js'; /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
 // What the parts in src/view/ read from this thread (and the few they set), by name: each is a getter on the live
 // value here, so a part sees what this file sees. A part that needs another name adds a line below.
@@ -98,6 +98,7 @@ Object.defineProperties(V, {
   openGlobe: { get: () => openGlobe },
   padShown: { get: () => padShown, set: (v) => { padShown = v; } },
   padWant: { get: () => padWant, set: (v) => { padWant = v; } },
+  passOn: { get: () => pass.on !== 'off' }, /* (0.11.7: See-through is Room or Walk; read by the Sextant) */
   patches: { get: () => patches },
   pendingModel: { get: () => pendingModel, set: (v) => { pendingModel = v; } },
   picAspect: { get: () => picAspect },
