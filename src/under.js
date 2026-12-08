@@ -133,6 +133,13 @@ export function makeUnder(THREE, { scene, world, hAt }) {
       // (the ground's cells are left out by their middles, so the rim follows the ground's grid: 10 m on detail, ~80 m off it)
       if (o.rim) { const { axis, sign, at } = o.rim, e = at + sign * 1, far = e + sign * 2 * half;
         if (axis === 'x') b = { ...b, x0: Math.min(e, far), x1: Math.max(e, far) }; else b = { ...b, z0: Math.min(e, far), z1: Math.max(e, far) }; }
+      // on detail ground every edge is laid on a line of its 10 m grid, so no cell reaches into the hole: one did, by up to
+      // 5 m, and from your feet it hid the hole's near half (the RTX 3060 shots at 45 and 62 degrees down, 8 Dec). The
+      // near edge is moved away from you, never toward you.
+      if (o.grid) { const { x0, z0, cell: gc } = o.grid, sn = (v, g0, f) => g0 + f((v - g0) / gc) * gc;
+        b = { x0: sn(b.x0, x0, Math.round), x1: sn(b.x1, x0, Math.round), z0: sn(b.z0, z0, Math.round), z1: sn(b.z1, z0, Math.round) };
+        if (o.rim) { const { axis, sign, at } = o.rim, k = sign > 0 ? (axis === 'x' ? 'x0' : 'z0') : axis === 'x' ? 'x1' : 'z1', g0 = axis === 'x' ? x0 : z0;
+          b[k] = sn(at + sign * 1, g0, sign > 0 ? Math.ceil : Math.floor); } }
       const g0 = hAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2);
       box = { ...b, title: o.rim ? 'Under your feet' : 'Under the ring', cell, base: o.base, depthM, top0: Number.isNaN(g0) ? 0 : g0, bottom: -depthM - o.base };
       quakesIn = (o.quakes || []).filter((q) => !q.hide && q.x > box.x0 && q.x < box.x1 && q.z > box.z0 && q.z < box.z1).length;

@@ -280,7 +280,8 @@ function underToggle() {
     rim = Math.abs(fx) > Math.abs(fz) ? { axis: 'x', sign: Math.sign(fx), at: spot.x } : { axis: 'z', sign: Math.sign(fz), at: spot.z }; }
   else if (aimed) { cx = aimed.x; cz = aimed.z; } else { hint('Aim at the ground', 'Put the ring on the model, then say "Geo, underground".'); return; }
   if (Number.isNaN(hAt(cx, cz))) { hint('Off the map', 'Aim at ground inside the place.'); return; }
-  pulse('panel'); un.open({ cx, cz, rim, minHalf: mode === 'table' ? size * 0.07 : 0, cell: size / (M - 1), base, quakes, dip: siteKey === 'here' ? lastDip : null, northYaw }); lodStep(true); underColumn(cx, cz);
+  pulse('panel'); const gp = patches.find((p) => cx > p.x0 && cx < p.x0 + p.size && cz > p.z0 && cz < p.z0 + p.size); /* (the detail patch under the spot: the hole's edges go on its grid) */
+  un.open({ cx, cz, rim, grid: gp ? { x0: gp.x0, z0: gp.z0, cell: gp.size / (PM - 1) } : null, minHalf: mode === 'table' ? size * 0.07 : 0, cell: size / (M - 1), base, quakes, dip: siteKey === 'here' ? lastDip : null, northYaw }); lodStep(true); underColumn(cx, cz);
   hint(mode === 'stand' ? 'Under your feet' : 'Under the ring', (mode === 'stand' ? 'Look down: the rock under the ground ahead of you' : 'The rock under that spot') + ', down past the deepest quake. Right bumper again to close.'); }
 const colCache = new Map();
 async function underColumn(x, z) { const my = ++unAsk; if (!frame) { un.setColumn({ units: [], from: 'none', err: 'no map frame for this place' }); return; }
