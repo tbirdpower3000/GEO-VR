@@ -57,6 +57,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | Apollo 11 landing (step 1: the lander's flight and autopilot; plan: the "Apollo 11 landing in GEO-VR" doc) | `src/lander.js` | `assets/models/lm5.json` (the figures, each with its source), `tests/lander.test.cjs` |
 | Jet flight's plane (the F-104), 3rd and 1st person, its exhaust | `src/view/jet-plane.js` | `assets/models/f104.glb` (made by `scripts/blender/f104.py`), draw-worker "jet flight" (planeStep), `src/main.js` (D-pad up: jetView) |
 | How a plane or drone flies, as figures with sources (the aircraft standard) | `src/aircraft-std.js`, `docs/AIRCRAFT.md` | `assets/models/f104.json`, `tests/aircraft.test.cjs`, `scripts/check-aircraft.cjs` |
+| Moon landing (easy: the autopilot, then you fly the last part) | `src/view/moon-landing.js`, `src/lander.js` (lm.pilot, startApproach) | draw-worker (command 'moonland', controls, setMode 'moonland'), `src/padmap.js` (TOOLS), `assets/models/lm5.glb`, `assets/moon/` |
 | Hand moves | `src/gestures.js` | `src/view/hand-moves.js`, `src/view/hand.js` |
 | The lenses | `src/view/lenses.js` (VR Portal's own, from VR-Portal-WebGpu's `src/draw-worker.js`: change it there first) | |
 | The run report (Copy report) | `src/main.js` (reportText) | `scripts/report-row.cjs`, `REPORTS.md` |
@@ -156,6 +157,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/view/hud.js` | 15 | The cards that float ahead (one column), hints, weather, Listening, the button card |
 | `src/view/jet-plane.js` | 8 | Jet flight's plane: the F-104 drawn where you fly, behind it or in its seat, its afterburner and smoke |
 | `src/view/lenses.js` | 10 | Each eye's picture fitted to the viewer's lenses; easing the eyes when late or hot. VR Portal's own |
+| `src/view/moon-landing.js` | 9 | Moon landing (easy mode) in the view: the lunar module, the Moon, the card, the triggers and stick for the last part |
 | `src/view/note-pins.js` | 3 | Field note pins in the view, and dropping a note |
 | `src/view/panels.js` | 12 | The panels at your feet (the places, the way back), and the text panel maker every card uses |
 | `src/view/quakes.js` | 7 | Earthquakes in the view: rings, depth dots, the picked quake's card |

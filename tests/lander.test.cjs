@@ -50,6 +50,10 @@ const root = path.join(__dirname, '..');
   ok(!badThrottle, 'the throttle stays in the real engine\'s range: 10% to 60%, or the fixed full setting' + (badThrottle ? ' (' + badThrottle + ' steps outside)' : ''));
   ok(!fullAfterP63, 'the fixed full setting is only used in the braking phase (P63)');
   ok(maxTilt < 30 * Math.PI / 180, 'in the last part it never leans more than 30 degrees (' + (maxTilt * 180 / Math.PI).toFixed(0) + ')');
+  // easy mode: the sums run to P64 at once, then a pilot holding a way down of 1 m/s and no lean flies P66 and lands gently
+  { const e = L.lander(spec); e.startApproach(); const t64 = e.t; let used66 = null;
+    for (let i = 0; i < 40000 && !e.landed && !e.crashed; i++) { if (e.phase === 'P66' && !e.pilot) { e.pilot = { rate: -1, tilt: 0 }; used66 = e.t; } e.step(0.1); }
+    ok(t64 > 450 && t64 < 560 && used66 > t64 && e.landed && !e.crashed && e.fuel > 0, 'easy mode: from P64 (' + t64.toFixed(0) + ' s), a pilot holding -1 m/s and no lean from P66 lands gently (' + e.vh.toFixed(2) + ' m/s down, ' + Math.abs(e.vx).toFixed(2) + ' m/s sideways, ' + e.fuel.toFixed(0) + ' kg left, ' + (e.t - t64).toFixed(0) + ' s from P64)'); }
   // with a missing spec the defaults still fly
   const plain = L.lander().startPdi(); while (!plain.landed && !plain.crashed && plain.t < 1200) plain.step(dt);
   ok(plain.landed, 'with no spec the built-in figures still land');

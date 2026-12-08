@@ -26,6 +26,7 @@ export const PAD_MAP = [
 // does something else while A is held (the field note: a voice memo).
 export const TOOLS = [
   { id: 'jet', name: 'Jet flight', sub: 'again or B: land', cmd: 'jet' }, /* (0.10.11, Brian 8 Dec: fly like a jet; only the camera moves, C10. 0.11.7: first in the ring, so LB then A takes off, after Brian could not get it started) */
+  { id: 'moonland', name: 'Moon landing', sub: 'Apollo 11, easy', cmd: 'moonland' }, /* (Brian 8 Dec: ride the Apollo 11 lunar module down; the autopilot, then you fly the last part; again: back to the table) */
   { id: 'note', name: 'Field note', sub: 'hold A: voice memo', cmd: 'note', hold: 'memo' },
   { id: 'rock', name: 'What rock', sub: 'aim the ring; again: off', cmd: 'rock' }, /* (0.11.1, Brian 8 Dec: look at a spot to see what rock it is) */
   { id: 'scan', name: 'LiDAR scan', sub: 'again: finish', cmd: 'scan' },

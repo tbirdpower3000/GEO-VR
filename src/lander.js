@@ -22,6 +22,10 @@
 //   lm.startPdi()                  the state at the start of powered descent (Apollo 11's orbit, see PDI below)
 //   lm.step(dt)                    one step of the autopilot and the flight; returns lm.phase
 //   lm.t, lm.x, lm.h, lm.vx, lm.vh, lm.mass, lm.fuel, lm.throttle (0..1 of full), lm.pitch (radians, 0 = upright),
+//   lm.pilot = { rate, tilt }      (easy mode) unset: the autopilot flies P66 as above. Set: the pilot flies P66 by hand, forgiving:
+//                                  rate is the wanted down-rate (m/s, negative; held near the ground to no faster than a gentle
+//                                  touchdown), tilt the lean wanted (radians, positive leans forward; 0: the autopilot holds you
+//                                  still over the ground). The engine and its throttle stay automatic.
 //   lm.events: [{ t, what }] (throttle down, P64, P66, contact, out of fuel), lm.landed, lm.crashed
 export const MOON_R = 1737400, MU = 4.9028e12, G0 = 9.80665; /* (mean radius m; GM m^3/s^2) */
 export const DEFAULTS = { thrustMax: 45040, throttleMin: 0.10, throttleMax: 0.60, isp: 311, massPdi: 14950, fuelPdi: 8100, contactProbe: 1.73 };
@@ -35,7 +39,7 @@ export const TARGETS = {
   P63: { jx: -0.002, x: -7600, h: 2300, vx: 170, vh: -42, ax: -1.4, ah: 0.25 },
   P64: { jx: 0.002, x: -90, h: 150, vx: 22, vh: -4.5, ax: -0.25, ah: 0.08 },
 };
-export const SWITCH_TGO = 12, TURN_RATE = 8 * Math.PI / 180, IGNITION_LOW = 26, P66_RATE = -0.9, P66_SLOW = 30, P66_TILT = 20 * Math.PI / 180;
+export const SWITCH_TGO = 12, TURN_RATE = 8 * Math.PI / 180, IGNITION_LOW = 26, P66_RATE = -0.9, P66_SLOW = 30, P66_TILT = 20 * Math.PI / 180, PILOT_TILT = 15 * Math.PI / 180, PILOT_SOFT = 0.5; /* (PILOT_SOFT: m/s down allowed at the ground at most, rising 1 m/s for each 10 m of height) */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // how long to go in a phase, as Apollo's guidance worked it out: the time that makes the curve along the ground end with
@@ -62,7 +66,7 @@ export function lander(spec) {
   if (spec && spec.figures) for (const k of Object.keys(fig)) { const f = spec.figures[k]; if (f && typeof f.value === 'number') fig[k] = f.value; }
   const lm = {
     fig, t: 0, x: 0, h: 0, vx: 0, vh: 0, mass: fig.massPdi, fuel: fig.fuelPdi, throttle: 0, pitch: 0, dir: 0, phase: 'off',
-    events: [], landed: false, crashed: false, fullSet: true, phaseT0: 0, used: 0,
+    events: [], landed: false, crashed: false, fullSet: true, phaseT0: 0, used: 0, pilot: null,
     startPdi() {
       Object.assign(lm, { t: 0, x: -PDI.RANGE0, h: PDI.h, vh: PDI.vh, mass: fig.massPdi, fuel: fig.fuelPdi, throttle: fig.throttleMin, phase: 'P63', phaseT0: 0,
         events: [], landed: false, crashed: false, fullSet: true, used: 0 });
@@ -71,6 +75,8 @@ export function lander(spec) {
       lm.pitch = lm.dir;
       return lm;
     },
+    // easy mode starts at the approach: the sums run from the start of the burn to P64, at once. Returns the phase.
+    startApproach(dt = 0.1) { lm.startPdi(); lm.pilot = null; for (let i = 0; i < 20000 && lm.phase === 'P63'; i++) lm.step(dt); return lm.phase; },
     note(what) { lm.events.push({ t: +lm.t.toFixed(1), what }); },
     // what pulls the lander down here, less what its speed along a round Moon holds it up by
     gEff() { const r = MOON_R + lm.h; return MU / (r * r) - lm.vx * lm.vx / r; },
@@ -80,6 +86,10 @@ export function lander(spec) {
       if (lm.phase === 'P63' || lm.phase === 'P64') {
         const tg = TARGETS[lm.phase], T = Math.max(timeToGo(lm.x, lm.vx, tg), 4); lm.tgo = T;
         return { ax: aimAccel(lm.x, lm.vx, tg.x, tg.vx, tg.ax, T), ah: aimAccel(lm.h, lm.vh, tg.h, tg.vh, tg.ah, T) + g };
+      }
+      if (lm.pilot) { // P66 flown by hand (easy mode): the pilot sets the way down and the lean, the engine follows
+        const rate = clamp(lm.pilot.rate, -(PILOT_SOFT + lm.h * 0.1), -0.2), ahT = g + clamp((rate - lm.vh) * 0.8, -1.2, 1.2), tilt = lm.pilot.tilt || 0;
+        return { ax: Math.abs(tilt) > 0.02 ? ahT * Math.tan(clamp(tilt, -PILOT_TILT, PILOT_TILT)) : clamp(-lm.vx * 0.5, -1.5, 1.5), ah: ahT };
       }
       // P66 (automatic, for the checks): stop moving sideways, hold a slow steady way down
       const rate = lm.h > P66_SLOW ? Math.min(-1.5, -lm.h / 20) : P66_RATE;
