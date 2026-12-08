@@ -30,7 +30,7 @@ module.exports = async ({ b, port, ok, errs, path, nws }) => {
 
   const pj = await ctx.newPage(); pj.on('pageerror', (e) => errs.push('fly drone: ' + e.message));
   await pj.route(/basemap\.nationalmap\.gov\/|elevation\.nationalmap\.gov\/arcgis|macrostrat\.org|overpass-api\.de\//, (rt) => rt.abort()); await nws(pj, 'down');
-  await pj.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoControlWith', 'pad'); } catch (e) {} });
+  await pj.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoControlWith', 'pad'); localStorage.setItem('geoDroneWind', 'calm'); } catch (e) {} });
   await pj.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&mono=1&photos=0&autodetail=0');
   await pj.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
   const until = (f, ms) => pj.waitForFunction(f, null, { timeout: ms || 10000 }).catch(() => {});
@@ -44,6 +44,8 @@ module.exports = async ({ b, port, ok, errs, path, nws }) => {
   ok(a1 > 4 && Math.abs(d.above - a1) < 0.5 && d.takeoffs === 1, 'the left stick lifts it off, and let go it holds its height (' + a1 + ' m, then ' + d.above + ' m)');
   await pj.evaluate(() => window.geoVR.send({ stick2: [0, 1] })); await until(() => window.geoVR.last().drone.flown > 15, 15000); await pj.evaluate(() => window.geoVR.send({ stick2: [0, 0] })); d = await dr(); /* (until it has gone 15 m: a slow test machine draws fewer pictures a second) */
   ok(d.flown > 15 && d.top > 8, 'the right stick flies it forward (' + d.flown + ' m, top ' + d.top + ' m/s)');
+  ok(d.windBy === 'calm' && d.wind === 0 && d.battery < 100 && d.battery > 95 && Math.abs(d.twr - 2.42) < 0.02 && d.typical === false && !d.crashed,
+    'it flies on its own figures (thrust ' + d.twr + ' times its weight), in the calm test wind, and its battery runs down (' + d.battery + ' %)');
   await pj.evaluate(() => window.geoVR.send({ cmd: 'droneCam', arg: 'fpv', by: 'pad' })); await until(() => window.geoVR.last().drone.cam === 'fpv', 3000); d = await dr();
   ok(d.cam === 'fpv' && d.views.fpv === 1, 'D-pad up shows its own camera');
   await pj.evaluate(() => window.geoVR.send({ cmd: 'table', by: 'pad' })); await until(() => !window.geoVR.last().drone.on); await pj.waitForTimeout(900);

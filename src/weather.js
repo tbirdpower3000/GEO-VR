@@ -39,7 +39,7 @@ export async function weatherFor(lat, lon, key, by, ms = 9000) {
       .sort((a, b) => (RANK[b.severity] || 0) - (RANK[a.severity] || 0));
     const o = ob && ob.properties;
     const num = (q) => (q && typeof q.value === 'number' ? q.value : null);
-    const obs = o ? { tempC: num(o.temperature), text: o.textDescription || '', windKmh: num(o.windSpeed), gustKmh: num(o.windGust), time: o.timestamp || null } : null;
+    const obs = o ? { tempC: num(o.temperature), text: o.textDescription || '', windKmh: num(o.windSpeed), gustKmh: num(o.windGust), windDir: num(o.windDirection), time: o.timestamp || null } : null;
     const w = { us: true, by, alerts, obs, at: Date.now(), ms: Math.round(performance.now() - t0) };
     keep(key, w); return w;
   } catch (e) {

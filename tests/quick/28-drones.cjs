@@ -27,11 +27,19 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   const fa = a.facts || {};
   ok(a.mode === 'ready' && a.ms < 2000 && Math.abs(fa.span - 0.35) / 0.35 < 0.02 && fa.sure && fa.up === 1 && fa.tris === 36 && a.frames > 3,
     'My drones: a 35 cm .glb quadcopter shows turning in ' + a.ms + ' ms at ' + ((fa.span || 0) * 100).toFixed(1) + ' cm across, from the file\'s own metres (' + fa.tris + ' triangles)');
+  // (0.11.8) how it flies: typical mini drone figures to start, another kind picked, a too-weak motor figure told plainly
+  const sp0 = await pg.evaluate(() => ({ g: document.getElementById('sp-massTakeoff').value, note: document.getElementById('specNote').textContent }));
+  await pg.selectOption('#tmpl', 'fpv5'); const sp1 = await pg.evaluate(() => document.getElementById('sp-massTakeoff').value);
+  await pg.fill('#sp-thrustMax', '100'); await pg.dispatchEvent('#sp-thrustMax', 'change');
+  const sp2 = await pg.evaluate(() => ({ note: document.getElementById('specNote').textContent, tmpl: document.getElementById('tmpl').value }));
+  ok(sp0.g === '249' && /Typical figures/.test(sp0.note) && sp1 === '650' && /Too heavy to fly/.test(sp2.note) && /Your own figures/.test(sp2.note) && sp2.tmpl === '',
+    'My drones: how it flies starts from a typical mini drone (249 g), another kind fills its own figures (650 g), and motors weaker than its weight say "' + sp2.note.split('.')[0] + '"');
+  await pg.selectOption('#tmpl', 'mini');
   await pg.fill('#source', 'https://example.com/test-quad'); await pg.fill('#licence', 'CC BY 4.0'); await pg.click('#save');
   await pg.waitForFunction(() => window.dronePage.mode === 'saved' && window.dronePage.count === 1, null, { timeout: 5000 }).catch(() => {});
   await pg.reload(); await pg.waitForFunction(() => window.dronePage && window.dronePage.count === 1, null, { timeout: 10000 }).catch(() => {});
   const kept = await pg.evaluate(() => ({ n: window.dronePage.count, text: document.getElementById('list').textContent }));
-  ok(kept.n === 1 && /test quad/.test(kept.text) && /35 cm across/.test(kept.text) && /example\.com/.test(kept.text) && /CC BY 4\.0/.test(kept.text), 'My drones: it is kept after the page reloads, with its size, source and licence shown (C8)');
+  ok(kept.n === 1 && /test quad/.test(kept.text) && /35 cm across/.test(kept.text) && /example\.com/.test(kept.text) && /CC BY 4\.0/.test(kept.text) && /Flies: 249 g, 30 min, 58 km\/h \(typical figures/.test(kept.text), 'My drones: it is kept after the page reloads, with its size, how it flies, source and licence shown (C8)');
   // 2: the .stl, millimetres, z up
   await pg.setInputFiles('#file', { name: 'test-quad.stl', mimeType: 'model/stl', buffer: stlMmZup() }); await ready();
   const s = await pg.evaluate(() => ({ ...window.dronePage })), fs = s.facts || {};

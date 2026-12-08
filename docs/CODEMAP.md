@@ -52,8 +52,8 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | Scan and compare (a scan against the USGS lidar, what changed) | `src/compare.js`, `src/view/compare-card.js` | `src/scan-worker.js` (lidarFetch, finish), `src/view/scan.js` (lidarAsk) |
 | How every saved 3D scan is written (the mesh standard: .glb, metres, frame, source, no place) | `src/mesh-std.js`, `docs/MESHES.md` | `src/scans.js` (toGlb, scanInfo), `tests/mesh.test.cjs`, `scripts/check-mesh.cjs` |
 | Scan a rock (rock.html) | `src/rock.js`, `src/rock-fuse.js`, `src/rock-worker.js`, `src/rock-fake.js` | |
-| My drones (add a drone's 3D model, true size; keeping it bakes the mesh the view flies) | `src/drone-page.js`, `src/drone-file.js`, `src/drones.js`, `drones.html` | `tests/drones.test.cjs`, `tests/quick/28-drones.cjs` |
-| Fly drone (Tools ring: your drone over the place; chase, its camera, watch) | `src/view/drone.js`, `src/drone.js` | `src/padmap.js` (TOOLS), `src/main.js` (padRead: right stick and D-pad while it flies), draw-worker (controls, command), `tests/quick/29-fly-drone.cjs` |
+| My drones (add a drone's 3D model, true size, how it flies (its figures), the test wind; keeping it bakes the mesh the view flies) | `src/drone-page.js`, `src/drone-file.js`, `src/drones.js`, `drones.html` | `tests/drones.test.cjs`, `tests/quick/28-drones.cjs` |
+| Fly drone (Tools ring: your drone over the place; chase, its camera, watch; wind from `src/main.js` droneWindNow, battery and crash words) | `src/view/drone.js`, `src/drone.js` | `src/padmap.js` (TOOLS), `src/main.js` (padRead: right stick and D-pad while it flies), draw-worker (controls, command), `tests/quick/29-fly-drone.cjs` |
 | Jet flight | `src/flight.js` | draw-worker section "jet flight", `src/padmap.js` (TOOLS), `src/main.js` (padRead: the triggers) |
 | Hand moves | `src/gestures.js` | `src/view/hand-moves.js`, `src/view/hand.js` |
 | The lenses | `src/view/lenses.js` (VR Portal's own, from VR-Portal-WebGpu's `src/draw-worker.js`: change it there first) | |
@@ -105,7 +105,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/compare.js` | 10 | Scan and compare: a LiDAR scan lined up on the USGS lidar map, what changed |
 | `src/deeptime.js` | 7 | Deep time: sea or land at a spot millions of years ago (rock record), where it was (plate model), the steps back |
 | `src/dip.js` | 4 | Strike and dip of a rock face (LiDAR step 2): the sums |
-| `src/drone.js` | 3 | Fly drone: how the drone moves (mode 2 sticks, eased; never into the ground; inside the place), sums only |
+| `src/drone.js` | 6 | Fly drone: how the drone flies from its figures (weight, thrust, battery, top speed), the wind, crashes; typical drones (TEMPLATES); sums only |
 | `src/drone-file.js` | 5 | My drones: what a drone's 3D file is (.glb, .gltf, .obj, .stl), its units and up side, checked with no three.js |
 | `src/drone-page.js` | 12 | My drones (`drones.html`): add a drone's model, see it turning at true size, fix up and nose, keep it |
 | `src/drones.js` | 2 | My drones: the drones kept on this device (IndexedDB), each with its file, size, source and licence |
