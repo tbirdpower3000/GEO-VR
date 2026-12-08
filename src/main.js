@@ -571,7 +571,7 @@ import { cityUI } from './city-ui.js';
 // for opening with no signal: not in the iPhone app (it carries its own copy of the page), and not with ?nosw=1 (the checks).
 const swCount = { pack: 0, net: 0 }; if (offlineOk()) new BroadcastChannel('geo-tile-count').onmessage = (e) => { if (e.data in swCount) swCount[e.data]++; };
 const swNow = () => Promise.resolve(swCount);
-if (offlineOk() && !inAppUI && Q.get('nosw') !== '1') { const reg = () => navigator.serviceWorker.register('sw.js').catch(() => {}); if (document.readyState === 'complete') reg(); else addEventListener('load', reg); }
+if (offlineOk() && !inAppUI && Q.get('nosw') !== '1') { const reg = () => navigator.serviceWorker.register('sw.js?v=' + VERSION).catch(() => {}); if (document.readyState === 'complete') reg(); else addEventListener('load', reg); }
 import { streamPut, streamLine, streamOnNote } from './stream.js'; /* (0.7.9: send to a computer, optional) */
 streamOnNote((text) => { if (running) $('live').textContent = 'From the computer: ' + text; });
 function stop() {
