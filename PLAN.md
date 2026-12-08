@@ -324,7 +324,7 @@ Decided along the way:
   and a slight bump on the near patch; finer gravity and geoid (EGM2008 or WGM2012), prepared on the PC. Measured by:
   pictures a second and the worst gap while zooming in on the phone, and how long the close-up tiles take to come.
   Not yet tried on the phone.
-- 0.10.5, scan and compare (the owner picked it, 8 Dec 2026: "your LiDAR scan of the ground sits on top of the USGS lidar
+- 0.10.6, scan and compare (the owner picked it, 8 Dec 2026: "your LiDAR scan of the ground sits on top of the USGS lidar
   map, and whatever changed (a rockfall, erosion, a new cut) is coloured in"): a scan begun standing at your spot asks
   the USGS 3DEP service for the lidar heights of a 40 m square round you (81 by 81, 0.5 m apart), and the USGS lidar
   index for when and how well it was flown. When the scan ends, src/compare.js (in the scan's thread) lines it up on

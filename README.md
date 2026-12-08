@@ -174,13 +174,13 @@ round you into a coloured mesh. A finished scan is saved on the phone as a true-
 simplifies it to within 5 mm), and a pinch on a face of a scan on the table reads its strike and dip against true
 north, kept with the scan. A scan begun standing on the terrain can be coloured by how far it stands above or below
 the elevation map, with the bumps marked as likely rocks or plants (guesses from shape and colour). **Scan and compare**
-(0.10.5): in the US, a scan begun standing at your spot is also lined up on the USGS lidar map of a 40 m square round
+(0.10.6): in the US, a scan begun standing at your spot is also lined up on the USGS lidar map of a 40 m square round
 you, and what changed since that lidar was flown is coloured in: browns where the ground is now higher (a rockfall, a
 fill), blues where it is lower (worn, slid or dug away), grey where no change can be measured. A card gives the areas
 and volumes, the year the lidar was flown where the USGS index says, and how big a change has to be to show (worked out
 each time from the phone's LiDAR, the lidar map and how well the scan lined up; usually 20 to 30 cm). Plants are left
 out, since the lidar map is the bare ground under them. Tools (LB), Compare shows or hides it. See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
-LiDAR parts (0.7.0) and Scan and compare (0.10.5) have not yet: they are checked in a desktop browser with a made-up
+LiDAR parts (0.7.0) and Scan and compare (0.10.6) have not yet: they are checked in a desktop browser with a made-up
 ARKit and made-up lidar heights.
 
 **Version 0.9.1: buildings and city 3D**, optional and off by default. Under Settings, Map layers, switch on

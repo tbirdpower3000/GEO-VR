@@ -43,7 +43,7 @@ module.exports = async ({ b, port, ok, errs, path, failsNow, testsDir }) => {
           return { w, h, d: b64(d), imageW: 1920, imageH: 1440, fx, fy: fx, cx, cy, transform: [1, 0, 0, 0, 0, cP, sP, 0, 0, -sP, cP, 0, q[0], q[1], q[2], 1] }; }
         throw new Error('no such method: ' + m); } };
   });
-  // (0.10.5) scan and compare: the USGS lidar heights and the lidar index, made up
+  // (0.10.6) scan and compare: the USGS lidar heights and the lidar index, made up
   let cmpUrl = '', cmpIdx = 0; const cmpCors = { 'Access-Control-Allow-Origin': '*' };
   await pa.route(/3DEPElevation\/ImageServer\/exportImage/, (rt) => { cmpUrl = rt.request().url(); rt.fulfill({ path: path.join(testsDir, 'fixtures', '3dep-lzw.tif'), contentType: 'image/tiff', headers: cmpCors }); });
   await pa.route(/index\.nationalmap\.gov\//, (rt) => { cmpIdx++; const q = /\/query\?/.test(rt.request().url());
@@ -71,7 +71,7 @@ module.exports = async ({ b, port, ok, errs, path, failsNow, testsDir }) => {
       const h = rock ? 0.4 : bush ? 0.5 : 0.02 * Math.sin(i); pos.push(x, h, z); dif.push(h); col.push(...(bush ? [60, 140, 50, 255] : [120, 115, 110, 255])); }
     return v.bumps(new Float32Array(pos), new Uint8Array(col), new Float32Array(dif), 0).map((b) => b.kind + ' ' + b.high + ' m at ' + b.at[0].toFixed(1) + ',' + b.at[2].toFixed(1)); });
   ok(vs.length === 2 && vs.some((b) => /^plant\? 0\.5 m at [23]\.\d,[23]\.\d/.test(b)) && vs.some((b) => /^rock\? 0\.4 m at [01]\.\d,[01]\.\d/.test(b)), 'Scan against the map: a grey 40 cm boulder and a green 50 cm bush on flat ground are marked as a rock? and a plant? (' + vs.join('; ') + ')');
-  // (0.10.5) scan and compare: the lidar is asked for as the scan begins; the sums find a made-up pile, hole and bush
+  // (0.10.6) scan and compare: the lidar is asked for as the scan begins; the sums find a made-up pile, hole and bush
   ok(/size=81,81/.test(cmpUrl) && /bboxSR=3857/.test(cmpUrl) && cmpIdx >= 1, 'Scan and compare: as a scan begins standing, the USGS lidar heights of a 40 m square round you, and when it was flown, are asked for (' + (cmpUrl ? (/size=[^&]*/.exec(cmpUrl) || [''])[0] + ', ' + cmpIdx + ' index asks' : 'not asked') + ')');
   const cmpT = await pa.evaluate(async () => { const C = await import('./src/compare.js'), G = 81, cell = 0.5, grid = new Float32Array(G * G), ground = (x, z) => 0.15 * x + 0.5 * Math.sin(z / 3) + 0.3 * Math.cos(x / 2.5);
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) grid[j * G + i] = ground(-20 + i * cell, -20 + j * cell);

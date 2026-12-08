@@ -11,7 +11,7 @@ const call = (m, o) => cap.nativePromise('ScanFiles', m, o || {});
 // ---------- the pieces of the scan in progress, in ARKit's own world ----------
 const raw = new Map();
 export function rawClear() { raw.clear(); }
-export const rawPieces = () => raw.entries(); /* (in the same order as rawMesh joins them: 0.10.5, scan and compare) */
+export const rawPieces = () => raw.entries(); /* (in the same order as rawMesh joins them: 0.10.6, scan and compare) */
 export function rawKeep(pieces, removed) { for (const id of removed || []) raw.delete(id); for (const p of pieces) raw.set(p.id, { pos: p.pos.slice(), col: p.col.slice(), idx: p.idx.slice(), dif: p.dif ? p.dif.slice() : null }); } /* (dif: each point's height above the map, step 5) */
 
 // all pieces as one mesh, moved so the scan's middle is at x = z = 0 and its lowest point at y = 0

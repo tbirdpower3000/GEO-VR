@@ -13,7 +13,7 @@ function toolsDraw() {
   g.beginPath(); g.arc(R, R, R - 6, 0, Math.PI * 2); g.fillStyle = 'rgba(28,24,20,0.92)'; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,0.28)'; g.stroke();
   g.textAlign = 'center'; g.textBaseline = 'middle';
   it.forEach(([name], k) => { const an = -Math.PI / 2 + (k * 2 * Math.PI) / n, orb = n > 6 ? 214 : 196, x = R + Math.cos(an) * orb, y = R + Math.sin(an) * orb, on = k === V.toolsNow.sel;
-    const cr = Math.min(92, Math.floor(orb * Math.sin(Math.PI / n)) - 4), tw = cr * 1.85; /* (0.10.5: seven or eight tools still fit round the ring without touching) */
+    const cr = Math.min(92, Math.floor(orb * Math.sin(Math.PI / n)) - 4), tw = cr * 1.85; /* (0.10.6: seven or eight tools still fit round the ring without touching) */
     g.beginPath(); g.arc(x, y, cr, 0, Math.PI * 2); g.fillStyle = on ? '#c9854a' : 'rgba(64,54,44,0.95)'; g.fill(); g.fillStyle = on ? '#14110e' : '#f0ebe4'; g.font = F(700, n > 7 ? 26 : n > 6 ? 28 : 30);
     const w = name.split(' '); if (w.length > 1 && g.measureText(name).width > tw - 10) { g.fillText(w.slice(0, -1).join(' '), x, y - 17, tw); g.fillText(w[w.length - 1], x, y + 17, tw); } else g.fillText(name, x, y, tw); });
   const cur = it[V.toolsNow.sel] || ['', '']; g.fillStyle = '#ffffff'; g.font = F(600, 30); g.fillText('Tools', R, R - 22); g.fillStyle = '#d9d1c7'; g.font = F(500, 24); g.fillText(cur[1] || 'A: use', R, R + 16, 200); g.fillText('B: close', R, R + 48);

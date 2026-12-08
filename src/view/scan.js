@@ -8,7 +8,7 @@ import { hint } from './hud.js';
 import { makePanels } from './panels.js';
 import { fitPlane, strikeDip, dipWords } from '../dip.js';
 import { GRID as CMP_GRID } from '../compare.js';
-import { compareIn, cmpReset, cmpHide, scanCompared } from './compare-card.js'; /* (0.10.5: scan and compare) */
+import { compareIn, cmpReset, cmpHide, scanCompared } from './compare-card.js'; /* (0.10.6: scan and compare) */
 import { V } from './state.js'; /* (what this part reads from the view's thread: src/draw-worker.js fills it) */
 const scanG = new THREE.Group(), scanMeshes = new Map(); let scanEnding = false, scanPts = 0, scanTris = 0;
 function scanClear() { for (const m of scanMeshes.values()) { scanG.remove(m); m.geometry.dispose(); } scanMeshes.clear(); scanPts = scanTris = 0; bumpClear(); }
@@ -63,7 +63,7 @@ function mapRefSend() {
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) grid[j * G + i] = V.hAt(gx0 + i * cell, gz0 + j * cell);
   V.snapPort.postMessage({ mapRef: { grid, G, cell, gx0, gz0, north: V.northYaw, ox: V.arPos.x, oy: V.arPos.y, oz: V.arPos.z, sx: V.spot.x, sz: V.spot.z, eyeY: V.hAt(V.spot.x, V.spot.z) + V.lift + V.lidarDy + V.EYE_H + V.cam.position.y, lidar: lidarAsk() } }, [grid.buffer]);
 }
-// (0.10.5, scan and compare) the USGS lidar heights of a 40 m square round you, a height every 0.5 m, asked for by the
+// (0.10.6, scan and compare) the USGS lidar heights of a 40 m square round you, a height every 0.5 m, asked for by the
 // scan's thread as the scan begins (src/compare.js lines the scan up on them when it ends). The square is given in the
 // place's own metres and, for the service, in Web Mercator metres; the spot's latitude and longitude go only to the USGS
 // lidar index (when it was flown), never into the report or a file.

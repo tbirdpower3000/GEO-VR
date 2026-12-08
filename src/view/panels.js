@@ -4,7 +4,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
 import { hint } from './hud.js';
 import { mapColourHint, scanCol, scanColours, scanMapped, scanStart } from './scan.js';
-import { compareCard, scanCompared } from './compare-card.js'; /* (0.10.5: scan and compare) */
+import { compareCard, scanCompared } from './compare-card.js'; /* (0.10.6: scan and compare) */
 import { V } from './state.js'; /* (what this part reads from the view's thread: src/draw-worker.js fills it) */
 let panels = [];
 // (0.6.5) one icon set with the page (Lucide shapes on a 24 grid), drawn with Path2D, which works in a worker

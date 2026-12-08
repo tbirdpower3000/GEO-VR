@@ -1,4 +1,4 @@
-// (0.10.5) scan and compare: what changed since the USGS lidar map (src/compare.js does the sums, in the scan's thread)
+// (0.10.6) scan and compare: what changed since the USGS lidar map (src/compare.js does the sums, in the scan's thread)
 // Brian, 8 Dec 2026: "Scan and compare: your LiDAR scan of the ground sits on top of the USGS lidar map, and whatever
 // changed (a rockfall, erosion, a new cut) is coloured in". When a scan begun standing on the terrain ends, the scan's
 // thread lines it up on the USGS lidar heights round you and sends each piece's change colours and a summary. On the

@@ -22,7 +22,7 @@ import { makeHand, placeHand, handJoints, handBones } from './view/hand.js';
 import { quakesClear, quakeLayout, quakes, quakeEx, showQuake, makeQuakes, quakeHit, qMark, quakeGroup, quakesSet, qv, qRings, qLines, qDots, qc } from './view/quakes.js';
 import { scanCol, scanColours, scanMapped, scanMeshes, scanStart, scanPts, scanTris, scanG, scanEnd, measureDip, dips, scanFromMap, bumpN, onScan, box3, bc } from './view/scan.js';
 import { pinsMake, pinsScale, dropNote } from './view/note-pins.js';
-import { compareIn, compareTool, cmpStep, cmpClose } from './view/compare-card.js'; /* (0.10.5: scan and compare) */
+import { compareIn, compareTool, cmpStep, cmpClose } from './view/compare-card.js'; /* (0.10.6: scan and compare) */
 import { handMoves, moves2, handTurn } from './view/hand-moves.js';
 import { lens, heat, lensBuild, lensRender, plainRender, eyesPace, heatS, eyes, heatSet } from './view/lenses.js';
 import { V } from './view/state.js';
@@ -664,7 +664,7 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
   if (c === 'turnLeft' || c === 'turnRight') { if (mode === 'table') gTot.tableMoved++; tv.yaw += (c === 'turnLeft' ? 1 : -1) * 30 * D; if (mode === 'table') setMode('table'); return; }
   if (c === 'table' && srcUntil > performance.now()) { srcUntil = 0; pulse('back'); return; } /* (B closes the Sources card first) */
   if (c === 'table' && cmpClose()) { pulse('back'); return; } /* (and the Compare card) */
-  if (c === 'compare') { compareTool(); return; } /* (0.10.5: Tools, Compare) */
+  if (c === 'compare') { compareTool(); return; } /* (0.10.6: Tools, Compare) */
   if (c === 'table') { pulse('back'); if (mode !== 'table') blink(() => { setMode('table'); makePanels(); }); return; }
   if (c === 'reset') { Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); if (mode === 'table') setMode('table'); return; }
   if (c === 'detail') { if (aimed) { pulse('panel'); hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(aimed.x, aimed.z); } return; }
