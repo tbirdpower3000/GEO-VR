@@ -352,3 +352,12 @@ Decided along the way:
   coasts look blocky at 174 times; this step is for that. Measured by: the worst gap while zooming in on the phone (the
   shading runs in the view's thread; its cost a tile is not measured yet), and whether the shading reads.
   Not yet tried on the phone.
+- 0.10.8, a more detailed atlas, step 3: the gravity and geoid on the ground now come from grids three times finer,
+  one value every sixth of a degree (about 18 km apart, was 55 km): assets/earth/gravity10.bin and geoid10.bin (2161
+  by 1081, Int16, 4.7 MB each, loaded only when the layer is on), made on the PC with a small script from
+  Fatiando a Terra's EIGEN-6C4 grids (CC BY 4.0). Gravity is the disturbance at 10 km up (gravity less WGS84 normal
+  gravity), the same quantity as the globe's; the geoid is kept to 10 cm. If they cannot load, the half-degree grids
+  are used (the card then says so). Checked on the PC: Mount St. Helens +16.2 mGal (was +6.6 at half a degree), Hawaii
+  436 (was 418), the Mariana Trench -236 (was -178). Sources entries updated (C8); .gitattributes keeps *.bin binary
+  so Windows checkouts do not change them. Not yet tried on the phone. Next: the same grids for the globe's ring
+  values when zoomed in.
