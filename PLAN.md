@@ -313,3 +313,14 @@ Decided along the way:
   trend. The atlas's relief is not draped: the place's own terrain is far finer (10 to 30 m). Both have Sources entries
   (C8). Measured by: the drape time in the report's layer line, and whether the trend reads on the phone. Not yet
   tried on the phone.
+- 0.10.5, a more detailed atlas, step 1 (the owner, 8 Dec: "can we make a more detailed version of atlas in this app"):
+  the Earth globe zooms in to 800 times (it was 6), standing back as it grows so the spot under the ring stays put; at
+  800 a metre in front of you is about 30 km of the Earth, the size of a GEO-VR place, so a pick hands over to the 3D
+  terrain. From about 1.5 times, NASA's Blue Marble map tiles (GIBS, web mercator, zoom 4 to 8, about 610 m a pixel at
+  8) are laid on the patch in front of you (src/globe.js: 5 by 5 at the finest zoom the size wants, 3 by 3 at each
+  coarser one, 6 asked at once, 90 kept), on the Colour and Relief maps. The dots and rings shrink as it grows; the
+  triggers zoom twice as fast on the globe. Sources entry globe-tiles (C8). Checked: the address answers to zoom 8 from
+  the PC, with cross-origin allowed; the checks use one stand-in tile. Next steps: the elevation tiles' hill shading
+  and a slight bump on the near patch; finer gravity and geoid (EGM2008 or WGM2012), prepared on the PC. Measured by:
+  pictures a second and the worst gap while zooming in on the phone, and how long the close-up tiles take to come.
+  Not yet tried on the phone.
