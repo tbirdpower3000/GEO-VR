@@ -2,6 +2,7 @@ import UIKit
 import Metal
 import MetalKit
 import CoreMotion
+import ARKit
 import GameController
 import ImageIO
 import simd
@@ -12,14 +13,16 @@ import Capacitor
 // It draws the same places as the page (the terrain demo's list, the same Terrarium height tiles), the same way the
 // page's table view does (a 1.4 m model 1.15 m in front, heights x 1.5, 257 x 257 points, 80 degree eyes, 64 mm
 // apart, side by side for a Cardboard viewer), with Apple's Metal straight on the graphics chip, the head's turn from
-// the motion sensors (CoreMotion, no camera) and the Xbox controller through GameController. Its readout counts
+// ARKit (camera and motion sensors, with the head's position in metres, as the page uses) or the motion sensors alone
+// (CoreMotion, no camera; D-pad up switches) and the Xbox controller through GameController. Its readout counts
 // pictures a second, late pictures, the worst gap, chip and processor time per picture, and the phone's heat and
 // battery, and the page shows the same figures when it is closed (src/native-view.js).
 //
 // Controller: left stick moves, right stick turns (left and right) and zooms (up and down) the table; A stands at the
 // middle of the table at full size, B goes back to the table (and from the table closes); D-pad left and right step
 // through the places; X switches 60 and 120 pictures a second; Y switches full and two-thirds sharpness; pressing the
-// left stick faces the view forward again; Menu closes. In standing, RT rises and LT sinks. RB is never used. Without a
+// left stick faces the view forward again; D-pad up switches the head between ARKit and the motion sensors alone; Menu
+// closes. In standing, RT rises and LT sinks. RB is never used. Without a
 // controller: a double tap closes, a single tap faces forward.
 
 @objc(NativeViewPlugin)
@@ -161,6 +164,21 @@ final class NativeGpuClock {
     var ms: Double { lock.lock(); defer { lock.unlock() }; return n > 0 ? sum / Double(n) * 1000 : 0 }
 }
 
+// When each picture actually reached the screen (the drawable's presented time), counted on the thread that hears it.
+// A gap over 1.5 pictures' time is a late picture; a picture never shown (presented time 0) is a dropped one. This is
+// the screen's own clock, so it does not wobble the way the start of each drawing does.
+final class NativeShownClock {
+    private let lock = NSLock(); private var last: Double = 0
+    private(set) var shown = 0, late = 0, dropped = 0, worst: Double = 0
+    func add(_ t: Double, frame: Double) {
+        lock.lock(); defer { lock.unlock() }
+        if t <= 0 { dropped += 1; return }
+        if last > 0 { let gap = t - last; worst = max(worst, gap); if gap > 1.5 * frame { late += 1 } }
+        last = t; shown += 1
+    }
+    func read() -> (shown: Int, late: Int, dropped: Int, worst: Double) { lock.lock(); defer { lock.unlock() }; return (shown, late, dropped, worst) }
+}
+
 final class NativeViewController: UIViewController, MTKViewDelegate {
     var onClose: (([String: Any]) -> Void)?
     private let device: MTLDevice
@@ -184,12 +202,18 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
     private var stand = simd_float3(0, 0, 0) // x, z in the terrain's metres; y = height above the ground (over eye height)
     private var heading0: Float = 0, needCentre = true
     private var target = 60, sharp: CGFloat = 1
-    private var orientation: UIInterfaceOrientation = .landscapeRight
+    private var orientation: UIInterfaceOrientation = .landscapeRight, orientationLocked = false
+    // (app 7) the head from ARKit, as the page's view does: turn and position in metres, the camera picture unused
+    private let ar = ARSession()
+    private var useAR = ARWorldTrackingConfiguration.isSupported, arRunning = false
+    private var arOrigin = simd_float3.zero, headPos = simd_float3.zero, lastPos: simd_float3?
+    private var arLastTs: TimeInterval = 0, arFrames = 0, arNormal = 0, arOther = 0, arSecs = 0, motionSecs = 0, moved: Float = 0, headSwitches = 0
 
     // what the readout and the page's result count
     private var openedAt = CACurrentMediaTime(), lastFrame: CFTimeInterval = 0, frames = 0, late = 0, worst: Double = 0
     private var secFrames = 0, secStart = CACurrentMediaTime(), lowestSec: Double = 999, lastSecFps: Double = 0
     private let gpu = NativeGpuClock()
+    private let shownClock = NativeShownClock()
     private var cpuSum: Double = 0, cpuN = 0
     private var heat: [String: Int] = [:], heatWas = "", heatChanges = 0, b0: Float = -1, b1: Float = -1, lowPower = false
     private var loads: [String] = [], errs: [String] = [], stands = 0, placeSteps = 0, recentres = 0, padName = ""
@@ -202,7 +226,12 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
+    // (app 7) locked to the way round the view opened: looking down at the ground could make iOS turn the picture 180
+    // degrees mid-look (Brian, 8 Dec: "sometimes we flipped the camera view on the surface")
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        guard orientationLocked else { return .landscape }
+        return orientation == .landscapeLeft ? .landscapeLeft : .landscapeRight
+    }
     override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation { .landscapeRight }
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -236,6 +265,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             motion.deviceMotionUpdateInterval = 1.0 / 100
             motion.startDeviceMotionUpdates(using: .xArbitraryZVertical)
         }
+        if useAR { startAR() }
         load(placeIdx)
         setLabels("Loading " + places[placeIdx].name + "\nA stand · B back · D-pad place · X 60/120 · Menu close")
         tick = Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(everySecond), userInfo: nil, repeats: true)
@@ -251,7 +281,9 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         sizeDrawable()
         let w = view.bounds.width / 2, h = view.bounds.height
         for (i, l) in labels.enumerated() { l.frame = CGRect(x: CGFloat(i) * w + w * 0.2, y: h * 0.70, width: w * 0.6, height: 48) }
-        if let o = view.window?.windowScene?.interfaceOrientation { orientation = o }
+        if !orientationLocked, let o = view.window?.windowScene?.interfaceOrientation, o.isLandscape {
+            orientation = o; orientationLocked = true; setNeedsUpdateOfSupportedInterfaceOrientations()
+        }
     }
 
     private func sizeDrawable() {
@@ -269,6 +301,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         guard onClose != nil else { return }
         tick?.invalidate(); tick = nil
         motion.stopDeviceMotionUpdates()
+        ar.pause(); arRunning = false
         mtk.isPaused = true
         let r = result()
         let done = onClose; onClose = nil
@@ -352,22 +385,59 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
 
     // ---------- the head: the phone's turn from CoreMotion, as seen through a Cardboard viewer held sideways ----------
 
-    // columns: the eyes' right, up and back, in the view's world (y up, north-ish -z)
+    private func startAR() {
+        guard ARWorldTrackingConfiguration.isSupported, !arRunning else { return }
+        let c = ARWorldTrackingConfiguration()
+        c.worldAlignment = .gravity
+        c.isLightEstimationEnabled = false
+        // the smallest camera picture ARKit offers at 60 a second, 1280 or more across, as the page's ARKit uses
+        if let f = ARWorldTrackingConfiguration.supportedVideoFormats
+            .filter({ $0.framesPerSecond == 60 && $0.imageResolution.width >= 1280 })
+            .min(by: { $0.imageResolution.width * $0.imageResolution.height < $1.imageResolution.width * $1.imageResolution.height }) { c.videoFormat = f }
+        ar.run(c, options: [.resetTracking])
+        arRunning = true; lastPos = nil
+    }
+
+    // columns: the eyes' right, up and back, in the view's world (y up, north-ish -z); headPos: the head's place in
+    // metres from where it was when the view last faced forward (ARKit only; zero with the motion sensors alone)
     private func headBasis() -> simd_float3x3 {
-        guard let a = motion.deviceMotion?.attitude.quaternion else { return matrix_identity_float3x3 }
-        let q = simd_quatf(ix: Float(a.x), iy: Float(a.y), iz: Float(a.z), r: Float(a.w))
-        let dev = simd_float3x3(q) // the phone's axes in CoreMotion's frame (z up)
-        // CoreMotion (x, y, z up) to the view's world (x, y up, z = -y)
-        let toWorld = simd_float3x3(columns: (simd_float3(1, 0, 0), simd_float3(0, 0, -1), simd_float3(0, 1, 0)))
-        // the eyes' axes in the phone's own axes (x across the screen held upright, y up it, z out of it)
-        let eyes: simd_float3x3 = orientation == .landscapeLeft
-            ? simd_float3x3(columns: (simd_float3(0, 1, 0), simd_float3(-1, 0, 0), simd_float3(0, 0, 1)))
-            : simd_float3x3(columns: (simd_float3(0, -1, 0), simd_float3(1, 0, 0), simd_float3(0, 0, 1)))
-        var b = toWorld * dev * eyes
-        if needCentre { let f = -b.columns.2; heading0 = atan2(f.x, -f.z); needCentre = false }
+        var raw: simd_float3x3? = nil, pos = simd_float3.zero
+        if useAR, let f = ar.currentFrame {
+            let cam = f.camera
+            if f.timestamp != arLastTs {
+                arLastTs = f.timestamp; arFrames += 1
+                if case .normal = cam.trackingState { arNormal += 1 } else { arOther += 1 }
+            }
+            if case .notAvailable = cam.trackingState {} else {
+                let m = cam.transform
+                let cx = simd_float3(m.columns.0.x, m.columns.0.y, m.columns.0.z), cy = simd_float3(m.columns.1.x, m.columns.1.y, m.columns.1.z)
+                let cz = simd_float3(m.columns.2.x, m.columns.2.y, m.columns.2.z)
+                // ARKit's camera axes are those of the phone held with its home side to the right (landscape right):
+                // the same as the eyes there; turned half round for landscape left
+                raw = orientation == .landscapeLeft ? simd_float3x3(columns: (-cx, -cy, cz)) : simd_float3x3(columns: (cx, cy, cz))
+                pos = simd_float3(m.columns.3.x, m.columns.3.y, m.columns.3.z)
+                if let lp = lastPos { moved += simd_length(pos - lp) }
+                lastPos = pos
+            }
+        }
+        if raw == nil {
+            guard let a = motion.deviceMotion?.attitude.quaternion else { return matrix_identity_float3x3 }
+            let q = simd_quatf(ix: Float(a.x), iy: Float(a.y), iz: Float(a.z), r: Float(a.w))
+            let dev = simd_float3x3(q) // the phone's axes in CoreMotion's frame (z up)
+            // CoreMotion (x, y, z up) to the view's world (x, y up, z = -y)
+            let toWorld = simd_float3x3(columns: (simd_float3(1, 0, 0), simd_float3(0, 0, -1), simd_float3(0, 1, 0)))
+            // the eyes' axes in the phone's own axes (x across the screen held upright, y up it, z out of it)
+            let eyes: simd_float3x3 = orientation == .landscapeLeft
+                ? simd_float3x3(columns: (simd_float3(0, 1, 0), simd_float3(-1, 0, 0), simd_float3(0, 0, 1)))
+                : simd_float3x3(columns: (simd_float3(0, -1, 0), simd_float3(1, 0, 0), simd_float3(0, 0, 1)))
+            raw = toWorld * dev * eyes
+        }
+        var b = raw!
+        if needCentre { let f = -b.columns.2; heading0 = atan2(f.x, -f.z); arOrigin = pos; needCentre = false }
         let c = cos(heading0), s = sin(heading0)
         let turn = simd_float3x3(columns: (simd_float3(c, 0, -s), simd_float3(0, 1, 0), simd_float3(s, 0, c)))
         b = turn * b
+        headPos = useAR ? turn * (pos - arOrigin) : .zero
         return b
     }
 
@@ -424,6 +494,10 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         if pressed("x", g.buttonX.isPressed) { target = target == 60 ? 120 : 60; mtk.preferredFramesPerSecond = target }
         if pressed("y", g.buttonY.isPressed) { sharp = sharp == 1 ? 2.0 / 3.0 : 1; sizeDrawable() }
         if pressed("ls", g.leftThumbstickButton?.isPressed ?? false) { needCentre = true; recentres += 1 }
+        if pressed("du", g.dpad.up.isPressed), ARWorldTrackingConfiguration.isSupported { // (app 7) ARKit or the motion sensors alone
+            useAR.toggle(); headSwitches += 1; needCentre = true
+            if useAR { startAR() } else { ar.pause(); arRunning = false }
+        }
         let left = pressed("dl", g.dpad.left.isPressed), right = pressed("dr", g.dpad.right.isPressed)
         if left || right, places.count > 1 {
             let next = ((loadingIdx >= 0 ? loadingIdx : placeIdx) + (right ? 1 : places.count - 1)) % places.count
@@ -477,7 +551,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             let proj = Self.perspective(fovY, Float(w / max(h, 1)), near, far)
             let sun = simd_float4(simd_normalize(simd_float3(-0.4, 0.8, 0.45)), 0)
             for eye in 0..<2 {
-                let at = eyeAt + head.columns.0 * (eye == 0 ? -eyeSep / 2 : eyeSep / 2)
+                let at = eyeAt + headPos + head.columns.0 * (eye == 0 ? -eyeSep / 2 : eyeSep / 2)
                 let rt = head.transpose
                 var viewM = simd_float4x4(columns: (simd_float4(rt.columns.0, 0), simd_float4(rt.columns.1, 0), simd_float4(rt.columns.2, 0), simd_float4(0, 0, 0, 1)))
                 viewM.columns.3 = simd_float4(-(rt * at), 1)
@@ -494,6 +568,8 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             let g = b.gpuEndTime - b.gpuStartTime
             if g > 0, g < 1 { clock.add(g) }
         }
+        let shownAt = shownClock, frame = 1.0 / Double(target)
+        drawable.addPresentedHandler { d in shownAt.add(d.presentedTime, frame: frame) }
         cb.present(drawable)
         cb.commit()
         cpuSum += CACurrentMediaTime() - c0; cpuN += 1
@@ -516,6 +592,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         lastSecFps = Double(secFrames) / max(0.001, now - secStart)
         if now - openedAt > 3 { lowestSec = min(lowestSec, lastSecFps) } // (the first seconds load the place)
         secFrames = 0; secStart = now
+        if useAR { arSecs += 1 } else { motionSecs += 1 }
         let t = Self.thermal()
         heat[t, default: 0] += 1
         if !heatWas.isEmpty, heatWas != t { heatChanges += 1 }
@@ -524,19 +601,22 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         lowPower = lowPower || ProcessInfo.processInfo.isLowPowerModeEnabled
         let chip = gpu.ms
         let name = terrain != nil ? places[placeIdx].name : "Loading " + places[loadingIdx >= 0 ? loadingIdx : placeIdx].name
-        let help = now - openedAt < 8 ? "\nA stand · B back · D-pad place · X 60/120 · Menu close" : ""
-        setLabels(String(format: "Native · %.0f of %ld a second · chip %.1f ms · heat %@\n%@%@", lastSecFps, target, chip, t, name, help))
+        let help = now - openedAt < 8 ? "\nA stand · B back · D-pad place · up: ARKit/motion · Menu close" : ""
+        setLabels(String(format: "Native · %.0f of %ld a second · chip %.1f ms · heat %@ · %@\n%@%@", lastSecFps, target, chip, t, useAR ? "ARKit" : "motion", name, help))
     }
 
     private func result() -> [String: Any] {
         let chip = gpu.ms
         let secs = CACurrentMediaTime() - openedAt
         let ds = mtk.drawableSize
-        return ["seconds": secs, "frames": frames, "fps": secs > 0 ? Double(frames) / secs : 0, "lowestSecond": lowestSec < 999 ? lowestSec : 0,
+        let sh = shownClock.read()
+        return ["shown": sh.shown, "shownLate": sh.late, "dropped": sh.dropped, "shownWorstMs": sh.worst * 1000, "drawLate": late, "drawWorstMs": worst * 1000,"seconds": secs, "frames": frames, "fps": secs > 0 ? Double(frames) / secs : 0, "lowestSecond": lowestSec < 999 ? lowestSec : 0,
                 "late": late, "worstMs": worst * 1000, "target": target, "gpuMs": chip, "cpuMs": cpuN > 0 ? cpuSum / Double(cpuN) * 1000 : 0,
                 "heat": heat, "heatChanges": heatChanges, "battery0": Double(b0), "battery1": Double(b1), "lowPower": lowPower,
                 "pixels": "\(Int(ds.width)) x \(Int(ds.height))", "sharp": Double(sharp), "triangles": (N - 1) * (N - 1) * 2,
                 "loads": loads, "errors": errs, "stands": stands, "placeSteps": placeSteps, "recentres": recentres,
-                "controller": padName, "motion": motion.isDeviceMotionAvailable]
+                "controller": padName, "motion": motion.isDeviceMotionAvailable,
+                "arSecs": arSecs, "motionSecs": motionSecs, "arFrames": arFrames, "arNormal": arNormal, "arOther": arOther,
+                "arMoved": Double(moved), "headSwitches": headSwitches]
     }
 }

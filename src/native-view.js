@@ -18,9 +18,12 @@ export function nativeText(r, place) {
   const bat = r.battery0 >= 0 && r.battery1 >= 0 ? Math.round(r.battery0 * 100) + '% to ' + Math.round(r.battery1 * 100) + '%' : 'not read';
   return [
     'GEO-VR native view (iPhone app ' + appNative + ')' + (VERSION_AT() ? ', page ' + VERSION_AT() : '') + ': ' + (mins ? mins + ' min ' : '') + secs + ' s, started at ' + place,
-    'Pictures a second: ' + r.fps.toFixed(1) + ' (aimed at ' + r.target + '; lowest second ' + Math.round(r.lowestSecond || 0) + '); late (over 1.5 pictures\' time): ' + r.late + ' of ' + r.frames + ' (' + pct(r.late, r.frames) + '); worst gap ' + Math.round(r.worstMs) + ' ms',
+    'Pictures a second: ' + r.fps.toFixed(1) + ' (aimed at ' + r.target + '; lowest second ' + Math.round(r.lowestSecond || 0) + '); ' + (r.shown != null /* (0.11.5, app 7: timed by when each picture reached the screen) */
+      ? 'late on screen (over 1.5 pictures\' time): ' + r.shownLate + ' of ' + r.shown + ' (' + pct(r.shownLate, r.shown) + '); never shown ' + r.dropped + '; worst gap ' + Math.round(r.shownWorstMs) + ' ms (timed at the start of drawing: ' + r.drawLate + ' late, worst ' + Math.round(r.drawWorstMs) + ' ms)'
+      : 'late (over 1.5 pictures\' time, timed at the start of drawing, which wobbles): ' + r.late + ' of ' + r.frames + ' (' + pct(r.late, r.frames) + '); worst gap ' + Math.round(r.worstMs) + ' ms'),
     'Time per picture: graphics chip ' + r.gpuMs.toFixed(2) + ' ms, processor ' + r.cpuMs.toFixed(2) + ' ms; screen ' + r.pixels + ' pixels (' + (r.sharp < 1 ? 'two-thirds' : 'full') + ' sharpness); terrain ' + r.triangles.toLocaleString('en-US') + ' triangles',
     'Heat: ' + heat + (r.heatChanges ? ' (changed ' + r.heatChanges + (r.heatChanges === 1 ? ' time)' : ' times)') : '') + '; battery ' + bat + (r.lowPower ? '; Low Power Mode was on' : ''),
+    (r.arSecs != null ? 'Head: ARKit ' + r.arSecs + ' s (' + (r.arSecs ? (r.arFrames / r.arSecs).toFixed(1) : '0') + ' poses a second, normal ' + pct(r.arNormal, r.arNormal + r.arOther) + ', moved ' + r.arMoved.toFixed(1) + ' m in all), motion sensors alone ' + r.motionSecs + ' s; switched ' + r.headSwitches + (r.headSwitches === 1 ? ' time' : ' times') : 'Head: the motion sensors alone (app 6 has no ARKit here)'), /* (0.11.5, app 7) */
     'Moves: stood at full size ' + r.stands + ' times, changed place ' + r.placeSteps + ' times, faced forward again ' + r.recentres + ' times; controller ' + (r.controller || 'none seen') + (r.motion ? '' : '; NO MOTION SENSORS'),
     'Loading: ' + ((r.loads || []).join(', ') || 'nothing loaded') + ((r.errors || []).length ? '; failed: ' + r.errors.join('; ') : ''),
   ].join('\n');

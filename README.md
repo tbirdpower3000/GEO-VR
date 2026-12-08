@@ -126,6 +126,11 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.5** (app number 7) times the native view's late pictures by when each one reached the screen, not by
+when its drawing started, which wobbles by a millisecond or two; pictures never shown are counted too. The native view now
+follows the head with ARKit (turn and position in metres, as the page's view does; D-pad up switches to the motion
+sensors alone), and it stays the way round it opened, so looking down cannot turn the picture upside down.
+
 **Version 0.11.4** adds a trial of the headset view written in Swift, inside the iPhone app (app number 6), to compare
 with the web page's view on the same phone. On the start page, "Try the native view (Swift, trial)" opens the picked
 place as the same table: the same height tiles, size, eyes and side-by-side picture, drawn with Apple's Metal, the
