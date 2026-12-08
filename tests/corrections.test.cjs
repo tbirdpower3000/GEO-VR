@@ -122,7 +122,7 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   try { TOOLS = new Function(read('src/padmap.js').replace(/export const /g, 'const ') + '; return TOOLS;')(); } catch (e) {}
   const html = read('index.html'), byLayer = (k) => SOURCES.filter((s) => s.layer === k), byId = (k) => SOURCES.find((s) => s.id === k);
   // the layers: those draped on the ground, and every switch under Map layers in Settings (quakes, buildings and city 3D)
-  const switches = { layImagery: 'imagery', layGeology: 'geology', lQuakes: 'quakes', layCity: 'city' }, want = new Set(Object.keys(LAYERS));
+  const switches = { layImagery: 'imagery', layGeology: 'geology', layGravity: 'gravity', layGeoid: 'geoid', lQuakes: 'quakes', layCity: 'city' }, want = new Set(Object.keys(LAYERS));
   for (const [id, k] of Object.entries(switches)) if (html.includes('id="' + id + '"')) want.add(k);
   const box = (/<div class="glassrow list" id="layerBox">([\s\S]*?)<\/div>/.exec(html) || [])[1] || '', unknown = [...box.matchAll(/<input[^>]*id="([^"]+)"/g)].map((m) => m[1]).filter((id) => !switches[id]);
   ok(unknown.length === 0, 'C8 every Map layers switch is known to this check', 'add these to the check and to src/sources.js: ' + unknown.join(', '));

@@ -61,7 +61,7 @@ server.listen(0, async () => {
     s = await p.evaluate(() => window.geoVR.last());
     ok(lidar >= 1 && /bbox=-?[\d.]+,-?[\d.]+,-?[\d.]+,-?[\d.]+&bboxSR=3857&imageSR=3857&size=1024,1024&format=tiff&pixelType=F32/.test(lidarUrl), 'a pinch with Builds detail asks the 3DEP service for one 1024 x 1024 picture of heights (' + lidar + ' asks)');
     ok(dtiles === 0 && s.detail.built >= 1 && s.detail.src['3DEP'] === s.detail.built && s.detail.src.tiles === 0 && !s.detail.err, 'the patch is built from US lidar, with no zoom-15 tiles fetched (' + Math.round(s.detail.ms) + ' ms' + (s.detail.err ? ', ' + s.detail.err : '') + ')');
-    lidarUp = false; await p.evaluate(() => window.geoVR.send({ forgetTiles: true })); /* (0.10.4: a lidar map already fetched this run is kept, so the refusal is only seen once it is let go) */ await p.evaluate(() => window.geoVR.look(0, -41)); await p.waitForTimeout(900);
+    lidarUp = false; await p.evaluate(() => window.geoVR.send({ forgetTiles: true })); /* (0.10.5: a lidar map already fetched this run is kept, so the refusal is only seen once it is let go) */ await p.evaluate(() => window.geoVR.look(0, -41)); await p.waitForTimeout(900);
     await p.evaluate(() => window.geoVR.tap()); await p.waitForFunction(() => window.geoVR.last().detail.src.tiles >= 1 || window.geoVR.last().detail.err, null, { timeout: 15000 }); await p.waitForTimeout(1500); /* (the made-up hand may pinch more than once) */
     s = await p.evaluate(() => window.geoVR.last());
     ok(dtiles > 0 && dtiles % 9 === 0 && s.detail.src.tiles >= 1 && s.detail.last === 'tiles' && s.detail.why && !s.detail.err, 'with 3DEP refused, nine zoom-15 tiles build the patch instead (' + dtiles + ' tiles; ' + s.detail.why + ')');
@@ -73,8 +73,8 @@ server.listen(0, async () => {
     await p.evaluate(() => window.geoVR.tap()); await p.waitForFunction((n) => window.geoVR.last().detail.built > n, was.built, { timeout: 15000 }).catch(() => {});
     const early = await p.evaluate(() => window.geoVR.last().detail);
     await p.waitForFunction(() => window.geoVR.last().detail.lidarMs > 0, null, { timeout: 15000 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
-    ok(early.built > was.built && early.ms < 5000 && early.last === 'tiles' && s.detail.lidarMs > early.ms + 1000 && /* (0.10.4: not > 5.5 s: a second pinch nearby shares the first's download of the same map, so it can sharpen sooner) */ s.detail.src['3DEP'] > was.src['3DEP'] && !s.detail.err, 'a slow USGS lidar map: standard detail shows first (' + Math.round(early.ms) + ' ms), then the map sharpens it (' + Math.round(s.detail.lidarMs) + ' ms)');
-    // (0.10.4) the patch the lidar map sharpened draws the map's picture and heights, after gliding in (in 0.10.2 its
+    ok(early.built > was.built && early.ms < 5000 && early.last === 'tiles' && s.detail.lidarMs > early.ms + 1000 && /* (0.10.5: not > 5.5 s: a second pinch nearby shares the first's download of the same map, so it can sharpen sooner) */ s.detail.src['3DEP'] > was.src['3DEP'] && !s.detail.err, 'a slow USGS lidar map: standard detail shows first (' + Math.round(early.ms) + ' ms), then the map sharpens it (' + Math.round(s.detail.lidarMs) + ' ms)');
+    // (0.10.5) the patch the lidar map sharpened draws the map's picture and heights, after gliding in (in 0.10.2 its
     // picture was let go, so it was drawn black, and the next far-ground step put the standard heights back)
     await p.waitForFunction(() => { const l = window.geoVR.last().loading; return l && l.gliding === 0; }, null, { timeout: 8000 }).catch(() => {}); await p.waitForTimeout(1200); s = await p.evaluate(() => window.geoVR.last());
     ok(s.loading && s.loading.true === true && s.loading.glides >= 3, 'each detail patch glides in, and the one the late lidar map sharpened shows its picture and heights (' + JSON.stringify(s.loading) + ')');
@@ -413,7 +413,7 @@ server.listen(0, async () => {
     await p5.route(/macrostrat\.org\/api\//, (rt) => { rockAsks++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'macrostrat-unit.json'), contentType: 'application/json', headers: cors }); });
     await p5.route(/elevation-tiles-prod\/terrarium\/15\//, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: cors }));
     await p5.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoLayers', JSON.stringify({ geology: true, quakes: true })); } catch (e) {} });
-    await p5.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1&ahead=0'); /* (0.10.4: nothing fetched ahead, so every tile fetched is one asked for) */
+    await p5.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1&ahead=0'); /* (0.10.5: nothing fetched ahead, so every tile fetched is one asked for) */
     await p5.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
     await p5.evaluate(() => window.geoVR.look(0, -32)); await p5.waitForTimeout(1500); s = await p5.evaluate(() => window.geoVR.last());
     ok(s.geology && s.geology.on && s.geology.tiles.asked >= 36 && s.geology.tiles.got === s.geology.tiles.asked && gtiles === s.geology.tiles.asked, 'geology on: the place is draped with map tiles (' + JSON.stringify(s.geology && s.geology.tiles) + ', ' + gtiles + ' fetched)');
@@ -506,7 +506,7 @@ server.listen(0, async () => {
     await pPh.waitForTimeout(1500); s = await pPh.evaluate(() => window.geoVR.last()); ok(s.imagery && !s.imagery.on, 'switching photos off turns the layer off');
     const a6 = s.imagery.tiles.asked; await pPh.evaluate(() => { document.querySelector('#layerBox #layImagery').click(); document.querySelector('#layerBox #layGeology').click(); }); await pPh.waitForTimeout(4500); s = await pPh.evaluate(() => window.geoVR.last());
     ok(s.imagery.on && s.geology.on && s.imagery.tiles.asked > a6 && s.imagery.tiles.got === s.imagery.tiles.asked && s.geology.tiles.asked > 0 && s.geology.tiles.got === s.geology.tiles.asked && gt6 === s.geology.tiles.asked, 'photos and geology on together both drape (photos ' + s.imagery.tiles.got + ' of ' + s.imagery.tiles.asked + ', geology ' + s.geology.tiles.got + ' of ' + s.geology.tiles.asked + ')');
-    // (0.10.4) fetched ahead: on the table, the ring resting on a spot for 0.6 s fetches its detail's heights and photos
+    // (0.10.5) fetched ahead: on the table, the ring resting on a spot for 0.6 s fetches its detail's heights and photos
     const w0 = (s.loading && s.loading.warmed) || 0, pt0 = ptiles; await pPh.evaluate(() => { window.geoVR.send({ ahead: true }); window.geoVR.send({ cmd: 'table' }); });
     await pPh.waitForFunction(() => window.geoVR.last().mode === 'on the table', null, { timeout: 8000 }).catch(() => {}); await pPh.evaluate(() => window.geoVR.look(5, -30)); await pPh.waitForTimeout(2500); s = await pPh.evaluate(() => window.geoVR.last());
     ok(s.loading && s.loading.warmed >= w0 + 9 + 36 && ptiles > pt0, 'resting the ring on a spot of the table fetches its detail ahead (' + ((s.loading && s.loading.warmed) - w0) + ' tiles asked ahead, ' + (ptiles - pt0) + ' photo tiles fetched)');
@@ -583,6 +583,9 @@ server.listen(0, async () => {
       await pg.evaluate(() => window.geoVR.send({ zoomBy: 8 })); await pg.waitForTimeout(1300); g = await pg.evaluate(() => window.geoVR.last()); /* (Brian, 8 Dec: "the zoom and movement seem to be messed up": zoomed in, the model reached past you) */
       ok(g.tableView.zoom === 8 && g.tableView.cut && g.tableView.tall < 1, 'zoomed in eight times on the table, the model is cut at the table\'s edges and its heights stop growing (' + JSON.stringify(g.tableView) + ')');
       await pg.evaluate(() => window.geoVR.send({ zoomBy: 1 / 8 })); await pg.waitForTimeout(300);
+      await pg.evaluate(() => window.geoVR.send({ layers: { gravity: true } })); await pg.waitForFunction(() => { const l = window.geoVR.last(); return l.atlas && l.atlas.gravity.got > 0 && l.atlas.gravity.span; }, null, { timeout: 15000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last()); /* (0.10.4, Brian 8 Dec: drape the atlas's gravity on the terrain) */
+      ok(g.atlas && g.atlas.gravity.got > 0 && g.atlas.gravity.span && Number.isFinite(g.atlas.gravity.span.lo) && g.atlas.gravity.span.unit === 'mGal', 'the atlas\'s gravity is laid on the ground from the globe\'s own numbers, with its range across the place (' + JSON.stringify(g.atlas && g.atlas.gravity) + ')');
+      await pg.evaluate(() => window.geoVR.send({ layers: {} }));
       const rg = await pg.evaluate(() => window.geoVR.report()), gl = (rg.match(/Earth globe: .*/) || [''])[0];
       ok(/opened 2 times; 2 spots picked \(1 opened a GEO-VR place, 1 built a new one\)/.test(gl) && !/\u00b0/.test(rg) && /Place: Picked on the globe;/.test(rg), 'the report counts the globe\'s picks, and never says where (' + gl + ')');
       await pg.close(); }
