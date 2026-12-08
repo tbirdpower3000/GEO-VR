@@ -155,5 +155,13 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(/new THREE\.ClippingGroup\(\)[^\n]*tableClip\.add\(world\)/.test(d) && /Math\.min\(tv\.zoom, 2\)/.test(d), 'C9 the table model is cut at the table\'s edges, and its heights stop growing past twice');
 }
 
+// ---- C10 (8 Dec 2026): "it doesn't need a cockpit or sound effects just the movement of the camera". Jet flight moves
+// the camera only: src/flight.js is sums, and the view's jet flight section draws nothing and plays nothing.
+{
+  const f = read('src/flight.js'), d = read('src/draw-worker.js'), i = d.indexOf('// ---------- (0.10.11) jet flight'), sec = i < 0 ? '' : d.slice(i, d.indexOf('// ----------', i + 20));
+  ok(f.length > 0 && !/three|Audio|sfx|sound\.js|Mesh|Canvas/i.test(f.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), 'C10 src/flight.js is sums only: no three.js, no drawing, no sound');
+  ok(sec.length > 0 && !/new THREE\.(Mesh|Group|Line|Points|Sprite)|scene\.add|\.add\(|Audio|sfx\(|Canvas/.test(sec), 'C10 the view\'s jet flight section adds nothing round you and plays no sound');
+}
+
 console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');
 process.exit(failed ? 1 : 0);
