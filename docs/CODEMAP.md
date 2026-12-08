@@ -44,7 +44,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | The full-size view's extras (compass band, peaks, sun) | `src/standing.js`, `src/peaks.js` | |
 | Far ground detail, close-up detail | `src/lod.js`, draw-worker section "detail on demand" | `src/tile-worker.js` |
 | How the terrain and sky look | `src/looks.js` | |
-| The Earth globe | `src/globe.js` | draw-worker section "the Earth globe" |
+| The Earth globe, the Moon globe | `src/globe.js` (body param) | draw-worker section "the Earth globe"; Tools entry in `src/padmap.js`; Moon pack in `assets/moon/` |
 | Buildings and city 3D | `src/city3d.js`, `src/city-ui.js` | `src/vendor/3d-tiles.js` (made by a script, do not edit) |
 | Data sources, accuracy and edit links (rule C8) | `src/sources.js`, `src/sources-ui.js` | `src/view/sources-card.js` |
 | Field notes | `src/notes.js` | `src/main.js` section "field notes", `src/view/note-pins.js` |
@@ -107,7 +107,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/draw-worker.js` | 106 | The view, in its own thread (see its sections above; its parts are in `src/view/`) |
 | `src/flight.js` | 4 | Jet flight: the camera flown like a jet (speed, bank, climb, never into the ground, turned home at the edge) |
 | `src/gestures.js` | 4 | Hand moves read from the hand finder's points |
-| `src/globe.js` | 13 | The Earth globe, from the Planetary Modeling Atlas |
+| `src/globe.js` | 13 | The Earth and Moon globes, from the Planetary Modeling Atlas |
 | `src/guide.js` | 4 | The guided first 30 seconds: its steps |
 | `src/hud-kit.js` | 15 | The headset's one look: every card, label, legend, button prompt and fade (rules: `docs/hud-style.md`) |
 | `src/hand-worker.js` | 6 | The hand finder's thread. VR Portal's own: change it there first |

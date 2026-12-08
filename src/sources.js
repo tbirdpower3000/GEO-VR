@@ -204,7 +204,7 @@ export const SOURCES = [
 // 'google-ion' | 'scans', plus what the view is showing ({ standing, under, notes, scans, compare, globe: the globe's map id when on the globe }).
 export function sourcesInUse(on = {}, now = {}) {
   return SOURCES.filter((s) => {
-    if (s.globe) return !!now.globe && (s.globe.includes('*') || s.globe.includes(now.globe)); /* (on the globe: the map shown, the names) */
+    if (s.globe) return !!now.globe && s.id.startsWith('moon-') === (now.body === 'moon') && (s.globe.includes('*') || s.globe.includes(now.globe)); /* (on the globe: the map shown, the names) */
     if (now.globe) return false; /* (the ground's own sources are not in view on the globe) */
     if (s.id === 'terrain' || s.id === 'north') return true;
     if (s.id === 'buildings') return !!on.city && now.city !== 'google' && now.city !== 'google-ion' && now.city !== 'scans';
