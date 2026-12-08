@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.11.8';
+const VERSION = '0.11.9';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -293,6 +293,7 @@ function drawStart() {
     if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
     if (m.peakArea) { const a = m.peakArea; peaksFor(a).then((r) => { peakInfo = r; if (worker) worker.postMessage({ peaks: { key: a.key, list: r.list } }); }); } /* (0.9.0: peak names, src/peaks.js) */
     if (m.handSeen) handSeenAt = performance.now();
+    if (m.rumble) rumble(m.rumble, 'pad', 'warning'); /* (0.11.9: jet flight's warnings: felt, never heard) */
     if (m.feel) { rumble(m.feel, m.by, m.guideAt != null ? 'guide' : 'pick'); sfx(m.feel === 'miss' ? 'miss' : m.feel === 'back' ? 'back' : 'pick'); }
     if (m.sfx) { sfx(m.sfx); if (m.focus) rumble('tick', 'pad', 'focus'); } /* (0.11.0: the focus moved to a tile: a tick, heard and, where the controller can, felt) */ /* (0.8.4: a pick made with the controller, felt in it; 0.8.12: in the app, any pick) */
     if (m.guideAt != null) guideAt = m.guideAt;
@@ -647,7 +648,7 @@ function reportText() {
     'What rock: ' + (stats.rockLens && stats.rockLens.shown ? 'opened ' + stats.rockLens.shown + ' time' + (stats.rockLens.shown > 1 ? 's' : '') + (stats.rockLens.on ? ' (on at the end)' : '') + '; ' + stats.rockLens.asked + ' spots asked, ' + stats.rockLens.named + ' rocks named' + (stats.rockLens.fromMemory ? ' (' + stats.rockLens.fromMemory + ' from memory)' : '') + (stats.rockLens.none ? ', ' + stats.rockLens.none + ' with no rock mapped' : '') + (stats.rockLens.failed ? ', ' + stats.rockLens.failed + ' failed (last: ' + stats.rockLens.err + ')' : '') : 'not opened (Tools ring: LB, then What rock; or say "Geo, what rock")'),
     'Under the ground: ' + (stats.under && stats.under.opens ? 'opened ' + stats.under.opens + ' time' + (stats.under.opens > 1 ? 's' : '') + (stats.under.on ? '; open now, ' + (stats.under.sizeM / 1000).toFixed(1) + ' km across, ' + (stats.under.depthM / 1000).toFixed(1) + ' km below sea level, ' + (stats.under.layers ? stats.under.layers + ' rock layers from Macrostrat' + (stats.under.topFromMap ? ' (the top one from its map)' : '') : 'no rock column' + (stats.under.err ? ' (' + stats.under.err + ')' : '')) + ', ' + stats.under.quakesIn + ' quakes inside' + (stats.under.leaned ? ', layers leaned by your measured dip' : '') : '; closed at the end') : 'not opened (Tools ring: LB, then Under the ground; or say "Geo, underground")'),
     'Deep time: ' + (stats.deep && stats.deep.steps ? stats.deep.steps + ' step' + (stats.deep.steps > 1 ? 's' : '') + ' back, furthest ' + stats.deep.furthest + ' million years; the rock record said sea ' + stats.deep.sea + ', land ' + stats.deep.land + ', no rock of that age ' + stats.deep.gap + ', no column ' + stats.deep.none + '; placed on the old globe ' + stats.deep.placed + ' times, coastlines ' + stats.deep.coasts + (stats.deep.errs.length ? '; failed: ' + stats.deep.errs.join(', ') : '') + (stats.deep.on ? '; open at the end (' + stats.deep.ma + ' million years' + (stats.deep.seaDrawn ? ', sea drawn' : '') + ')' : '') : 'not used (Tools ring: LB, then Deep time; or say "Geo, deep time")'), /* (0.11.2: counts only, never the spot) */
-    'Jet flight: ' + (stats.flight && stats.flight.starts ? stats.flight.starts + ' flight' + (stats.flight.starts > 1 ? 's' : '') + ', top speed ' + stats.flight.top + ' m/s (' + Math.round(stats.flight.top * 3.6) + ' km/h), ' + stats.flight.km + ' km flown, lifted over the ground ' + stats.flight.lifted + ' m, turned back at the map\'s edge ' + stats.flight.edgeTurns + ' times' + (stats.flight.on ? '; flying now' : '') : 'not used (Tools ring, Jet flight)'), /* (0.10.11) */
+    'Jet flight: ' + (stats.flight && stats.flight.starts ? stats.flight.starts + ' flight' + (stats.flight.starts > 1 ? 's' : '') + ', top speed ' + stats.flight.top + ' m/s (' + Math.round(stats.flight.top * 3.6) + ' km/h), ' + stats.flight.km + ' km flown, lifted over the ground ' + stats.flight.lifted + ' m, turned back at the map\'s edge ' + stats.flight.edgeTurns + ' times' + '; ' + (stats.flight.stalls || 0) + ' stalls, ' + (stats.flight.bled || 0) + ' m/s bled in turns; warnings ' + (Object.entries(stats.flight.warned || {}).map(([k, n]) => k + ' ' + n).join(', ') || 'none') + (stats.flight.on ? '; flying now' : '') : 'not used (Tools ring, Jet flight)'), /* (0.10.11) */
     'Buildings and city 3D: ' + city.line(stats),
     offlineLine(offlineOk() ? swCount : null),
   ];
