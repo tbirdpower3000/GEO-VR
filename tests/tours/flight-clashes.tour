@@ -1,0 +1,27 @@
+# Flight clashes (found on Brian's PC, 8 Dec; fixed in 0.11.20, C6): while flying, A must not pick the ground, and
+# D-pad down, X and Y must not jump to another place or build detail. Before 0.11.20 this tour failed: A picked the
+# ground and landed you, and D-pad down jumped to the Grand Canyon. (Played by the quick check, tests/quick/35-tours.cjs.)
+wait picture
+expect mode has table within 20
+tool jet
+expect flight.on is true within 10
+hold RT 1.5
+mark
+press A                          # A while flying
+wait 2
+expect picks same                # A did not pick the ground
+expect flight.on is true         # and you are still flying
+press B                          # land (or, if A landed you, back to the table) and take off again
+expect flight.on is false within 10
+tool jet
+expect flight.on is true within 10
+mark
+press Down                       # D-pad down, X and Y while flying
+press X
+press Y
+wait 6                           # (a jump to another place takes a few seconds to load)
+expect siteKey same              # still the same place
+expect detail.built same         # no detail built
+expect flight.on is true         # still flying
+press B
+expect flight.on is false within 10
