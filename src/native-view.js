@@ -28,6 +28,7 @@ export function nativeText(r, place) {
     'Heat: ' + heat + (r.heatChanges ? ' (changed ' + r.heatChanges + (r.heatChanges === 1 ? ' time)' : ' times)') : '') + '; battery ' + bat + after + (r.lowPower ? '; Low Power Mode was on' : ''),
     (r.modeSecs ? 'Head modes (D-pad up): ARKit + gyro, guessed ahead ' + r.modeSecs[0] + ' s (' + Math.round(r.leadMs || 0) + ' ms ahead on average), ARKit alone ' + r.modeSecs[1] + ' s, motion sensors alone ' + r.modeSecs[2] + ' s' : null),
     (r.arSecs != null ? 'Head: ARKit ' + r.arSecs + ' s (' + (r.arSecs ? (r.arFrames / r.arSecs).toFixed(1) : '0') + ' poses a second, normal ' + pct(r.arNormal, r.arNormal + r.arOther) + ', moved ' + r.arMoved.toFixed(1) + ' m in all), motion sensors alone ' + r.motionSecs + ' s; switched ' + r.headSwitches + (r.headSwitches === 1 ? ' time' : ' times') : 'Head: the motion sensors alone (app 6 has no ARKit here)'), /* (0.11.6, app 7) */
+    app9Line(r),
     (r.app >= 8 ? 'Jet flight (LB): ' + (r.flightReady ? (r.flights ? r.flights + (r.flights === 1 ? ' flight, ' : ' flights, ') + r.flySecs + ' s (' + r.thirdSecs + ' s behind the plane), top ' + Math.round(r.topSpeed) + ' m/s, ' + (Math.round(r.flownKm * 10) / 10) + ' km, ' + r.stalls + (r.stalls === 1 ? ' stall' : ' stalls') + (Object.keys(r.warnings || {}).length ? ', warnings ' + Object.entries(r.warnings).map(([k, v]) => k + ' ' + v).join(', ') : '') : 'not flown') : 'not ready (the page sent no flight sums)') + '; plane: ' + (r.model ? r.model + ', ' + r.modelTris + ' triangles' : 'none') + '; see-through (D-pad down): ' + (r.seeSecs ? r.seeSecs + ' s' : 'not used') : null),
     'Moves: stood at full size ' + r.stands + ' times, changed place ' + r.placeSteps + ' times, faced forward again ' + r.recentres + ' times; controller ' + (r.controller || 'none seen') + (r.motion ? '' : '; NO MOTION SENSORS'),
     'Loading: ' + ((r.loads || []).join(', ') || 'nothing loaded') + ((r.errors || []).length ? '; failed: ' + r.errors.join('; ') : ''),
@@ -59,6 +60,58 @@ export async function nativeExtras(base = '') {
   return out;
 }
 
+// (0.11.12, app 9, Brian 8 Dec: "add as many features in the backend for the next app version so we can add a bunch of
+// stuff in later") The ways in, so a later feature (the Sextant's stars, the Moon, a drone, a cockpit, reaction timing)
+// comes as a change to the page, with no new app:
+//   nativeCan()            what this app can do: { api, features: [...] } (api 0 before app 9)
+//   addNativeScene(fn)     fn() gives scene ops (or a promise of them) for each time the native view opens
+//   addNativeHook(text)    a small script the app runs every picture: it calls nativeHook({ step(dt, s, emit), message(d) })
+//   nativeScene(ops)       changes while the view is open
+//   onNativeMessage(fn)    what a hook sends back with { op: 'post', data }
+//   nativeArray(typed)     a typed array as the base64 text the ops take (pos, nrm, uv: Float32Array; idx: Uint32Array;
+//                          col: Uint8Array of RGBA)
+//   nativeCamera(opts, fn) ARKit's camera picture to the page while ARKit runs (for the web See-through)
+// The ops and the hook's s are listed in app/README.md under "Native view: the ways in (app 9)".
+const scenes = [], hooks = [], msgFns = [];
+let can = null;
+export async function nativeCan() {
+  if (can) return can;
+  if (!cap || !inApp || appNative < NEED) return (can = { api: 0, features: [] });
+  try { const r = await cap.nativePromise('NativeView', 'available', {}); can = { api: r.api || 0, features: r.features || [], metal: !!r.metal }; }
+  catch (e) { can = { api: 0, features: [] }; }
+  return can;
+}
+export function addNativeScene(fn) { if (typeof fn === 'function') scenes.push(fn); }
+export function addNativeHook(text) { if (typeof text === 'string' && text.trim()) hooks.push(text); }
+export function onNativeMessage(fn) { if (typeof fn === 'function') msgFns.push(fn); }
+export async function nativeScene(ops) {
+  if (!cap || (await nativeCan()).api < 9) return { open: false };
+  return cap.nativePromise('NativeView', 'scene', { ops });
+}
+export const nativeArray = (a) => b64(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
+export async function nativeCamera(opts, fn) {
+  if (!cap || !inApp || appNative < 9) return null;
+  const h = fn ? await cap.addListener('ARTracking', 'camera', fn) : null;
+  await cap.nativePromise('ARTracking', 'camera', { on: true, ...(opts || {}) });
+  return { stop: async () => { try { await cap.nativePromise('ARTracking', 'camera', { on: false }); } catch (e) {} try { if (h && h.remove) h.remove(); } catch (e) {} } };
+}
+// (one hook of the page's own, so every app 9 run shows the hooks run on the phone: it counts their seconds, and nothing
+// else; its count is in the result as "hook seconds")
+addNativeHook('let t = 0; nativeHook({ step(dt, s, emit) { t += dt; if (t >= 1) { t -= 1; emit({ op: "count", key: "hook seconds" }); } } });');
+async function app9Extras() {
+  if ((await nativeCan()).api < 9) return {};
+  const scene = [];
+  for (const fn of scenes) { try { const ops = await fn(); if (Array.isArray(ops)) scene.push(...ops); } catch (e) {} }
+  return { scene, hooks: hooks.slice() };
+}
+function app9Line(r) {
+  if (!(r.api >= 9)) return null;
+  const counts = Object.entries(r.hookCounts || {}).map(([k, v]) => k + ' ' + v).join(', ');
+  return 'App 9 ways in: ' + r.hooks + (r.hooks === 1 ? ' hook' : ' hooks') + (counts ? ' (' + counts + ')' : '') + (r.hookErrors || r.hookLastError ? '; hook errors ' + (r.hookErrors || 0) + (r.hookLastError ? ' (last: ' + r.hookLastError + ')' : '') : '') +
+    '; ' + r.ops + ' scene changes (' + r.pageOps + ' sent while open), ' + r.objects + ' things in the scene' + (r.ground ? ', ground: ' + r.ground : '') +
+    '; rumbles ' + r.rumbles + ', taps ' + r.taps + ', spoken ' + r.says + ', messages ' + r.messages + '; barometer height change ' + (Math.round((r.altM || 0) * 10) / 10) + ' m';
+}
+
 function setup() {
   const go = $('go'); if (!go || $('nativeGo')) return;
   const b = document.createElement('button'); b.type = 'button'; b.id = 'nativeGo'; b.className = 'secondary';
@@ -75,7 +128,7 @@ function setup() {
     document.body.dataset.native = '1'; /* (src/pad-nav.js leaves the controller alone while the native view has it) */
     b.disabled = true;
     try {
-      const more = appNative >= 8 ? await nativeExtras() : {};
+      const more = appNative >= 8 ? { ...(await nativeExtras()), ...(await app9Extras()) } : {};
       const r = await cap.nativePromise('NativeView', 'open', { names: keys.map((k) => sites[k].name), tiles: keys.map((k) => sites[k].tiles), sizes: keys.map((k) => sites[k].sizeM), start, ...more });
       try { r.after = await cap.nativePromise('DeviceState', 'read', {}); } catch (e) {} /* (a fresh battery reading once closed) */
       pre.textContent = nativeText(r, sites[keys[start]].name);
@@ -84,4 +137,7 @@ function setup() {
   };
 }
 
+if (inApp && appNative >= 9 && cap && cap.addListener) {
+  try { cap.addListener('NativeView', 'message', (d) => { for (const fn of msgFns) { try { fn(d); } catch (e) {} } }); } catch (e) {}
+}
 if (inApp && appNative >= NEED && cap) { if (document.readyState === 'loading') addEventListener('DOMContentLoaded', setup); else setup(); }

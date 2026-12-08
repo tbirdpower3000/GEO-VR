@@ -133,6 +133,14 @@ D-pad down puts ARKit's camera picture behind the ground (see-through). X now re
 app 7 lacked the iPhone setting for it, so a run aimed at 120 counted nearly every picture as late, and the report now
 says so when that happens. Built on GitHub's Mac; not yet tried on a phone.
 
+**Version 0.11.12** (app number 9) is groundwork in the iPhone app, so that later features can arrive as changes to
+the web page with no new app to install. The app can now say what it can do; take things to draw from the page (3D
+models with colours or pictures, points such as stars, lines, and any ground as a grid of heights, such as the Moon's);
+run small scripts from the page every picture, with the controller's exact press times for reaction timing, the
+barometer and the head; rumble the controller, tap the phone and speak short callouts; and pass ARKit's camera
+picture to the page. Nothing new shows yet apart from a line in the native view's result. Built on GitHub's Mac; not
+yet tried on a phone.
+
 **Version 0.11.9** makes jet flight fly like a real jet. Speed comes from lift, drag and thrust: a hard turn pulls up
 to about 7 g and bleeds speed, and pulling too hard while slow stalls the jet (the nose drops and the wings rock until you
 ease off). The jet warns STALL, SPEED, PULL UP, OVER G and OVERSPEED on a small card in the headset, with one controller
