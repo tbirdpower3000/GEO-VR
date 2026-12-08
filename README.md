@@ -108,7 +108,7 @@ could not read before. As the map is a large download, standard detail is shown 
 the lidar map sharpens it when it arrives. This is downloaded map data, not the phone's own LiDAR. Checked in a desktop
 browser with test files; not yet on a phone.
 
-**Version 0.10.5** makes new ground come in smoothly instead of popping. A detail patch, the USGS lidar map that
+**Version 0.10.6** makes new ground come in smoothly instead of popping. A detail patch, the USGS lidar map that
 sharpens it, and a map layer switched on or off now glide in over about 0.7 s: the picture cross-fades and the ground
 eases into its new shape, and where you stand you ease up or down with it. Before this, a patch sharpened by the late
 lidar map was drawn black, and its finer heights were put back to the standard ones a moment later; both are fixed. The
@@ -206,7 +206,8 @@ real services or on a phone.
 - Aerial photos: USDA, USGS The National Map (public domain), https://www.usgs.gov/programs/national-geospatial-program/national-map
 - The Earth globe: the Planetary Modeling Atlas's Earth (github.com/tbirdpower3000/planetary-atlas-v15mk2): NASA Blue Marble
   and Celestia pictures, ETOPO1 relief, EIGEN-6C4 gravity and geoid, the Earth Impact Database; every source is listed in
-  `assets/earth/SOURCES.md`
+  `assets/earth/SOURCES.md`. Zoomed in, the globe's close-up pictures are NASA's Blue Marble Shaded Relief and Bathymetry
+  map tiles from NASA GIBS (no copyright restrictions), https://nasa-gibs.github.io/gibs-api-docs/
 - Buildings and city 3D (optional, your own key): Cesium OSM Buildings (OpenStreetMap contributors, ODbL, via Cesium ion), or
   Google Photorealistic 3D Tiles (Google and its data providers, shown as the service gives them)
 
