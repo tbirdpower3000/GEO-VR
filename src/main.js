@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.11.12';
+const VERSION = '0.11.14';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -189,6 +189,7 @@ function scanStartW() {
 }
 // ---------- field notes (src/notes.js): dropped in the viewer, kept on this phone, listed on the start page ----------
 import { PAD_NAMES, padButtons, TOOLS } from './padmap.js';
+import { lagLine } from './lag.js'; import { ringLine, ringShort } from './ring-run.js'; /* (0.11.12: how fast the app answers; your reactions in Ring run) */
 import { compareWords } from './compare.js'; /* (0.10.6: the report's Scan and compare line) */
 import { sfx, soundWake, soundOn, sounds } from './sound.js'; /* (0.11.0: the console's sound cues) */
 try { $('sndOn').checked = soundOn(); $('sndOn').onchange = () => { try { localStorage.setItem('geoSound', $('sndOn').checked ? 'on' : 'off'); } catch (e) {} if ($('sndOn').checked) { soundWake(); sfx('pick'); } }; } catch (e) {}
@@ -282,8 +283,9 @@ function drawStart() {
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
     if (m.first && stats.firstMs == null && startAt) stats.firstMs = Math.max(0, m.first - startAt);
+    if (m.droneOn != null) { droneOn = m.droneOn; padStick2 = [0, 0]; if (droneOn) worker.postMessage({ droneWind: droneWindNow() }); } /* (0.11.13: Fly drone started or stopped) */
     if (m.cmpStats) stats.cmp = m.cmpStats; /* (0.10.6: scan and compare, for the report) */
-    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.loading = s.loading; stats.gps = s.gps; stats.site = s.site; stats.globe = s.globe; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.rockLens = s.rockLens; stats.imagery = s.imagery; stats.atlas = s.atlas; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; stats.under = s.under; stats.deep = s.deep; stats.sextant = s.sextant; stats.flight = s.flight; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
+    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.loading = s.loading; stats.gps = s.gps; stats.site = s.site; stats.globe = s.globe; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.rockLens = s.rockLens; stats.imagery = s.imagery; stats.atlas = s.atlas; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; stats.under = s.under; stats.deep = s.deep; stats.sextant = s.sextant; stats.flight = s.flight; stats.drone = s.drone; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.scan) scanCmd(m.scan);
     if (m.dip) onDip(m.dip);
@@ -431,7 +433,8 @@ let padOn = false, padRaf = 0, padT = 0, padSeen = '', padWas = [], padWalk = [0
 // (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
 // (0.9.5) the buttons and what each does are in src/padmap.js, one place for this, the button card and the C6 check
 const PB = (act) => padButtons(act), anyPress = (press, act) => PB(act).find((i) => press(i));
-function padHit(i) { padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padBtn[n] = (padBtn[n] || 0) + 1; }
+let padStamp = 0;
+function padHit(i) { if (worker) worker.postMessage({ pressT: padStamp > 0 && padStamp <= performance.now() ? performance.timeOrigin + padStamp : abs() }); /* (0.11.12: when the controller was read, for how fast the app answers) */ padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padBtn[n] = (padBtn[n] || 0) + 1; }
 // (0.8.12) Safari on the iPhone has no rumble for a controller (navigator.getGamepads gives no vibrationActuator there;
 // the owner's 0.8.7 report: "this browser cannot rumble the controller"). The iPhone app's native part (number 3 on)
 // can, through Apple's GameController haptics: a pick made with the controller is felt in the controller, and when the
@@ -451,7 +454,25 @@ function rumble(kind, by = 'pad', why = 'pick') { const f = RUMBLE[kind]; if (!f
     window.Capacitor.nativePromise('PadHaptics', 'play', { kind: kind === 'tick' ? 'miss' : kind, pad: by === 'pad' }).then((r) => { const w = r && r.by; if (w === 'controller') { padCan = true; rumbled(why); } else if (w === 'phone') { if (by === 'pad' && padCan == null) padCan = false; feltBy.phone++; } })
       .catch(() => { nativeFeel = false; }); return; }
   if (by === 'pad') padCan = false; }
-let padThr = [0, 0]; const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v) * PAD_DEAD) / (1 - PAD_DEAD));
+// (0.11.13) the run report's Fly drone line: what the drone did this run (each flight is also kept with the drone itself)
+function droneLine(s) {
+  if (!s || !s.starts) return 'Fly drone: not used (Tools ring, Fly drone)';
+  const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's'), wind = s.windBy === 'weather' ? s.wind + ' km/h from the weather service' : s.windBy === 'none' ? 'calm (no weather reading)' : 'test wind ' + s.windBy + ' (' + s.wind + ' km/h)';
+  return 'Fly drone: ' + pl(s.starts, 'flight') + ' of ' + (s.name || 'a drone') + ' (' + (s.typical ? 'typical figures' : 'its own figures') + ', thrust ' + s.twr + ' times its weight); '
+    + s.flown + ' m flown, top ' + s.top + ' m/s (' + Math.round(s.top * 3.6) + ' km/h), highest ' + s.high + ' m, ' + s.air + ' s in the air, battery down to ' + s.minBat + ' %; '
+    + pl(s.takeoffs, 'takeoff') + ', ' + pl(s.landings, 'landing') + ', ' + pl(s.crashes, 'crash').replace('crashs', 'crashes') + '; wind: ' + wind + (s.tooHeavy ? '; too heavy to lift off' : '') + (s.err ? '; error: ' + s.err : '') + (s.on ? '; flying now' : '');
+}
+// (0.11.13) the wind a flying drone meets: the weather's latest reading (National Weather Service station, US only), or a
+// test wind picked in My drones (localStorage 'geoDroneWind': live, calm, breeze, strong). m/s; from: radians from north.
+function droneWindNow() {
+  let pick = 'live'; try { pick = localStorage.getItem('geoDroneWind') || 'live'; } catch (e) {}
+  const TEST = { calm: [0, 0], breeze: [20, 28], strong: [40, 55] }; /* (km/h, steady and gusts; from the west) */
+  if (TEST[pick]) return { speed: TEST[pick][0] / 3.6, gust: TEST[pick][1] / 3.6, from: 270 * D, by: pick };
+  const o = wx && !wx.failed && wx.obs;
+  if (!o || o.windKmh == null) return { speed: 0, gust: 0, from: 0, by: 'none' };
+  return { speed: o.windKmh / 3.6, gust: (o.gustKmh || 0) / 3.6, from: (o.windDir || 0) * D, by: 'weather', time: o.time || null };
+}
+let padThr = [0, 0], droneOn = false, padStick2 = [0, 0]; /* (0.11.13: while a drone flies, the right stick and the D-pad are its) */ const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v) * PAD_DEAD) / (1 - PAD_DEAD));
 // (0.9.8) the Tools ring: its state on the page, drawn by the view ({ tools })
 const tools = { open: false, sel: 0, last: 0, opened: 0, stick: 0, used: {} };
 function toolsShow() { if (worker) worker.postMessage({ tools: { open: tools.open, sel: tools.sel, items: TOOLS.map((t) => [t.name, t.sub]) } }); }
@@ -460,11 +481,12 @@ function padStart() { padOn = true; padWas = []; padT = 0; cancelAnimationFrame(
 function padStop() { padOn = false; cancelAnimationFrame(padRaf); }
 function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationFrame(padRead);
   const dt = padT ? Math.min(0.1, Math.max(0, (t - padT) / 1000)) : 1 / 60; padT = t; /* (0.10.3: sticks and triggers go by the time since the last picture, not per picture: a 120 or 144 Hz screen read them twice as often and turned and zoomed twice as fast) */
-  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller';
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller'; padStamp = g.timestamp || 0;
   const ax = g.axes || [], bt = g.buttons || [], down = (i) => !!(bt[i] && (bt[i].pressed || bt[i].value > 0.5)), press = (i) => down(i) && !padWas[i];
   const lx = dz(ax[0] || 0), ly = -dz(ax[1] || 0), rx = dz(ax[2] || 0), ry = dz(ax[3] || 0);
   if (Math.abs(lx - padWalk[0]) > 0.02 || Math.abs(ly - padWalk[1]) > 0.02) { padWalk = [lx, ly]; worker.postMessage({ walk: { x: lx, y: ly } }); }
-  if ((rx || ry) && !tools.open) { if (dragLook) { lookYP.yaw += rx * 120 * dt; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 90 * dt)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 60 * D * dt }); } /* (full over: 60 degrees a second) */
+  if (droneOn && !tools.open) { if (Math.abs(rx - padStick2[0]) > 0.02 || Math.abs(ry - padStick2[1]) > 0.02) { padStick2 = [rx, ry]; worker.postMessage({ stick2: padStick2 }); } }
+  else if ((rx || ry) && !tools.open) { if (dragLook) { lookYP.yaw += rx * 120 * dt; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 90 * dt)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 60 * D * dt }); } /* (full over: 60 degrees a second) */
   const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (Math.abs(lt - padThr[0]) > 0.02 || Math.abs(rt - padThr[1]) > 0.02 || (lt === 0) !== (padThr[0] === 0) || (rt === 0) !== (padThr[1] === 0)) { padThr = [lt, rt]; worker.postMessage({ thr: padThr }); } /* (0.10.11: held, for jet flight's speed) */ if (rt > 0.1 || lt > 0.1) worker.postMessage({ zoomBy: Math.pow(2, (rt - lt) * 1.2 * dt) }); /* (a full pull: a bit over twice as big each second; it was 4.4 times a second at 60 Hz) */
   let i;
   if (rbDown) noteButton(noteKey != null && down(noteKey), null); /* (a note being dropped: held A records a memo) */
@@ -483,6 +505,7 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
   if ((i = anyPress(press, 'card')) != null) { padHit(i); padCards++; worker.postMessage({ padCard: 'toggle' }); sfx('open'); }
   if ((i = anyPress(press, 'detail')) != null) { padHit(i); worker.postMessage({ cmd: 'detail', by: 'pad' }); }
   if ((i = anyPress(press, 'here')) != null) { padHit(i); worker.postMessage({ cmd: 'here', by: 'pad' }); } /* (Y: Where I am, as before) */
+  if (droneOn && (press(12) || press(13))) { padHit(press(12) ? 12 : 13); worker.postMessage({ cmd: 'droneCam', arg: press(12) ? 'fpv' : 'watch', by: 'pad' }); padWas = bt.map((b, k) => down(k)); return; } /* (0.11.13: D-pad up, its camera; down, watch it) */
   if (press(12) && lastStats && lastStats.flight && lastStats.flight.on) { padHit(12); worker.postMessage({ cmd: 'jetView', by: 'pad' }); padWas = bt.map((b, k) => down(k)); return; } /* (F-104, Brian 8 Dec: D-pad up while flying, behind the plane or in its seat) */
   if (press(14)) { padHit(14); worker.postMessage({ cmd: 'turnLeft', by: 'pad' }); } if (press(15)) { padHit(15); worker.postMessage({ cmd: 'turnRight', by: 'pad' }); }
   if (press(12) || press(13)) { padHit(press(13) ? 13 : 12); const ks = Object.keys(SITES), j = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((j < 0 ? 0 : j) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k, by: 'pad' }); }
@@ -629,6 +652,7 @@ function reportText() {
   const speed = [
     'Drawn with: ' + (stats.backend || '?') + (WEBGL ? ' (WebGL asked for)' : ''),
     'Pictures a second: ' + fps.toFixed(1) + '; late (more than 25 ms after the one before): ' + late + '%; worst gap after the first 2 s: ' + gap + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value; ' + (stats.drawMs.length ? Math.max(...stats.drawMs) : 0).toFixed(1) + ' in the slowest second)' + (stats.firstMs != null ? '; the first picture came ' + (stats.firstMs / 1000).toFixed(1) + ' s after Start' : ''),
+    lagLine(lastStats && lastStats.lag), /* (0.11.12) */
     chipLine(),
     memLine(stats.mem),
     'Worst gaps: ' + (stats.gaps && stats.gaps.length ? stats.gaps.map((g) => g.ms + ' ms at ' + g.at + ' s, while ' + g.why + (g.page == null ? '' : g.page ? ', the page stopped too (the phone)' : ', the page kept going (the view)') + (g.own != null ? ', of which the view\'s own work ' + g.own + ' ms' + (g.top ? ', most in ' + g.top : '') + (g.own < g.ms / 2 ? ', the rest waiting on the graphics chip or iOS' : '') : '')).join('; ') : 'none over 100 ms'),
@@ -657,6 +681,7 @@ function reportText() {
     'Under the ground: ' + (stats.under && stats.under.opens ? 'opened ' + stats.under.opens + ' time' + (stats.under.opens > 1 ? 's' : '') + (stats.under.on ? '; open now, ' + (stats.under.sizeM / 1000).toFixed(1) + ' km across, ' + (stats.under.depthM / 1000).toFixed(1) + ' km below sea level, ' + (stats.under.layers ? stats.under.layers + ' rock layers from Macrostrat' + (stats.under.topFromMap ? ' (the top one from its map)' : '') : 'no rock column' + (stats.under.err ? ' (' + stats.under.err + ')' : '')) + ', ' + stats.under.quakesIn + ' quakes inside' + (stats.under.leaned ? ', layers leaned by your measured dip' : '') : '; closed at the end') : 'not opened (Tools ring: LB, then Under the ground; or say "Geo, underground")'),
     'Deep time: ' + (stats.deep && stats.deep.steps ? stats.deep.steps + ' step' + (stats.deep.steps > 1 ? 's' : '') + ' back, furthest ' + stats.deep.furthest + ' million years; the rock record said sea ' + stats.deep.sea + ', land ' + stats.deep.land + ', no rock of that age ' + stats.deep.gap + ', no column ' + stats.deep.none + '; placed on the old globe ' + stats.deep.placed + ' times, coastlines ' + stats.deep.coasts + (stats.deep.errs.length ? '; failed: ' + stats.deep.errs.join(', ') : '') + (stats.deep.on ? '; open at the end (' + stats.deep.ma + ' million years' + (stats.deep.seaDrawn ? ', sea drawn' : '') + ')' : '') : 'not used (Tools ring: LB, then Deep time; or say "Geo, deep time")'), /* (0.11.2: counts only, never the spot) */
     'Jet flight: ' + (stats.flight && stats.flight.starts ? stats.flight.starts + ' flight' + (stats.flight.starts > 1 ? 's' : '') + ', top speed ' + stats.flight.top + ' m/s (' + Math.round(stats.flight.top * 3.6) + ' km/h), ' + stats.flight.km + ' km flown, lifted over the ground ' + stats.flight.lifted + ' m, turned back at the map\'s edge ' + stats.flight.edgeTurns + ' times' + '; ' + (stats.flight.stalls || 0) + ' stalls, ' + (stats.flight.bled || 0) + ' m/s bled in turns; warnings ' + (Object.entries(stats.flight.warned || {}).map(([k, n]) => k + ' ' + n).join(', ') || 'none') + (stats.flight.on ? '; flying now' : '') : 'not used (Tools ring, Jet flight)'), /* (0.10.11) */
+    droneLine(stats.drone), /* (0.11.13) */
     passLine(),
     'Buildings and city 3D: ' + city.line(stats),
     offlineLine(offlineOk() ? swCount : null),
@@ -665,6 +690,7 @@ function reportText() {
   const pad = padSeen ? padSeen.replace(/\(.*?\)/g, '').replace(/\s*Extended Gamepad.*$/i, '').trim().slice(0, 40) : '';
   const controls = [
     'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' + rumbleSplit() : 'this browser cannot rumble the controller') + (feltBy.phone ? ', ' + feltBy.phone + ' picks felt in the phone' : '') + (stats.pulses ? ', ' + stats.pulses + ' picks shown by the ring' : '') + (tools.opened ? '; Tools opened ' + tools.opened + ' times' + (Object.keys(tools.used).length ? ' (' + Object.entries(tools.used).map(([k, n]) => (TOOLS.find((t) => t.id === k) || { name: k }).name + ' ' + n).join(', ') + ')' : '') : '') + '; sounds ' + (soundOn() ? sounds.played + ' cues' + (lastStats && lastStats.focusMoves ? ', the focus moved ' + lastStats.focusMoves + ' times' : '') : 'off')),
+    ringLine(lastStats && lastStats.rings), /* (0.11.12: Ring run and flight warnings, timed) */
     guideLine,
     'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') + (CTL.wake ? ' (wake word "' + CTL.wake + '", heard ' + wakes + ' times)' : ' (no wake word)') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + pad + ', ' + padPresses + ' presses' + (padPresses ? ': ' + Object.entries(padBtn).map(([k, n]) => k + ' ' + n).join(', ') : '') + ')' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => ({ tap: 'touch (the viewer\'s button)', key: 'Space key', pad: 'controller A' }[k] || k) + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
     hands ? 'Hand moves: ' + (CTL.hand ? 'on; ' + (stats.handMoves ? stats.handMoves.taps + ' pinches picked, ' + stats.handMoves.drags + ' drags (turned ' + stats.handMoves.turned + ' degrees, zoomed ' + stats.handMoves.zoomed.toFixed(1) + 'x), ' + stats.handMoves.palms + ' open-hand backs, ' + stats.handMoves.saves + ' pinches kept through a lost hand' : 'none yet') : 'off (a pinch picks as the fingers close)') : null,
@@ -694,11 +720,12 @@ function reportText() {
     stats.detail && stats.detail.built && !bad('detail') && 'detail', LAYERS.quakes && quakeLast && !quakeLast.failed && 'quakes',
     stats.geology && stats.geology.on && stats.geology.tiles.got && !bad('geology') && 'geology', stats.imagery && stats.imagery.on && stats.imagery.tiles.got && !bad('photos') && 'photos',
   ].filter(Boolean);
-  const short = 'In short: ' + smooth + ' (' + fps.toFixed(1) + ' pictures a second, ' + late + '% late, worst gap ' + gap + ' ms)' + (worked.length ? '. Worked: ' + worked.join(', ') : '') + '. ' + (look.length ? 'To look at: ' + look.join('; ') + '.' : 'Nothing failed.');
+  const short = 'In short: ' + smooth + ' (' + fps.toFixed(1) + ' pictures a second, ' + late + '% late, worst gap ' + gap + ' ms)' + (worked.length ? '. Worked: ' + worked.join(', ') : '') + (ringShort(lastStats && lastStats.rings) ? '. ' + ringShort(lastStats.rings) : '') + '. ' + (look.length ? 'To look at: ' + look.join('; ') + '.' : 'Nothing failed.');
   // one line a script can read (scripts/report-row.cjs turns it into a REPORTS.md row); no position, as in every line
   const log = { v: VERSION, ran: inApp ? 'app' : HOME ? 'home screen' : 'safari', s: secs, gpu: stats.backend || '?', fps: +fps.toFixed(1), late, gap, drawMs: +med(stats.drawMs).toFixed(1),
     firstMs: stats.firstMs != null ? Math.round(stats.firstMs) : null, place: stats.site || '?', ended: stats.mode || '?', picks: stats.picks || 0, moved: stats.moves || 0, lens: !!(L && L.fov), look: LOOK, with: hands ? 'hands' : 'controller',
-    hand: handStats.looks ? { found: Math.round((100 * handStats.found) / handStats.looks), pinches: handStats.pinches } : null, detail: (stats.detail && stats.detail.built) || 0, worked, trouble: look.length };
+    hand: handStats.looks ? { found: Math.round((100 * handStats.found) / handStats.looks), pinches: handStats.pinches } : null, detail: (stats.detail && stats.detail.built) || 0, worked, trouble: look.length,
+    pressMs: lastStats && lastStats.lag && lastStats.lag.press.n ? lastStats.lag.press.mid : null, headMs: lastStats && lastStats.lag && lastStats.lag.head.n ? lastStats.lag.head.mid : null, ringMs: lastStats && lastStats.rings && lastStats.rings.now && lastStats.rings.now.timed ? lastStats.rings.now.mid : null };
   return ['GEO-VR ' + VERSION + appLabel + ', ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ', ' + secs + ' s', short]
     .concat(...parts.map(([h, ls]) => ['', h, ...ls]), '', 'For the log: ' + JSON.stringify(log)).join('\n');
 }

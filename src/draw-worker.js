@@ -30,8 +30,10 @@ import { handMoves, moves2, handTurn } from './view/hand-moves.js';
 import { lens, heat, lensBuild, lensRender, plainRender, eyesPace, heatS, eyes, heatSet } from './view/lenses.js';
 import { V } from './view/state.js';
 import { ease as kease, HEX } from './hud-kit.js'; /* (0.11.0: the one look for every card and readout, src/hud-kit.js) */
+import { ringStart, ringStep, ringStats } from './view/ring-run.js'; import { lagCount } from './lag.js'; /* (0.11.12: Ring run, the reaction game; how fast the app answers) */
 import { pass, passSet, passRefused, passFrame, passStep, passStats } from './view/pass-through.js'; /* (0.11.11: see-through, the camera in both eyes) */
 import { flight } from './flight.js'; import { warnMake, warnStep, warnShown, warnWarm } from './view/flight-warn.js'; /* (0.11.9: flight's warnings, C11) */ /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
+import { droneCmd, droneStep, droneStats, droneOn, droneInput, droneWind } from './view/drone.js'; /* (0.11.13: Fly drone, your drone from My drones) */
 import { planeShow, planeStep, planeCmd, planeStats, planePerf, planeLights, planeWarm } from './view/jet-plane.js'; /* (F-104: the plane you fly, 3rd or 1st person, and its exhaust; Brian 8 Dec) */
 // What the parts in src/view/ read from this thread (and the few they set), by name: each is a getter on the live
 // value here, so a part sees what this file sees. A part that needs another name adds a line below.
@@ -47,12 +49,16 @@ Object.defineProperties(V, {
   buildPatch: { get: () => buildPatch },
   cam: { get: () => cam },
   camAcross: { get: () => camAcross },
+  camYOver: { get: () => camYOver, set: (v) => { camYOver = v; } },
   CHALK: { get: () => CHALK },
   city: { get: () => city },
   ctl: { get: () => ctl },
   D: { get: () => D },
   EYE_H: { get: () => EYE_H },
   fadeAct: { get: () => fadeAct, set: (v) => { fadeAct = v; } },
+  fl: { get: () => fl },
+  flyIn: { get: () => flyIn },
+  flyStart: { get: () => flyStart },
   following: { get: () => following, set: (v) => { following = v; } },
   frame: { get: () => frame },
   frameLatLon: { get: () => frameLatLon },
@@ -93,7 +99,7 @@ Object.defineProperties(V, {
   mode: { get: () => mode },
   mono: { get: () => mono },
   northKnown: { get: () => northKnown },
-  northYaw: { get: () => northYaw },
+  northYaw: { get: () => northYaw, set: (v) => { northYaw = v; } },
   note: { get: () => note },
   noteLL: { get: () => noteLL },
   notePins: { get: () => notePins, set: (v) => { notePins = v; } },
@@ -535,7 +541,7 @@ function skirtBuild() { if (!terrain) return; const B = 4 * (M - 1), ring = [];
   skirt.geometry.attributes.position.needsUpdate = true; skirt.geometry.attributes.uv.needsUpdate = true; skirt.geometry.index.needsUpdate = true; skirt.geometry.computeBoundingSphere(); skirt.visible = mode === 'stand' && skirtOn; }
 // the two ways of seeing it: a model on a table 1.4 m across, its heights 1.5 times, or at full size with you standing at a spot
 // The terrain is turned so its north lies where the compass says north is (step 2), slowly, so the ground does not swing.
-let northYaw = 0, northTarget = 0, northKnown = false, northAcc = -1;
+let northYaw = 0, northTarget = 0, northKnown = false, northAcc = -1, camYOver = null; /* (camYOver: the eye's height when a drone's view sets it, src/view/drone.js) */
 const UP = new THREE.Vector3(0, 1, 0), wp = new THREE.Vector3();
 // (easier controls) the table's own turn, zoom and middle: turned by tilting the head, a voice or two fingers; zoomed in
 // on the spot under the ring; tv.cx, tv.cz is the place's spot at the table's middle
@@ -547,7 +553,7 @@ function setMode(m, x, z) {
   if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * tableEx(), s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; /* (0.6.5: the fog is never taken away, only pushed out of reach: taking it away and back made every move between the table and full size rebuild the terrain's graphics-chip program, a 455 ms stall on the phone) */ scene.background.set(0x221c17); }
   else if (m === 'model' || m === 'globe') { tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x221c17); }
   else if (m === 'scan') { tableTop.visible = false; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x05080c); }
-  else { spot = { x, z }; looks.sunTurn(northYaw); looks.ringsAt(x, z); const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, fl.on ? (flyEye ? flyEye.y : fl.y) : standY(Number.isNaN(g) ? 0 : g) + EYE_H + eyeOff, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; fog.near = 4000; fog.far = 40000; scene.background.set(0x9cc0e0); }
+  else { spot = { x, z }; looks.sunTurn(northYaw); looks.ringsAt(x, z); const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, fl.on ? (flyEye ? flyEye.y : fl.y) : camYOver != null ? camYOver : standY(Number.isNaN(g) ? 0 : g) + EYE_H + eyeOff, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; fog.near = 4000; fog.far = 40000; scene.background.set(0x9cc0e0); }
   if (quakeEx !== (m === 'table' ? tableEx() : 1)) quakeLayout(); clipTable(m === 'table');
   if (was !== m) lodStep(true);
   if (m === 'stand' && un && un.on && un.inside(spot.x, spot.z)) { un.close(); lodStep(true); } /* (walked into the hole: it closes) */
@@ -605,7 +611,7 @@ function gpsFilter() { if (!here || !geo) return; const p = hereXZ(geo.lat, geo.
   const r = Math.max(3, 0.5 * a); if (!gpsAt || Math.hypot(gpsF.x - gpsAt.x, gpsF.z - gpsAt.z) > r || geo.speed > 0.7) gpsAt = { x: gpsF.x, z: gpsF.z }; }
 // each picture: north eased toward the compass's, and, while following, your spot eased toward the GPS's
 function settle(dt) {
-  let d = fl.on ? 0 : northTarget - northYaw; /* (flying, the stick turns the world, not the compass) */ d = Math.atan2(Math.sin(d), Math.cos(d));
+  let d = fl.on || droneOn() ? 0 : northTarget - northYaw; /* (flying, the stick turns the world, not the compass) */ d = Math.atan2(Math.sin(d), Math.cos(d));
   let moved = false;
   // (after the review) a big turn (over 20 degrees) while you stand in the world is made inside a blink, not as a spin round you; on the table it turns quickly; small ones at 3 degrees a second
   if (Math.abs(d) > 20 * D && mode === 'stand') { if (!fadeAct) { note('turning to north'); blink(() => { northYaw = northTarget; setMode('stand', spot.x, spot.z); }); } }
@@ -759,7 +765,9 @@ function controls(now) {
   if (ctl.tilt && mode === 'table' && !menuOn) { rightV.set(1, 0, 0).applyQuaternion(cam.quaternion); const roll = Math.asin(Math.max(-1, Math.min(1, rightV.y))) / D;
     if (Math.abs(roll) > 10) { tv.yaw += Math.sign(roll) * Math.min(60, (Math.abs(roll) - 10) * 3) * D * dt; setMode('table'); } }
   // the joystick: at full size you walk the way you face, up to 40 m a second; on the table it slides the model
-  if (fl.on && mode === 'stand' && !fadeAct) { flyStep(dt); return; }
+  if (fl.on && mode === 'stand' && !fadeAct) flyStep(dt); ringStep(dt, performance.now()); /* (0.11.12: Ring run; it ends the round when you land) */
+  if (fl.on && mode === 'stand' && !fadeAct) return;
+  if (droneOn() && !fadeAct) { droneStep(dt); return; } /* (0.11.13: the sticks fly the drone) */
   if (mode === 'globe' && globe && walkIn && !fadeAct) globe.stick(walkIn, dt);
   if (walkIn && (walkIn.x || walkIn.y) && !fadeAct) { const yaw = Math.atan2(-rayD.x, -rayD.z), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     if (mode === 'stand') { const v = 40 * dt, wx = (fx * walkIn.y + rx * walkIn.x) * v, wz = (fz * walkIn.y + rz * walkIn.x) * v; wp.set(wx, 0, wz).applyAxisAngle(UP, -northYaw);
@@ -786,6 +794,8 @@ function slideLim() { return size / 2 * Math.max(0.15, 1 - 1 / tv.zoom); }
 function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a command'); if (by === 'voice') voiceCmds++; /* (0.7.2: only the voice's own are counted as spoken; the controller sends the same commands) */
   if (c === 'sextant') { sxTool(arg); return; } if (c === 'sight') { sxSight(); return; } if (c === 'skyclock') { sxClock(arg); return; } /* (0.11.10: Tools, Sextant; A takes a sight while it is on) */
   if (c === 'go') return pick(by === 'voice' ? 'voice' : by || 'tap');
+  if (c === 'rings') return ringStart(); /* (0.11.12: Tools ring, Ring run) */
+  if (droneCmd(c, arg)) return; /* (0.11.13: Fly drone, its views, and B to stop) */
   if (planeCmd(c)) return; /* (F-104: D-pad up while flying, behind the plane or in its seat) */
   if (c === 'jet') { if (fl.on) flyLand(); else flyStart(); return; } /* (0.10.11: Tools ring, Jet flight; again to land) */
   if (c === 'table' && sxClose()) return; /* (B closes the Sextant) */
@@ -882,6 +892,10 @@ function chipCount() { callsSum += renderer.info.render.drawCalls; trisSum += re
 function chipStats() { const f = Math.max(1, chipFrames), o = { n: chipFrames /* (0.11.5: pictures counted, so a report of 0 draws says whether none were counted or each drew nothing) */, draws: Math.round(callsSum / f), tris: Math.round(trisSum / f), gpuMs: gpuFrames ? gpuMsSum / gpuFrames : null, timed: gpuTime && !!(renderer.backend && renderer.backend.trackTimestamp) };
   callsSum = trisSum = chipFrames = 0; gpuMsSum = 0; gpuFrames = 0; return o; }
 let prevNow = 0, picGap = 0, frameDt = 0, worstWhy = '', last = 0, pictures = 0, late = 0, worst = 0, drawMs = [], sinceReport = 0, pinch = false, wasPinch = false, handSeen = 0;
+// (0.11.12) how fast the app answers (src/lag.js): a press, or the newest head reading, to the picture just drawn
+const lagP = lagCount(), lagH = lagCount(); const pressQ = []; let headT = 0, headNew = false; /* (every press since the last picture: on a slow machine several come before one picture, and each is its own wait) */
+function lagStep() { const t = abs(); while (pressQ.length) lagP.add(t - pressQ.shift());
+  if (headNew && headT && performance.now() - runT0 > 2000) lagH.add(t - headT); headNew = false; }
 function draw(now) {
   if (!going) return; raf(draw);
   if (!last) self.postMessage({ first: performance.timeOrigin + performance.now() }); /* (0.8.21: the first picture of a run, for the report's time from Start) */
@@ -915,9 +929,10 @@ function draw(now) {
   if (city) city.show(mode === 'stand'); /* (0.9.1: at full size only: on the table the whole place is a metre across, and its heights are drawn 1.5 times) */
   if (city && city.visible && mode === 'stand') city.update(lens.on ? lens.eyes.map((e) => e.cam) : mono ? [cam] : [stereo.cameraL, stereo.cameraR], lens.on && lens.ew ? lens.ew : mono ? W : W / 2, lens.on && lens.eh ? lens.eh : H); /* (the eyes as last drawn) */
   if (mode === 'stand') { lodStep(false); autoDetail(performance.now()); } standing.update(cam, now, mode === 'stand' && !menuOn && ready, northYaw, spot); if (un.on) un.update(cam); glideStep(); warmStep(performance.now()); looks.follow(cam); passStep(); renderer.info.reset(); if (lens.on) lensRender(); else plainRender(); chipCount();
+  lagStep();
   drawMs.push(performance.now() - t0); busy('the picture itself', performance.now() - t0); if (fLog.length < 4000) fLog.push([Math.round(now), Math.round(fGap * 10) / 10, Math.round((performance.now() - t0) * 10) / 10, lastEvent.what, fTop]); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now; eyesPace(pictures, late, now); if (going) heatS[heat]++;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, focusMoves, missed, notesDropped, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, flight: flyStats(), tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D), cx: Math.round(tv.cx), cz: Math.round(tv.cz), lim: Math.round(slideLim()), cut: !!(tableClip && tableClip.clippingPlanes[0].constant < 1e5), tall: Math.round(tableEx() * 100) / 100 }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), standing: standing ? standing.counts() : null, under: un ? un.counts() : null, lod: { on: lodOn, skirt: !!(skirt && skirt.visible), tris: lodTris, full: (terrain ? (M - 1) * (M - 1) * 2 : 0) + patches.length * (PM - 1) * (PM - 1) * 2 }, guideNow: guide.active ? guide.line() : null, heat: { now: heat, s: heatS.slice() }, eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed, from: eyes.from == null ? 1 : eyes.from }, predict: { on: predictOn, loaded: !!core, jumps: headJumps, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : aimedGlobe ? 'globe' : '', globeAim: aimedGlobe ? [aimedGlobe.lat, aimedGlobe.lon, aimedGlobe.site || ''] : null, loading: { pipes: renderer._pipelines && renderer._pipelines.caches ? renderer._pipelines.caches.size : 0, glides: glideCount, refills, warmed: warmAsked, gliding: glides.length, true: patchesTrue() }, detail: { auto: autoOn, autoBuilt, built: patchesBuilt, ms: patchMs, lidarMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table', globe: 'looking at the Earth globe' }[mode], globe: globe ? globe.stats() : null, site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, rockLens: rockLensStats(), imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, atlas: { gravity: { on: !!layerOn.gravity, got: layStats.gravity.got, span: layStats.gravity.span || null }, geoid: { on: !!layerOn.geoid, got: layStats.geoid.got, span: layStats.geoid.span || null } }, pulses, moving: { holds, holdMs: Math.round(holdMs), held: fadeAct === HOLD }, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, sources: { on: performance.now() < srcUntil, shown: srcShown }, deep: deepCounts(), sextant: sxCounts(), hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, pass: passStats(), city3d: city ? city.stats() : null, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { lag: { press: lagP.sum(), head: lagH.sum() }, rings: ringStats(), pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, focusMoves, missed, notesDropped, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, flight: flyStats(), drone: droneStats(), tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D), cx: Math.round(tv.cx), cz: Math.round(tv.cz), lim: Math.round(slideLim()), cut: !!(tableClip && tableClip.clippingPlanes[0].constant < 1e5), tall: Math.round(tableEx() * 100) / 100 }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), standing: standing ? standing.counts() : null, under: un ? un.counts() : null, lod: { on: lodOn, skirt: !!(skirt && skirt.visible), tris: lodTris, full: (terrain ? (M - 1) * (M - 1) * 2 : 0) + patches.length * (PM - 1) * (PM - 1) * 2 }, guideNow: guide.active ? guide.line() : null, heat: { now: heat, s: heatS.slice() }, eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed, from: eyes.from == null ? 1 : eyes.from }, predict: { on: predictOn, loaded: !!core, jumps: headJumps, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : aimedGlobe ? 'globe' : '', globeAim: aimedGlobe ? [aimedGlobe.lat, aimedGlobe.lon, aimedGlobe.site || ''] : null, loading: { pipes: renderer._pipelines && renderer._pipelines.caches ? renderer._pipelines.caches.size : 0, glides: glideCount, refills, warmed: warmAsked, gliding: glides.length, true: patchesTrue() }, detail: { auto: autoOn, autoBuilt, built: patchesBuilt, ms: patchMs, lidarMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table', globe: 'looking at the Earth globe' }[mode], globe: globe ? globe.stats() : null, site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, rockLens: rockLensStats(), imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, atlas: { gravity: { on: !!layerOn.gravity, got: layStats.gravity.got, span: layStats.gravity.span || null }, geoid: { on: !!layerOn.geoid, got: layStats.geoid.got, span: layStats.geoid.span || null } }, pulses, moving: { holds, holdMs: Math.round(holdMs), held: fadeAct === HOLD }, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, sources: { on: performance.now() < srcUntil, shown: srcShown }, deep: deepCounts(), sextant: sxCounts(), hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, pass: passStats(), city3d: city ? city.stats() : null, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -940,7 +955,7 @@ async function onMsg(e) { const m = e.data;
     if (m.globeLook && globe && cam) { cam.updateMatrixWorld(); self.postMessage({ globeLook: globe.lookAt(m.globeLook[0], m.globeLook[1], rayO.setFromMatrixPosition(cam.matrixWorld)) }); } /* (for the checks: which way to look to put the ring on a spot) */
     if (m.globeFace && globe) globe.faceTo(m.globeFace[0], m.globeFace[1], true); /* (for the checks) */
     if (m.go) { if (m.size) { W = m.size.w; H = m.size.h; if (renderer && cam) { /* (0.8.19: cam too: a Start that comes while WebGPU is still starting, before the scene is built, threw here and the view never began) */ renderer.setSize(W, H, false); cam.aspect = W / 2 / H; cam.updateProjectionMatrix(); lens.key = ''; } }
-      if (ready) { if (!going) { going = true; last = 0; raf(draw); } } else wantGo = true; gaps = []; runT0 = performance.now();
+      if (ready) { if (!going) { going = true; last = 0; raf(draw); } } else wantGo = true; gaps = []; runT0 = performance.now(); lagP.reset(); lagH.reset();
       /* (0.9.5) each run's report counts its own eased seconds; a smaller size kept from the run before (a phone still hot) is said */
       eyes.eased = 0; eyes.steps = 0; eyes.low = eyes.from = eyes.scale; heatS.fill(0);
       /* (0.9.6) and every count the report gives is this run's own: the view lives on between a Stop and the next Start, and
@@ -997,7 +1012,8 @@ async function onMsg(e) { const m = e.data;
     if (m.cmd) command(m.cmd, m.arg, m.by);
     if (m.noteRec) { hint('Recording a voice memo', 'Let go to drop the note here.'); hintUntil = performance.now() + 30000; }
     if (m.notesHere) { noteLL = m.notesHere; if (ready) pinsMake(); }
-    if (m.walk) walkIn = m.walk; if (m.thr) flyIn = m.thr; /* (the triggers, held: [left, right]) */
+    if (m.head && m.t) { headT = m.t; headNew = true; } if (m.pressT && pressQ.length < 30) pressQ.push(m.pressT); /* (0.11.12: when the reading or the press was taken, on the page) */
+    if (m.walk) walkIn = m.walk; if (m.thr) flyIn = m.thr; if (m.droneWind) droneWind(m.droneWind); if (m.stick2) droneInput(m.stick2); /* (the triggers, held: [left, right]) */
     if (m.weather) wxNext = m.weather;
     if (m.hudDemo === 'off') { hintUntil = wxUntil = listenUntil = 0; if (wxQuiet) { wxQuiet = null; if (ready) makePanels(); } } else if (m.hudDemo) { hint(m.hudDemo === 'data' ? 'M3.4 earthquake' : 'A hint', m.hudDemo === 'data' ? 'An example card: 2 hours ago, Dec 8, 12:40 AM.' : 'Words that say what to do next, for a few seconds.', m.hudDemo === 'data' ? { kicker: 'Earthquake (example)', stats: [['3.4', '', 'Magnitude'], ['7', 'km', 'Deep'], ['2', 'hours', 'Ago']], legend: QLEGEND, source: srcLine('quakes') } : { kicker: 'Hint' }); hintUntil = performance.now() + 30000; wxNext = { title: 'Winter Storm Warning', line: 'Severe, until 6 PM', alert: true }; listenCue(true, 30000); padWant = 'show'; } /* (held 30 s, not 6 and 8: a slow test machine drew the first picture after the hint had gone) */ /* (0.8.9, for the checks and pictures: every card at once) */
     if (m.zoomBy && mode === 'globe') globe.zoomBy(m.zoomBy * m.zoomBy); /* (0.10.5: twice as fast on the globe: it goes from 1 to 800 times) */ else if (m.zoomBy) { zoomTable(m.zoomBy); if (mode === 'table') gTot.tableMoved++; }

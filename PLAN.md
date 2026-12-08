@@ -414,3 +414,10 @@ Decided along the way:
   only when slow, SPEED only when slow, warnings held 1.5 s. Measured by: no gap over 100 ms as a flight starts or
   lands, and far fewer stalls and warnings for the same flying.
   Not yet tried on the phone.
+- 0.11.12, reaction time (the owner, 8 Dec 2026: "add in code to measure reaction time", "maybe create a small game for
+  the plane"). Two measures in the run report. How fast the app answers: a controller press, and each head reading, to
+  the picture drawn after it (middle and worst ms; the screen shows it a little later, which a web page cannot see).
+  Your reactions: Ring run in the Tools ring, a round of ten rings over the real ground in jet flight, each timed from
+  when it shows to your first stick move toward it; and each flight warning (STALL, PULL UP...) to your first stick
+  or trigger move. Measured by: the report's "How fast the app answers" and "Your reactions" lines from a phone run with
+  the controller and one round of Ring run. Not yet tried on the phone.
