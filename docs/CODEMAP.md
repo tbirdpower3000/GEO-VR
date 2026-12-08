@@ -29,7 +29,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 
 | To change... | Open these | Usually also touches |
 |---|---|---|
-| What a controller button does | `src/padmap.js` | `src/main.js` (padRead), `src/draw-worker.js` (command), `src/view/tools-ring.js` |
+| What a controller button does | `src/padmap.js` | `src/main.js` (padRead), `src/draw-worker.js` (command), `src/view/tools-ring.js`, `scripts/pad-bench.cjs` (a made-up controller through all of it) |
 | The Tools wheel (LB): groups, then a group's tools (0.11.19) | `src/padmap.js` (TOOLS, TOOL_GROUPS: a new tool goes in both), `src/view/tools-ring.js` | `src/main.js` (toolsShow, toolsNearest) |
 | A voice command | `src/main.js` (voiceCommand) | draw-worker (command) |
 | A card that floats in the headset | `src/view/hud.js` | |
