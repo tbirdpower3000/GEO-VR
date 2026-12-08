@@ -62,6 +62,11 @@ module.exports = async ({ b, port, ok, pace, errs, path, testsDir, nws, cors, ro
   // the left stick: a bank, the view leaning into it
   await pj.evaluate(() => window.geoVR.send({ walk: { x: 1, y: 0 } })); await until(() => Math.abs(window.geoVR.last().flight.lean) >= 5, 5000); f = await fl();
   ok(f.lean >= 5 && f.lean <= 10, 'the left stick banks you and the view leans a little into the turn, at most 10 degrees (' + f.lean + ')');
+  // (0.11.15, the owner's 0.11.12 run: the phone hot for 414 s of 471) flying on a hot phone, the far ground is drawn with
+  // every 2nd point, as on the table
+  { const t0 = (await pj.evaluate(() => window.geoVR.last())).lod.tris; await pj.evaluate(() => window.geoVR.send({ heat: 'serious' }));
+    await until((t) => window.geoVR.last().lod.tris < t * 0.7, 8000, t0); const t1 = (await pj.evaluate(() => window.geoVR.last())).lod.tris; await pj.evaluate(() => window.geoVR.send({ heat: 'nominal' }));
+    ok(t1 < t0 * 0.7, 'flying on a hot phone, the ground is drawn with fewer triangles (' + t0 + ' to ' + t1 + ')'); }
   // a dive at speed: lifted over the ground, never into it
   await pj.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 1 } })); await until(() => window.geoVR.last().flight.lifted > 0, 20000); f = await fl();
   ok(f.above >= 2 && f.lifted > 0 && f.warned['PULL UP'] >= 1, 'a long dive warns PULL UP and never takes you into the ground (' + f.above + ' m above it, lifted ' + f.lifted + ' m, ' + JSON.stringify(f.warned) + ')');

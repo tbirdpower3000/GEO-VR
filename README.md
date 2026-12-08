@@ -126,6 +126,10 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.15** eases jet flight on a hot phone: while flying with the phone hot, the ground below is drawn with
+every 2nd point (82 thousand to 33 thousand triangles in the desktop test), and high up the ground is drawn coarser
+with your height, as it looks from there. Checked in a desktop browser; not yet on a phone.
+
 **Version 0.11.14** fixes the long freezes in jet flight. The plane's lights were added to the scene as a flight began
 and hidden as it ended, and that made the graphics chip rebuild the program for everything drawn (2.6 s frozen on the
 phone). The lights now stay in the scene from the start, and the plane is made ready as the Tools ring opens. No detail patches are
