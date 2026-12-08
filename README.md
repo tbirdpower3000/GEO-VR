@@ -126,6 +126,13 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.10** (app number 8) brings the newer features into the Swift view in the iPhone app. Jet flight
+(LB) runs the page's own flight sums inside the app, so both views fly alike, with the warnings shown under the
+picture. When the page has the plane's 3D model, pressing the right stick in flight shows the plane ahead of you.
+D-pad down puts ARKit's camera picture behind the ground (see-through). X now really reaches 120 pictures a second:
+app 7 lacked the iPhone setting for it, so a run aimed at 120 counted nearly every picture as late, and the report now
+says so when that happens. Built on GitHub's Mac; not yet tried on a phone.
+
 **Version 0.11.9** makes jet flight fly like a real jet. Speed comes from lift, drag and thrust: a hard turn pulls up
 to about 7 g and bleeds speed, and pulling too hard while slow stalls the jet (the nose drops and the wings rock until you
 ease off). The jet warns STALL, SPEED, PULL UP, OVER G and OVERSPEED on a small card in the headset, with one controller
