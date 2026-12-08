@@ -53,6 +53,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | How every saved 3D scan is written (the mesh standard: .glb, metres, frame, source, no place) | `src/mesh-std.js`, `docs/MESHES.md` | `src/scans.js` (toGlb, scanInfo), `tests/mesh.test.cjs`, `scripts/check-mesh.cjs` |
 | Scan a rock (rock.html) | `src/rock.js`, `src/rock-fuse.js`, `src/rock-worker.js`, `src/rock-fake.js` | |
 | Jet flight | `src/flight.js` | draw-worker section "jet flight", `src/padmap.js` (TOOLS), `src/main.js` (padRead: the triggers) |
+| Apollo 11 landing (step 1: the lander's flight and autopilot; plan: the "Apollo 11 landing in GEO-VR" doc) | `src/lander.js` | `assets/models/lm5.json` (the figures, each with its source), `tests/lander.test.cjs` |
 | Hand moves | `src/gestures.js` | `src/view/hand-moves.js`, `src/view/hand.js` |
 | The lenses | `src/view/lenses.js` (VR Portal's own, from VR-Portal-WebGpu's `src/draw-worker.js`: change it there first) | |
 | The run report (Copy report) | `src/main.js` (reportText) | `scripts/report-row.cjs`, `REPORTS.md` |
@@ -110,6 +111,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/guide.js` | 4 | The guided first 30 seconds: its steps |
 | `src/hud-kit.js` | 15 | The headset's one look: every card, label, legend, button prompt and fade (rules: `docs/hud-style.md`) |
 | `src/hand-worker.js` | 6 | The hand finder's thread. VR Portal's own: change it there first |
+| `src/lander.js` | 7 | The Apollo 11 lunar module: its flight from the start of the burn and the autopilot (P63, P64, P66), no pictures yet |
 | `src/layers.js` | 3 | Map layers draped over the terrain: the list |
 | `src/link.js` | 11 | The phone-to-computer link, shared by both sides |
 | `src/lod.js` | 5 | Far ground drawn with fewer triangles |
