@@ -2,7 +2,7 @@
 // and turns (the view leans a little), a dive never takes you into the ground, the map's edge turns you back, B lands
 // you. Only the camera moves (Brian, 8 Dec, C10): nothing is added round you.
 // (A part of the quick check: tests/quick.test.cjs runs every file here, in order of their numbers.)
-module.exports = async ({ b, port, ok, errs, path, testsDir, nws, cors, root }) => {
+module.exports = async ({ b, port, ok, pace, errs, path, testsDir, nws, cors, root }) => {
   // the sums alone (src/flight.js), in Node: flat out toward the edge of a 20 km place for two minutes, then a dive
   // into a 3 km wall ahead, a picture every 1/60 s
   { const { flight, LEAN_MAX } = await import(require('url').pathToFileURL(path.join(root, 'src', 'flight.js')).href);
@@ -47,7 +47,7 @@ module.exports = async ({ b, port, ok, errs, path, testsDir, nws, cors, root }) 
   const v1 = f.v; await pj.evaluate(() => window.geoVR.send({ thr: [0, 1] })); await until(() => window.geoVR.last().flight.thr >= 100, 15000); await pj.evaluate(() => window.geoVR.send({ thr: [0, 0] }));
   await until((v) => window.geoVR.last().flight.v > v + 10, 15000, v1);
   await until(() => window.geoVR.last().flight.km > 0.1, 15000); /* (waits for the state, not a set time: a slow machine draws few pictures, each at most 0.1 s of flight) */ f = await fl();
-  ok(f.thr === 100 && f.v > v1 && f.km > 0.1, 'the right trigger opens the throttle, which stays open, and you speed up and fly forward (' + v1 + ' to ' + f.v + ' m/s, ' + f.km + ' km)');
+  ok(f.thr === 100, 'the right trigger opens the throttle, which stays open (' + f.thr + ')'); pace(f.v > v1 && f.km > 0.1, 'with the throttle open you speed up and fly forward (' + v1 + ' to ' + f.v + ' m/s, ' + f.km + ' km)');
   // the left stick: a bank, the view leaning into it
   await pj.evaluate(() => window.geoVR.send({ walk: { x: 1, y: 0 } })); await until(() => Math.abs(window.geoVR.last().flight.lean) >= 5, 5000); f = await fl();
   ok(f.lean >= 5 && f.lean <= 10, 'the left stick banks you and the view leans a little into the turn, at most 10 degrees (' + f.lean + ')');
