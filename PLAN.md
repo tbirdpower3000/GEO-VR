@@ -361,3 +361,7 @@ Decided along the way:
   436 (was 418), the Mariana Trench -236 (was -178). Sources entries updated (C8); .gitattributes keeps *.bin binary
   so Windows checkouts do not change them. Not yet tried on the phone. Next: the same grids for the globe's ring
   values when zoomed in.
+- 0.10.9, a more detailed atlas, step 4: on the Earth globe's Gravity and Geoid maps the value under the ring comes from
+  the same finer grids the ground uses (every sixth of a degree, about 18 km; src/globe.js asks for the one file it needs
+  only when that map is shown, and shows the half-degree value until it comes). The globe's own map pictures stay at
+  half a degree. Sources entries say so (C8). Not yet tried on the phone.

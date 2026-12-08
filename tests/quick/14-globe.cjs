@@ -43,6 +43,11 @@ module.exports = async ({ b, port, ok, errs, path, testsDir, nws }) => {
     await pg.evaluate(() => window.geoVR.send({ layers: {} }));
     const rg = await pg.evaluate(() => window.geoVR.report()), gl = (rg.match(/Earth globe: .*/) || [''])[0];
     ok(/opened 2 times; 2 spots picked \(1 opened a GEO-VR place, 1 built a new one\)/.test(gl) && !/\u00b0/.test(rg) && /Place: Picked on the globe;/.test(rg), 'the report counts the globe\'s picks, and never says where (' + gl + ')');
+    // (0.10.9) on the globe's Gravity map the ring's value comes from the finer grid, every sixth of a degree
+    await pg.evaluate(() => window.geoVR.send({ cmd: 'earth', by: 'pad' })); await pg.waitForFunction(() => window.geoVR.last().mode === 'looking at the Earth globe', null, { timeout: 10000 }).catch(() => {});
+    await pg.evaluate(() => window.geoVR.send({ cmd: 'detail', by: 'pad' })); await pg.waitForFunction(() => window.geoVR.last().globe.layer === 'Gravity', null, { timeout: 5000 }).catch(() => {});
+    await aimAt(46.2, -122.19); await pg.waitForFunction(() => (window.geoVR.last().globe.fine || []).includes('fa'), null, { timeout: 10000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last());
+    ok(g.globe.layer === 'Gravity' && (g.globe.fine || []).includes('fa') && g.aim === 'globe', 'on the globe\'s Gravity map the ring reads the finer grid, every sixth of a degree (' + g.globe.layer + ', fine: ' + JSON.stringify(g.globe.fine) + ')');
     await pg.close(); }
   ok(errs.length === 0, 'nothing threw with the Earth globe' + (errs.length ? ': ' + errs.join('; ') : ''));
 
