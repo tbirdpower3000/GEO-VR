@@ -29,7 +29,7 @@ module.exports = async ({ b, port, ok, errs, path, testsDir, nws, cors, root }) 
   let f = await fl(); ok(f.on && f.starts === 1 && f.above > 50, 'Jet flight in the Tools ring lifts you off over the place (' + JSON.stringify(f) + ')');
   // the right trigger: faster; let go and the speed holds
   await pj.evaluate(() => window.geoVR.send({ thr: [0, 1] })); await pj.waitForTimeout(2500); await pj.evaluate(() => window.geoVR.send({ thr: [0, 0] }));
-  await until(() => window.geoVR.last().flight.v > 150, 4000); f = await fl();
+  await until(() => window.geoVR.last().flight.v > 150, 4000); await until(() => window.geoVR.last().flight.km > 0.1, 8000); f = await fl(); /* (0.11.6: wait for the distance too: at under 2 pictures a second on GitHub's machine, each picture moves at most 0.1 s) */
   ok(f.v > 150 && f.km > 0.1, 'the right trigger speeds you up and you fly forward (' + f.v + ' m/s, ' + f.km + ' km)');
   // the left stick: a bank, the view leaning into it
   await pj.evaluate(() => window.geoVR.send({ walk: { x: 1, y: 0 } })); await until(() => Math.abs(window.geoVR.last().flight.lean) >= 5, 5000); f = await fl();
