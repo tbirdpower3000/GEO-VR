@@ -126,6 +126,15 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.3** adds a trial of the headset view written in Swift, inside the iPhone app (app number 6), to compare
+with the web page's view on the same phone. On the start page, "Try the native view (Swift, trial)" opens the picked
+place as the same table: the same height tiles, size, eyes and side-by-side picture, drawn with Apple's Metal, the
+head's turn from the motion sensors, and the Xbox controller (left stick moves, right stick turns and zooms, A stands at
+full size, B goes back and then closes, D-pad left and right change place, X switches 60 and 120 pictures a second, Y
+switches full and two-thirds sharpness, Menu closes). When it closes, the start page shows its pictures a second, late
+pictures, worst gap, chip and processor time, heat and battery, with a button to copy them. It has no photos, layers,
+cards, hands or Tools yet. Built only on GitHub's Mac; not yet tried on a phone.
+
 **Version 0.11.2** adds deep time: the same spot millions of years ago. Open Tools (LB) and pick Deep time, or say "Geo,
 deep time": each use goes one step further back (66, 150, 252, 310, 400 and 500 million years ago), then back to today;
 B closes it. A card says whether the spot was under the sea or dry land then, from the rock laid down at that time

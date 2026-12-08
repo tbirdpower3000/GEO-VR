@@ -47,6 +47,11 @@ Status: the app is built by GitHub on a Mac in the cloud. It has not yet been in
   offers only its "reduced" detail level; the finer levels need a Mac). It is kept as a .usdz (Apple's file, opens in
   Quick Look) and a .glb with its picture, with the .json beside them. Built only on GitHub's Mac; not yet tried on a
   phone.
+- **Native view (app number 6, trial).** "Try the native view (Swift, trial)" on the start page opens the picked
+  place as the page's table, drawn by the app's own Swift code (`ios/App/App/NativeView.swift`, Apple's Metal) rather
+  than the web page, with the head's turn from the motion sensors and the Xbox controller. Its figures (pictures a
+  second, worst gap, chip time, heat, battery) show on the start page when it closes, to compare with the page's own
+  report. Terrain only for now. Built only on GitHub's Mac; not yet tried on a phone.
 - **No status bar or home bar**, and the screen stays awake while the app is open (the phone is in a viewer).
 - The permission prompts for the camera (ARKit, the hand finder and the scan), location (placing the terrain where you stand) and Motion &
   Fitness (head turning and the barometer) carry
