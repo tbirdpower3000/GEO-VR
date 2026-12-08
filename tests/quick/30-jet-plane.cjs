@@ -19,7 +19,7 @@ module.exports = async ({ b, port, ok, errs, path, root }) => {
   ok(f.on && f.plane && f.plane.loaded && f.plane.tris > 500 && !f.plane.err && f.plane.view === 'third', 'flying, the F-104 is loaded and you fly behind it (' + JSON.stringify(f.plane) + ')');
   await pj.evaluate(() => window.geoVR.send({ thr: [0, 1] })); await pj.waitForTimeout(2200); await shot('app-f104-behind-afterburner.png');
   await pj.evaluate(() => window.geoVR.send({ thr: [0, 0] })); await until(() => window.geoVR.last().flight.plane.afterburnerS > 0.5, 4000); f = await fl();
-  ok(f.plane.afterburnerS > 0.5, 'the right trigger past half lights the afterburner (' + f.plane.afterburnerS + ' s)');
+  ok(f.plane.afterburnerS > 0.5, 'the throttle past 85% lights the afterburner (' + f.plane.afterburnerS + ' s)');
   await pj.evaluate(() => window.geoVR.send({ cmd: 'jetView', by: 'pad' })); await until(() => window.geoVR.last().flight.plane.view === 'first', 4000); await pj.waitForTimeout(600); await shot('app-f104-seat.png');
   f = await fl(); ok(f.on && f.plane.view === 'first', 'D-pad up while flying puts you in its seat, still flying (' + f.plane.view + ')');
   await pj.evaluate(() => window.geoVR.send({ cmd: 'jetView', by: 'pad' })); await until(() => window.geoVR.last().flight.plane.view === 'third', 4000);

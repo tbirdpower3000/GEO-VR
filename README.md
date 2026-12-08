@@ -126,6 +126,21 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.9** makes jet flight fly like a real jet. Speed comes from lift, drag and thrust: a hard turn pulls up
+to about 7 g and bleeds speed, and pulling too hard while slow stalls the jet (the nose drops and the wings rock until you
+ease off). The jet warns STALL, SPEED, PULL UP, OVER G and OVERSPEED on a small card in the headset, with one controller
+rumble and no sound. Pull the left stick back to climb; the wings level when you let go; the triggers move a throttle
+that stays where you leave it. Checked in a desktop browser with a made-up head and controller; not yet on a phone.
+
+**Version 0.11.8** checks the native view's battery at the end: once the view closes, the page asks iOS again and
+adds what it says, and whether the phone was on charge, to the Heat line. iOS gives apps the battery in 5% steps and
+can lag the icon at the top of the screen, so for a fair test the icon's figure before and after is the one to note.
+The Swift view also reads its end figure as it closes (in the next app build). Checked in a desktop browser; not yet
+on a phone.
+
+**Version 0.11.7** makes jet flight start in the iPhone app: each small head movement ARKit reported used to land the
+jet at once. Jet flight is now first in the Tools ring (LB, then A), and "Geo, take off" starts it too.
+
 **Version 0.11.6** (app number 7) times the native view's late pictures by when each one reached the screen, not by
 when its drawing started, which wobbles by a millisecond or two; pictures never shown are counted too. The native view now
 follows the head with ARKit (turn and position in metres, as the page's view does), and it stays the way round it opened, so looking down cannot turn the picture upside down. By

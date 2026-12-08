@@ -1,7 +1,7 @@
 // (F-104) Jet flight's plane: the F-104 from assets/models (made in Blender by scripts/blender/f104.py, to the mesh
 // standard), drawn where jet flight is, with the view behind it (3rd person, the start) or from the pilot's seat (1st
-// person); D-pad up while flying switches between them. Its exhaust burns brighter, with shock diamonds, as the right
-// trigger is pulled, and it leaves a faint smoke trail.
+// person); D-pad up while flying switches between them. Its exhaust burns brighter, with shock diamonds, with the throttle
+// past 85% (the afterburner), and it leaves a faint smoke trail.
 // Brian, 8 Dec 2026: "can we add a model in for the plane. Can we make a model of a F-104 starfighter in blender then
 // import it"; "1st and 3rd person view"; "can we add the jet exhaust and make it realistic". This supersedes the
 // camera-only part of C10 for the plane itself (CORRECTIONS.md); still no cockpit panel, HUD or sound here.
@@ -97,7 +97,7 @@ export function planeStep(f, thr, dt) {
   plane.position.set(f.x, f.y - mid, f.z); plane.rotation.set(f.pitch || 0, f.hdg, -(f.bank || 0)); plane.updateMatrix();
   rig.position.set(f.x, f.y, f.z);
   // exhaust: dull red at cruise; with the right trigger pulled past half, the afterburner lights: longer, brighter, with diamonds
-  const want = thr && thr[1] > 0.5 ? 1 : 0; abNow += Math.max(-dt * 2.5, Math.min(dt * 4, want - abNow)); if (want) ST.ab += dt;
+  const want = (f.thr != null ? f.thr > 0.85 : thr && thr[1] > 0.5) ? 1 : 0; /* (the flight's own throttle, held where the triggers leave it: past 85%, afterburner) */ abNow += Math.max(-dt * 2.5, Math.min(dt * 4, want - abNow)); if (want) ST.ab += dt;
   const fo = flame.userData.outer, fc = flame.userData.core, L = 1.2 + abNow * 5.5, flick = 1 + 0.06 * Math.sin(performance.now() * 0.05);
   fo.scale.set(1, L * flick, 1); fo.material.opacity = 0.18 + 0.5 * abNow; fc.scale.set(1, L * 0.7, 1); fc.material.opacity = 0.1 + 0.55 * abNow;
   diamonds.forEach((d, i) => { d.position.set(0, 0, 0.55 * nozzle.r + i * L / 5.5); d.material.opacity = abNow * (0.55 - i * 0.09); d.visible = abNow > 0.05; });

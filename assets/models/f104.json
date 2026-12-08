@@ -25,7 +25,7 @@
   "game": {
     "turnDeg": { "value": 20, "why": "Game choice, not a published figure: the most it turns a second, kept low because the F-104 turned poorly and a phone in a viewer needs gentle turns" },
     "rollDeg": { "value": 90, "why": "Game choice, not a published figure: how fast it rolls into a bank (degrees a second)" },
-    "gLimit": { "value": 7, "why": "Game choice, not a published figure for this plane: a usual limit for fighters of its time" }
+    "gMax": { "value": 7.33, "why": "Game choice, not a published figure in the sources checked: the limit often quoted for the F-104A (7.33 g), not confirmed here" }
   },
   "sources": [
     { "id": "nasm", "title": "Smithsonian National Air and Space Museum: Lockheed F-104A Starfighter (ex-NASA 818), collection record",

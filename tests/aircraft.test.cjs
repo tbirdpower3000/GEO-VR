@@ -21,7 +21,7 @@ const M = path.join(__dirname, '..', 'assets', 'models');
   ok(m.tris === g.counts.triangles && m.col.length === (m.pos.length / 3) * 4, 'src/glb-mesh.js reads every triangle, with a colour for every point');
   ok(m.pos[nose + 2] < -8 && m.pos[top + 2] > 5 && Math.abs(low) < 0.01, 'read back, the nose points to -z, the tail fin is at the back and it stands on y = 0');
   const p = flightPerf(spec);
-  ok(p.vMax === 592 && Math.abs(p.accel - 65830 / 10258) < 1e-9 && Math.abs(p.turn - 20 * Math.PI / 180) < 1e-9 && p.gMax === undefined && p.gLimit === 7, 'flightPerf gives the real figures in SI units, a missing one left out, and the game\'s choices as such');
+  ok(p.vMax === 592 && Math.abs(p.accel - 65830 / 10258) < 1e-9 && Math.abs(p.turn - 20 * Math.PI / 180) < 1e-9 && p.gMax === 7.33, 'flightPerf gives the real figures in SI units, a missing one left out, and the game\'s choices as such');
   // the checker catches broken specs
   const bad = (change, what) => { const s = JSON.parse(JSON.stringify(spec)); change(s); ok(!checkSpec(s).ok, 'the checker catches ' + what); };
   bad((s) => { s.figures.vMax.unit = 'km/h'; }, 'a figure in the wrong unit');
