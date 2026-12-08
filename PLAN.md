@@ -309,7 +309,8 @@ Decided along the way:
   detail patch, the late USGS lidar map and a layer switch; your eye height eases with the ground. Found on the way, in a
   desktop browser: the late lidar map turned the patch black (its picture was set as .map, which a node material does not
   read, and the shown picture was let go) and the next far-ground step put the standard heights back. Work spread over
-  pictures (picture upload, then program, then shown; only changed patches rewritten); the new place's picture uploaded
+  pictures (picture upload, then program, then shown; only changed patches rewritten; four patch materials made before
+  Start and used again); the new place's picture uploaded
   in the dark. Tile thread: tiles kept for the run (32 MB), a second try for tiles with no answer, "not offered here"
   remembered, a picture with missing tiles redone up to twice; detail fetched ahead where the ring rests on the table
   and the place round you when the places at your feet show. scripts/load-bench.cjs measures a patch and its sharpening.
