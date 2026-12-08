@@ -30,6 +30,7 @@ import { lens, heat, lensBuild, lensRender, plainRender, eyesPace, heatS, eyes, 
 import { V } from './view/state.js';
 import { ease as kease, HEX } from './hud-kit.js'; /* (0.11.0: the one look for every card and readout, src/hud-kit.js) */
 import { flight } from './flight.js'; /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
+import { planeShow, planeStep, planeCmd, planeStats } from './view/jet-plane.js'; /* (F-104: the plane you fly, 3rd or 1st person, and its exhaust; Brian 8 Dec) */
 // What the parts in src/view/ read from this thread (and the few they set), by name: each is a getter on the live
 // value here, so a part sees what this file sees. A part that needs another name adds a line below.
 Object.defineProperties(V, {
@@ -536,13 +537,13 @@ const UP = new THREE.Vector3(0, 1, 0), wp = new THREE.Vector3();
 // on the spot under the ring; tv.cx, tv.cz is the place's spot at the table's middle
 const tv = { yaw: 0, zoom: 1, cx: 0, cz: 0 }, TABLE_AT = new THREE.Vector3(0, -0.62, -1.15);
 function setMode(m, x, z) {
-  if (fl.on && (m !== 'stand' || x !== fl.x || z !== fl.z)) flyEnd(); /* (any other move lands you first) */
+  if (fl.on && m !== 'stand') flyEnd(); /* (any other view lands you first; the eye is behind the plane, so not at fl.x, fl.z) */
   const was = mode; if (m !== mode) rebase();
   mode = m; world.rotation.y = northYaw + (m === 'table' ? tv.yaw : 0); world.visible = m === 'table' || m === 'stand'; scanG.visible = m === 'scan' || m === 'model'; if (globe) globe.show(m === 'globe'); pinsScale(); /* (field notes' pins, sized for the table or for standing) */
   if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * tableEx(), s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; /* (0.6.5: the fog is never taken away, only pushed out of reach: taking it away and back made every move between the table and full size rebuild the terrain's graphics-chip program, a 455 ms stall on the phone) */ scene.background.set(0x221c17); }
   else if (m === 'model' || m === 'globe') { tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x221c17); }
   else if (m === 'scan') { tableTop.visible = false; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x05080c); }
-  else { spot = { x, z }; looks.sunTurn(northYaw); looks.ringsAt(x, z); const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, fl.on ? fl.y : standY(Number.isNaN(g) ? 0 : g) + EYE_H + eyeOff, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; fog.near = 4000; fog.far = 40000; scene.background.set(0x9cc0e0); }
+  else { spot = { x, z }; looks.sunTurn(northYaw); looks.ringsAt(x, z); const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, fl.on ? (flyEye ? flyEye.y : fl.y) : standY(Number.isNaN(g) ? 0 : g) + EYE_H + eyeOff, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; fog.near = 4000; fog.far = 40000; scene.background.set(0x9cc0e0); }
   if (quakeEx !== (m === 'table' ? tableEx() : 1)) quakeLayout(); clipTable(m === 'table');
   if (was !== m) lodStep(true);
   if (m === 'stand' && un && un.on && un.inside(spot.x, spot.z)) { un.close(); lodStep(true); } /* (walked into the hole: it closes) */
@@ -713,20 +714,20 @@ let scanMat = null, scanErr = '', pendingModel = null; /* (set here and read in 
 // Brian, 8 Dec: feel like a fighter jet or a spaceship when moving; "it doesn't need a cockpit or sound effects just the
 // movement of the camera" (C10). The nose starts the way you look; the stick turns the whole place round you (northYaw),
 // so everything that reads northYaw (the compass band, the sun, picks) stays right. Landing blinks you to the ground.
-const fl = flight(), leanQ = new THREE.Quaternion(), leanAx = new THREE.Vector3(); let flyIn = [0, 0], bodyYaw = 0, flyStarts = 0, flyLands = 0, flyMs = 0;
+const fl = flight(), leanQ = new THREE.Quaternion(), leanAx = new THREE.Vector3(); let flyIn = [0, 0], bodyYaw = 0, flyStarts = 0, flyLands = 0, flyMs = 0, flyEye = null; /* (flyEye: where the eye is, behind the plane or in its seat: src/view/jet-plane.js) */
 function flyStart() {
   if (mode !== 'stand' && mode !== 'table') { hint('Jet flight', 'Open a place first: flight is over the ground.'); return; }
   const go = () => { const x = mode === 'stand' ? spot.x : aimed ? aimed.x : tv.cx, z = mode === 'stand' ? spot.z : aimed ? aimed.z : tv.cz; if (following) { following = false; makePanels(); }
     fwd.set(0, 0, -1).applyQuaternion(head); bodyYaw = Math.atan2(-fwd.x, -fwd.z); if (mode !== 'stand') setMode('stand', x, z);
-    fl.start(spot.x, spot.z, hAt(spot.x, spot.z), bodyYaw - northYaw); flyStarts++; flyMs = performance.now(); setMode('stand', fl.x, fl.z); if (un && un.on) { un.close(); lodStep(true); }
-    hint('Jet flight', 'Right trigger: faster. Left trigger: slower. Left stick: turn and climb. B: land.'); };
+    fl.start(spot.x, spot.z, hAt(spot.x, spot.z), bodyYaw - northYaw); flyStarts++; flyMs = performance.now(); planeShow(true); flyEye = planeStep(fl, flyIn, 0); setMode('stand', flyEye.x, flyEye.z); if (un && un.on) { un.close(); lodStep(true); }
+    hint('Jet flight', 'Right trigger: faster (past half: afterburner). Left trigger: slower. Left stick: turn and climb. D-pad up: behind the plane or in its seat. B: land.'); };
   pulse('panel'); if (mode === 'table') blink(go, 'Jet flight'); else go(); }
-function flyEnd() { if (!fl.on) return; fl.stop(); flyLands++; flyIn = [0, 0]; }
+function flyEnd() { if (!fl.on) return; fl.stop(); flyLands++; flyIn = [0, 0]; flyEye = null; planeShow(false); }
 function flyLand() { pulse('back'); const x = fl.x, z = fl.z; blink(() => { flyEnd(); setMode('stand', x, z); }); }
 function flyStep(dt) { const w = walkIn || { x: 0, y: 0 };
   const turned = fl.step(dt, { sx: w.x, sy: w.y, thr: flyIn[1] || 0, brk: flyIn[0] || 0 }, hAt, size / 2);
-  northYaw = bodyYaw - fl.hdg; if (turned || fl.v > 0 || w.y) setMode('stand', fl.x, fl.z); }
-function flyStats() { return { on: fl.on, v: Math.round(fl.v), above: fl.on ? Math.round(fl.y - hAt(fl.x, fl.z)) : null, top: Math.round(fl.top), km: Math.round(fl.flown / 100) / 10, lifted: Math.round(fl.lifted), edgeTurns: fl.edgeTurns, snaps: fl.snaps, starts: flyStarts, lands: flyLands, lean: Math.round(fl.lean() / D) }; }
+  northYaw = bodyYaw - fl.hdg; flyEye = planeStep(fl, flyIn, dt); if (turned || fl.v > 0 || w.y) setMode('stand', flyEye.x, flyEye.z); }
+function flyStats() { return { on: fl.on, v: Math.round(fl.v), above: fl.on ? Math.round(fl.y - hAt(fl.x, fl.z)) : null, top: Math.round(fl.top), km: Math.round(fl.flown / 100) / 10, lifted: Math.round(fl.lifted), edgeTurns: fl.edgeTurns, snaps: fl.snaps, starts: flyStarts, lands: flyLands, lean: Math.round(fl.lean() / D), plane: planeStats() }; }
 
 // ---------- (easier controls, 7 Dec 2026) ----------
 // Ways to pick and move besides the pinch and the viewer's button, each switched on or off on the start page, so the
@@ -776,6 +777,7 @@ function slideLim() { return size / 2 * Math.max(0.15, 1 - 1 / tv.zoom); }
 // a spoken command, as the page heard it
 function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a command'); if (by === 'voice') voiceCmds++; /* (0.7.2: only the voice's own are counted as spoken; the controller sends the same commands) */
   if (c === 'go') return pick(by === 'voice' ? 'voice' : by || 'tap');
+  if (planeCmd(c)) return; /* (F-104: D-pad up while flying, behind the plane or in its seat) */
   if (c === 'jet') { if (fl.on) flyLand(); else flyStart(); return; } /* (0.10.11: Tools ring, Jet flight; again to land) */
   if (c === 'table' && fl.on) { flyLand(); return; } /* (B lands you where you are) */
   if (c === 'note') return dropNote(arg, by);

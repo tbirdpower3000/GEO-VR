@@ -162,6 +162,10 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   const f = read('src/flight.js'), d = read('src/draw-worker.js'), i = d.indexOf('// ---------- (0.10.11) jet flight'), sec = i < 0 ? '' : d.slice(i, d.indexOf('// ----------', i + 20));
   ok(f.length > 0 && !/three|Audio|sfx|sound\.js|Mesh|Canvas/i.test(f.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), 'C10 src/flight.js is sums only: no three.js, no drawing, no sound');
   ok(sec.length > 0 && !/new THREE\.(Mesh|Group|Line|Points|Sprite)|scene\.add|\.add\(|Audio|sfx\(|Canvas/.test(sec), 'C10 the view\'s jet flight section adds nothing round you and plays no sound');
+  // (updated 8 Dec, Brian: "can we add a model in for the plane", "1st and 3rd person view", "add the jet exhaust"): the plane is
+  // drawn by src/view/jet-plane.js only; it adds the plane, its light, flame and trail, and nothing else: no card, no cockpit, no sound
+  const jp = read('src/view/jet-plane.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  ok(jp.length > 0 && !/hud\.js|hint\(|sfx|Audio|sound|cockpit|Canvas|Sprite|scene\.add/i.test(jp) && (jp.match(/world\.add\([^)]*\)/g) || []).join() === 'world.add(plane, rig, trail)', 'C10 jet flight\'s plane draws only the plane, its exhaust and trail: no card, cockpit or sound');
 }
 
 console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');

@@ -53,6 +53,8 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | How every saved 3D scan is written (the mesh standard: .glb, metres, frame, source, no place) | `src/mesh-std.js`, `docs/MESHES.md` | `src/scans.js` (toGlb, scanInfo), `tests/mesh.test.cjs`, `scripts/check-mesh.cjs` |
 | Scan a rock (rock.html) | `src/rock.js`, `src/rock-fuse.js`, `src/rock-worker.js`, `src/rock-fake.js` | |
 | Jet flight | `src/flight.js` | draw-worker section "jet flight", `src/padmap.js` (TOOLS), `src/main.js` (padRead: the triggers) |
+| Jet flight's plane (the F-104), 3rd and 1st person, its exhaust | `src/view/jet-plane.js` | `assets/models/f104.glb` (made by `scripts/blender/f104.py`), draw-worker "jet flight" (planeStep), `src/main.js` (D-pad up: jetView) |
+| How a plane or drone flies, as figures with sources (the aircraft standard) | `src/aircraft-std.js`, `docs/AIRCRAFT.md` | `assets/models/f104.json`, `tests/aircraft.test.cjs`, `scripts/check-aircraft.cjs` |
 | Hand moves | `src/gestures.js` | `src/view/hand-moves.js`, `src/view/hand.js` |
 | The lenses | `src/view/lenses.js` (VR Portal's own, from VR-Portal-WebGpu's `src/draw-worker.js`: change it there first) | |
 | The run report (Copy report) | `src/main.js` (reportText) | `scripts/report-row.cjs`, `REPORTS.md` |
@@ -100,12 +102,14 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/barometer.js` | 8 | The app's native part as the page sees it: barometer, and that page and app match |
 | `src/city-ui.js` | 4 | Settings, Map layers: Buildings and city 3D |
 | `src/city3d.js` | 11 | Buildings and city 3D in the view (3D Tiles), optional, online only |
+| `src/aircraft-std.js` | 6 | The aircraft standard: a plane's or drone's figures, each with unit, source and accuracy; the checker; the figures for the flight sums |
 | `src/compare.js` | 10 | Scan and compare: a LiDAR scan lined up on the USGS lidar map, what changed |
 | `src/deeptime.js` | 7 | Deep time: sea or land at a spot millions of years ago (rock record), where it was (plate model), the steps back |
 | `src/dip.js` | 4 | Strike and dip of a rock face (LiDAR step 2): the sums |
 | `src/draw-worker.js` | 106 | The view, in its own thread (see its sections above; its parts are in `src/view/`) |
 | `src/flight.js` | 4 | Jet flight: the camera flown like a jet (speed, bank, climb, never into the ground, turned home at the edge) |
 | `src/gestures.js` | 4 | Hand moves read from the hand finder's points |
+| `src/glb-mesh.js` | 4 | Reads a small .glb into one coloured mesh, with no loader (the F-104; the shape My drones bakes) |
 | `src/globe.js` | 13 | The Earth globe, from the Planetary Modeling Atlas |
 | `src/guide.js` | 4 | The guided first 30 seconds: its steps |
 | `src/hud-kit.js` | 15 | The headset's one look: every card, label, legend, button prompt and fade (rules: `docs/hud-style.md`) |
@@ -147,6 +151,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/view/hand-moves.js` | 3 | Hand moves in the view: drags that turn and zoom the table |
 | `src/view/hand.js` | 3 | Your hand, drawn as the camera sees it |
 | `src/view/hud.js` | 15 | The cards that float ahead (one column), hints, weather, Listening, the button card |
+| `src/view/jet-plane.js` | 8 | Jet flight's plane: the F-104 drawn where you fly, behind it or in its seat, its afterburner and smoke |
 | `src/view/lenses.js` | 10 | Each eye's picture fitted to the viewer's lenses; easing the eyes when late or hot. VR Portal's own |
 | `src/view/note-pins.js` | 3 | Field note pins in the view, and dropping a note |
 | `src/view/panels.js` | 12 | The panels at your feet (the places, the way back), and the text panel maker every card uses |
