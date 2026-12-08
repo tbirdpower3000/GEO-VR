@@ -11,6 +11,7 @@ import { makeLooks } from './looks.js';
 const looks = makeLooks(THREE); /* (0.7.1: the looks, src/looks.js) */
 import { fitPlane, strikeDip, dipWords } from './dip.js';
 import { makeCity3d } from './city3d.js';
+import { sourcesInUse, fixOf } from './sources.js';
 import { PAD_MAP } from './padmap.js'; /* (what each controller button does, for the button card) */
 import { makeGuide, GUIDE_STEPS } from './guide.js'; /* (the guided first 30 s) */
 import { makeGridLod } from './lod.js';
@@ -449,7 +450,7 @@ function showQuake(q) { quakePicks++; const d = new Date(q.t);
   let more = ''; const wk = q.oaf && (q.oaf.find((w) => /week/.test(w.label)) || q.oaf[0]);
   if (wk) { const pc = (m) => { const b = wk.bins.find((x) => x.mag === m); return b ? 'magnitude ' + m + ' or more ' + (b.p < 0.01 ? 'under 1%' : Math.round(b.p * 100) + '%') : null; };
     more = '. Aftershocks in the next ' + (wk.label || 'week') + ' (USGS forecast): ' + [pc(3), pc(5)].filter(Boolean).join(', '); }
-  hint('Magnitude ' + q.mag.toFixed(1) + ' earthquake', qAgo(q.t) + ' (' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '), ' + (q.depth < 1 ? 'less than 1' : Math.round(q.depth)) + ' km deep' + more); }
+  hint('Magnitude ' + q.mag.toFixed(1) + ' earthquake', qAgo(q.t) + ' (' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '), ' + (q.depth < 1 ? 'less than 1' : Math.round(q.depth)) + ' km deep' + more + '. USGS: spot within about 1 to 5 km'); } /* (0.9.10, C8: where it is from and how sure; LB, Sources for more) */
 
 // ---------- what you look at ----------
 // The ring in the middle of the view; where its line meets the ground, a marker. The line is followed through the
@@ -686,6 +687,35 @@ function padCardStep(now, dt = 0) {
   if (padMesh.visible) { fwd.set(0, 0, -1).applyQuaternion(head); let dy = Math.atan2(-fwd.x, -fwd.z) - padYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (Math.abs(dy) > 25 * D) padGlide = true; else if (Math.abs(dy) < 2 * D) padGlide = false;
     if (padGlide) { padYaw += dy * 0.08; padCardPlace(padYaw); } /* (turned away, it glides after you, never jumps) */ padMesh.lookAt(cam ? cam.position : UP.clone().setY(0)); } } /* (it faces the eye, level, so its words stay square on) */
 
+// ---------- (0.9.10) Sources: where the data in view comes from, how accurate it is, and where to correct it ----------
+// Brian, 8 Dec: "include a disclaimer that says where the data came from and how accurate it is, and add an edit link".
+// Opened from the Tools ring (LB, then Sources); B or Sources again closes it, and it fades after 40 s. Links cannot be
+// opened in the viewer, so it names each correction route and points to Settings, Data sources, on the phone, where
+// the links are (src/sources.js holds the list for both).
+let srcMesh = null, srcUntil = 0, srcShown = 0;
+function srcToggle() {
+  if (srcUntil > performance.now()) { srcUntil = 0; pulse('back'); return; }
+  const cs = city ? city.stats() : null;
+  const list = sourcesInUse({ ...layerOn, city: !!(cs && cs.on) }, { city: cs && cs.source, standing: mode === 'stand', under: !!(un && un.on), detail: patches.length > 0, weather: !!wxQuiet || wxShown > 0, notes: noteLL.length > 0, scans: scanMeshes.size > 0 || mode === 'model' });
+  if (srcMesh) { scene.remove(srcMesh); srcMesh.material.map.dispose(); srcMesh.material.dispose(); srcMesh.geometry.dispose(); }
+  const rows = list.slice(0, 8), W = 1024, H = 150 + rows.length * 104 + 70, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
+  const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.96)'); fill.addColorStop(1, 'rgba(28,24,20,0.96)');
+  g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 40); g.fillStyle = fill; g.fill(); g.lineWidth = 2.5; g.strokeStyle = 'rgba(201,133,74,0.7)'; g.beginPath(); g.roundRect(5, 5, W - 10, H - 10, 38); g.stroke();
+  g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 46); g.fillText('Where this comes from', 48, 64);
+  g.fillStyle = '#b8afa4'; g.font = F(500, 26); g.textAlign = 'right'; g.fillText('B: close', W - 48, 66); g.textAlign = 'left';
+  rows.forEach((s, i) => { const y = 150 + i * 104, f = fixOf(s, null);
+    g.fillStyle = '#ffffff'; g.font = F(600, 32); g.fillText(s.name, 48, y - 22, W - 96);
+    g.fillStyle = '#d9d1c7'; g.font = F(500, 26); g.fillText(s.short, 48, y + 12, W - 96);
+    g.fillStyle = '#c9854a'; g.font = F(500, 24); g.fillText((f.url ? 'Fix: ' : '') + f.label.split(' (')[0].split(';')[0], 48, y + 42, W - 96); });
+  g.fillStyle = '#b8afa4'; g.font = F(500, 26); g.fillText('Sources, licences and correction links: Settings, Data sources.', 48, H - 50, W - 96);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  srcMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.0, (1.0 * H) / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, opacity: 0 })); srcMesh.renderOrder = 23; srcMesh.userData.a = 0;
+  fwd.set(0, 0, -1).applyQuaternion(head); const yaw = Math.atan2(-fwd.x, -fwd.z), pitch = Math.max(-30, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D - 6)) * D, o = cam ? cam.position : new THREE.Vector3();
+  srcMesh.position.set(o.x - Math.sin(yaw) * Math.cos(pitch) * 1.3, o.y + Math.sin(pitch) * 1.3, o.z - Math.cos(yaw) * Math.cos(pitch) * 1.3); srcMesh.lookAt(o); scene.add(srcMesh);
+  srcUntil = performance.now() + 40000; srcShown++; hintUntil = 0; note('showing the sources'); }
+function srcStep(now, dt) { if (!srcMesh) return; const u = srcMesh.userData, want = now < srcUntil && !menuOn && !fadeAct;
+  u.a = want ? Math.min(1, u.a + dt / 0.22) : Math.max(0, u.a - dt / 0.3); srcMesh.material.opacity = u.a * u.a * (3 - 2 * u.a); srcMesh.visible = u.a > 0; }
+
 // ---------- (0.9.8) the Tools ring: LB opens it (src/padmap.js TOOLS, the page keeps its state) ----------
 // Brian, 8 Dec: "maybe add a menu for the different functions so we can avoid conflicts". A ring of tools 1.2 m in front,
 // a little below where you look; the one aimed at is sandstone, its line under the middle. Redrawn when the aim moves.
@@ -780,7 +810,7 @@ async function rockAt(x, z, quiet) {
     const num = (v) => (v == null || isNaN(+v) ? '' : Math.abs(+v) < 10 ? String(Math.round(+v * 10) / 10) : String(Math.round(+v))), top = u.t_int_name, bot = u.b_int_name;
     const when = bot && top && bot !== top ? bot + ' to ' + top : bot || top || u.best_int_name || '', yrs = u.b_age != null && u.t_age != null ? num(u.b_age) + ' to ' + num(u.t_age) + ' million years' : '';
     const lith = String(u.lith || ''), major = /Major:\{([^}]*)\}/.exec(lith), kind = (major ? major[1] : lith.replace(/[{}]|Major:|Minor:/g, '')).split(',')[0].trim().slice(0, 30);
-    hint(u.name || u.strat_name || 'Unnamed rock unit', [[when, yrs].filter(Boolean).join(', '), kind ? 'mostly ' + kind : ''].filter(Boolean).join('; ') || 'No age given'); rockPicks++; }
+    hint(u.name || u.strat_name || 'Unnamed rock unit', ([[when, yrs].filter(Boolean).join(', '), kind ? 'mostly ' + kind : ''].filter(Boolean).join('; ') || 'No age given') + '. Macrostrat map: edges can be far off'); rockPicks++; }
   catch (e) { clearTimeout(tm); if (!quiet) { rockErr = e && e.name === 'AbortError' ? 'the rock map did not answer in 10 s' : (e && e.message) || 'the rock map failed'; hint('No rock named', rockErr); } } }
 const pickedBy = { tap: 0, key: 0, pinch: 0, rest: 0, voice: 0, pad: 0 }; /* (tap: a touch on the screen, which is what the viewer's button does; key: Space on a keyboard) */
 function pick(by) {
@@ -949,6 +979,7 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
   if (c === 'note') return dropNote(arg, by);
   if (c === 'zoomIn') return zoomTable(1.6); if (c === 'zoomOut') return zoomTable(1 / 1.6);
   if (c === 'turnLeft' || c === 'turnRight') { if (mode === 'table') gTot.tableMoved++; tv.yaw += (c === 'turnLeft' ? 1 : -1) * 30 * D; if (mode === 'table') setMode('table'); return; }
+  if (c === 'table' && srcUntil > performance.now()) { srcUntil = 0; pulse('back'); return; } /* (B closes the Sources card first) */
   if (c === 'table') { pulse('back'); if (mode !== 'table') blink(() => { setMode('table'); makePanels(); }); return; }
   if (c === 'reset') { Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); if (mode === 'table') setMode('table'); return; }
   if (c === 'detail') { if (aimed) { pulse('panel'); hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(aimed.x, aimed.z); } return; }
@@ -956,6 +987,7 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
   // (Brian, 7 Dec) one press starts a LiDAR scan and the next finishes it (the controller's left bumper)
   // (0.9.9) "Geo, underground" (its controller button is still to be chosen): see under the ground where the ring is (again: close it)
   if (c === 'under') { underToggle(); return; }
+  if (c === 'sources') { srcToggle(); return; }
   if (c === 'scan') { if (mode === 'scan') scanEnd(); else if (arkit && arkit.lidar) blink(scanStart); else hint('No LiDAR scan here', 'Scanning needs the iPhone app, with Use ARKit on, on a phone with LiDAR.'); return; }
   if (c === 'look') { const n = looks.names[(looks.names.indexOf(looks.now) + 1) % looks.names.length]; looks.apply(n); if (scene) looks.setMode(looks.mode, cam.far, scene.background); self.postMessage({ saveLook: n }); hint('Look', looks.label(n)); if (menuOn) makePanels(); return; } /* (0.9.8: a tool in the Tools ring) */
   if (c === 'here') { if (geo) blink(() => loadSite('here').catch((e) => hint('Where you are', e.message)), 'Where you are'); return; }
@@ -1180,13 +1212,13 @@ function draw(now) {
   if (hintLater && mode === 'stand' && hintLater[0] === 'Map data') { hintLater = null; creditSeen = {}; } /* (0.9.0: standing, the credit is in the compass band) */
   if (hintLater && performance.now() > hintUntil && !menuOn) { const h = hintLater; hintLater = null; hint(h[0], h[1]); } /* (the credit, once, after the place's own words) */
   if (wxNext && ready && !fadeAct && !guide.active && !guideWant) { showWeather(wxNext); wxNext = null; }
-  padCardStep(performance.now(), frameDt); guideStep(performance.now()); hudStep(now, frameDt); hudOverlaps(); placeHand(performance.now()); pulseStep(performance.now()); fadeStep(now);
+  padCardStep(performance.now(), frameDt); guideStep(performance.now()); srcStep(performance.now(), frameDt); hudStep(now, frameDt); hudOverlaps(); placeHand(performance.now()); pulseStep(performance.now()); fadeStep(now);
   if (city) city.show(mode === 'stand'); /* (0.9.1: at full size only: on the table the whole place is a metre across, and its heights are drawn 1.5 times) */
   if (city && city.visible && mode === 'stand') city.update(lens.on ? lens.eyes.map((e) => e.cam) : mono ? [cam] : [stereo.cameraL, stereo.cameraR], lens.on && lens.ew ? lens.ew : mono ? W : W / 2, lens.on && lens.eh ? lens.eh : H); /* (the eyes as last drawn) */
   if (mode === 'stand') { lodStep(false); autoDetail(performance.now()); } standing.update(cam, now, mode === 'stand' && !menuOn && ready, northYaw, spot); if (un.on) un.update(cam); looks.follow(cam); renderer.info.reset(); if (lens.on) lensRender(); else plainRender(); chipCount();
   drawMs.push(performance.now() - t0); busy('the picture itself', performance.now() - t0); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now; eyesPace(pictures, late, now); if (going) heatS[heat]++;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, notesDropped, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), standing: standing ? standing.counts() : null, under: un ? un.counts() : null, lod: { on: lodOn, skirt: !!(skirt && skirt.visible), tris: lodTris, full: (terrain ? (M - 1) * (M - 1) * 2 : 0) + patches.length * (PM - 1) * (PM - 1) * 2 }, guideNow: guide.active ? guide.line() : null, heat: { now: heat, s: heatS.slice() }, eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed, from: eyes.from == null ? 1 : eyes.from }, predict: { on: predictOn, loaded: !!core, jumps: headJumps, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { auto: autoOn, autoBuilt, built: patchesBuilt, ms: patchMs, lidarMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, pulses, moving: { holds, holdMs: Math.round(holdMs), held: fadeAct === HOLD }, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, city3d: city ? city.stats() : null, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, notesDropped, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), standing: standing ? standing.counts() : null, under: un ? un.counts() : null, lod: { on: lodOn, skirt: !!(skirt && skirt.visible), tris: lodTris, full: (terrain ? (M - 1) * (M - 1) * 2 : 0) + patches.length * (PM - 1) * (PM - 1) * 2 }, guideNow: guide.active ? guide.line() : null, heat: { now: heat, s: heatS.slice() }, eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed, from: eyes.from == null ? 1 : eyes.from }, predict: { on: predictOn, loaded: !!core, jumps: headJumps, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : '', detail: { auto: autoOn, autoBuilt, built: patchesBuilt, ms: patchMs, lidarMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table' }[mode], site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, pulses, moving: { holds, holdMs: Math.round(holdMs), held: fadeAct === HOLD }, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, sources: { on: performance.now() < srcUntil, shown: srcShown }, hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, city3d: city ? city.stats() : null, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }

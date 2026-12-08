@@ -111,6 +111,12 @@ jobs:
           node-version: 22
       - name: Brian's corrections (CORRECTIONS.md)
         run: node tests/corrections.test.cjs
+      # (C8) every Fix and About link in Settings, Data sources still answers; a site that is down should not stop a
+      # merge, so this only reports (read its lines in the log)
+      - name: Data source links answer (report only)
+        continue-on-error: true
+        timeout-minutes: 3
+        run: node scripts/check-sources.cjs
       - name: Every part that ran passed
         if: ${{ !cancelled() }}
         env:

@@ -29,6 +29,7 @@ export const TOOLS = [
   { id: 'scan', name: 'LiDAR scan', sub: 'again: finish', cmd: 'scan' },
   { id: 'look', name: 'Look', sub: 'the next light', cmd: 'look' },
   { id: 'under', name: 'Under the ground', sub: 'again: close', cmd: 'under' },
+  { id: 'sources', name: 'Sources', sub: 'where the data is from', cmd: 'sources' }, /* (0.9.10, Brian 8 Dec: say where data comes from and how accurate it is; C8) */
 ];
 // each button's name, for the report's count of presses
 export const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu', 10: 'left stick press', 11: 'right stick press', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 16: 'Xbox', 17: 'Share' };
