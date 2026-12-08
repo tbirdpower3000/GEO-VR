@@ -71,7 +71,7 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   const rep3 = await p3.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
   ok(u.pass && u.pass.across === 104 && u.dev === 'uw' && /104 degrees across \(ultra-wide camera\)/.test(rep3), 'with an ultra-wide back camera, See-through opens it and draws its picture 104 degrees across (' + JSON.stringify(u) + '; ' + ((/See-through \(camera\): [^\n]*/.exec(rep3) || [''])[0]) + ')');
   await p3.close();
-  // (0.11.13, Brian's 0.11.12 run in app 8: "not opened: ARKit has the camera") in the app with ARKit on, See-through takes
+  // (0.11.18, Brian's 0.11.12 run in app 8: "not opened: ARKit has the camera") in the app with ARKit on, See-through takes
   // ARKit's own picture, one at a time (ARTracking.photo; app 9's own sending, ARTracking.camera, is not offered here), and
   // never asks for the web camera. Then an app that gives no picture: a plain card, and See-through goes off.
   for (const give of [true, false, 'push']) {

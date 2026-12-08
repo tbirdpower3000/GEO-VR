@@ -61,7 +61,7 @@ export async function arScanStart() { Object.assign(ar.scan, { on: true, t0: per
 export async function arScanRead(binary, again) { return call('scanRead', { budget: 60000, binary: !!binary, again: again || [] }); }
 // (step 3) the LiDAR's distances now: { w, h, d (base64 Float32), imageW, imageH, fx, fy, cx, cy, transform (16, by columns) }
 export async function arDepth() { return call('depth'); }
-// (0.11.13, See-through with ARKit on) the camera's picture now, upright, as a JPEG (base64): { jpeg, w, h }. In app 8.
+// (0.11.18, See-through with ARKit on) the camera's picture now, upright, as a JPEG (base64): { jpeg, w, h }. In app 8.
 export async function arPhoto(width) { return call('photo', { width }); }
 // (app 9) ARKit sends its camera pictures itself: 'camera' { on, width, fps } turns it on or off; while on, a "camera"
 // event for each picture { jpeg (base64, upright), w, h, fx, w0 (the lens, in the full camera picture's pixels, w0

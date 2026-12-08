@@ -6,7 +6,7 @@
 // - At most 30 pictures a second, each made 960 across (the view draws it at the camera's own size, about 68 degrees
 //   across: more pixels would only cost the graphics chip), one at a time: a picture still being made is not doubled up.
 // - In the iPhone app with ARKit on, ARKit has the camera, and the page cannot open it as well (Brian's 0.11.12 run: "not
-//   opened: ARKit has the camera"). Since 0.11.13 See-through takes ARKit's own picture instead: one at a time from the
+//   opened: ARKit has the camera"). Since 0.11.18 See-through takes ARKit's own picture instead: one at a time from the
 //   app (app 8's ARTracking.photo, 640 across, at most 15 a second: each is made on ARKit's own thread, so more could
 //   hold up the head's readings), or, where the app sends them itself (app 9's ARTracking.camera, made off ARKit's
 //   thread), 960 across, up to 30 a second. If neither
@@ -46,7 +46,7 @@ async function openOwn() { if (!navigator.mediaDevices || !navigator.mediaDevice
       across = Math.round((2 * Math.atan(Math.tan((WIDE * Math.PI) / 360) / c.zoom.min) * 180) / Math.PI); how = 'zoomed out to ' + c.zoom.min + 'x'; } }
   } catch (e) {}
   const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.srcObject = s; await v.play(); return { video: v, stream: s, across, how }; }
-// (0.11.13) ARKit's camera: its pictures sent by the app (app 9), else asked for one at a time (app 8)
+// (0.11.18) ARKit's camera: its pictures sent by the app (app 9), else asked for one at a time (app 8)
 const AR_LONG = 640, AR_GAP_MS = 1000 / 15, ARKIT_NO = 'See-through could not get ARKit\'s camera picture from this app build. To see through now, untick Use ARKit on the start page and Start again.';
 async function arFeed(w, my) { lens = 'ARKit\'s camera'; let across = WIDE;
   try { const d = await arDepth(), W = parseInt(ar.video, 10); if (d && d.fx && W) across = Math.round((2 * Math.atan(W / 2 / d.fx) * 180) / Math.PI); } catch (e) {} /* (its lens figures come with the LiDAR's distances; else the main camera's 68) */
