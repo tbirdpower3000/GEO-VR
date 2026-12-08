@@ -92,13 +92,13 @@ td.n{white-space:nowrap}
 <div class="top">
 <div>
 <h1>GEO-VR tracker</h1>
-<div class="meta">Status as of 8 Dec 2026, 4:20 PM Eastern, from GitHub and the project's threads</div>
+<div class="meta">Status as of 8 Dec 2026, 6:20 PM Eastern, from GitHub and the project's threads</div>
 <p class="meta" id="appbuild" hidden></p>
 </div>
 <div class="figs">
-<div><b>0.11.18</b><span>live on the site</span></div>
-<div><b>1</b><span>pull request open</span></div>
-<div><b>126</b><span>merged so far</span></div>
+<div><b>0.11.21</b><span>live on the site</span></div>
+<div><b>3</b><span>pull requests open</span></div>
+<div><b>133</b><span>merged so far</span></div>
 <div><b>0.11.17</b><span>last tried on phone</span></div>
 </div>
 </div>
@@ -106,9 +106,9 @@ td.n{white-space:nowrap}
 <section class="card need" id="needs-you">
 <h2>Needs you now</h2>
 <ol>
-<li><b>Two threads are waiting on you</b><span>The native Swift view and the merging thread both have a question for you.</span></li>
-<li><b>Try 0.11.18 on the phone</b><span>See-through now works with ARKit on, from ARKit's own camera picture. Jet flight is lighter on a hot phone (0.11.16) and Ring run is fixed (0.11.17).</span></li>
-<li><b>A stray thread</b><span>"/geo-vr-router" is waiting at its first question.</span></li>
+<li><b>Install app 9 when its build finishes</b><span>It is building now from main 0.11.21: lenses, see-through colours and the start page's tiles in the Swift view. The line above changes when it lands.</span></li>
+<li><b>Jet flight is waiting on you</b><span>The jet flight thread has a question for you.</span></li>
+<li><b>Three threads have work ready for you</b><span>The virtual headset user, the WebGPU error after Build detail, and merging.</span></li>
 </ol>
 </section>
 
@@ -128,7 +128,7 @@ td.n{white-space:nowrap}
 <section class="card road">
 <h2>Roadmap</h2>
 <div class="now"><h3>Now</h3><ul>
-<li>Try 0.11.18 on the phone: see-through with ARKit on</li>
+<li>Install app 9 once its build finishes, and try the Swift view's lenses and tiles</li>
 <li>App 9 (Swift view) and Apollo 11 landing, step 1</li>
 </ul></div>
 <div class="next"><h3>Next</h3><ul>
@@ -197,25 +197,26 @@ const stations=[
 ["d","0.5","Easier controls"],["d","0.6.0","Review fixes, true north"],["d","0.6.5","New look, last phone report"],
 ["d","0.7.0","ARKit and LiDAR"],["d","0.7.5","Lidar detail, quakes, geology"],["d","0.7.9","Hand moves, photos, PC link"],
 ["d","0.8.2","Wake word, Picture choice"],["d","0.8.7","Offline, controller first"],["d","0.8.21","Guide, report, lidar fix"],["d","0.9.2","Standing view, 3D buildings"],["d","0.9.7","Field notes, one button map, last phone report"],["d","0.9.9","Tools ring, under the ground"],["d","0.10.2","Earth globe, data sources, last phone report"],["d","0.10.10","Globe zoom, scan and compare, seamless loading"],["d","0.11.2","Jet flight, What rock, deep time"],["d","0.11.4","Native Swift view (trial)"],["d","0.11.6","Native view (app 7)"],["d","0.11.9","Jet flight handling, last phone report 0.11.8"],
-["d","0.11.10","Sextant"],["d","0.11.11","See-through"],["d","0.11.13","Ring run, My drones"],["d","0.11.14","Smoother jet flight, F-104"],["d","0.11.17","Ring run fixed, last phone report"],["l","0.11.18","See-through with ARKit"],["r","app 9","Swift view, next app"],["p","Field kit","Logbook, rock models"]];
+["d","0.11.10","Sextant"],["d","0.11.11","See-through"],["d","0.11.13","Ring run, My drones"],["d","0.11.14","Smoother jet flight, F-104"],["d","0.11.17","Ring run fixed, last phone report"],["d","0.11.18","See-through with ARKit"],["d","0.11.19","Tools wheel in pages"],["l","0.11.21","App 9: Swift view lenses and tiles"],["p","Field kit","Logbook, rock models"]];
 document.getElementById('line').innerHTML=stations.map(s=>`<div class="st ${s[0]}"><i></i><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div>`).join('');
 const C={done:["c-done","Done"],live:["c-live","Working"],rev:["c-rev","In review"],hold:["c-hold","Stopped"],wait:["c-hold","Needs you"]};
 const ws=[
-["Core viewer","done","Terrain, detail on demand without freezes, seamless loading."],
-["Jet flight","live","F-104, Ring run and reaction times on main; lighter on a hot phone (0.11.16), Ring run fixed after your first run (0.11.17)."],
-["Native Swift view","wait","App 8 runs are logged in REPORTS.md (0.11.11 and 0.11.17). The thread has a question for you about what comes next."],
+["Core viewer","done","Terrain, detail on demand without freezes, seamless loading. A WebGPU error after Build detail is being fixed."],
+["Jet flight","rev","While flying, only flight's controls act (0.11.20). The jet flight thread has a question for you."],
+["Native Swift view","live","App 9 (0.11.21) on main: lenses, see-through colours and the start page's tiles in the Swift view. Its build is running now."],
 ["See-through","live","Works with ARKit on, from ARKit's own camera picture (0.11.18)."],
+["Tools wheel","done","Tools now open in pages: pick a group, then a tool in that group's wheel (0.11.19)."],
+["Virtual wearer","rev","A scripted head and controller walk the page in the simulator (steps 1 and 2 merged); step 3 (PR 138) is ready for you to look at."],
 ["Drones","done","My drones and Fly drone on main (0.11.13)."],
 ["Space and stars","rev","Sextant on main (0.11.10). Apollo 11 landing step 1 (PR 115) is still a draft."],
 ["Geology tools","done","What rock, deep time, under the ground, gravity and geoid."],
-["Earth globe","done","On the phone; zooms to 800 times, hill-shaded."],
-["Checks","done","Green on main's latest. One run failed at 2:47 PM (0.11.17); the next runs passed."],
+["Checks","rev","The 5:57 PM run on main failed; the newest run is still going. Controller bench (PR 137) is open."],
 ["Handoffs","done","Handoff papers for each long piece of work in docs/handoffs/."],
-["Plans and research","done","Next-phase plan, competitor map, orbit-to-ground research, reviews."],
 ["Tracker and feature map","done","In the repo under docs/status/ and on the site; refreshed from these docs every 2 hours."]];
 document.getElementById('ws').innerHTML=ws.map(w=>`<div class="row"><h3>${esc(w[0])}</h3><span class="chip ${C[w[1]][0]}">${C[w[1]][1]}</span><p>${esc(w[2])}</p></div>`).join('');
 const R="https://github.com/tbirdpower3000/GEO-VR/pull/";
 const prs=[
+[138,"","Virtual wearer step 3: real controller on the PC, record a tour","Draft"],[137,"","Controller bench: judge presses in flight by what happened","Ready"],
 [115,"","Apollo 11 landing, step 1","Draft"]];
 document.getElementById('prs').innerHTML=prs.map(p=>`<tr><td class="n"><a href="${R}${p[0]}">#${p[0]}</a></td><td class="n">${esc(p[1])}</td><td>${esc(p[2])}</td><td class="n">${esc(p[3])}</td></tr>`).join('')||'<tr><td colspan="4">None open right now.</td></tr>';
 const links=[
@@ -241,7 +242,7 @@ document.getElementById('links').innerHTML=links.map(l=>`<a href="${l[1]}">${esc
 <script>
 /* Latest iPhone app build, read live from GitHub's iphone-app release, so it is right after every app build.
    ASOF is when this page's own lists were last refreshed: a newer build gets a note. */
-(function(){const ASOF="2026-12-08T21:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
+(function(){const ASOF="2026-12-08T23:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
 const j=u=>fetch(A+u).then(r=>r.ok?r.json():null).catch(()=>null);
 j('releases/tags/iphone-app').then(async r=>{if(!r||!el)return;const a=(r.assets||[]).find(x=>/\.ipa$/.test(x.name));if(!a)return;
 const sha=((r.body||'').match(/main at ([0-9a-f]{7})/)||[])[1]||'';const c=sha?await j('commits/'+sha):null;

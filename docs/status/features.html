@@ -69,7 +69,7 @@ h3{font-size:17px}
 <body>
 <div class="wrap">
 <h1>GEO-VR feature map</h1>
-<p class="meta">Main is at 0.11.18 · status as of 8 Dec 2026, 4:20 PM Eastern · phone reports cover up to 0.11.17</p>
+<p class="meta">Main is at 0.11.21 · status as of 8 Dec 2026, 6:20 PM Eastern · phone reports cover up to 0.11.17</p>
 <p class="meta" id="appbuild" hidden></p>
 <p class="intro">One name for each feature, so we both mean the same thing. When you ask for a change, use the bold name. "Tried on phone" means a phone report shows it working; everything newer has only passed desktop checks.</p>
 
@@ -144,7 +144,7 @@ const F=[
 ["controls","Wake word","Commands run only after \"Geo\", for example \"Geo, zoom in\".","main","0.8.1",[34],"Settings, Pick and move, wake word box"],
 ["controls","Game controller","Left stick walks, right stick turns, A picks, B back to the table, X detail, Y where I am, triggers zoom.","phone","0.6.0",[15,28],"Settings, Pick and move, Game controller"],
 ["controls","Controller first","Choose Controller or Hands; with the controller the hand finder stays off.","phone","0.8.4",[40],"Settings, Control with"],
-["controls","Tools ring","LB opens a ring of tools: field note, LiDAR scan, look, under the ground. Y goes back to Where I am. RB and Share are unused.","main","0.9.8",[56,69,78,79],"Controller LB"],
+["controls","Tools ring","LB opens the tools in pages: pick a group, then a tool in that group's wheel (0.11.19). Y goes back to Where I am. RB and Share are unused. While flying, only flight's controls act (0.11.20).","main","0.11.20",[56,69,78,79,131,133],"Controller LB"],
 ["controls","Pick feedback","Every pick seen (ring pulse) and felt (controller rumble, app only).","phone","0.8.12",[58],"Automatic; rumble in the iPhone app"],
 ["controls","One pick per way","No pick modes: A or a pinch always picks, X builds detail; extra switches folded away.","main","0.8.15",[63],"Settings, Control with"],
 ["controls","Touch","On a plain screen: a stick to walk, two fingers to zoom and turn.","phone","0.5.0",[13],"Settings, Pick and move, Touch; one picture with ?mono=1"],
@@ -163,7 +163,7 @@ const F=[
 ["sensors","Scan and compare","A LiDAR scan compared with the USGS lidar map to show what changed.","main","0.10.6",[94],"Tools ring (LB), iPhone app"],
 ["sensors","Native heat cuts","While hot, the app uses a smaller camera picture and turns LiDAR distances off (app 5).","main","",[90],"Automatic; needs app build 5"],
 ["sensors","One mesh standard","Room and rock scans share one mesh format; a fake phone lets the PC test scans.","main","0.11.3",[101],"Saved scans; PC testing"],
-["sensors","Native headset view","A headset view drawn in Swift inside the iPhone app; app 8 adds jet flight, the plane, see-through and 120 fps; app 8 runs logged in REPORTS.md (350 s at 62.9 fps, and a 0.11.17 run).","phone","0.11.10",[102,120,124],"iPhone app (app 8)"],
+["sensors","Native headset view","A headset view drawn in Swift inside the iPhone app; app 8 adds jet flight, the plane, see-through and 120 fps; app 8 runs logged in REPORTS.md; app 9 adds lenses, see-through colours and the start page's tiles (0.11.21).","phone","0.11.10",[102,120,124,136],"iPhone app (app 8)"],
 ["sensors","Native view, app 7","The native headset view with ARKit and gyro head, no flip, late pictures timed by the screen.","phone","0.11.6",[105],"iPhone app (app 7)"],
 ["sensors","My drones","Add a drone's 3D model and test-fly it like the real thing.","main","0.11.13",[107],"Start page, My drones; Tools ring, Fly drone"],
 ["sensors","See-through","The camera picture in both eyes: Room, Walk or Off; works with ARKit on, from ARKit's own camera picture (0.11.18).","main","0.11.18",[111,128],"Tools ring; start page tile"],
@@ -207,6 +207,8 @@ const F=[
 ["reports","Mac builds on main only","The iPhone app is built only for main and native changes, so builds stop queuing.","main","",[65],"GitHub Actions"],
 ["reports","Location kept out","Your position never goes into a report, the bar or the repo.","main","0.7.8",[15,29],"Everywhere"],
 ["reports","Terrain demo","The first browser demo of fused terrain, kept as a quick check.","main","",[],"Settings, About, Terrain demo"],
+["reports","Virtual wearer","A scripted head and controller walk the page in the phone simulator; tools opened by name; jet flight tours.","main","",[132,135,138],"Simulator, for checks"],
+["reports","Controller bench","A made-up controller drives the app from the controller map.","main","",[134,137],"For checks"],
 ["reports","Lighter checks","The quick check runs in three parallel jobs; pace lines report only.","main","",[119],"GitHub Actions"],
 ["reports","Handoff papers","A paper for each long piece of work, so a new thread can pick it up.","main","",[117],"docs/handoffs/ in the repo"],
 ["reports","Status pages","This feature map and the tracker, kept in the repo and on the site, with the latest app build read live.","main","",[],"docs/status/ in the repo; the site"]];
@@ -242,7 +244,7 @@ counts();bars();list();
 <script>
 /* Latest iPhone app build, read live from GitHub's iphone-app release, so it is right after every app build.
    ASOF is when this page's own lists were last refreshed: a newer build gets a note. */
-(function(){const ASOF="2026-12-08T21:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
+(function(){const ASOF="2026-12-08T23:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
 const j=u=>fetch(A+u).then(r=>r.ok?r.json():null).catch(()=>null);
 j('releases/tags/iphone-app').then(async r=>{if(!r||!el)return;const a=(r.assets||[]).find(x=>/\.ipa$/.test(x.name));if(!a)return;
 const sha=((r.body||'').match(/main at ([0-9a-f]{7})/)||[])[1]||'';const c=sha?await j('commits/'+sha):null;
