@@ -97,11 +97,50 @@ export const SOURCES = [
     accuracy: 'Shapes to within about 1 to 2 cm close up, worse past about 5 m; placed on the map by GPS (5 to 10 m).',
     fix: { own: 'Scan again, or delete it under Saved scans.' },
     about: '' },
+  // (0.10.2) the Earth globe (Tools: Earth globe), from the Planetary Modeling Atlas's Earth pack (assets/earth/SOURCES.md)
+  { id: 'globe-colour', globe: ['colour', 'clouds', 'night'], short: 'A world picture ~20 km a pixel; clouds and lights not live', name: 'Globe pictures (colour, clouds, night lights)', shows: 'Tools: Earth globe, the Colour, Clouds and Night lights maps',
+    from: 'Celestia Content\'s Earth textures (the Mappamondo mosaic with Natural Earth II, and NASA Blue Marble Next Generation clouds and night lights), through the Planetary Modeling Atlas',
+    licence: 'Not yet confirmed: Celestia Content gives its own terms per file; the NASA parts are public domain. Credit: Celestia, NASA, Tom Patterson (Natural Earth)',
+    accuracy: 'Drawn 2048 pixels round the world, so one pixel is about 20 km. The clouds are one typical day, not today\'s weather; the night lights are from around 2012 and brightened to read in the viewer.',
+    fix: { none: 'No edit route: these are fixed pictures. The nearest thing is Celestia Content\'s issue list.' },
+    about: 'https://github.com/CelestiaProject/CelestiaContent' },
+  { id: 'globe-relief', globe: ['relief'], short: 'ETOPO1, kept every half degree (~55 km)', name: 'Globe relief (land and sea floor)', shows: 'Tools: Earth globe, the Relief map and the height under the ring',
+    from: 'NOAA ETOPO1 (Amante and Eakins, 2009), the 10-minute copy from Fatiando a Terra, through the Planetary Modeling Atlas',
+    licence: 'Public domain (NOAA); credit: Amante and Eakins (2009), Fatiando a Terra',
+    accuracy: 'Kept as one height every half degree (about 55 km), so a mountain or trench reads as a broad bump. The sea floor away from ship surveys is worked out from satellites and can be off by hundreds of metres.',
+    fix: { url: 'https://github.com/fatiando-data/earth-topography-10arcmin/issues', label: 'Report to Fatiando a Terra (its issue list)' },
+    about: 'https://github.com/fatiando-data/earth-topography-10arcmin' },
+  { id: 'globe-gravity', globe: ['gravity'], short: 'EIGEN-6C4 at 10 km up, every half degree', name: 'Globe gravity', shows: 'Tools: Earth globe, the Gravity map and its value under the ring',
+    from: 'EIGEN-6C4 gravity model (Forste et al., 2014) at 10 km up, minus WGS84 normal gravity (Boule), from Fatiando a Terra, through the Planetary Modeling Atlas',
+    licence: 'Open (GFZ, CC BY 4.0 as published by Fatiando a Terra); credit: Forste et al. (2014), Fatiando a Terra',
+    accuracy: 'A smooth model, kept every half degree (about 55 km): it shows big highs and lows, not anything under a single hill. Read to within a few mGal.',
+    fix: { url: 'https://github.com/fatiando-data/earth-gravity-10arcmin/issues', label: 'Report to Fatiando a Terra (its issue list)' },
+    about: 'https://github.com/fatiando-data/earth-gravity-10arcmin' },
+  { id: 'globe-geoid', globe: ['geoid'], short: 'EIGEN-6C4 geoid, every half degree', name: 'Globe geoid (sea level shape)', shows: 'Tools: Earth globe, the Geoid map and its value under the ring',
+    from: 'EIGEN-6C4 geoid height above the WGS84 ellipsoid, from Fatiando a Terra, through the Planetary Modeling Atlas',
+    licence: 'Open (GFZ, CC BY 4.0 as published by Fatiando a Terra); credit: Forste et al. (2014), Fatiando a Terra',
+    accuracy: 'Kept every half degree (about 55 km); within about a metre of the full model in most places.',
+    fix: { url: 'https://github.com/fatiando-data/earth-geoid-10arcmin/issues', label: 'Report to Fatiando a Terra (its issue list)' },
+    about: 'https://github.com/fatiando-data/earth-geoid-10arcmin' },
+  { id: 'globe-craters', globe: ['*'], short: 'Spots rounded to ~1 km; some sizes and ages disputed', name: 'Globe impact craters', shows: 'Tools: Earth globe, the crater names under the ring',
+    from: 'Wikipedia\'s List of impact structures on Earth, after the Earth Impact Database (University of New Brunswick), through the Planetary Modeling Atlas',
+    licence: 'CC BY-SA 4.0 (Wikipedia); credit: Wikipedia contributors, Earth Impact Database',
+    accuracy: 'Spots rounded to 0.01 degree (about 1 km). Some structures are still argued over, and their sizes and ages are best guesses.',
+    fix: { url: 'https://en.wikipedia.org/wiki/List_of_impact_structures_on_Earth', label: 'Edit the Wikipedia list (Edit at the top)' },
+    about: '' }, /* (the Earth Impact Database's own site, passc.net, is http only) */
+  { id: 'globe-places', globe: ['*'], short: 'Hand-picked list; spots rounded to ~1 km', name: 'Globe launch sites and features', shows: 'Tools: Earth globe, the launch sites, landing zones and named features under the ring',
+    from: 'The Planetary Modeling Atlas\'s own list (your project, planetary-atlas-v15mk2)',
+    licence: 'Your project\'s own list; the facts are from public records',
+    accuracy: 'Spots rounded to 0.01 degree (about 1 km); the notes are short summaries, not checked against each agency.',
+    fix: { url: 'https://github.com/tbirdpower3000/planetary-atlas-v15mk2', label: 'Change it in the atlas (your project, earth.json)' },
+    about: 'https://github.com/tbirdpower3000/planetary-atlas-v15mk2' },
 ];
 // the sources in use now. on: the layers switched on ({ imagery, geology, quakes, city }), city: 'osm' | 'google' |
-// 'google-ion' | 'scans', plus what the view is showing ({ standing, under, notes, scans }).
+// 'google-ion' | 'scans', plus what the view is showing ({ standing, under, notes, scans, globe: the globe's map id when on the globe }).
 export function sourcesInUse(on = {}, now = {}) {
   return SOURCES.filter((s) => {
+    if (s.globe) return !!now.globe && (s.globe.includes('*') || s.globe.includes(now.globe)); /* (on the globe: the map shown, the names) */
+    if (now.globe) return false; /* (the ground's own sources are not in view on the globe) */
     if (s.id === 'terrain' || s.id === 'north') return true;
     if (s.id === 'buildings') return !!on.city && now.city !== 'google' && now.city !== 'google-ion' && now.city !== 'scans';
     if (s.id === 'google3d') return !!on.city && (now.city === 'google' || now.city === 'google-ion');

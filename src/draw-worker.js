@@ -766,7 +766,7 @@ let srcMesh = null, srcUntil = 0, srcShown = 0;
 function srcToggle() {
   if (srcUntil > performance.now()) { srcUntil = 0; pulse('back'); return; }
   const cs = city ? city.stats() : null;
-  const list = sourcesInUse({ ...layerOn, city: !!(cs && cs.on) }, { city: cs && cs.source, standing: mode === 'stand', under: !!(un && un.on), detail: patches.length > 0, weather: !!wxQuiet || wxShown > 0, notes: noteLL.length > 0, scans: scanMeshes.size > 0 || mode === 'model' });
+  const list = sourcesInUse({ ...layerOn, city: !!(cs && cs.on) }, { city: cs && cs.source, standing: mode === 'stand', under: !!(un && un.on), detail: patches.length > 0, weather: !!wxQuiet || wxShown > 0, notes: noteLL.length > 0, scans: scanMeshes.size > 0 || mode === 'model', globe: mode === 'globe' && globe && globe.layerNow() ? globe.layerNow().id : '' });
   if (srcMesh) { scene.remove(srcMesh); srcMesh.material.map.dispose(); srcMesh.material.dispose(); srcMesh.geometry.dispose(); }
   const rows = list.slice(0, 8), W = 1024, H = 150 + rows.length * 104 + 70, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
   const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.96)'); fill.addColorStop(1, 'rgba(28,24,20,0.96)');
