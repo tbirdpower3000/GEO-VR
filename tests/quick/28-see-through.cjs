@@ -71,4 +71,35 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   const rep3 = await p3.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
   ok(u.pass && u.pass.across === 104 && u.dev === 'uw' && /104 degrees across \(ultra-wide camera\)/.test(rep3), 'with an ultra-wide back camera, See-through opens it and draws its picture 104 degrees across (' + JSON.stringify(u) + '; ' + ((/See-through \(camera\): [^\n]*/.exec(rep3) || [''])[0]) + ')');
   await p3.close();
+  // (0.11.18, Brian's 0.11.12 run in app 8: "not opened: ARKit has the camera") in the app with ARKit on, See-through takes
+  // ARKit's own picture, one at a time (ARTracking.photo; app 9's own sending, ARTracking.camera, is not offered here), and
+  // never asks for the web camera. Then an app that gives no picture: a plain card, and See-through goes off.
+  for (const give of [true, false, 'push']) {
+    const pa = await b.newPage({ viewport: { width: 844, height: 390 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GEO-VR-app/8' }); pa.on('pageerror', (e) => errs.push(e.message));
+    if (process.env.THREE_DIR) await pa.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    await pa.addInitScript(fakeCam);
+    await pa.addInitScript((give) => { const L = {}; let iv = 0; window.__arcam = { photos: 0, asked: [] };
+      const cv = document.createElement('canvas'); cv.width = 640; cv.height = 360; const g = cv.getContext('2d');
+      g.fillStyle = '#ff0000'; g.fillRect(0, 0, 320, 360); g.fillStyle = '#0000ff'; g.fillRect(320, 0, 320, 360); g.fillStyle = '#00ff00'; g.fillRect(0, 0, 640, 90);
+      const jpeg = cv.toDataURL('image/jpeg', 0.8).split(',')[1];
+      window.Capacitor = { getPlatform: () => 'ios', addListener: (pl, ev, cb) => { L[ev] = cb; return { remove() { delete L[ev]; } }; },
+        nativePromise: async (pl, m, o) => { if (pl !== 'ARTracking') return pl === 'Altimeter' ? { available: false } : {}; window.__arcam.asked.push(m);
+          if (m === 'available') return { supported: true, lidar: false, depth: false, camera: give === 'push' };
+          if (m === 'camera') { clearInterval(window.__camIv); if (o.on) window.__camIv = setInterval(() => { window.__arcam.photos++; if (L.camera) L.camera({ jpeg, w: 640, h: 360, fx: 1000, w0: 1920, h0: 1080 }); }, 1000 / Math.min(o.fps, 30)); return { on: o.on }; }
+          if (m === 'start') { clearInterval(iv); const t0 = performance.now(); iv = setInterval(() => { if (L.pose) L.pose({ q: [0, 0, 0, 1], p: [0, 0, 0], t: (performance.now() - t0) / 1000, s: 'normal', w: Date.now() }); }, 16); return { started: true, video: '1280x720' }; }
+          if (m === 'stop') { clearInterval(iv); return {}; }
+          if (m === 'photo') { if (!give) throw new Error('"ARTracking.photo()" is not implemented on ios'); window.__arcam.photos++; await new Promise((r) => setTimeout(r, 20)); return { jpeg, w: 640, h: 360 }; }
+          throw new Error('"ARTracking.' + m + '()" is not implemented on ios'); } }; }, give);
+    await pa.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1&ahead=0&pass=room');
+    await pa.waitForFunction((give) => { const l = window.geoVR && window.geoVR.last(); return l && l.pass && (give ? l.pass.shown > 10 : !!l.pass.why); }, give, { timeout: 40000 }).catch(() => {});
+    const n0 = await pa.evaluate(() => window.__arcam.photos); await pa.waitForTimeout(2000); const rate = ((await pa.evaluate(() => window.__arcam.photos)) - n0) / 2;
+    const a = await pa.evaluate(() => ({ pass: window.geoVR.last().pass, gum: window.__cam.asked, photos: window.__arcam.photos, asked: [...new Set(window.__arcam.asked)].join(',') }));
+    const repA = await pa.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; }), lineA = (/See-through \(camera\): [^\n]*/.exec(repA) || [''])[0];
+    if (give === 'push') ok(a.pass && a.pass.on === 'room' && a.pass.shown > 10 && a.pass.across === 88 && a.gum === 0 && !/photo/.test(a.asked) && /ARKit's camera, sent by the app/.test(lineA),
+      'in app 9, See-through takes the pictures the app sends, at the width its lens gives (88 degrees here) (' + rate + ' a second; ' + JSON.stringify(a) + '; ' + lineA + ')');
+    else if (give) ok(a.pass && a.pass.on === 'room' && a.pass.shown > 10 && a.pass.w === 640 && rate > 5 && rate <= 16 && a.gum === 0 && /ARKit's camera, a picture at a time/.test(lineA),
+      'in the app with ARKit on, See-through shows ARKit\'s own camera picture, at most 15 a second, and never opens the web camera (' + rate + ' a second; ' + JSON.stringify(a) + '; ' + lineA + ')');
+    else ok(a.pass && a.pass.on === 'off' && /untick Use ARKit/.test(a.pass.why) && a.gum === 0 && /not opened: ARKit's camera picture did not come/.test(lineA),
+      'in an app that gives no ARKit picture, See-through goes off with a plain card saying how to get the camera (' + JSON.stringify(a) + '; ' + lineA + ')');
+    await pa.close(); }
 };
