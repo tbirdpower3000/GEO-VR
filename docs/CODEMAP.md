@@ -133,7 +133,8 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/looks.js` | 13 | How the terrain, sky and air are drawn |
 | `src/main.js` | 88 | The page's thread (see above) |
 | `src/mesh-std.js` | 6 | The mesh standard: the block every saved .glb carries, the place as an OGC GeoPose (beside it only), the file checker |
-| `src/native-view.js` | 4 | The app's native view (Swift, trial): its start-page button and its figures |
+| `src/native-view.js` | 4 | The app's native view (Swift): its start-page button, the app 9 "Draw with" tiles, the ways in (scenes, hooks) and its figures |
+| `src/native-photos.js` | 4 | (app 9) Aerial photos stitched over each place for the Swift view, and Where I am's tiles |
 | `src/notes.js` | 5 | Field notes and voice memos, kept on the phone |
 | `src/packs.js` | 9 | Offline map packs |
 | `src/pad-nav.js` | 6 | The start page and Settings with the controller: focus frame, A, B, prompt strip |

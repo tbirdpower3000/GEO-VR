@@ -98,6 +98,7 @@ public class NativeViewPlugin: CAPPlugin, CAPBridgedPlugin {
         let b64: (String) -> Data? = { k in call.getString(k).flatMap { Data(base64Encoded: $0) } }
         extra.modelPos = b64("modelPos"); extra.modelNrm = b64("modelNrm"); extra.modelCol = b64("modelCol"); extra.modelIdx = b64("modelIdx")
         // (app 9) the first scene ops and the hooks' scripts
+        extra.startSee = call.getBool("seeThrough", false)
         extra.lens = call.getBool("lens", true); extra.lensSize = Float(call.getDouble("lensSize", 100))
         extra.sceneOps = call.options["scene"] as? [[String: Any]] ?? []
         extra.hooks = call.options["hooks"] as? [String] ?? []
@@ -133,6 +134,7 @@ struct NativeExtras {
     var flightJs = "", perf: [String: Double] = [:], modelName = ""
     var modelPos: Data?, modelNrm: Data?, modelCol: Data?, modelIdx: Data?
     var sceneOps: [[String: Any]] = [], hooks: [String] = []
+    var startSee = false // (app 9) opened from the start page's See-through tile: the camera's picture from the first moment
     var lens = true, lensSize: Float = 100 // (app 9) the 2015 Cardboard's lenses, as the page's own (src/view/lenses.js)
 }
 
@@ -567,6 +569,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
     private var hooks: NativeHooks?, hookErrs = 0, hookLastErr = "", hookCounts: [String: Int] = [:], opsDone = 0, pageOps = 0
     private var claimed = Set<String>(), presses: [[Any]] = [], hud = "", sky: simd_float4? = nil, groundName = "", groundTex: MTLTexture?
     private let altimeter = CMAltimeter(), speech = AVSpeechSynthesizer()
+    private var picCount = 0, placePics: [Int: MTLTexture?] = [:]
     private var pressObs: NSObjectProtocol?, camVideoRange = false, camFormatErr = ""
     private var lens: NativeLens?, lensKey = "", lensTex: MTLTexture?, lensDepth: MTLTexture?, lensPipe: MTLRenderPipelineState?, lensPass: MTLRenderPassDescriptor?
     private var relAlt: Double = 0, pressure: Double = 0, padEngine: CHHapticEngine?, rumbles = 0, says = 0, taps = 0, messages = 0
@@ -639,6 +642,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         }
         watchPresses()
         for op in extra.sceneOps { applyOp(op, from: "open") }
+        if extra.startSee { applyOp(["op": "see", "on": true], from: "open") }
         if groundName.isEmpty { load(placeIdx) }
         setLabels("Loading " + places[placeIdx].name + "\nA stand · B back · D-pad place · X 60/120 · Menu close")
         tick = Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(everySecond), userInfo: nil, repeats: true)
@@ -714,11 +718,13 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             DispatchQueue.main.async {
                 guard let self = self, self.loadingIdx == idx else { return } // a newer place was asked for meanwhile
                 if let m = mesh {
-                    self.groundName = ""; self.groundTex = nil
+                    self.groundName = ""; self.groundTex = self.placePics[idx] ?? nil
                     self.terrain = m; self.placeIdx = idx; self.tv = (0, 1, 0, 0); self.stand = .zero
                     if self.flying { self.flight?.stop(); self.flying = false; self.standing = true }
                     self.flight?.setGround(m); self.hooks?.setGround(m)
                     self.loads.append("\(p.name) \(ms) ms")
+                    // (app 9) the page is told, so it can send this place's photo (op groundPic) and anything else of it
+                    self.onMessage?(["event": "place", "index": idx, "name": p.name, "size": Double(m.size)]); self.hooks?.tell(["event": "place", "index": idx, "name": p.name])
                 } else {
                     self.errs.append("\(p.name): \(failed.isEmpty ? "the heights could not be read" : failed)")
                     self.setLabels(p.name + " could not load:\n" + (failed.isEmpty ? "the heights could not be read" : failed))
@@ -745,6 +751,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         float3 c = h < 0.45 ? mix(c0, c1, h / 0.45) : (h < 0.85 ? mix(c1, c2, (h - 0.45) / 0.4) : mix(c2, c3, (h - 0.85) / 0.15));
         if (u.fogRange.w > 0.5) { constexpr sampler gs(filter::linear, mip_filter::linear, address::clamp_to_edge); c = gt.sample(gs, i.uv).rgb; } // (app 9) the page's picture over its ground
         float l = max(dot(normalize(i.n), u.sun.xyz), 0.0) * 0.85 + 0.22;
+        if (u.fogRange.w > 0.5) l = mix(1.0, l, 0.35); // (a photo has its own shadows: the sun's shading a little only, as the page's photos)
         float f = clamp((i.d - u.fogRange.x) / max(u.fogRange.y - u.fogRange.x, 1.0), 0.0, 1.0);
         return float4(mix(c * l, u.fogColour.rgb, f), 1.0);
     }
@@ -1102,6 +1109,22 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 if flying { flight?.stop(); flying = false; standing = true }
                 flight?.setGround(g); hooks?.setGround(g); loads.append(groundName + " (from the page)")
             } else { errs.append("scene: the ground could not be made") }
+        case "placePic": // { index, tex }: the picture over one of the places' ground (the page's aerial photo), kept for when it shows
+            // made off the main thread (a big picture takes some milliseconds)
+            guard let want = (op["index"] as? NSNumber)?.intValue else { break }
+            let dev = device, v = op["tex"]
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let tx = NativeSceneMaker.texture(dev, v)
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.placePics[want] = tx; if tx != nil { self.picCount += 1 } else { self.errs.append("photo for place \(want + 1) could not be read") }
+                    if self.placeIdx == want, self.groundName.isEmpty, self.terrain != nil { self.groundTex = tx }
+                }
+            }
+        case "see": // { on }: the camera's picture behind the ground, as D-pad down
+            let on = op["on"] as? Bool ?? !seeThrough
+            if on != seeThrough { seeThrough = on
+                if seeThrough, !useAR, ARWorldTrackingConfiguration.isSupported { headMode = 0; headSwitches += 1; needCentre = true; arToMotion = nil; startAR() } }
         case "sky":
             if let c = op["rgb"] as? [NSNumber], c.count >= 3 { sky = simd_float4(c[0].floatValue, c[1].floatValue, c[2].floatValue, 1) } else { sky = nil }
         case "hud": hud = op["text"] as? String ?? ""; setLabels(hud)
@@ -1403,7 +1426,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 "app": 8, "flightReady": flight != nil, "flights": flights, "flySecs": flySecs, "thirdSecs": thirdSecs, "topSpeed": Double(topSpeed),
                 "flownKm": Double(flownKm), "stalls": stallsAll, "warnings": warnCounts, "seeSecs": seeSecs,
                 "model": model != nil ? extra.modelName : "", "modelTris": model?.tris ?? 0,
-                "lens": lens != nil, "lensEye": lens.map { "\($0.ew) x \($0.eh)" } ?? "", "lensFov": lens.map { [Double($0.fovDeg.across), Double($0.fovDeg.upDown)] } ?? [],
+                "groundPics": picCount, "lens": lens != nil, "lensEye": lens.map { "\($0.ew) x \($0.eh)" } ?? "", "lensFov": lens.map { [Double($0.fovDeg.across), Double($0.fovDeg.upDown)] } ?? [],
                 "api": NativeViewPlugin.api, "hooks": hooks?.count ?? 0, "hookErrors": hookErrs, "hookLastError": hookLastErr.isEmpty ? (hooks?.err ?? "") : hookLastErr,
                 "hookCounts": hookCounts, "ops": opsDone, "pageOps": pageOps, "objects": objs.count, "ground": groundName,
                 "rumbles": rumbles, "says": says, "taps": taps, "messages": messages, "altM": relAlt]

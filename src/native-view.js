@@ -112,7 +112,70 @@ function app9Line(r) {
   const counts = Object.entries(r.hookCounts || {}).map(([k, v]) => k + ' ' + v).join(', ');
   return 'App 9 ways in: ' + r.hooks + (r.hooks === 1 ? ' hook' : ' hooks') + (counts ? ' (' + counts + ')' : '') + (r.hookErrors || r.hookLastError ? '; hook errors ' + (r.hookErrors || 0) + (r.hookLastError ? ' (last: ' + r.hookLastError + ')' : '') : '') +
     '; ' + r.ops + ' scene changes (' + r.pageOps + ' sent while open), ' + r.objects + ' things in the scene' + (r.ground ? ', ground: ' + r.ground : '') +
-    '; rumbles ' + r.rumbles + ', taps ' + r.taps + ', spoken ' + r.says + ', messages ' + r.messages + '; barometer height change ' + (Math.round((r.altM || 0) * 10) / 10) + ' m\n' + lens;
+    '; rumbles ' + r.rumbles + ', taps ' + r.taps + ', spoken ' + r.says + ', messages ' + r.messages + '; barometer height change ' + (Math.round((r.altM || 0) * 10) / 10) + ' m\n' + lens +
+    '\nPhotos on the ground: ' + (r.groundPics || 0) + ' of ' + ((r.photosSent || 0) + (r.photosFailed || 0)) + ' places' + (r.photosFailed ? ' (' + r.photosFailed + ' could not be fetched)' : '') + ' (USGS National Map aerial photos, public domain, about 10 m a pixel)';
+}
+
+// (0.11.15, app 9, Brian 8 Dec: "can we add in all the features from the web app to version 9. I want the tiles", and
+// "Both, start page first") In app 9 the start page gets a "Draw with" pair of tiles: Web page or Swift view. With Swift
+// view chosen, Start (and the place tiles, Where I am and See-through) opens the picked place in the Swift view instead
+// of the page's own viewer; the page then sends each place's aerial photo to lay over its ground (src/native-photos.js).
+const DRAW_KEY = 'geoDraw';
+const drawSwift = () => { try { return localStorage.getItem(DRAW_KEY) === 'swift'; } catch (e) { return false; } };
+let busy = false, ui = null;
+
+async function hereFix() { /* (Where I am: the page's own fix if it has one, else one asked for now; never kept) */
+  const f = window.geoVR && window.geoVR.fix ? window.geoVR.fix() : null; if (f && isFinite(f.lat)) return f;
+  return new Promise((ok) => { if (!navigator.geolocation) return ok(null);
+    navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lon: p.coords.longitude }), () => ok(null), { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }); });
+}
+
+async function openNative({ key, seeThrough = false } = {}) {
+  if (busy) return; busy = true;
+  const { pre, out } = ui;
+  let sites = {}; try { sites = await (await fetch('demo/sites/sites.json')).json(); } catch (e) {}
+  const places = Object.keys(sites).map((k) => ({ key: k, name: sites[k].name, tiles: sites[k].tiles, sizeM: sites[k].sizeM }));
+  if (key === 'here') { /* (Where I am: three height tiles across round the spot, as a place of its own, first in the list) */
+    const f = await hereFix(); if (f) { const { tilesAround } = await import('./native-photos.js'); const a = tilesAround(f.lat, f.lon); places.unshift({ key: 'here', name: 'Where I am', tiles: a.tiles, sizeM: a.sizeM }); }
+    else { out.hidden = false; pre.textContent = 'Where I am needs a position, and the phone gave none, so the Swift view opens the first place instead.'; } }
+  if (!places.length) { out.hidden = false; pre.textContent = 'The list of places could not load, so the native view has nothing to show.'; busy = false; return; }
+  const start = Math.max(0, places.findIndex((p) => p.key === key));
+  document.body.dataset.native = '1'; /* (src/pad-nav.js leaves the controller alone while the native view has it) */
+  const photos = { sent: 0, failed: 0, tiles: 0 };
+  try {
+    const more = appNative >= 8 ? { ...(await nativeExtras()), ...(await app9Extras()) } : {};
+    const shut = cap.nativePromise('NativeView', 'open', { names: places.map((p) => p.name), tiles: places.map((p) => p.tiles), sizes: places.map((p) => p.sizeM), start, seeThrough, ...more });
+    if ((await nativeCan()).api >= 9) (async () => { /* (the photos, the start place first, while the view is open) */
+      const { placePhoto } = await import('./native-photos.js');
+      const order = [start, ...places.map((_, i) => i).filter((i) => i !== start)];
+      for (const i of order) { if (!busy) break; const ph = await placePhoto(places[i].tiles).catch(() => null);
+        if (!ph) { photos.failed++; continue; } photos.tiles += ph.tiles;
+        try { const r = await nativeScene([{ op: 'placePic', index: i, tex: ph.b64 }]); if (r && r.open === false) break; photos.sent++; } catch (e) { break; } }
+    })();
+    const r = await shut;
+    try { r.after = await cap.nativePromise('DeviceState', 'read', {}); } catch (e) {} /* (a fresh battery reading once closed) */
+    r.photosSent = photos.sent; r.photosFailed = photos.failed;
+    pre.textContent = nativeText(r, places[start].name);
+  } catch (e) { pre.textContent = 'The native view did not open: ' + ((e && e.message) || e); }
+  finally { busy = false; delete document.body.dataset.native; out.hidden = false; }
+}
+
+function drawRow(go) { /* (the two tiles, app 9 and on; the start page's own tile look) */
+  const row = document.createElement('div'); row.className = 'tiles cw'; row.id = 'drawWith'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Draw with');
+  row.style.cssText = 'margin-top:10px';
+  const tile = (v, name, sub, h) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'vt'; b.dataset.draw = v; b.style.setProperty('--h', h);
+    b.innerHTML = '<span class="cwt"><span class="name"></span><span class="state"></span></span><span class="tick" aria-hidden="true"></span>';
+    b.querySelector('.name').textContent = name; b.querySelector('.state').textContent = sub; return b; };
+  const web = tile('web', 'Web page', 'Draw with', 225), sw = tile('swift', 'Swift view', 'Draw with', 28);
+  const show = () => { const s = drawSwift(); web.setAttribute('aria-pressed', String(!s)); sw.setAttribute('aria-pressed', String(s)); };
+  web.onclick = () => { try { localStorage.setItem(DRAW_KEY, 'web'); } catch (e) {} show(); };
+  sw.onclick = () => { try { localStorage.setItem(DRAW_KEY, 'swift'); } catch (e) {} show(); };
+  row.append(web, sw); show(); go.before(row);
+  /* Start, with Swift view chosen: the Swift view opens instead of the page's viewer (before the page's own Start runs) */
+  /* (on the document, in its capture phase: it runs before any listener on Start itself, whichever order a browser gives those) */
+  document.addEventListener('click', (e) => { if (!drawSwift() || !e.target || !e.target.closest || e.target.closest('#go') !== go) return; e.preventDefault(); e.stopImmediatePropagation();
+    const sel = $('site'); let pass = null; try { pass = localStorage.getItem('geoPass'); } catch (er) {}
+    openNative({ key: sel ? sel.value : '', seeThrough: pass === 'walk' || pass === 'room' }); }, true);
 }
 
 function setup() {
@@ -124,20 +187,9 @@ function setup() {
   const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'btn2'; copy.textContent = 'Copy native result';
   copy.onclick = () => { navigator.clipboard.writeText(pre.textContent).then(() => { copy.textContent = 'Copied'; setTimeout(() => (copy.textContent = 'Copy native result'), 1500); }, () => {}); };
   out.append(pre, copy); go.after(b, out);
-  b.onclick = async () => {
-    let sites = {}; try { sites = await (await fetch('demo/sites/sites.json')).json(); } catch (e) {}
-    const keys = Object.keys(sites); if (!keys.length) { out.hidden = false; pre.textContent = 'The list of places could not load, so the native view has nothing to show.'; return; }
-    const sel = $('site'), start = Math.max(0, keys.indexOf(sel ? sel.value : ''));
-    document.body.dataset.native = '1'; /* (src/pad-nav.js leaves the controller alone while the native view has it) */
-    b.disabled = true;
-    try {
-      const more = appNative >= 8 ? { ...(await nativeExtras()), ...(await app9Extras()) } : {};
-      const r = await cap.nativePromise('NativeView', 'open', { names: keys.map((k) => sites[k].name), tiles: keys.map((k) => sites[k].tiles), sizes: keys.map((k) => sites[k].sizeM), start, ...more });
-      try { r.after = await cap.nativePromise('DeviceState', 'read', {}); } catch (e) {} /* (a fresh battery reading once closed) */
-      pre.textContent = nativeText(r, sites[keys[start]].name);
-    } catch (e) { pre.textContent = 'The native view did not open: ' + ((e && e.message) || e); }
-    finally { delete document.body.dataset.native; b.disabled = false; out.hidden = false; }
-  };
+  ui = { pre, out };
+  b.onclick = async () => { b.disabled = true; const sel = $('site'); await openNative({ key: sel ? sel.value : '' }); b.disabled = false; };
+  if (appNative >= 9) nativeCan().then((c) => { if (c.api >= 9) { drawRow(go); b.hidden = true; } }); /* (app 9: the tiles take the trial button's place) */
 }
 
 if (inApp && appNative >= 9 && cap && cap.addListener) {
