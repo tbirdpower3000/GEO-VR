@@ -126,7 +126,7 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
-**Version 0.11.12** fixes the long freezes in jet flight. The plane's lights were added to the scene as a flight began
+**Version 0.11.14** fixes the long freezes in jet flight. The plane's lights were added to the scene as a flight began
 and hidden as it ended, and that made the graphics chip rebuild the program for everything drawn (2.6 s frozen on the
 phone). The lights now stay in the scene from the start, and the plane is made ready as the Tools ring opens. No detail patches are
 built while flying, and on a hot phone the ground below a flight is drawn with every 2nd point. Stalls and warnings are less touchy: a full pull at speed is a hard turn, not a stall (only a full

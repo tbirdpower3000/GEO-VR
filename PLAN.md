@@ -408,9 +408,16 @@ Decided along the way:
   level by themselves), warnings STALL, SPEED, PULL UP, OVER G, OVERSPEED (src/view/flight-warn.js, a card and a
   rumble, no sound). The plane model and 1st/3rd person views are the F-104 work. Measured by: on the phone, whether
   turns, stalls and warnings feel right, the report's Jet flight line (stalls, speed bled, warnings) and the late share.
-  0.11.12, after the owner's 0.11.9 run (586 s, 135 km flown, worst gap 2664 ms, 77 stalls, 106 SPEED warnings): the
+  0.11.14, after the owner's 0.11.9 run (586 s, 135 km flown, worst gap 2664 ms, 77 stalls, 106 SPEED warnings): the
   plane's lights stay in the scene (three.js keys every object's program on the scene's lights, so showing or hiding
   them rebuilt everything), the plane is made ready as the Tools ring opens, no detail patches while flying; a full pull stalls
   only when slow, SPEED only when slow, warnings held 1.5 s. Measured by: no gap over 100 ms as a flight starts or
   lands, and far fewer stalls and warnings for the same flying.
   Not yet tried on the phone.
+- 0.11.12, reaction time (the owner, 8 Dec 2026: "add in code to measure reaction time", "maybe create a small game for
+  the plane"). Two measures in the run report. How fast the app answers: a controller press, and each head reading, to
+  the picture drawn after it (middle and worst ms; the screen shows it a little later, which a web page cannot see).
+  Your reactions: Ring run in the Tools ring, a round of ten rings over the real ground in jet flight, each timed from
+  when it shows to your first stick move toward it; and each flight warning (STALL, PULL UP...) to your first stick
+  or trigger move. Measured by: the report's "How fast the app answers" and "Your reactions" lines from a phone run with
+  the controller and one round of Ring run. Not yet tried on the phone.
