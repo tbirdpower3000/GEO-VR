@@ -8,15 +8,73 @@
 //  - Macrostrat's rock answers: the network first (4 s), then the last answer for the same address.
 // The tile thread (src/tile-worker.js) reads saved tiles itself first and counts them for the report, so packs also work where
 // no service worker runs (the iPhone app); this worker's own part is keeping the page for opening with no signal.
-const VERSION = '0.10.3'; /* (kept equal to src/main.js's: a check compares them) */
+// The version comes from this worker's own address (src/main.js registers 'sw.js?v=' + its VERSION), so it is written in
+// one place only and pull requests do not clash on it here.
+const VERSION = new URL(self.location.href).searchParams.get('v') || 'dev';
 const SHELL = 'geo-shell-' + VERSION, PINNED = 'geo-pinned', TILES = 'geo-tiles', API = 'geo-api';
 const isTile = (u) => /^https:\/\/(s3\.amazonaws\.com\/elevation-tiles-prod\/|tiles\.macrostrat\.org\/|basemap\.nationalmap\.gov\/|elevation\.nationalmap\.gov\/)/.test(u);
 const isApi = (u) => /^https:\/\/macrostrat\.org\/api\//.test(u);
 const isPinned = (u) => /^https:\/\/(cdn\.jsdelivr\.net\/npm\/(three@0\.178\.0|@mediapipe\/tasks-vision@[\d.]+)\/|storage\.googleapis\.com\/mediapipe-models\/)/.test(u);
 // what is kept at install (every file in src/: a check compares them) so the page opens with no signal after one visit (each one best effort: one missing file never stops the install)
-const CORE = ['index.html', 'src/main.js', 'src/ui.js', 'src/packs.js', 'src/layers.js', 'src/sources.js', 'src/sources-ui.js', 'src/draw-worker.js', 'src/tile-worker.js', 'src/hand-worker.js', 'src/barometer.js', 'src/wmm.js', 'src/arkit.js', 'src/dip.js', 'src/lod.js', 'src/under.js', 'src/standing.js', 'src/globe.js', 'src/peaks.js', 'src/scan-worker.js', 'src/scans.js', 'src/gestures.js', 'src/guide.js', 'src/notes.js', 'src/padmap.js', 'src/city3d.js', 'src/city-ui.js', 'src/vendor/3d-tiles.js', 'src/looks.js', 'src/quakes.js', 'src/tiff.js', 'src/weather.js', 'src/link.js', 'src/pc.js', 'src/stream.js', 'src/vsmap.js', 'rock.html', 'src/rock.js', 'src/rock-worker.js', 'src/rock-fuse.js', 'src/rock-fake.js',
-  'wasm/portal_core.wasm', 'demo/sites/sites.json', 'demo/sites/st-helens.png', 'demo/sites/grand-canyon.png', 'demo/sites/yosemite.png', 'demo/sites/st-helens-peaks.json', 'demo/sites/grand-canyon-peaks.json', 'demo/sites/yosemite-peaks.json', 'assets/icon.svg', 'assets/icon-180.png',
-  'assets/fonts/space-grotesk-latin-600-normal.woff2', 'assets/fonts/space-grotesk-latin-700-normal.woff2', 'assets/places/st-helens.jpg', 'assets/places/grand-canyon.jpg', 'assets/places/yosemite.jpg', 'assets/places/earth.jpg'];
+const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new line, so two pull requests rarely clash here) */
+  'index.html',
+  'src/arkit.js',
+  'src/barometer.js',
+  'src/city-ui.js',
+  'src/city3d.js',
+  'src/dip.js',
+  'src/draw-worker.js',
+  'src/gestures.js',
+  'src/globe.js',
+  'src/guide.js',
+  'src/hand-worker.js',
+  'src/layers.js',
+  'src/link.js',
+  'src/lod.js',
+  'src/looks.js',
+  'src/main.js',
+  'src/notes.js',
+  'src/packs.js',
+  'src/padmap.js',
+  'src/pc.js',
+  'src/peaks.js',
+  'src/quakes.js',
+  'src/rock-fake.js',
+  'src/rock-fuse.js',
+  'src/rock-worker.js',
+  'src/rock.js',
+  'src/scan-worker.js',
+  'src/scans.js',
+  'src/sources-ui.js',
+  'src/sources.js',
+  'src/standing.js',
+  'src/stream.js',
+  'src/tiff.js',
+  'src/tile-worker.js',
+  'src/ui.js',
+  'src/under.js',
+  'src/vendor/3d-tiles.js',
+  'src/vsmap.js',
+  'src/weather.js',
+  'src/wmm.js',
+  'rock.html',
+  'wasm/portal_core.wasm',
+  'demo/sites/sites.json',
+  'demo/sites/st-helens.png',
+  'demo/sites/grand-canyon.png',
+  'demo/sites/yosemite.png',
+  'demo/sites/st-helens-peaks.json',
+  'demo/sites/grand-canyon-peaks.json',
+  'demo/sites/yosemite-peaks.json',
+  'assets/icon.svg',
+  'assets/icon-180.png',
+  'assets/fonts/space-grotesk-latin-600-normal.woff2',
+  'assets/fonts/space-grotesk-latin-700-normal.woff2',
+  'assets/places/st-helens.jpg',
+  'assets/places/grand-canyon.jpg',
+  'assets/places/yosemite.jpg',
+  'assets/places/earth.jpg',
+];
 const THREE = ['https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js', 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.core.min.js'];
 
 self.addEventListener('install', (e) => { self.skipWaiting();
