@@ -153,6 +153,13 @@ export const SOURCES = [
     accuracy: 'One value every half degree, about 55 km apart, smoothed between; the geoid changes slowly, so this is close to the full model: within a few tens of centimetres.',
     fix: { url: 'https://github.com/fatiando-data/earth-geoid-10arcmin/issues', label: 'Report it to Fatiando a Terra (the grid\'s issue list); the model is GFZ\'s EIGEN-6C4' },
     about: 'https://github.com/fatiando-data/earth-geoid-10arcmin' },
+  // (0.10.5) the sharper globe: NASA's Blue Marble map tiles laid on the patch in front of you as it zooms in (src/globe.js)
+  { id: 'globe-tiles', globe: ['colour', 'relief'], short: 'Down to ~610 m a pixel; a 2004 cloud-free picture', name: 'Globe close-up pictures (NASA Blue Marble)', shows: 'the Earth globe zoomed in, Colour or Relief map: the sharper patch in front of you',
+    from: 'NASA Blue Marble: Shaded Relief and Bathymetry (MODIS), served by NASA GIBS (Global Imagery Browse Services) as web-mercator tiles, zoom 0 to 8',
+    licence: 'NASA imagery: no copyright restrictions; credit: NASA Earth Observatory, NASA GIBS',
+    accuracy: 'At the finest (zoom 8) one pixel is about 610 m at the equator, finer towards the poles; nothing past 85 degrees north or south. A cloud-free picture put together from MODIS images of the early 2000s, so newer changes (lakes, ice, cities) are not in it; the shading is drawn from a height model, not a photo.',
+    fix: { url: 'https://forum.earthdata.nasa.gov/', label: 'Report a problem to NASA Earthdata (its user forum, which covers GIBS)' },
+    about: 'https://nasa-gibs.github.io/gibs-api-docs/' },
 ];
 // the sources in use now. on: the layers switched on ({ imagery, geology, quakes, city }), city: 'osm' | 'google' |
 // 'google-ion' | 'scans', plus what the view is showing ({ standing, under, notes, scans, compare, globe: the globe's map id when on the globe }).

@@ -201,7 +201,8 @@ real services or on a phone.
 - Aerial photos: USDA, USGS The National Map (public domain), https://www.usgs.gov/programs/national-geospatial-program/national-map
 - The Earth globe: the Planetary Modeling Atlas's Earth (github.com/tbirdpower3000/planetary-atlas-v15mk2): NASA Blue Marble
   and Celestia pictures, ETOPO1 relief, EIGEN-6C4 gravity and geoid, the Earth Impact Database; every source is listed in
-  `assets/earth/SOURCES.md`
+  `assets/earth/SOURCES.md`. Zoomed in, the globe's close-up pictures are NASA's Blue Marble Shaded Relief and Bathymetry
+  map tiles from NASA GIBS (no copyright restrictions), https://nasa-gibs.github.io/gibs-api-docs/
 - Buildings and city 3D (optional, your own key): Cesium OSM Buildings (OpenStreetMap contributors, ODbL, via Cesium ion), or
   Google Photorealistic 3D Tiles (Google and its data providers, shown as the service gives them)
 

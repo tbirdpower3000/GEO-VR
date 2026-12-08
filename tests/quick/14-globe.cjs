@@ -5,6 +5,7 @@
 module.exports = async ({ b, port, ok, errs, path, testsDir, nws }) => {
   { const pg = await b.newPage({ viewport: { width: 844, height: 390 } }); pg.on('pageerror', (e) => errs.push(e.message));
     if (process.env.THREE_DIR) await pg.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+    let gtiles = 0; await pg.route(/gibs\.earthdata\.nasa\.gov\//, (rt) => { gtiles++; rt.fulfill({ path: path.join(testsDir, 'fixtures', 'gibs-tile.jpg'), contentType: 'image/jpeg', headers: { 'Access-Control-Allow-Origin': '*' } }); });
     let etiles = 0; await pg.route(/elevation-tiles-prod\/terrarium\/12\//, (rt) => { etiles++; rt.fulfill({ path: path.join(testsDir, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' } }); });
     await pg.addInitScript(() => { try { localStorage.setItem('geoSite', 'earth'); } catch (e) {} }); await nws(pg, 'down');
     await pg.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1');
@@ -14,12 +15,16 @@ module.exports = async ({ b, port, ok, errs, path, testsDir, nws }) => {
     const aimAt = async (lat, lon) => { await pg.evaluate(([a, o]) => { window.__globeLook = null; window.geoVR.send({ globeFace: [a, o] }); }, [lat, lon]); await pg.waitForTimeout(200);
       await pg.evaluate(([a, o]) => window.geoVR.send({ globeLook: [a, o] }), [lat, lon]); await pg.waitForFunction(() => window.__globeLook, null, { timeout: 5000 });
       await pg.evaluate(() => window.geoVR.look(window.__globeLook[0], window.__globeLook[1])); await pg.waitForFunction(() => window.geoVR.last().aim === 'globe', null, { timeout: 5000 }).catch(() => {}); await pg.waitForTimeout(800); }; /* (the made-up head jumps there: the guess ahead overshoots for a moment, as no real head would) */
-    await aimAt(46.2, -122.19); g = await pg.evaluate(() => window.geoVR.last());
-    ok(g.aim === 'globe' && g.globeAim && g.globeAim[2] === 'st-helens', 'the ring finds the globe when it is aimed at a spot on it, and names Mount St. Helens there');
+    await aimAt(46.2, -122.19); /* (on a slow runner the head's guess ahead can still be settling after 0.8 s: wait up to 4 s more for the ring to come to rest on the spot) */
+    await pg.waitForFunction(() => { const l = window.geoVR.last(); return l.aim === 'globe' && l.globeAim && l.globeAim[2] === 'st-helens'; }, null, { timeout: 4000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last());
+    ok(g.aim === 'globe' && g.globeAim && g.globeAim[2] === 'st-helens', 'the ring finds the globe when it is aimed at a spot on it, and names Mount St. Helens there (' + (g.aim || 'nothing') + ', ' + JSON.stringify(g.globeAim) + ')');
     await pg.evaluate(() => window.geoVR.tap());
     await pg.waitForFunction(() => { const l = window.geoVR.last(); return /St\. Helens/.test(l.site) && l.mode === 'on the table'; }, null, { timeout: 15000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last());
     ok(/St\. Helens/.test(g.site) && g.mode === 'on the table' && etiles === 0, 'a pick on Mount St. Helens on the globe opens GEO-VR\'s own St. Helens place, with no tiles fetched (' + g.site + ')');
     await pg.evaluate(() => window.geoVR.send({ cmd: 'earth', by: 'pad' })); await pg.waitForFunction(() => window.geoVR.last().mode === 'looking at the Earth globe', null, { timeout: 10000 }).catch(() => {});
+    await pg.evaluate(() => window.geoVR.send({ zoomBy: Math.sqrt(400) })); await pg.waitForFunction(() => { const l = window.geoVR.last(); return l.globe && l.globe.tiles && l.globe.tiles.shown > 0 && l.globe.zoom > 300; }, null, { timeout: 15000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last()); /* (0.10.5, Brian 8 Dec: "a more detailed version of atlas") */
+    ok(g.globe.zoom > 300 && g.globe.tiles.level === 8 && g.globe.tiles.shown > 0 && gtiles > 0 && g.globe.tiles.failed === 0, 'zoomed in on the globe, NASA\'s close-up map tiles are laid on the patch in front of you (' + JSON.stringify(g.globe.tiles) + ', ' + gtiles + ' asked)');
+    await pg.evaluate(() => window.geoVR.send({ zoomBy: 1 / Math.sqrt(400) })); await pg.waitForTimeout(1500);
     for (let q = 0; q < 3; q++) { await pg.evaluate(() => window.geoVR.send({ cmd: 'detail', by: 'pad' })); await pg.waitForTimeout(500); }
     await pg.waitForFunction(() => { const l = window.geoVR.last(); return l.globe && l.globe.layer === 'Relief' && l.globe.grids; }, null, { timeout: 10000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last());
     ok(g.globe && g.globe.layer === 'Relief' && g.globe.layers === 3 && g.globe.grids && (g.feet || []).includes('Globe map'), 'on the globe, X steps through the atlas\'s maps (colour, clouds, night lights, relief) and its numbers load (' + JSON.stringify(g.globe) + ')');
