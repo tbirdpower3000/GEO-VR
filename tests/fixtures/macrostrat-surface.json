@@ -1,0 +1,8 @@
+{
+ "_note": "MADE UP for the quick check; not real Macrostrat data. Shaped like /api/v2/geologic_units/map: the rock at the spot, here the second unit of the made-up column, so the column must start there",
+ "success": {
+  "data": [
+   { "name": "Toroweap", "t_int_name": "Permian", "b_int_name": "Permian", "t_age": 273, "b_age": 275, "lith": "Major:{sandstone},Minor:{limestone}", "color": "#B49A6E" }
+  ]
+ }
+}

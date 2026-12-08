@@ -352,9 +352,12 @@ server.listen(0, async () => {
     const at4 = s.spot; await p4.evaluate(() => { window.__pad.axes = [0, -1, 0, 0]; }); await p4.waitForTimeout(700); await p4.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; }); await p4.waitForTimeout(1100);
     s = await p4.evaluate(() => window.geoVR.last());
     ok(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z) > 10, 'the controller\'s left stick walks you (' + Math.round(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z)) + ' m)');
+    // (0.10.0, Brian 7 Dec: "y and lt") a quick pull of the left trigger opens Under the ground, and closes it again
+    await btn(6); await p4.waitForTimeout(800); const ltOpen = await p4.evaluate(() => window.geoVR.last().under); await btn(6); await p4.waitForTimeout(800); const ltShut = await p4.evaluate(() => window.geoVR.last().under);
+    ok(ltOpen && ltOpen.on && ltShut && !ltShut.on && ltShut.opens === 1, 'a tap of the left trigger opens the ground, and a second closes it (' + JSON.stringify([ltOpen && ltOpen.on, ltShut && ltShut.on]) + ')');
     await btn(4); await btn(5); /* (Brian, 7 Dec: the left bumper scans; the right one, freed then, now drops a field note) */
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
-    ok(/LB 1/.test(rep4) && /RB 1/.test(rep4) && /Field notes: [01] dropped/.test(rep4), 'the left bumper is the LiDAR scan button, and the right one drops a field note (' + (/controller on \([^)]*\)/.exec(rep4) || ['none'])[0] + ')');
+    ok(/LB 1/.test(rep4) && /RB 1/.test(rep4) && /LT 2/.test(rep4) && /Field notes: [01] dropped/.test(rep4), 'the left bumper is the LiDAR scan button, and the right one drops a field note (' + (/controller on \([^)]*\)/.exec(rep4) || ['none'])[0] + ')');
     ok(/Control with: the controller \(the hand finder and hand moves off\); button card shown \d+ times, \d+ rumbles/.test(rep4) && !/^Hand moves: /m.test(rep4) && !/^Hand: /m.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');
     // choosing Hands on the start page starts the hand finder; choosing the controller again ends it, and it is kept
     await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 30000); /* (the finder says it has started once its model has loaded: 5 s was too short on GitHub's machines) */ const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
@@ -421,6 +424,7 @@ server.listen(0, async () => {
       if (process.env.THREE_DIR) await pa.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
       await pa.route(/basemap\.nationalmap\.gov\//, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'photo-tile.jpg'), contentType: 'image/jpeg', headers: cors }));
       await pa.route(/elevation\.nationalmap\.gov\/arcgis/, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', '3dep-tile.tif'), contentType: 'image/tiff', headers: cors }));
+      await pa.route(/macrostrat\.org\/api\/v2\/geologic_units\/map/, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'macrostrat-surface.json'), contentType: 'application/json', headers: cors })); /* (0.10.0: the made-up rock at the spot: the column starts there) */
       await pa.route(/macrostrat\.org\/api\/v2\/units/, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'macrostrat-units.json'), contentType: 'application/json', headers: cors })); /* (0.10.0: a made-up rock column) */
       await pa.route(/overpass-api\.de\//, (rt) => rt.abort()); await nws(pa, 'down');
       await pa.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.removeItem('geoLayers'); localStorage.setItem('geoControlWith', 'pad'); } catch (e) {} });
@@ -440,9 +444,18 @@ server.listen(0, async () => {
       const trisBefore = s.lod.tris; await pa.evaluate(() => window.geoVR.send({ cmd: 'under', by: 'pad' }));
       await pa.waitForFunction(() => { const u = window.geoVR.last().under; return u && u.on && u.layers > 0; }, null, { timeout: 8000 }).catch(() => {}); s = await pa.evaluate(() => window.geoVR.last());
       const repU = await pa.evaluate(() => window.geoVR.report());
-      ok(s.under && s.under.on && s.under.layers === 9 && s.under.depthM >= 3000 && s.lod.tris !== trisBefore && /Under the ground: opened 1 time; open now, [\d.]+ km across, [\d.]+ km below sea level, 9 rock layers from Macrostrat/.test(repU), '"Geo, underground" opens the ground at your feet, the rock column on its walls (' + JSON.stringify(s.under) + ', ground ' + Math.round(trisBefore / 1000) + 'k to ' + Math.round(s.lod.tris / 1000) + 'k triangles; ' + (/Under the ground: [^\n]*/.exec(repU) || ['no Under line'])[0] + ')');
+      ok(s.under && s.under.on && s.under.layers === 8 && /Toroweap/.test(s.under.top) && s.under.depthM >= 3000 && s.lod.tris !== trisBefore && /Under the ground: opened 1 time; open now, [\d.]+ km across, [\d.]+ km below sea level, 8 rock layers from Macrostrat/.test(repU), '"Geo, underground" opens the ground at your feet, the rock column on its walls (' + JSON.stringify(s.under) + ', ground ' + Math.round(trisBefore / 1000) + 'k to ' + Math.round(s.lod.tris / 1000) + 'k triangles; ' + (/Under the ground: [^\n]*/.exec(repU) || ['no Under line'])[0] + ')');
+      // (the RTX 3060 run, 7 Dec: looking down into the hole opened the places at your feet, and one was picked)
+      await pa.evaluate(() => window.geoVR.look(0, -62)); await pa.waitForTimeout(1500); s = await pa.evaluate(() => window.geoVR.last());
+      ok(s.under.on && s.hud.menu < 0.2 && s.mode === 'standing at full size', 'looking down into the open ground does not bring up the places (' + JSON.stringify({ menu: s.hud.menu, mode: s.mode, under: s.under.on, opens: s.under.opens, moves: s.moves, picks: s.picks }) + ')');
+      await pa.evaluate(() => window.geoVR.look(0, -2)); await pa.waitForTimeout(600);
       await pa.evaluate(() => window.geoVR.send({ cmd: 'under', by: 'pad' })); await pa.waitForTimeout(1300); s = await pa.evaluate(() => window.geoVR.last());
       ok(s.under && !s.under.on && Math.abs(s.lod.tris - trisBefore) < 3000, 'pressed again, the ground closes');
+      // (the RTX 3060 run, 7 Dec: Yosemite's walls showed one old unit and no granite) the map's rock, missing from the column, goes on top
+      { const { parseColumn } = await import(require('url').pathToFileURL(path.join(__dirname, '..', 'src', 'under.js')).href);
+        const colJ = { success: { data: [{ unit_id: 5, unit_name: 'Old slate', t_age: 160, b_age: 300, min_thick: 500, max_thick: 900, lith: [] }, { unit_id: 4, unit_name: 'Young gravel', t_age: 0, b_age: 2, min_thick: 0, max_thick: 0, lith: [] }] } };
+        const g = parseColumn(colJ, { name: 'Made-up granite', t_age: 90, b_age: 100, lith: 'Major:{granite}' });
+        ok(g.length === 2 && g[0].name === 'Made-up granite' && g[0].lith === 'granite' && g[0].guessed && g[1].name === 'Old slate', 'the rock at the surface, when the column lacks it, is put on top and the younger units are left out (' + g.map((u) => u.name).join(', ') + ')'); }
       await pa.close(); }
     // (0.7.6) the aerial photo layer, with a made-up photo tile (tests/fixtures/photo-tile.jpg; make-photo.py makes it)
     const pPh = await b.newPage({ viewport: { width: 844, height: 390 } }); pPh.on('pageerror', (e) => errs.push(e.message));

@@ -1,4 +1,4 @@
-// (0.10.0) Under the ground: "see into the ground you are standing on". Saying "Geo, underground" cuts a
+// (0.10.0) Under the ground: "see into the ground you are standing on". A tap of the left trigger (or "Geo, underground") cuts a
 // square hole in the ground where the ring is and shows its walls going down: the rock layers under that spot, the
 // depth below sea level, and the earthquakes inside it as dots at their true depth (the quake layer draws those; the
 // hole lets you see them where they are). Again closes it.
@@ -22,9 +22,20 @@ const FONT = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif'
 
 // Macrostrat's /units answer made into a column, top to bottom. Units of the same age side by side (two sections of
 // one column) are kept once: the first that starts below the one before it.
-export function parseColumn(j) {
+// A column covers a wide area, and its top is the youngest rock anywhere in it: at the Grand Canyon's rim it began with
+// Grand Staircase rocks that are not there (the RTX 3060 run, 7 Dec). So the column starts at the rock Macrostrat's map
+// shows at the spot (surf, the first unit of /geologic_units/map): from the column unit the map names, else from the
+// first unit not wholly younger than it. Where the map's rock is not in the column at all (Yosemite's granite), it is
+// put on top, its thickness a guess.
+const lithOf = (s) => { const t = String(s || ''), m = /Major:\{([^}]*)\}/.exec(t); return (m ? m[1] : t.replace(/[{}]|Major:|Minor:/g, '')).split(',')[0].trim().slice(0, 30); };
+export function parseColumn(j, surf) {
   const data = j && j.success && Array.isArray(j.success.data) ? j.success.data : [];
-  const us = data.filter((u) => u && u.t_age != null && u.b_age != null).sort((a, b) => a.t_age - b.t_age || a.b_age - b.b_age), out = [];
+  let us = data.filter((u) => u && u.t_age != null && u.b_age != null).sort((a, b) => a.t_age - b.t_age || a.b_age - b.b_age); const out = [];
+  const st = surf && surf.t_age != null && !isNaN(+surf.t_age) ? +surf.t_age : null, sb = surf && surf.b_age != null && !isNaN(+surf.b_age) ? +surf.b_age : null;
+  if (st != null) { const ids = Array.isArray(surf.macro_units) ? surf.macro_units.map(Number) : [], k = ids.length ? us.findIndex((u) => ids.includes(+u.unit_id)) : -1;
+    us = k >= 0 ? us.slice(k) : us.filter((u) => +u.b_age > st + 0.01);
+    if (sb != null && k < 0 && (!us.length || +us[0].t_age >= sb)) { const when = surf.b_int_name && surf.t_int_name && surf.b_int_name !== surf.t_int_name ? surf.b_int_name + ' to ' + surf.t_int_name : surf.b_int_name || surf.t_int_name || surf.best_int_name || '';
+      out.push({ name: String(surf.name || surf.strat_name || 'Rock at the surface').slice(0, 48), lith: lithOf(surf.lith), age: when, thick: 1000, guessed: true, color: /^#[0-9a-f]{6}$/i.test(surf.color || '') ? surf.color : ROCK, fromMap: true }); } }
   let last = null;
   for (const u of us) { if (last && u.t_age < last.b_age - 0.01) continue; last = u;
     const lo = +u.min_thick || 0, hi = +u.max_thick || 0, thick = hi > 0 ? (lo + hi) / 2 : 0;
@@ -57,7 +68,7 @@ export function makeUnder(THREE, { scene, world, hAt }) {
         const ya = [P0, P1].map((p) => (k === 0 ? 0 : Y(box.top0 - t0 + lean(p.x, p.z)))), yb = [P0, P1].map((p) => Y(box.top0 - t1 + lean(p.x, p.z)));
         g.beginPath(); g.moveTo(0, ya[0]); g.lineTo(W, ya[1]); g.lineTo(W, yb[1]); g.lineTo(0, yb[0]); g.closePath(); g.fillStyle = u.color; g.fill();
         g.strokeStyle = 'rgba(20,17,14,0.55)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, yb[0]); g.lineTo(W, yb[1]); g.stroke();
-        const mid = (ya[0] + ya[1] + yb[0] + yb[1]) / 4, tall = Math.min(yb[0] - ya[0], yb[1] - ya[1]);
+        const tall0 = Math.min(yb[0] - ya[0], yb[1] - ya[1]), mid = tall0 > 300 ? (ya[0] + ya[1]) / 2 + 60 : (ya[0] + ya[1] + yb[0] + yb[1]) / 4 /* (a tall layer's name just under its top, where you look first, not far down the wall) */, tall = Math.min(yb[0] - ya[0], yb[1] - ya[1]);
         if (tall > 26) { g.font = FONT(600, Math.min(30, Math.max(18, tall * 0.45))); g.textAlign = 'center'; g.textBaseline = 'middle';
           const text = u.name + (u.lith ? ', ' + u.lith : ''); g.lineWidth = 4; g.strokeStyle = 'rgba(20,17,14,0.7)'; g.strokeText(text, W / 2, mid, W - 40); g.fillStyle = CHALK; g.fillText(text, W / 2, mid, W - 40); } });
       // below the column: not mapped
@@ -133,7 +144,7 @@ export function makeUnder(THREE, { scene, world, hAt }) {
       // the label stays the same size in the view, faces you, and stands above the hole's highest edge
       wp.set((box.x0 + box.x1) / 2, box.texTop, (box.z0 + box.z1) / 2).applyMatrix4(world.matrixWorld); cam.getWorldPosition(cp); const d = wp.distanceTo(cp), s = d * 0.075;
       tag.scale.setScalar(s); tag.quaternion.copy(cam.quaternion); tag.position.copy(wp).addScaledVector(up.set(0, 1, 0).applyQuaternion(cam.quaternion), s * 0.5 + d * 0.003); },
-    counts() { return { on: !!box, opens, sizeM: box ? Math.round(box.x1 - box.x0) : 0, depthM: box ? box.depthM : 0, layers: col ? col.units.length : 0, from: col ? col.from : '', err: col ? col.err || '' : '', quakesIn: box ? quakesIn : 0, leaned: !!(dip && dip.dip), box: box ? [box.x0, box.x1, box.z0, box.z1].map(Math.round) : null }; },
+    counts() { return { on: !!box, opens, sizeM: box ? Math.round(box.x1 - box.x0) : 0, depthM: box ? box.depthM : 0, layers: col ? col.units.length : 0, top: col && col.units[0] ? col.units[0].name : '', topFromMap: !!(col && col.units[0] && col.units[0].fromMap), from: col ? col.from : '', err: col ? col.err || '' : '', quakesIn: box ? quakesIn : 0, leaned: !!(dip && dip.dip), box: box ? [box.x0, box.x1, box.z0, box.z1].map(Math.round) : null }; },
   };
   return un;
 }

@@ -253,19 +253,24 @@ function lodStep(force) {
   // (0.10.0) the hole under the ring: the chunks round it drawn whole, and its cells left out
   const ub = un && un.box, hits = (x0, z0, cl) => (ci, cj) => !!ub && x0 + ci * C * cl < ub.x1 && x0 + (ci + 1) * C * cl > ub.x0 && z0 + cj * C * cl < ub.z1 && z0 + (cj + 1) * C * cl > ub.z0;
   const cut = (x0, z0, cl) => (ub ? (i, j) => un.inside(x0 + i * cl, z0 + j * cl) : null), coarseHit = hits(-size / 2, -size / 2, cs);
+  // the coarse ground's cells are 78 m: one that only reaches into the hole is left out too where a detail patch covers
+  // the rest of it, or it showed inside the hole as a strip of ground in front of the far wall (Yosemite, 7 Dec)
+  const patched = (a, b, c, d) => patches.some((p) => a >= p.x0 && c <= p.x0 + p.size && b >= p.z0 && d <= p.z0 + p.size);
+  const coarseCut = ub ? (i, j) => { const x = -size / 2 + i * cs, z = -size / 2 + j * cs, h = cs / 2; if (un.inside(x, z)) return true;
+    return x - h < ub.x1 && x + h > ub.x0 && z - h < ub.z1 && z + h > ub.z0 && patched(x - h, z - h, x + h, z + h); } : null;
   let t = 0;
-  if (tLod.update({ ex, ez, x0: -size / 2, z0: -size / 2, cell: cs, maxL: 1, full, keep: (ci, cj) => touches(ci, cj) || coarseHit(ci, cj), hide: under }) || force) tLod.apply(terrain.geometry, tBaseY, cut(-size / 2, -size / 2, cs)); t += tLod.tris;
+  if (tLod.update({ ex, ez, x0: -size / 2, z0: -size / 2, cell: cs, maxL: 1, full, keep: (ci, cj) => touches(ci, cj) || coarseHit(ci, cj), hide: under }) || force) tLod.apply(terrain.geometry, tBaseY, coarseCut); t += tLod.tris;
   for (const p of patches) { const pc = p.size / (PM - 1); if (p.lod.update({ ex, ez, x0: p.x0, z0: p.z0, cell: pc, maxL: 2, full, keep: hits(p.x0, p.z0, pc) }) || force) p.lod.apply(p.mesh.geometry, p.baseY, cut(p.x0, p.z0, pc)); t += p.lod.tris; }
   lodTris = t; }
 // (0.10.0) under the ground: a hole where the ring is (standing: ahead of you if the ring is on nothing, and never
 // round your own feet), its walls showing the rock column for that spot, depths, and the quakes in it
 function underToggle() {
   if (!un || !terrain || (mode !== 'stand' && mode !== 'table')) return;
-  if (un.on) { un.close(); pulse('back'); lodStep(true); hint('Ground closed', 'Say "Geo, underground" again to look under the ring.'); return; }
+  if (un.on) { un.close(); pulse('back'); lodStep(true); hint('Ground closed', 'Tap the left trigger again to look under the ring.'); return; }
   let cx, cz, rim = null;
   if (mode === 'stand') { const yaw = Math.atan2(-rayD.x, -rayD.z) - northYaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw); cx = spot.x; cz = spot.z; /* (standing: at your feet, opening the way you face) */
     rim = Math.abs(fx) > Math.abs(fz) ? { axis: 'x', sign: Math.sign(fx), at: spot.x } : { axis: 'z', sign: Math.sign(fz), at: spot.z }; }
-  else if (aimed) { cx = aimed.x; cz = aimed.z; } else { hint('Aim at the ground', 'Put the ring on the model, then say "Geo, underground".'); return; }
+  else if (aimed) { cx = aimed.x; cz = aimed.z; } else { hint('Aim at the ground', 'Put the ring on the model, then tap the left trigger.'); return; }
   if (Number.isNaN(hAt(cx, cz))) { hint('Off the map', 'Aim at ground inside the place.'); return; }
   pulse('panel'); un.open({ cx, cz, rim, minHalf: mode === 'table' ? size * 0.07 : 0, cell: size / (M - 1), base, quakes, dip: siteKey === 'here' ? lastDip : null, northYaw }); lodStep(true); underColumn(cx, cz);
   hint(mode === 'stand' ? 'Under your feet' : 'Under the ring', (mode === 'stand' ? 'Look down: the rock under the ground ahead of you' : 'The rock under that spot') + ', down past the deepest quake. Right bumper again to close.'); }
@@ -274,8 +279,11 @@ async function underColumn(x, z) { const my = ++unAsk; if (!frame) { un.setColum
   const ll = frameLatLon(x, z), key = ll.lat.toFixed(3) + ',' + ll.lon.toFixed(3); /* (rounded to about 100 m, as the rock name is: the exact spot stays on the phone) */
   if (colCache.has(key)) { un.setColumn(colCache.get(key)); return; }
   const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 12000);
-  try { const r = await fetch('https://macrostrat.org/api/v2/units?lat=' + ll.lat.toFixed(3) + '&lng=' + ll.lon.toFixed(3) + '&response=long', { signal: ac.signal }); if (!r.ok) throw new Error('the rock column answered ' + r.status);
-    const units = parseColumn(await r.json()), c = { units, from: 'macrostrat' }; clearTimeout(tm); colCache.set(key, c); if (my === unAsk && un.on) un.setColumn(c); }
+  const q = 'lat=' + ll.lat.toFixed(3) + '&lng=' + ll.lon.toFixed(3);
+  // (the rock the map shows at the spot, asked at the same time: the column starts there; without it, the whole column)
+  const surfP = fetch('https://macrostrat.org/api/v2/geologic_units/map?' + q, { signal: ac.signal }).then((r) => (r.ok ? r.json() : null)).then((j) => (j && j.success && j.success.data && j.success.data[0]) || null).catch(() => null);
+  try { const r = await fetch('https://macrostrat.org/api/v2/units?' + q + '&response=long', { signal: ac.signal }); if (!r.ok) throw new Error('the rock column answered ' + r.status);
+    const units = parseColumn(await r.json(), await surfP), c = { units, from: 'macrostrat' }; clearTimeout(tm); colCache.set(key, c); if (my === unAsk && un.on) un.setColumn(c); }
   catch (e) { clearTimeout(tm); if (my === unAsk && un.on) un.setColumn({ units: [], from: 'none', err: e && e.name === 'AbortError' ? 'the rock column did not answer in 12 s' : 'not reachable (' + ((e && e.message) || 'failed').slice(0, 40) + ')' }); } }
 // (0.9.0) the land's edge: standing, the place ends 10 km or so away and the sky showed below the horizon there, a thin
 // pale line along far ridges (the RTX 3060 shots, 7 Dec). A skirt carries the edge of the place out to about 2.2 times
@@ -655,7 +663,7 @@ function padCardMesh() {
     [['A', 'Pick', 'what the ring is on'], ['B', 'Back', 'to the table']],
     [['LS', 'Left stick', 'walk, or slide the table'], ['X', 'Build detail', 'where the ring is']],
     [['RS', 'Right stick', 'turn the table'], ['Y', 'Where I am', 'go to your spot']],
-    [['T', 'Triggers', 'zoom out, zoom in'], ['D', 'D-pad', 'up, down: places; sides: turn']],
+    [['T', 'Triggers', 'tap LT: underground; hold: zoom'], ['D', 'D-pad', 'up, down: places; sides: turn']],
     [['V', 'View', 'this card'], ['M', 'Menu', 'stop, back to the page']],
     [['LB', 'Left bumper', 'scan with LiDAR; again: finish'], ['RB', 'Right bumper', 'drop a note; hold: voice memo']],
   ];
@@ -923,7 +931,7 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
   if (c === 'detail') { if (aimed) { pulse('panel'); hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(aimed.x, aimed.z); } return; }
   if (c === 'rock') { if (aimed && layerOn.geology) { hint('Naming the rock', 'Asking the rock map about that spot...'); rockAt(aimed.x, aimed.z, false); } else if (!layerOn.geology) hint('Geology is off', 'Turn it on under Map layers in Settings.'); return; }
   // (Brian, 7 Dec) one press starts a LiDAR scan and the next finishes it (the controller's left bumper)
-  // (0.10.0) "Geo, underground": see under the ground where the ring is (again: close it)
+  // (0.10.0) the left trigger, tapped (or "Geo, underground"): see under the ground where the ring is (again: close it)
   if (c === 'under') { underToggle(); return; }
   if (c === 'scan') { if (mode === 'scan') scanEnd(); else if (arkit && arkit.lidar) blink(scanStart); else hint('No LiDAR scan here', 'Scanning needs the iPhone app, with Use ARKit on, on a phone with LiDAR.'); return; }
   if (c === 'here') { if (geo) blink(() => loadSite('here').catch((e) => hint('Where you are', e.message)), 'Where you are'); return; }
@@ -1116,7 +1124,8 @@ function draw(now) {
   // what the ring is on
   rayO.setFromMatrixPosition(cam.matrixWorld); rayD.set(0, 0, -1).applyQuaternion(cam.quaternion);
   const pitch = Math.asin(Math.max(-1, Math.min(1, rayD.y))) / D;
-  if (!menuOn && pitch < -50 && mode !== 'scan') { menuOn = true; note('showing the places at your feet'); fwdH.set(0, 0, -1).applyQuaternion(head); menuYaw = Math.atan2(-fwdH.x, -fwdH.z) / D; /* (from the last reading, not the guess ahead: a fast nod down must not swing the menu round) */ placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
+  /* (0.10.0) with the ground open, looking down is for the hole: the places wait until you look almost straight down */
+  if (!menuOn && pitch < (un && un.on ? -80 : -50) && mode !== 'scan') { menuOn = true; note('showing the places at your feet'); fwdH.set(0, 0, -1).applyQuaternion(head); menuYaw = Math.atan2(-fwdH.x, -fwdH.z) / D; /* (from the last reading, not the guess ahead: a fast nod down must not swing the menu round) */ placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
   menuA = menuOn && ready ? Math.min(1, menuA + frameDt / 0.16) : Math.max(0, menuA - frameDt / 0.2); menu.visible = menuA > 0; /* (0.8.9: the panels at your feet fade in, rising 3 cm, and fade out) */
   if (menu.visible) { const e = menuA * menuA * (3 - 2 * menuA); for (const p of panels) p.material.opacity = e; menu.position.y = (e - 1) * 0.03; }
   aimedPanel = panelHit(); for (const p of panels) { const lit = p === aimedPanel; if (p.userData.lit !== lit && !(performance.now() < (p.userData.pickedUntil || 0))) { p.userData.lit = lit; p.userData.draw(lit); p.scale.setScalar(lit ? 1.04 : 1); } }

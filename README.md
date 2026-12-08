@@ -107,7 +107,7 @@ not yet on a phone.
 could not read before. As the map is a large download, standard detail is shown within about 1.5 s of the pinch, and
 the lidar map sharpens it when it arrives. This is downloaded map data, not the phone's own LiDAR. Checked in a desktop
 browser with test files; not yet on a phone.
-**Version 0.10.0** lets you see into the ground. Say "Geo, underground": standing, the
+**Version 0.10.0** lets you see into the ground. Tap the left trigger (or say "Geo, underground"); holding it still zooms out. Standing, the
 ground opens just ahead of your feet; on the table, it opens under the ring. The walls of the hole show the rock layers
 under that spot from Macrostrat's rock column (macrostrat.org, CC BY 4.0), sea level and every kilometre below it, and
 the earthquakes inside it at their true depth. The hole goes at least 3 km down, and past the deepest quake near it.
