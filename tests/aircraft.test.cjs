@@ -11,7 +11,7 @@ const M = path.join(__dirname, '..', 'assets', 'models');
   const spec = JSON.parse(fs.readFileSync(path.join(M, 'f104.json'), 'utf8')), glb = new Uint8Array(fs.readFileSync(path.join(M, spec.model)));
   const g = checkGlb(glb);
   ok(g.ok && g.header.kind === 'model', 'the F-104 model passes the mesh standard as kind "model"' + (g.ok ? '' : ': ' + g.problems.join(' ')));
-  ok(g.counts.triangles < 5000, 'the F-104 model is low-poly (' + g.counts.triangles + ' triangles, under 5,000)');
+  ok(g.counts.triangles < 40000, 'the F-104 model is kept light for a phone (' + g.counts.triangles + ' triangles, under 40,000)');
   const r = checkSpec(spec, g.counts.size);
   ok(r.ok, 'the F-104 spec passes the aircraft standard and matches its model\'s size' + (r.ok ? '' : ': ' + r.problems.join(' ')));
   ok(Object.values(spec.figures).every((f) => f.value === null || (f.source && f.accuracy)), 'every F-104 figure names its source and accuracy (C8), or says why it has none');

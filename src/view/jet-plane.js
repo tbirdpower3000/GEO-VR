@@ -113,7 +113,7 @@ function smoke(f, dt) {
   const u = trail.userData, N = u.N; u.t += dt; if (u.t < 0.06 && u.pts.length) return; u.t = 0;
   v.set(0, nozzle.y, nozzle.z + 0.5).applyQuaternion(plane.quaternion).add(plane.position); u.pts.unshift([v.x, v.y, v.z]); if (u.pts.length > N) u.pts.length = N;
   const pos = trail.geometry.attributes.position.array, col = trail.geometry.attributes.color.array, w0 = nozzle.r * 0.6;
-  for (let i = 0; i < N; i++) { const p = u.pts[Math.min(i, u.pts.length - 1)], w = w0 + i * 0.12, a = i < u.pts.length ? 0.16 * (1 - i / N) : 0;
+  for (let i = 0; i < N; i++) { const p = u.pts[Math.min(i, u.pts.length - 1)], w = w0 + i * 0.12, a = i < u.pts.length && i > 2 ? 0.07 * (1 - i / N) : 0; /* (faint, and not right at the jet pipe, where the flame is) */
     const k = i * 12; pos[k] = p[0] - w; pos[k + 1] = p[1]; pos[k + 2] = p[2]; pos[k + 3] = p[0] + w; pos[k + 4] = p[1]; pos[k + 5] = p[2];
     pos[k + 6] = p[0]; pos[k + 7] = p[1] - w; pos[k + 8] = p[2]; pos[k + 9] = p[0]; pos[k + 10] = p[1] + w; pos[k + 11] = p[2];
     for (let j = 0; j < 4; j++) { const c = i * 16 + j * 4; col[c] = col[c + 1] = col[c + 2] = 0.42; col[c + 3] = a; } }

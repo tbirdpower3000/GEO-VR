@@ -13,12 +13,13 @@ A `.json` beside the model's `.glb` (the mesh standard, `docs/MESHES.md`), for e
 | Field | What it holds |
 |---|---|
 | `standard`, `v` | `"geo-vr-aircraft"`, `1` |
-| `kind` | `plane`, `drone` or `helicopter` |
+| `kind` | `plane`, `drone`, `helicopter` or `lander` |
 | `name` | what it is called, and which version the figures are for |
 | `model` | the `.glb` beside it (metres, y up, nose to -z, lowest point at y = 0) |
 | `figures` | the real figures (below), each `{ value, unit, source, accuracy }` |
 | `game` | what GEO-VR chooses itself where no figure is published, each `{ value, why }`; the why says it is a game choice |
 | `sources` | each `{ id, title, url, fix }`: `fix` is `{ url, label }` to correct it at the source, or `{ none: why }` (rule C8) |
+| other blocks | allowed, for a thing's own needs (the lunar module's `events1969` timings); the checker reads only the fields here |
 | `seat` | optional: the pilot's eye in the model, `{ value: [x, y, z], unit: "m" }`, for the 1st person view |
 
 Rules:
@@ -55,6 +56,10 @@ Rules:
 | `dragArea` | m2 | drag coefficient times the front area (Cd x A) |
 | `hoverPower` | W | power drawn to hover (drones) |
 | `cameraFov` | deg | its camera, corner to corner across (drones) |
+| `massPdi`, `fuelPdi`, `propDescent` | kg | a lander's mass and propellant left when the powered descent starts; its full descent propellant |
+| `isp` | s | specific impulse of a rocket engine |
+| `throttleMin`, `throttleMax` | fraction | the lowest and highest usable throttle, as a share of `thrustMax` (0 to 1) |
+| `contactProbe` | m | length of a lander's probes that touch the ground first |
 
 A figure the list does not have is added here and in `FIGURES` in `src/aircraft-std.js`, with its unit, in the same
 pull request.

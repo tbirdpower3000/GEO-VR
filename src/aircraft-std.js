@@ -12,7 +12,7 @@
 // scripts/check-aircraft.cjs (node scripts/check-aircraft.cjs some.json [its.glb]).
 
 export const AIRCRAFT_STD = 1;
-export const KINDS = ['plane', 'drone', 'helicopter'];
+export const KINDS = ['plane', 'drone', 'helicopter', 'lander'];
 // every figure the standard knows: its unit, and what it means
 export const FIGURES = {
   length: { unit: 'm', what: 'nose to tail' },
@@ -41,6 +41,13 @@ export const FIGURES = {
   dragArea: { unit: 'm2', what: 'drag coefficient times the front area (Cd x A)' },
   hoverPower: { unit: 'W', what: 'power drawn to hover (drones)' },
   cameraFov: { unit: 'deg', what: 'its camera, corner to corner across (drones)' },
+  massPdi: { unit: 'kg', what: 'mass when the powered descent starts (landers)' },
+  fuelPdi: { unit: 'kg', what: 'descent propellant left when the powered descent starts (landers)' },
+  propDescent: { unit: 'kg', what: 'descent propellant, full load (landers)' },
+  isp: { unit: 's', what: 'specific impulse of the engine (rockets)' },
+  throttleMin: { unit: 'fraction', what: 'the lowest throttle, as a share of thrustMax (0 to 1)' },
+  throttleMax: { unit: 'fraction', what: 'the highest usable throttle, as a share of thrustMax (0 to 1)' },
+  contactProbe: { unit: 'm', what: 'length of the probes that touch the ground first (landers)' },
 };
 export const G = 9.80665;
 const PLACE = [/"(lat|lon|lng|latitude|longitude|gps|geopose)"\s*:/i, /-?\d{2,3}\.\d{4,}\s*,\s*-?\d{2,3}\.\d{4,}/];
@@ -51,7 +58,7 @@ export function checkSpec(s, glbSize) {
   const problems = [], bad = (t) => problems.push(t);
   if (!s || typeof s !== 'object') return { ok: false, problems: ['Not a spec (a JSON object).'] };
   if (s.standard !== 'geo-vr-aircraft' || s.v !== AIRCRAFT_STD) bad('The standard is not geo-vr-aircraft version ' + AIRCRAFT_STD + '.');
-  if (!KINDS.includes(s.kind)) bad('Unknown kind "' + s.kind + '" (plane, drone or helicopter).');
+  if (!KINDS.includes(s.kind)) bad('Unknown kind "' + s.kind + '" (plane, drone, helicopter or lander).');
   if (!s.name) bad('No name.');
   const src = new Map();
   for (const x of s.sources || []) {
