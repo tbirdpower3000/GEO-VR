@@ -21,6 +21,17 @@ module.exports = async ({ b, port, ok, pace, errs, path, testsDir, nws, cors, ro
     const s = flight(); s.start(0, 0, 0, 0); s.v = 125; s.thr = 0.2; let sawSpeed = false; for (let i = 0; i < 120; i++) { s.step(1 / 60, { sy: -1 }, flat, half); sawSpeed = sawSpeed || s.warn.text === 'SPEED'; }
     const stalled = s.stalled && s.warn.text === 'STALL'; for (let i = 0; i < 900; i++) s.step(1 / 60, { thr: 1 }, flat, half);
     ok(stalled && s.stalls === 1 && !s.stalled, 'a full yank when slow stalls (STALL shown), and letting go with the throttle up flies out of it (' + Math.round(s.v) + ' m/s after)');
+    // (0.11.14, Brian's 0.11.9 phone run: 77 stalls and 106 SPEED warnings) a full pull at speed is a hard turn, not a
+    // stall, and a warning that flickers at its edge stays up as one warning
+    const h = flight(); h.start(0, 0, 0, 0); h.v = 250; h.thr = 1; let hs = 0; for (let i = 0; i < 180; i++) { h.step(1 / 60, { sy: -1 }, flat, half); if (h.warn.text === 'SPEED' || h.warn.text === 'STALL') hs++; }
+    ok(h.stalls === 0 && hs === 0 && h.n > 5, 'a full pull at 250 m/s for 3 s turns hard (' + h.n.toFixed(1) + ' g) with no stall and no SPEED warning');
+    const k = flight(); k.start(0, 0, 0, 0); k.v = 95; k.step(1 / 60, {}, flat, half); const k0 = k.warn.text; let held = 0;
+    for (let i = 0; i < 180; i++) { k.v = 220; k.step(1 / 60, {}, flat, half); if (k.warn.text === 'SPEED') held++; }
+    ok(k0 === 'SPEED' && held >= 80 && held < 100 && k.warn.text === '' && k.warned.SPEED === 1, 'a warning stays up about 1.5 s, then goes, counted once (' + held + ' pictures)');
+    { const src = require('fs').readFileSync(path.join(root, 'src', 'view', 'jet-plane.js'), 'utf8'), dw = require('fs').readFileSync(path.join(root, 'src', 'draw-worker.js'), 'utf8');
+      /* (three.js keys every object's program on the scene's lights: hiding or adding the plane's lights remade them all,
+         2.6 s frozen on the phone as a flight began) */
+      ok(!/rig\.visible\s*=/.test(src) && /planeLights\(world\)/.test(dw) && /planeWarm\(/.test(dw), 'the plane\'s lights are in the scene from the start and never hidden, and its programs are made before Start'); }
     const p = flight(); p.start(0, 0, 0, 0); p.v = 300; let pull = false; for (let i = 0; i < 400 && !pull; i++) { p.step(1 / 60, { sy: 1 }, flat, half); pull = p.warn.text === 'PULL UP'; }
     ok(pull && p.y > 2, 'diving at the ground, PULL UP warns while there is still room (' + Math.round(p.y) + ' m up)');
     const o = flight(); o.start(0, 0, 0, 0); o.v = 395; o.thr = 1; o.pitch = -0.5; for (let i = 0; i < 240; i++) o.step(1 / 60, { thr: 1 }, () => -20000, half);

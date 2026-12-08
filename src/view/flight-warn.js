@@ -19,4 +19,6 @@ export function warnStep(text, dt, now) {
   if (card.visible) card.material.opacity = a * (URGENT[shown] ? 0.75 + 0.25 * Math.sin(now / 90) : 1); /* (the urgent ones pulse) */
   return began;
 }
+// (0.11.14) drawn once, faintly, before Start (the view's warm), so its programs are ready before the first warning
+export function warnWarm(on) { if (!card) return; if (on) paint('STALL'); card.visible = on; card.material.opacity = on ? 0.01 : 0; if (!on) { fade.a = 0; shown = ''; } }
 export const warnShown = () => (card && card.visible ? shown : '');

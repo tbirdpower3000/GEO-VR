@@ -56,6 +56,8 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | Scan a rock (rock.html) | `src/rock.js`, `src/rock-fuse.js`, `src/rock-worker.js`, `src/rock-fake.js` | |
 | How fast the app answers (press or head reading to the picture) | `src/lag.js` | draw-worker (lagStep), `src/main.js` (padHit, reportText) |
 | Ring run (the reaction game in jet flight) | `src/ring-run.js`, `src/view/ring-run.js` | `src/padmap.js` (TOOLS), draw-worker (controls, command 'rings') |
+| My drones (add a drone's 3D model, true size, how it flies (its figures), the test wind; keeping it bakes the mesh the view flies) | `src/drone-page.js`, `src/drone-file.js`, `src/drones.js`, `drones.html` | `tests/drones.test.cjs`, `tests/quick/31-drones.cjs` |
+| Fly drone (Tools ring: your drone over the place; chase, its camera, watch; wind from `src/main.js` droneWindNow, battery and crash words) | `src/view/drone.js`, `src/drone.js` | `src/padmap.js` (TOOLS), `src/main.js` (padRead: right stick and D-pad while it flies), draw-worker (controls, command), `tests/quick/32-fly-drone.cjs` |
 | See-through (the camera in both eyes: Room, Walk) | `src/view/pass-through.js`, `src/pass-cam.js` | `src/padmap.js` (TOOLS), draw-worker (command 'pass') |
 | The Sextant (star sights, a star fix against the GPS) | `src/sky.js`, `src/view/sextant.js`, `assets/sky/` (VR Portal Sky viewer's stars and constellation lines) | `src/padmap.js` (TOOLS), draw-worker (command 'sextant', pick), `src/main.js` (sextantLine), `src/sources.js` (sky) |
 | Jet flight | `src/flight.js` (the flight model and its warnings) | draw-worker section "jet flight", `src/view/flight-warn.js`, `src/padmap.js` (TOOLS), `src/main.js` (padRead: the triggers) |
@@ -112,6 +114,10 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/compare.js` | 10 | Scan and compare: a LiDAR scan lined up on the USGS lidar map, what changed |
 | `src/deeptime.js` | 7 | Deep time: sea or land at a spot millions of years ago (rock record), where it was (plate model), the steps back |
 | `src/dip.js` | 4 | Strike and dip of a rock face (LiDAR step 2): the sums |
+| `src/drone.js` | 6 | Fly drone: how the drone flies from its figures (weight, thrust, battery, top speed), the wind, crashes; typical drones (TEMPLATES); sums only |
+| `src/drone-file.js` | 5 | My drones: what a drone's 3D file is (.glb, .gltf, .obj, .stl), its units and up side, checked with no three.js |
+| `src/drone-page.js` | 12 | My drones (`drones.html`): add a drone's model, see it turning at true size, fix up and nose, keep it |
+| `src/drones.js` | 2 | My drones: the drones kept on this device (IndexedDB), each with its file, size, source and licence |
 | `src/draw-worker.js` | 106 | The view, in its own thread (see its sections above; its parts are in `src/view/`) |
 | `src/flight.js` | 8 | Jet flight's model: lift, drag, thrust, the bleed in turns, stalls, warnings, never into the ground, turned home at the edge |
 | `src/gestures.js` | 4 | Hand moves read from the hand finder's points |
@@ -157,6 +163,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/weather.js` | 7 | Weather alerts and the latest weather (US only) |
 | `src/wmm.js` | 5 | The World Magnetic Model: magnetic against true north |
 | `src/view/compare-card.js` | 8 | Scan and compare in the view: the change colours' card and Tools, Compare |
+| `src/view/drone.js` | 6 | Fly drone in the view: your drone at true size, flown with the sticks; chase, its own camera, or watch it |
 | `src/view/guide-card.js` | 7 | The guided first 30 seconds: the card in the headset |
 | `src/view/hand-moves.js` | 3 | Hand moves in the view: drags that turn and zoom the table |
 | `src/view/hand.js` | 3 | Your hand, drawn as the camera sees it |
