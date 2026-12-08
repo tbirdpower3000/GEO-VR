@@ -1,4 +1,4 @@
-// (0.11.1) Deep time: the same spot millions of years ago. Brian, 8 Dec 2026, from the list made after looking at Rockd
+// (0.11.2) Deep time: the same spot millions of years ago. Brian, 8 Dec 2026, from the list made after looking at Rockd
 // and other field apps: "2: deep time, the same place millions of years ago, including whether it was under sea".
 // Each use of the tool (Tools ring, LB, then Deep time; or "Geo, deep time") goes one step further back; after the
 // oldest it comes back to today. For each step this works out, for the spot under the ring (or under you, standing):

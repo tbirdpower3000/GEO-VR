@@ -126,7 +126,7 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
-**Version 0.11.1** adds deep time: the same spot millions of years ago. Open Tools (LB) and pick Deep time, or say "Geo,
+**Version 0.11.2** adds deep time: the same spot millions of years ago. Open Tools (LB) and pick Deep time, or say "Geo,
 deep time": each use goes one step further back (66, 150, 252, 310, 400 and 500 million years ago), then back to today;
 B closes it. A card says whether the spot was under the sea or dry land then, from the rock laid down at that time
 (Macrostrat's rock column, mostly North America), names that rock, and shows where on Earth the spot was then with that
@@ -135,6 +135,14 @@ rather than guess. Where the spot was under the sea, the sea is drawn over today
 turns to water. That sea is a sketch: today's ground is under it, not the ground of then, and its depth is a round
 figure. Only the spot rounded to about 10 km is sent to GPlates. Checked in a desktop browser with made-up answers from
 both services; the real services have not been reached from this setup, and it has not been tried on a phone.
+
+**Version 0.11.1** names the rock you are looking at. Open Tools (LB) and pick What rock, or say "Geo, what rock": a
+card under the ring gives the rock's name, its age (the geological periods and millions of years), what it is made of
+and what kind of rock that is (sedimentary, igneous, metamorphic or loose sediment), with a short description where the
+map has one. Rest the ring on another spot for a moment and the card changes; answers are kept for the run, so looking
+back costs nothing. It comes from Macrostrat's geological map (the spot is sent rounded to about 100 m), works with the
+Geology layer on or off, and names the map it is from and how far off that map's edges can be. Pick What rock again,
+or say "rocks off", to close it. Checked in a desktop browser with made-up answers; not yet on a phone.
 
 **Version 0.9.9** lets you see into the ground. Open Tools (LB) and pick Under the ground, or say "Geo, underground": standing, the
 ground opens just ahead of your feet; on the table, it opens under the ring. The walls of the hole show the rock layers

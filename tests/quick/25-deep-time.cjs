@@ -1,4 +1,4 @@
-// (0.11.1) deep time: Tools, Deep time steps back through the ages at the ring's spot. Macrostrat's rock column and the
+// (0.11.2) deep time: Tools, Deep time steps back through the ages at the ring's spot. Macrostrat's rock column and the
 // GPlates Web Service are made up here (never the real services): sea at 66 million years, desert dunes at 150, no
 // rock of that age at 252, and the spot's place then and that time's coastlines. It shows the card and the sea are
 // made from those answers, B closes it, and the report counts it; not that the real services answer from a phone.

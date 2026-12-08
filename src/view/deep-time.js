@@ -1,4 +1,4 @@
-// (0.11.1) Deep time in the view: a card that says what the spot under the ring was like millions of years ago (sea or
+// (0.11.2) Deep time in the view: a card that says what the spot under the ring was like millions of years ago (sea or
 // land, the rock laid down then, where on Earth it was, with that time's coastlines), and, where it was under the
 // sea, the sea drawn over today's ground. Tools ring (LB), Deep time: each use one step further back (src/deeptime.js
 // AGES), after the oldest back to today; B closes it. Standing, it is the spot you stand on; on the table, the spot the

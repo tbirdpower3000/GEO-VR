@@ -37,7 +37,7 @@ export const SOURCES = [
     accuracy: 'About 1 m a pixel (finer in places); a spot is usually within about 5 m of where it really is. Taken in summer, often a few years ago, so new buildings, roads or slides may be missing.',
     fix: { url: 'https://www.usgs.gov/faqs/i-found-error-a-map-how-can-i-report-it-and-when-will-you-fix-it', label: 'Report it to USGS (tnm_help@usgs.gov)' },
     about: 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer' },
-  { id: 'geology', short: "Edges 10s to 100s of m off, by the map's scale", layer: 'geology', name: 'Geology map and rock names', shows: 'Map layers: Geology on the ground, the rock name at a spot',
+  { id: 'geology', short: "Edges 10s to 100s of m off, by the map's scale", layer: 'geology', name: 'Geology map and rock names', shows: 'Map layers: Geology on the ground, the rock name at a spot, and Tools: What rock (the card under the ring)',
     from: 'Macrostrat (University of Wisconsin-Madison), which joins hundreds of published geological maps',
     licence: 'CC BY 4.0; credit: Macrostrat and the maps it draws on',
     accuracy: 'As good as the map it came from: at 1:24,000 a boundary can be about 10 to 20 m off, at 1:500,000 or coarser, hundreds of metres or more. Rock names and ages are the map\'s own, often decades old; a unit can hold several kinds of rock.',
@@ -167,7 +167,7 @@ export const SOURCES = [
     accuracy: 'The shading and lift come from heights about 2.4 km apart at zoom 6 down to about 40 m at zoom 12 (less towards the poles), lit from the north-west with the slopes steepened (up to about 4 times at zoom 9) so the shape reads; the lift is three times the true height, and the sea is kept flat. The colour does not get sharper past zoom 8 (about 610 m a pixel): only the shape of the ground does.',
     fix: { url: 'https://github.com/tilezen/joerd/issues', label: 'Report bad heights to Tilezen (its issue list); the tiles are a fixed copy, so a fix may not come' },
     about: 'https://registry.opendata.aws/terrain-tiles/' },
-  // (0.11.1) deep time (Tools: Deep time): the spot millions of years ago (src/deeptime.js, src/view/deep-time.js)
+  // (0.11.2) deep time (Tools: Deep time): the spot millions of years ago (src/deeptime.js, src/view/deep-time.js)
   { id: 'deep-rock', short: 'Sea or land from the rock laid down then; an area summary', name: 'Deep time: sea or land then', shows: 'Tools: Deep time, the card\'s "This spot" line, the rock from then, and the sea drawn over the ground',
     from: 'Macrostrat\'s rock columns (the units under a spot, their ages and the setting each was laid down in, such as "shallow subtidal" or "eolian")',
     licence: 'CC BY 4.0; credit: Macrostrat',
@@ -190,6 +190,7 @@ export function sourcesInUse(on = {}, now = {}) {
     if (s.id === 'terrain' || s.id === 'north') return true;
     if (s.id === 'buildings') return !!on.city && now.city !== 'google' && now.city !== 'google-ion' && now.city !== 'scans';
     if (s.id === 'google3d') return !!on.city && (now.city === 'google' || now.city === 'google-ion');
+    if (s.id === 'geology' && now.rock) return true; /* (0.11.1: the What rock card reads the same map, with the layer on or off) */
     if (s.layer) return !!on[s.layer];
     if (s.id === 'column') return !!now.under; if (s.id === 'deep-rock' || s.id === 'deep-plates') return !!now.deep; if (s.id === 'peaks') return !!now.standing; if (s.id === 'detail') return !!now.detail;
     if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'compare') return !!now.compare; if (s.id === 'scans') return !!now.scans;
