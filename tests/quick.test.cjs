@@ -441,8 +441,8 @@ server.listen(0, async () => {
       if (process.env.THREE_DIR) await pa.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
       await pa.route(/basemap\.nationalmap\.gov\//, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'photo-tile.jpg'), contentType: 'image/jpeg', headers: cors }));
       await pa.route(/elevation\.nationalmap\.gov\/arcgis/, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', '3dep-tile.tif'), contentType: 'image/tiff', headers: cors }));
-      await pa.route(/macrostrat\.org\/api\/v2\/geologic_units\/map/, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'macrostrat-surface.json'), contentType: 'application/json', headers: cors })); /* (0.10.0: the made-up rock at the spot: the column starts there) */
-      await pa.route(/macrostrat\.org\/api\/v2\/units/, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'macrostrat-units.json'), contentType: 'application/json', headers: cors })); /* (0.10.0: a made-up rock column) */
+      await pa.route(/macrostrat\.org\/api\/v2\/geologic_units\/map/, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'macrostrat-surface.json'), contentType: 'application/json', headers: cors })); /* (0.9.9: the made-up rock at the spot: the column starts there) */
+      await pa.route(/macrostrat\.org\/api\/v2\/units/, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'macrostrat-units.json'), contentType: 'application/json', headers: cors })); /* (0.9.9: a made-up rock column) */
       await pa.route(/overpass-api\.de\//, (rt) => rt.abort()); await nws(pa, 'down');
       await pa.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.removeItem('geoLayers'); localStorage.setItem('geoControlWith', 'pad'); } catch (e) {} });
       await pa.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&mono=1');
@@ -457,7 +457,7 @@ server.listen(0, async () => {
       ok(s.lod && s.lod.skirt === true && s.standing && typeof s.standing.crowded === 'number', 'standing, the land is carried out to the horizon and crowded labels are left out (' + JSON.stringify({ skirt: s.lod && s.lod.skirt, crowded: s.standing && s.standing.crowded }) + ')');
       const repSt = await pa.evaluate(() => window.geoVR.report());
       ok(/Standing view: compass band and distance rings; \d+ peak names \(bundled with the app\), \d+ in sight/.test(repSt) && /of them by themselves on arrival/.test(repSt), 'the report has the Standing view line and counts detail built by itself (' + (/Standing view: [^\n]*/.exec(repSt) || [''])[0] + ')');
-      // (0.10.0) under the ground: "Geo, underground" opens a hole at your feet with the rock column on its walls, and closes it
+      // (0.9.9) under the ground: "Geo, underground" opens a hole at your feet with the rock column on its walls, and closes it
       const trisBefore = s.lod.tris; await pa.evaluate(() => window.geoVR.send({ cmd: 'under', by: 'pad' }));
       await pa.waitForFunction(() => { const u = window.geoVR.last().under; return u && u.on && u.layers > 0; }, null, { timeout: 8000 }).catch(() => {}); s = await pa.evaluate(() => window.geoVR.last());
       const repU = await pa.evaluate(() => window.geoVR.report());

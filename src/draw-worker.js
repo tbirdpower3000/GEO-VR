@@ -16,7 +16,7 @@ import { makeGuide, GUIDE_STEPS } from './guide.js'; /* (the guided first 30 s) 
 import { makeGridLod } from './lod.js';
 import { makeStanding } from './standing.js';
 import { makeUnder, parseColumn } from './under.js';
-let standing = null, un = null, unAsk = 0, lastDip = null; /* (0.10.0: under the ground, src/under.js; lastDip: this run's last strike and dip) */ /* (0.9.0: the compass band, peak names and ring labels, src/standing.js) */
+let standing = null, un = null, unAsk = 0, lastDip = null; /* (0.9.9: under the ground, src/under.js; lastDip: this run's last strike and dip) */ /* (0.9.0: the compass band, peak names and ring labels, src/standing.js) */
 
 const D = Math.PI / 180;
 const raf = typeof self.requestAnimationFrame === 'function' ? (f) => self.requestAnimationFrame(f) : (f) => setTimeout(() => f(performance.now()), 16);
@@ -258,7 +258,7 @@ function lodStep(force) {
   const box = (ci, cj) => [-size / 2 + ci * C * cs, -size / 2 + cj * C * cs, -size / 2 + (ci + 1) * C * cs, -size / 2 + (cj + 1) * C * cs];
   const touches = (ci, cj) => { const [a, b, c, d] = box(ci, cj); return patches.some((p) => a < p.x0 + p.size && c > p.x0 && b < p.z0 + p.size && d > p.z0); };
   const under = (ci, cj) => { const [a, b, c, d] = box(ci, cj); return patches.some((p) => a > p.x0 + edge && c < p.x0 + p.size - edge && b > p.z0 + edge && d < p.z0 + p.size - edge); };
-  // (0.10.0) the hole under the ring: the chunks round it drawn whole, and its cells left out
+  // (0.9.9) the hole under the ring: the chunks round it drawn whole, and its cells left out
   const ub = un && un.box, hits = (x0, z0, cl) => (ci, cj) => !!ub && x0 + ci * C * cl < ub.x1 && x0 + (ci + 1) * C * cl > ub.x0 && z0 + cj * C * cl < ub.z1 && z0 + (cj + 1) * C * cl > ub.z0;
   const cut = (x0, z0, cl) => (ub ? (i, j) => un.inside(x0 + i * cl, z0 + j * cl) : null), coarseHit = hits(-size / 2, -size / 2, cs);
   // the coarse ground's cells are 78 m: one that only reaches into the hole is left out too where a detail patch covers
@@ -270,7 +270,7 @@ function lodStep(force) {
   if (tLod.update({ ex, ez, x0: -size / 2, z0: -size / 2, cell: cs, maxL: 1, full, minL, keep: (ci, cj) => touches(ci, cj) || coarseHit(ci, cj), hide: under }) || force) tLod.apply(terrain.geometry, tBaseY, coarseCut); t += tLod.tris;
   for (const p of patches) { const pc = p.size / (PM - 1); if (p.lod.update({ ex, ez, x0: p.x0, z0: p.z0, cell: pc, maxL: 2, full, minL, keep: hits(p.x0, p.z0, pc) }) || force) p.lod.apply(p.mesh.geometry, p.baseY, cut(p.x0, p.z0, pc)); t += p.lod.tris; }
   lodTris = t; }
-// (0.10.0) under the ground: a hole where the ring is (standing: ahead of you if the ring is on nothing, and never
+// (0.9.9) under the ground: a hole where the ring is (standing: ahead of you if the ring is on nothing, and never
 // round your own feet), its walls showing the rock column for that spot, depths, and the quakes in it
 function underToggle() {
   if (!un || !terrain || (mode !== 'stand' && mode !== 'table')) return;
@@ -954,7 +954,7 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
   if (c === 'detail') { if (aimed) { pulse('panel'); hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(aimed.x, aimed.z); } return; }
   if (c === 'rock') { if (aimed && layerOn.geology) { hint('Naming the rock', 'Asking the rock map about that spot...'); rockAt(aimed.x, aimed.z, false); } else if (!layerOn.geology) hint('Geology is off', 'Turn it on under Map layers in Settings.'); return; }
   // (Brian, 7 Dec) one press starts a LiDAR scan and the next finishes it (the controller's left bumper)
-  // (0.10.0) "Geo, underground" (its controller button is still to be chosen): see under the ground where the ring is (again: close it)
+  // (0.9.9) "Geo, underground" (its controller button is still to be chosen): see under the ground where the ring is (again: close it)
   if (c === 'under') { underToggle(); return; }
   if (c === 'scan') { if (mode === 'scan') scanEnd(); else if (arkit && arkit.lidar) blink(scanStart); else hint('No LiDAR scan here', 'Scanning needs the iPhone app, with Use ARKit on, on a phone with LiDAR.'); return; }
   if (c === 'look') { const n = looks.names[(looks.names.indexOf(looks.now) + 1) % looks.names.length]; looks.apply(n); if (scene) looks.setMode(looks.mode, cam.far, scene.background); self.postMessage({ saveLook: n }); hint('Look', looks.label(n)); if (menuOn) makePanels(); return; } /* (0.9.8: a tool in the Tools ring) */
@@ -1164,7 +1164,7 @@ function draw(now) {
   // what the ring is on
   rayO.setFromMatrixPosition(cam.matrixWorld); rayD.set(0, 0, -1).applyQuaternion(cam.quaternion);
   const pitch = Math.asin(Math.max(-1, Math.min(1, rayD.y))) / D;
-  /* (0.10.0) with the ground open, looking down is for the hole: the places wait until you look almost straight down */
+  /* (0.9.9) with the ground open, looking down is for the hole: the places wait until you look almost straight down */
   if (!menuOn && pitch < (un && un.on ? -80 : -50) && mode !== 'scan') { menuOn = true; note('showing the places at your feet'); fwdH.set(0, 0, -1).applyQuaternion(head); menuYaw = Math.atan2(-fwdH.x, -fwdH.z) / D; /* (from the last reading, not the guess ahead: a fast nod down must not swing the menu round) */ placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
   menuA = menuOn && ready ? Math.min(1, menuA + frameDt / 0.16) : Math.max(0, menuA - frameDt / 0.2); menu.visible = menuA > 0; /* (0.8.9: the panels at your feet fade in, rising 3 cm, and fade out) */
   if (menu.visible) { const e = menuA * menuA * (3 - 2 * menuA); for (const p of panels) p.material.opacity = e; menu.position.y = (e - 1) * 0.03; }

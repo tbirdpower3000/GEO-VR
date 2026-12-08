@@ -37,7 +37,7 @@ export function makeGridLod(M, C) {
       const idx = geometry.index.array, pos = geometry.attributes.position.array; let c = 0;
       for (let cj = 0; cj < n; cj++) for (let ci = 0; ci < n; ci++) { const L = level[cj * n + ci]; if (L < 0) continue; const s = 1 << L;
         for (let j = cj * C; j < (cj + 1) * C; j += s) for (let i = ci * C; i < (ci + 1) * C; i += s) { const a = j * M + i, b = a + s, c2 = a + s * M, d = c2 + s;
-          if (skip && skip(i + s / 2, j + s / 2)) continue; /* (0.10.0: a cell left out, the hole under the ring, src/under.js) */
+          if (skip && skip(i + s / 2, j + s / 2)) continue; /* (0.9.9: a cell left out, the hole under the ring, src/under.js) */
           idx[c] = a; idx[c + 1] = c2; idx[c + 2] = b; idx[c + 3] = b; idx[c + 4] = c2; idx[c + 5] = d; c += 6; } }
       for (let q = 0; q < M * M; q++) pos[q * 3 + 1] = baseY[q];
       // the edges between chunks of different steps: the finer side's in-between points laid on the coarser side's line
