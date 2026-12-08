@@ -17,9 +17,10 @@ const ZMAX = 800;
 export const GLOBE_TILES = (z, x, y) => 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/' + z + '/' + y + '/' + x + '.jpeg';
 // (0.10.6, step 2) past zoom 8 NASA has no finer picture, so the colour of the zoom-8 tile is stretched and the AWS
 // elevation tiles (the same terrarium set the terrain uses; about 600 m a pixel at zoom 8, 38 m at 12) add what it
-// lacks: hill shading from the north-west, and the near patch lifted by the ground's true height (sea kept flat).
+// lacks: hill shading from the north-west (slopes steepened most at the coarser zooms, where the heights are smoothed), and the
+// near patch lifted by three times the ground's height (sea kept flat).
 export const GLOBE_ELEV = (z, x, y) => 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + z + '/' + x + '/' + y + '.png';
-const PIC_MAX = 8, ELEV_MAX = 12, EARTH_R = 6371000;
+const PIC_MAX = 8, ELEV_MAX = 12, EARTH_R = 6371000, LIFT_EX = 3; /* (heights lifted three times: at the true height a 1 km hill at 175 times stands 1 cm, too little to see) */
 let Z = null;
 
 export function makeGlobe(THREE, { scene, label, base }) {
@@ -131,15 +132,15 @@ export function makeGlobe(THREE, { scene, label, base }) {
   // hill shading, lit from the north-west 45 degrees up (the ground's normal dotted with the light; no trig per pixel);
   // flat ground keeps its colour, the sea is left as it is (NASA's picture already shades the sea floor)
   function shade(px, e, z, y) { const k = 2 ** z, lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / k))), cell = (40075016 * Math.cos(lat)) / (256 * k);
-    const ex = (z >= 10 ? 1 : 2) / (2 * cell), lc = Math.cos(45 * D) * Math.SQRT1_2, lx = -lc, ly = lc, lz = Math.sin(45 * D);
+    const ex = Math.max(1.5, 4.5 - 0.75 * (z - 8)) / (2 * cell), lc = Math.cos(45 * D) * Math.SQRT1_2, lx = -lc, ly = lc, lz = Math.sin(45 * D);
     for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const o = j * 256 + i; if (e[o] <= 0) continue;
       const gx = (e[j * 256 + Math.min(255, i + 1)] - e[j * 256 + Math.max(0, i - 1)]) * ex, gs = (e[Math.min(255, j + 1) * 256 + i] - e[Math.max(0, j - 1) * 256 + i]) * ex;
       const hs = (-gx * lx + gs * ly + lz) / Math.sqrt(gx * gx + gs * gs + 1); /* (normal east, north, up = -dz/dx, +dz/dsouth, 1) */
-      const f = Math.max(0.45, Math.min(1.35, 1 + 0.65 * (Math.max(0, hs) / lz - 1))), q = o * 4; px[q] = Math.min(255, px[q] * f); px[q + 1] = Math.min(255, px[q + 1] * f); px[q + 2] = Math.min(255, px[q + 2] * f); } }
-  // the near patch lifted by the true height of the ground (times one: at 800 times a 4 km mountain stands about 20 cm)
+      const f = Math.max(0.3, Math.min(1.5, 1 + 0.95 * (Math.max(0, hs) / lz - 1))), q = o * 4; px[q] = Math.min(255, px[q] * f); px[q + 1] = Math.min(255, px[q + 1] * f); px[q + 2] = Math.min(255, px[q + 2] * f); } }
+  // the near patch lifted by three times the ground's height (at 800 times a 4 km mountain stands about 60 cm, at 175 times 13 cm)
   function bump(mesh, e) { const pos = mesh.geometry.attributes.position, n = Math.round(Math.sqrt(pos.count)) - 1, v = new THREE.Vector3();
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const o = j * (n + 1) + i, h = e[Math.round((j / n) * 255) * 256 + Math.round((i / n) * 255)];
-      if (h > 0) { v.fromBufferAttribute(pos, o).multiplyScalar(1 + h / EARTH_R); pos.setXYZ(o, v.x, v.y, v.z); } }
+      if (h > 0) { v.fromBufferAttribute(pos, o).multiplyScalar(1 + (LIFT_EX * h) / EARTH_R); pos.setXYZ(o, v.x, v.y, v.z); } }
     pos.needsUpdate = true; mesh.geometry.computeBoundingSphere(); }
   async function tileLoad(t) { dBusy++; dcount.asked++;
     try { const up = Math.max(0, t.z - PIC_MAX), pz = t.z - up, px0 = t.x >> up, py0 = t.y >> up;

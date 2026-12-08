@@ -70,7 +70,9 @@ server.listen(0, async () => {
       ok(s.globe.tilt !== g0.tilt && s.aim === 'globe', 'the left stick up tips the globe and the ring stays on it (' + g0.tilt + ' to ' + s.globe.tilt + ' degrees)' + say);
       await holdBt(pg, 7, 1, 1500); s = await fresh(pg); await shot(pg, tag + '-globe-2-RT-1.5s');
       ok(s.globe.zoom > 2 && s.aim === 'globe', 'RT zooms the globe in and the ring stays on it (' + s.globe.zoom + ' times, ring on ' + (s.aim || 'nothing') + ')' + say);
-      for (let i = 0; i < 6; i++) { await pg.keyboard.press('Equal'); await pg.waitForTimeout(120); } s = await fresh(pg); await shot(pg, tag + '-globe-3-zoomed-most');
+      for (let i = 0; i < 6; i++) { await pg.keyboard.press('Equal'); await pg.waitForTimeout(120); }
+      await pg.waitForFunction(() => { const g = window.geoVR.last().globe, t = g && g.tiles; return t && t.asked > 0 && t.got + t.failed >= t.asked; }, null, { timeout: 8000 }).catch(() => {}); await pg.waitForTimeout(300); /* (the picture once the tiles in flight have come) */
+      s = await fresh(pg); await shot(pg, tag + '-globe-3-zoomed-most');
       ok(s.globe.zoom > 50 && s.aim === 'globe' && s.globe.tiles.shown > 0 && s.globe.tiles.level >= 8, 'zoomed in far (' + s.globe.zoom + ' times) the ring is still on the globe (' + (s.aim || 'nothing') + ') and the close-up map tiles are laid in front of you (' + JSON.stringify(s.globe.tiles) + ')' + say);
       await holdBt(pg, 6, 1, 3500); s = await fresh(pg); await shot(pg, tag + '-globe-4-LT');
       ok(s.globe.zoom < 1.5, 'LT zooms the globe back out (' + s.globe.zoom + ')' + say);
