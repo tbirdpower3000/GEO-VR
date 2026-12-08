@@ -16,7 +16,7 @@ import { V } from './state.js'; /* (what this part reads from the view's thread:
 export const PASS_STEPS = ['room', 'walk', 'off'];
 const DIST = 20, WALK_A = 0.7; /* (metres ahead: inside the near and far of both the table and the full-size view; it is drawn with no depth, so the distance only sets how far apart the two eyes see it) */
 const pass = { on: 'off', frames: 0, shown: 0, w: 0, h: 0, steps: 0, why: '', skipped: 0 };
-let quad = null, back = null, roomMat = null, walkMat = null, tex = null, oldBmp = null, newBmp = null, rotNow = null, aspNow = 0, acrossNow = 0;
+let early = null, quad = null, back = null, roomMat = null, walkMat = null, tex = null, oldBmp = null, newBmp = null, rotNow = null, aspNow = 0, acrossNow = 0;
 function make() {
   tex = new THREE.Texture(); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false;
   const g = new THREE.PlaneGeometry(1, 1), uvs = g.attributes.uv; for (let i = 0; i < uvs.count; i++) uvs.setY(i, 1 - uvs.getY(i)); /* (a picture's first row is its top) */
@@ -34,7 +34,8 @@ function fitQuad() { const across = V.camAcross, asp = pass.w && pass.h ? pass.h
   quad.rotation.z = r * V.D; }
 // Tools, See-through (or the voice): the next step, or a given one. Returns what the page must do with the camera.
 function passSet(want, by) { const next = PASS_STEPS.includes(want) ? want : PASS_STEPS[(PASS_STEPS.indexOf(pass.on) + 1) % PASS_STEPS.length];
-  if (!quad) { if (!V.cam) return; make(); }
+  if (!V.cam) { early = [want, by]; return; } /* (asked for before the view is built, as at a Start straight into it: done with the first picture) */
+  if (!quad) make();
   pass.on = next; pass.steps++; pass.why = '';
   const walk = next === 'walk';
   quad.renderOrder = walk ? 19 : -20; quad.material = walk ? walkMat : roomMat; back.visible = next === 'room';
@@ -47,7 +48,8 @@ function passRefused(why) { pass.why = why; if (pass.on !== 'off') passSet('off'
 function passFrame(bmp) { pass.frames++; if (pass.on === 'off' || !tex) { bmp.close(); return; }
   if (newBmp) { newBmp.close(); pass.skipped++; } newBmp = bmp; }
 // each picture, before drawing: the newest camera picture onto the graphics chip, and the sky kept away
-function passStep() { if (pass.on === 'off' || !quad) return;
+function passStep() { if (early) { const [w, b] = early; early = null; passSet(w, b); }
+  if (pass.on === 'off' || !quad) return;
   if (newBmp) { const b = newBmp; newBmp = null; if (b.width !== pass.w || b.height !== pass.h) { pass.w = b.width; pass.h = b.height; tex.dispose(); } tex.image = b; tex.needsUpdate = true; if (oldBmp) oldBmp.close(); oldBmp = b; pass.shown++; } /* (the one before is let go once this one is in: it has been drawn from) */
   quad.visible = !!oldBmp; if (quad.visible) fitQuad();
   if (V.looks.dome.visible) V.looks.dome.visible = false; }

@@ -48,6 +48,17 @@ function cards() {
   line.textContent = v === 'here' ? 'Where I am: the ground around you, from the GPS when you start.' : v === 'earth' ? 'Earth: the whole globe, with the atlas\'s maps. Pick any spot on it and its terrain opens there.' : nameOf(v).name + (s ? ' · ' + Math.round(s.sizeM / 1000) + ' km across · ' + fmt(s.max - s.min) + ' m relief' : '');
 }
 new MutationObserver(cards).observe($('site'), { childList: true });
+// (0.11.9, Brian 8 Dec: "can we add a tile for going into pass through mode") See-through: starts the viewer at the
+// chosen place with the camera in front (Walk), so you can walk about with the viewer on. In the viewer, Tools (LB),
+// See-through steps Room, Walk and Off as before. It sets the step the next Start opens with (src/pass-cam.js, geoPass).
+// In the iPhone app, this Start goes without ARKit, which would hold the camera.
+ICON.eye = 'M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M18.9 12.3a1 1 0 0 0 0-.6C17.6 9 15 7 12 7s-5.6 2-6.9 4.7a1 1 0 0 0 0 .6C6.4 15 9 17 12 17s5.6-2 6.9-4.7ZM12 13a1 1 0 1 0 0-2a1 1 0 0 0 0 2Z';
+{ const b = el('button', 'vt'); b.type = 'button'; b.id = 'passGo'; b.style.setProperty('--h', 172);
+  const plate = el('span', 'plate'); plate.innerHTML = icon('eye', 30); const t = el('span', 'ht');
+  t.append(txt('span', 'name', 'See-through'), txt('span', 'state', 'Start with the camera in front, to walk about'));
+  b.append(plate, t); b.setAttribute('aria-label', 'See-through: start with the camera in front, to walk about');
+  /* (in the iPhone app ARKit would hold the camera: this one Start goes without it; the Use ARKit box is left as it was) */
+  b.onclick = () => { store.set('geoPass', 'walk'); const ar = $('arOn'), was = !!(ar && ar.checked); if (was) ar.checked = false; $('go').click(); if (was) ar.checked = true; }; $('passTile').appendChild(b); }
 // (while the list loads: the shapes of what is coming, with a slow shine across them)
 if (!$('site').options.length) { $('hero').append(el('div', 'place ghost ghostHero')); $('places').append(el('div', 'place ghost'), el('div', 'place ghost'), el('div', 'place ghost')); [...$('places').children, ...$('hero').children].forEach((g) => g.setAttribute('aria-hidden', 'true')); }
 

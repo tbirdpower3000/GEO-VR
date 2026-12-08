@@ -7,7 +7,7 @@
 module.exports = async ({ b, port, ok, errs, path }) => {
   const pg = await b.newPage({ viewport: { width: 844, height: 390 } }); pg.on('pageerror', (e) => errs.push(e.message));
   if (process.env.THREE_DIR) await pg.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
-  await pg.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.removeItem('geoPass'); } catch (e) {}
+  const fakeCam = (() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.removeItem('geoPass'); } catch (e) {}
     window.__cam = { asked: 0, open: 0 };
     const fake = async (c) => { if (!c || !c.video) throw new Error('no audio here'); window.__cam.asked++;
       const cv = document.createElement('canvas'); cv.width = 640; cv.height = 360; const g = cv.getContext('2d');
@@ -15,6 +15,7 @@ module.exports = async ({ b, port, ok, errs, path }) => {
       paint(); const iv = setInterval(paint, 40); const s = cv.captureStream(30); window.__cam.open++;
       s.getTracks().forEach((t) => { const st = t.stop.bind(t); t.stop = () => { clearInterval(iv); window.__cam.open--; st(); }; }); return s; };
     if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = fake; else Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: fake } }); });
+  await pg.addInitScript(fakeCam);
   await pg.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1&ahead=0');
   await pg.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
   const tools = await pg.evaluate(async () => (await import('./src/padmap.js')).TOOLS.map((t) => t.id));
@@ -47,4 +48,15 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   ok(kept === 'off' && /ended off; \d+ camera pictures sent, \d+ drawn at 960 x 540, \d+ degrees across; stepped 3 times/.test(line), 'the step is kept for the next Start, and the report has a See-through line (' + line + ')');
   ok(errs.length === 0, 'nothing threw in see-through' + (errs.length ? ': ' + errs.join('; ') : ''));
   await pg.close();
+  // (0.11.9) the start page's See-through tile: the viewer starts at once, with the camera in front (Walk)
+  const p2 = await b.newPage({ viewport: { width: 844, height: 390 } }); p2.on('pageerror', (e) => errs.push(e.message));
+  if (process.env.THREE_DIR) await p2.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+  await p2.addInitScript(fakeCam); await p2.addInitScript(() => { try { localStorage.setItem('geoIntro', '1'); } catch (e) {} });
+  await p2.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&webgl=1&mono=1&ahead=0');
+  await p2.waitForSelector('#passGo', { timeout: 10000 }); await p2.waitForFunction(() => document.getElementById('site').options.length > 0, null, { timeout: 10000 });
+  await p2.click('#passGo');
+  await p2.waitForFunction(() => { const l = window.geoVR && window.geoVR.last(); return l && l.pass && l.pass.on === 'walk' && l.pass.shown > 3; }, null, { timeout: 40000 }).catch(() => {});
+  const p2s = await p2.evaluate(() => ({ pass: window.geoVR && window.geoVR.last() && window.geoVR.last().pass, panel: document.getElementById('panel').hidden }));
+  ok(p2s.panel && p2s.pass && p2s.pass.on === 'walk' && p2s.pass.shown > 3, 'the start page\'s See-through tile starts the viewer with the camera in front, Walk (' + JSON.stringify(p2s) + ')');
+  await p2.evaluate(() => window.geoVR.stop()); await p2.close();
 };
