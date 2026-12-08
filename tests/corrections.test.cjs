@@ -164,5 +164,13 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(sec.length > 0 && !/new THREE\.(Mesh|Group|Line|Points|Sprite)|scene\.add|\.add\(|Audio|sfx\(|Canvas/.test(sec), 'C10 the view\'s jet flight section adds nothing round you and plays no sound');
 }
 
+// ---- C11 (8 Dec 2026): "I want it to bleed in turns, stall and have cockpit warnings". Jet flight has lift and drag
+// (the induced drag bleeds speed in a hard turn), stalls, and shows its warnings in the headset, without a sound.
+{
+  const f = read('src/flight.js'), w = read('src/view/flight-warn.js'), d = read('src/draw-worker.js');
+  ok(/stalled/.test(f) && /induced|ind = G \* P\.inducedK/.test(f) && ['STALL', 'SPEED', 'PULL UP', 'OVER G', 'OVERSPEED'].every((k) => f.includes("'" + k + "'")), 'C11 jet flight bleeds speed in turns, stalls and has its five warnings');
+  ok(/warnStep\(/.test(d) && /warnMake\(/.test(d) && !/sfx|Audio/.test(w), 'C11 the warnings are shown in the headset, and make no sound');
+}
+
 console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');
 process.exit(failed ? 1 : 0);
