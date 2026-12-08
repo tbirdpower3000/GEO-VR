@@ -866,7 +866,7 @@ let handTold = 0, gpuTime = false, gpuBusy = false, gpuSince = 0, gpuMsSum = 0, 
 function chipCount() { callsSum += renderer.info.render.drawCalls; trisSum += renderer.info.render.triangles; chipFrames++;
   if (!gpuTime || gpuBusy || ++gpuSince < 20) return; const n = gpuSince; gpuSince = 0; gpuBusy = true;
   renderer.resolveTimestampsAsync('render').then((ms) => { if (ms > 0) { gpuMsSum += ms; gpuFrames += n; } }).catch(() => {}).finally(() => { gpuBusy = false; }); }
-function chipStats() { const f = Math.max(1, chipFrames), o = { draws: Math.round(callsSum / f), tris: Math.round(trisSum / f), gpuMs: gpuFrames ? gpuMsSum / gpuFrames : null, timed: gpuTime && !!(renderer.backend && renderer.backend.trackTimestamp) };
+function chipStats() { const f = Math.max(1, chipFrames), o = { n: chipFrames /* (0.11.5: pictures counted, so a report of 0 draws says whether none were counted or each drew nothing) */, draws: Math.round(callsSum / f), tris: Math.round(trisSum / f), gpuMs: gpuFrames ? gpuMsSum / gpuFrames : null, timed: gpuTime && !!(renderer.backend && renderer.backend.trackTimestamp) };
   callsSum = trisSum = chipFrames = 0; gpuMsSum = 0; gpuFrames = 0; return o; }
 let prevNow = 0, picGap = 0, frameDt = 0, worstWhy = '', last = 0, pictures = 0, late = 0, worst = 0, drawMs = [], sinceReport = 0, pinch = false, wasPinch = false, handSeen = 0;
 function draw(now) {
