@@ -503,6 +503,7 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
   if ((i = anyPress(press, 'detail')) != null) { padHit(i); worker.postMessage({ cmd: 'detail', by: 'pad' }); }
   if ((i = anyPress(press, 'here')) != null) { padHit(i); worker.postMessage({ cmd: 'here', by: 'pad' }); } /* (Y: Where I am, as before) */
   if (droneOn && (press(12) || press(13))) { padHit(press(12) ? 12 : 13); worker.postMessage({ cmd: 'droneCam', arg: press(12) ? 'fpv' : 'watch', by: 'pad' }); padWas = bt.map((b, k) => down(k)); return; } /* (0.11.10: D-pad up, its camera; down, watch it) */
+  if (press(12) && lastStats && lastStats.flight && lastStats.flight.on) { padHit(12); worker.postMessage({ cmd: 'jetView', by: 'pad' }); padWas = bt.map((b, k) => down(k)); return; } /* (F-104, Brian 8 Dec: D-pad up while flying, behind the plane or in its seat) */
   if (press(14)) { padHit(14); worker.postMessage({ cmd: 'turnLeft', by: 'pad' }); } if (press(15)) { padHit(15); worker.postMessage({ cmd: 'turnRight', by: 'pad' }); }
   if (press(12) || press(13)) { padHit(press(13) ? 13 : 12); const ks = Object.keys(SITES), j = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((j < 0 ? 0 : j) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k, by: 'pad' }); }
   if ((i = anyPress(press, 'stop')) != null) { padHit(i); padWas = []; stop(); return; }

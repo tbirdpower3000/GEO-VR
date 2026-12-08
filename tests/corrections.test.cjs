@@ -43,12 +43,13 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
 }
 
 // ---- C3 (7 Dec 2026): no location in the repository: no real coordinates, no recordings or scans with positions.
-// (a) no recording or scan files are tracked; (b) no coordinate pair with 4 or more decimals, outside the public demo
+// (a) no recording or scan files are tracked (a made model in assets/models is not a scan: tests/aircraft.test.cjs checks it
+// holds no place, by the mesh standard); (b) no coordinate pair with 4 or more decimals, outside the public demo
 // places in demo/sites/sites.json, in any tracked text file; (c) on a pull request, none in its commit messages either.
 // A line that must hold a public place's coordinates can end with the words "location-scan: public place".
 {
   const files = (git('ls-files') || '').split('\n').filter(Boolean);
-  const rec = files.filter((f) => /\.(jsonl|gpx|kml|kmz|nmea)$/i.test(f) || /(^|\/)scan-[^/]*\.json$/i.test(f) || (/\.glb$/i.test(f) && !f.startsWith('tests/fixtures/')));
+  const rec = files.filter((f) => /\.(jsonl|gpx|kml|kmz|nmea)$/i.test(f) || /(^|\/)scan-[^/]*\.json$/i.test(f) || (/\.glb$/i.test(f) && !f.startsWith('tests/fixtures/') && !f.startsWith('assets/models/')));
   ok(rec.length === 0, 'C3 no recordings or scans are in the repository', 'tracked: ' + rec.join(', '));
   const sites = Object.values(JSON.parse(read('demo/sites/sites.json')));
   const pad = 0.5, isPublic = (lat, lon) => sites.some((s) => lat >= s.south - pad && lat <= s.north + pad && lon >= s.west - pad && lon <= s.east + pad);
@@ -162,6 +163,10 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   const f = read('src/flight.js'), d = read('src/draw-worker.js'), i = d.indexOf('// ---------- (0.10.11) jet flight'), sec = i < 0 ? '' : d.slice(i, d.indexOf('// ----------', i + 20));
   ok(f.length > 0 && !/three|Audio|sfx|sound\.js|Mesh|Canvas/i.test(f.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), 'C10 src/flight.js is sums only: no three.js, no drawing, no sound');
   ok(sec.length > 0 && !/new THREE\.(Mesh|Group|Line|Points|Sprite)|scene\.add|\.add\(|Audio|sfx\(|Canvas/.test(sec), 'C10 the view\'s jet flight section adds nothing round you and plays no sound');
+  // (updated 8 Dec, Brian: "can we add a model in for the plane", "1st and 3rd person view", "add the jet exhaust"): the plane is
+  // drawn by src/view/jet-plane.js only; it adds the plane, its light, flame and trail, and nothing else: no card, no cockpit, no sound
+  const jp = read('src/view/jet-plane.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  ok(jp.length > 0 && !/hud\.js|hint\(|sfx|Audio|sound|cockpit|Canvas|Sprite|scene\.add/i.test(jp) && (jp.match(/world\.add\([^)]*\)/g) || []).join() === 'world.add(plane, rig, trail)', 'C10 jet flight\'s plane draws only the plane, its exhaust and trail: no card, cockpit or sound');
 }
 
 // ---- C11 (8 Dec 2026): "I want it to bleed in turns, stall and have cockpit warnings". Jet flight has lift and drag
