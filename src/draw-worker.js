@@ -100,7 +100,7 @@ function tileJob(job) { return new Promise((ok, bad) => { const id = ++tileN; ti
 let drapedSig = '', layerOn = {}, restyling = 0, rockMode = false, rockPicks = 0, rockErr = '', creditSeen = {}, hintLater = null; const layStats = {}; for (const id of Object.keys(LAYERS)) layStats[id] = { asked: 0, got: 0, failed: 0, ms: 0 };
 const anyLayer = () => Object.keys(LAYERS).some((id) => layerOn[id]), layerSig = () => Object.keys(LAYERS).filter((id) => layerOn[id]).join(',');
 function drapeOf(fr, zWant) { return anyLayer() && fr ? drapeFor(layerOn, { z: fr.z, x0: fr.x0, y0: fr.y0, n: 3 }, zWant) : undefined; }
-function drapeCount(r) { const d = r.drapeStats; if (!d) return; for (const id in d.by) { for (const k of ['asked', 'got', 'failed']) layStats[id][k] += d.by[id][k]; layStats[id].ms = Math.max(layStats[id].ms || 0, d.by[id].ms || 0); } if (d.err) rockErr = d.err; }
+function drapeCount(r) { const d = r.drapeStats; if (!d) return; for (const id in d.by) { for (const k of ['asked', 'got', 'failed', 'none']) layStats[id][k] = (layStats[id][k] || 0) + (d.by[id][k] || 0); layStats[id].ms = Math.max(layStats[id].ms || 0, d.by[id].ms || 0); } if (d.err) rockErr = d.err; }
 function creditNow(quiet) {
   // (0.9.0) standing, the credits are in the compass band (src/standing.js), not a card in the middle of the view
   if (standing) standing.mapCredit(Object.keys(LAYERS).filter((id) => layerOn[id] && layStats[id].got > 0).map((id) => LAYERS[id].credit.replace(/ \(.*$/, '')).join(' \u00b7 '));
@@ -113,10 +113,10 @@ async function loadSite(k, keep) {
   if (k === 'here') { const h = hereJob(keep); s = h.s; tiles = h.tiles; }
   else if (k === 'spot') { if (!spotAt) return; const z = spotAt.z, x0 = spotAt.x0, y0 = spotAt.y0; s = { name: spotAt.name, sizeM: spotAt.size }; tiles = [0, 1, 2].flatMap((j) => [0, 1, 2].map((i) => [TILES + z + '/' + (x0 + i) + '/' + (y0 + j) + '.png', i, j])); }
   else { if (!s) return; tiles = [[new URL('../demo/sites/' + k + '.png', import.meta.url).href, 0, 0]]; }
-  drapedSig = layerSig(); const fr = siteFrame(k, s), r = await tileJob({ tiles, n: k === 'here' || k === 'spot' ? 3 : 1, M, sizeM: s.sizeM, what: 'The terrain', drape: drapeOf(fr, fr ? fr.z + 1 : 0) }); note('placing the new place'); const tPl = performance.now(); drapeCount(r);
+  const myPlace = placeN; drapedSig = layerSig(); const fr = siteFrame(k, s), r = await tileJob({ tiles, n: k === 'here' || k === 'spot' ? 3 : 1, M, sizeM: s.sizeM, what: 'The terrain', drape: drapeOf(fr, fr ? fr.z + 1 : 0) }); note('placing the new place'); const tPl = performance.now(); drapeCount(r);
   const N = r.N, img = r.img, lo = r.lo, hi = r.hi;
-  if (keep) { if (siteKey !== k) return; } /* (the person went elsewhere while it was made: this picture is for the old place) */
-  else { if (un && un.on) un.close(); siteKey = k; site = s; size = s.sizeM; gpsF = null; gpsAt = null; base = lo; looks.U.base.value = lo; loHi = { lo, hi }; clearPatches(); Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); }
+  if (keep) { if (siteKey !== k || myPlace !== placeN) return; } /* (the person went elsewhere while it was made: this picture is for the old place) */
+  else { if (un && un.on) un.close(); placeN++; glidesEnd(); eyeOff0 = eyeOff = 0; siteKey = k; site = s; size = s.sizeM; gpsF = null; gpsAt = null; base = lo; looks.U.base.value = lo; loHi = { lo, hi }; clearPatches(); Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); }
   frame = fr; heights = keep ? heights : r.grid; /* (the grid's heights, in metres above the lowest point) */
   if (noteLL.length) pinsMake();
   // the mesh: made once, its heights and colours replaced for each place
@@ -127,8 +127,13 @@ async function loadSite(k, keep) {
     g2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g2.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); g2.setIndex(new THREE.BufferAttribute(idx, 1));
     terrainTex = new THREE.DataTexture(img, N, N, THREE.RGBAFormat); terrainTex.flipY = false; terrainTex.colorSpace = THREE.SRGBColorSpace; terrainTex.magFilter = THREE.LinearFilter; terrainTex.minFilter = THREE.LinearMipmapLinearFilter; terrainTex.generateMipmaps = true; terrainTex.anisotropy = 4; terrainTex.needsUpdate = true;
     terrainMat = looks.terrainMaterial(terrainTex); terrain = new THREE.Mesh(g2, terrainMat); terrain.frustumCulled = false; world.add(terrain); tLod = makeGridLod(M, 32);
-  } else if (terrainTex.image.width === N) { terrainTex.image.data.set(img); terrainTex.needsUpdate = true; }
-  else { const t2 = new THREE.DataTexture(img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) t2[k2] = terrainTex[k2]; t2.needsUpdate = true; terrainTex.dispose(); terrainTex = t2; terrainMat.map = t2; terrainMat.needsUpdate = true; } /* (a picture of another size: Where you are's is 768 across) */
+  } else if (keep) { // (0.10.2) the same place, a layer switched: the new picture is sent to the graphics chip a picture ahead, then cross-faded in
+    const t2 = texLike(img, N), old = terrainTex; await nextFrame(); if (siteKey !== k || myPlace !== placeN) { t2.dispose(); return; } renderer.initTexture(t2); await nextFrame();
+    if (siteKey !== k || myPlace !== placeN) { t2.dispose(); return; } glideEnd(terrainMat); terrainMat.userData.from.value = old; looks.setTexture(terrainMat, t2); terrainTex = t2;
+    glideStart(terrainMat, () => { terrainMat.userData.from.value = terrainTex; if (old !== terrainTex) old.dispose(); }); }
+  else if (terrainTex.image.width === N) { terrainTex.image.data.set(img); terrainTex.needsUpdate = true; }
+  else { const t2 = texLike(img, N); terrainTex.dispose(); terrainTex = t2; looks.setTexture(terrainMat, t2); terrainMat.userData.from.value = t2; } /* (a picture of another size: Where you are's is 768 across; 0.10.2: the material's own picture is changed, not .map, which a node material does not read: the old place's picture stayed) */
+  refillLater(r, () => loadSite(siteKey, true), myPlace);
   if (keep) { creditNow(false); return; }
   const pos = terrain.geometry.attributes.position.array;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k2 = j * M + i; pos[k2 * 3] = (i / (M - 1) - 0.5) * size; pos[k2 * 3 + 1] = tBaseY[k2] = heights[k2]; pos[k2 * 3 + 2] = (j / (M - 1) - 0.5) * size; }
@@ -140,8 +145,29 @@ async function loadSite(k, keep) {
   if (k === 'here') { standHere(); hint('Where you are', northKnown ? 'Lined up with north by the compass. Walk, and you move in it.' : 'No compass yet: north may be off. Walk, and you move in it.'); }
   else { following = false; setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there. Look down at your feet for other places.'); }
   creditNow(true); busy('placing the new place', performance.now() - tPl);
+  try { renderer.initTexture(terrainTex); } catch (e) {} await nextFrame(); /* (0.10.2: the new place's picture goes to the graphics chip while the view is still dark, not in the first picture after) */
 }
 
+// ---------- (0.10.2) seamless loading: new ground glides in, never pops ----------
+// A detail patch, the USGS lidar map that sharpens it, a layer switched, a tile filled in later: each is sent to the
+// graphics chip a picture or two ahead (nextFrame), then glides in over GLIDE_MS (its picture cross-faded, its heights
+// eased, src/looks.js), and where you stand your eyes ease with the ground under them rather than jump.
+const GLIDE_MS = 700; let glides = [], glideCount = 0, placeN = 0, eyeOff = 0, eyeOff0 = 0, eyeT0 = 0, refills = 0; const frameWaits = [];
+function nextFrame() { return new Promise((ok) => { frameWaits.push(ok); setTimeout(ok, 150); }); } /* (after the next picture; 150 ms at most, so a stopped view never holds it) */
+function texLike(img, N) { const t = new THREE.DataTexture(img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) t[k2] = terrainTex[k2]; t.needsUpdate = true; return t; }
+function glideStart(m, done) { glideEnd(m); m.userData.grow.value = 0; glides.push({ m, t0: performance.now(), done }); glideCount++; }
+function glideEnd(m) { const i = glides.findIndex((g) => g.m === m); if (i < 0) return; const g = glides[i]; glides.splice(i, 1); m.userData.grow.value = 1; if (g.done) g.done(); }
+function glidesEnd() { for (const g of glides.slice()) glideEnd(g.m); }
+function eyeFrom(wasH) { const nh = mode === 'stand' ? hAt(spot.x, spot.z) : NaN; if (Number.isNaN(wasH) || Number.isNaN(nh) || Math.abs(wasH - nh) < 0.05) return; eyeOff0 = eyeOff + wasH - nh; eyeT0 = performance.now(); eyeOff = eyeOff0; }
+function glideStep() { const t = performance.now();
+  for (const g of glides.slice()) { const e = Math.min(1, (t - g.t0) / GLIDE_MS); g.m.userData.grow.value = e * e * (3 - 2 * e); if (e >= 1) glideEnd(g.m); }
+  if (eyeOff0) { const e = Math.min(1, (t - eyeT0) / GLIDE_MS); eyeOff = eyeOff0 * (1 - e * e * (3 - 2 * e)); if (e >= 1) eyeOff0 = eyeOff = 0; if (mode === 'stand') setMode('stand', spot.x, spot.z); }
+  if (frameWaits.length) for (const f of frameWaits.splice(0)) f(); }
+// (0.10.2) a picture with tiles that may still come (no answer, or too slow; not those the service does not have) is
+// redone quietly 20 s later, up to twice, and the tiles that came are cross-faded in
+function refillLater(r, redo, myPlace, p) { const d = r && r.drapeStats; if (!d || !d.again) return; const tries = p ? (p.refill = (p.refill || 0) + 1) : (placeRefill = myPlace === placeRefillN ? placeRefill + 1 : 1, placeRefillN = myPlace, placeRefill);
+  if (tries > 2) return; setTimeout(() => { if (myPlace !== placeN || (p && !patches.includes(p)) || !anyLayer()) return; refills++; redo().catch(() => {}); }, 20000); }
+let placeRefill = 0, placeRefillN = -1;
 // ---------- (step 3) detail on demand ----------
 // Look at an area and pinch (with Pinch: builds detail chosen at your feet): USGS lidar map heights (USGS 3DEP) for that area, or
 // where there are none the nine elevation tiles at zoom 15 round
@@ -164,18 +190,24 @@ setInterval(() => { if (renderer) self.postMessage({ mem: memNow() }); }, 1000);
 function coarseHeights() { if (!terrain) return; const pos = terrain.geometry.attributes.position.array;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k2 = j * M + i, x = (i / (M - 1) - 0.5) * size, z = (j / (M - 1) - 0.5) * size, edge = (size / (M - 1)) * 1.01;
     const under = patches.some((p) => x > p.x0 + edge && x < p.x0 + p.size - edge && z > p.z0 + edge && z < p.z0 + p.size - edge); pos[k2 * 3 + 1] = tBaseY[k2] = heights[k2] - (under ? SINK : 0); }
-  terrain.geometry.attributes.position.needsUpdate = true; lodStep(true); }
+  terrain.geometry.attributes.position.needsUpdate = true; lodStep(true, true); }
 // a patch's picture again, after a layer was switched (its heights and place stay)
 async function restylePatch(p) { const sig = layerSig(), r = await tileJob({ ...p.job, drape: drapeOf(p.fr, DETAIL_Z + 1) }); drapeCount(r); if (!patches.includes(p)) return; p.sig = sig;
-  const t2 = new THREE.DataTexture(r.img, r.N, r.N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) t2[k2] = terrainTex[k2]; t2.needsUpdate = true;
-  gpuOnly(t2); p.mesh.material.map = t2; p.mesh.material.needsUpdate = true; p.tex.dispose(); p.tex = t2; }
+  const t2 = texLike(r.img, r.N); await nextFrame(); if (!patches.includes(p)) { t2.dispose(); return; } gpuOnly(t2); await nextFrame(); if (!patches.includes(p)) { t2.dispose(); return; }
+  patchPicture(p, t2); refillLater(r, () => restylePatch(p), placeN, p); }
+// (0.10.2) a patch's new picture cross-faded in over its old one (its heights stay); the old one is let go at the end.
+// (Before, the new picture was set as .map, which a node material does not read, and the old one was let go at once:
+// the patch was drawn black, as when the USGS lidar map came in after the standard detail.)
+function patchPicture(p, t2) { const m = p.mesh.material, u = m.userData, old = p.tex; glideEnd(m);
+  const fy = p.mesh.geometry.attributes.fromY; fy.array.set(p.baseY); fy.needsUpdate = true;
+  u.from.value = old; u.uvA.value.set(1, 1, 0, 0); looks.setTexture(m, t2); p.tex = t2;
+  glideStart(m, () => { u.from.value = p.tex; if (old !== p.tex) old.dispose(); }); }
 // the layers changed: the place's picture, then each patch's, one after another (so the tile thread is never flooded)
 async function restyle() { const my = ++restyling;
   try { if (siteKey) await loadSite(siteKey, true); for (const p of patches.slice()) { if (my !== restyling) return; await restylePatch(p); } creditNow(false); if (!anyLayer()) hint('Map layers', 'Back to the plain relief.'); }
   catch (e) { hint('Map layers', e.message); } }
-async function buildPatch(x, z, quiet) {
-  if (!frame || building) return; building = true; const t0 = performance.now(); note('building detail');
-  try {
+// where the detail patch round x, z lies, and the addresses of its heights
+function detailPlan(x, z) {
     const ll = frameLatLon(x, z), m = mercator(ll.lat, ll.lon, DETAIL_Z), x0 = Math.floor(m.x) - 1, y0 = Math.floor(m.y) - 1;
     // where the patch lies in the place's own metres: the zoom-15 corner in zoom-12 tiles, by the same straight sum
     const sc = 2 ** (DETAIL_Z - frame.z), pxs = ((x0 / sc - frame.x0) / 3 - 0.5) * frame.size, pzs = ((y0 / sc - frame.y0) / 3 - 0.5) * frame.size, psize = ((3 / sc) / 3) * frame.size;
@@ -184,7 +216,25 @@ async function buildPatch(x, z, quiet) {
     const R = 6378137, mx = (t) => (t / 2 ** DETAIL_Z) * 2 * Math.PI * R - Math.PI * R, my = (t) => Math.PI * R - (t / 2 ** DETAIL_Z) * 2 * Math.PI * R;
     const bbox = [mx(x0), my(y0 + 3), mx(x0 + 3), my(y0)].map((v) => v.toFixed(2)).join(',');
     const lidarUrl = LIDAR + '?bbox=' + bbox + '&bboxSR=3857&imageSR=3857&size=1024,1024&format=tiff&pixelType=F32&compression=LZ77&interpolation=RSP_BilinearInterpolation&noDataInterpretation=esriNoDataMatchAny&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image';
-    const pfr = { z: DETAIL_Z, x0, y0 }, sig = layerSig(), drape = drapeOf(pfr, DETAIL_Z + 1);
+    return { x0, y0, pxs, pzs, psize, lidarUrl, pfr: { z: DETAIL_Z, x0, y0 } }; }
+// (0.10.2) fetched ahead into the tile thread's memory, so the ground is ready sooner when you get there: the detail
+// round a spot on the table that the ring rests on (0.6 s; its heights and map tiles), and with a pick there the USGS
+// lidar map too (2 to 4 MB, so only once you go); the place round your GPS position when the places at your feet show.
+let warmed = new Set(), warmAsked = 0;
+function warmDetail(x, z, lidar) { if (!frame || tilesOnly && !anyLayer()) return; const d = detailPlan(x, z), key = d.x0 + '/' + d.y0 + (lidar ? 'L' : ''); if (warmed.has(key)) return; warmed.add(key);
+  const urls = [0, 1, 2].flatMap((j) => [0, 1, 2].map((i) => TILES + DETAIL_Z + '/' + (d.x0 + i) + '/' + (d.y0 + j) + '.png'));
+  for (const L of drapeOf(d.pfr, DETAIL_Z + 1) || []) for (const t of L.tiles) urls.push(t[0]); if (lidar && !tilesOnly) urls.unshift(d.lidarUrl);
+  warmAsked += urls.length; tileW.postMessage({ warm: urls }); }
+function warmHere() { if (!geo || (siteKey === 'here' && following)) return; const z = 12, m = mercator(geo.lat, geo.lon, z), x0 = Math.floor(m.x) - 1, y0 = Math.floor(m.y) - 1, key = 'here' + x0 + '/' + y0; if (warmed.has(key)) return; warmed.add(key);
+  const urls = [0, 1, 2].flatMap((j) => [0, 1, 2].map((i) => TILES + z + '/' + (x0 + i) + '/' + (y0 + j) + '.png')); for (const L of drapeOf({ z, x0, y0 }, z + 1) || []) for (const t of L.tiles) urls.push(t[0]);
+  warmAsked += urls.length; tileW.postMessage({ warm: urls }); }
+let restAt = null, restSince = 0;
+function warmStep(t) { if (mode !== 'table' || !aimed || fadeAct) { restAt = null; return; } if (!restAt || Math.hypot(aimed.x - restAt.x, aimed.z - restAt.z) > size / 60) { restAt = { x: aimed.x, z: aimed.z }; restSince = t; return; }
+  if (t - restSince > 600) { warmDetail(restAt.x, restAt.z, false); restSince = 1e12; } }
+async function buildPatch(x, z, quiet) {
+  if (!frame || building) return; building = true; const t0 = performance.now(), myPlace = placeN; note('building detail');
+  try {
+    const { x0, y0, pxs, pzs, psize, lidarUrl, pfr } = detailPlan(x, z), sig = layerSig(), drape = drapeOf(pfr, DETAIL_Z + 1);
     let r = null, src = 'tiles', why = '', pjob = null, lj = null, lidarP = null;
     if (tilesOnly) why = 'switched off with ?detail=tiles';
     else if (self.navigator && navigator.onLine === false) why = 'no signal: saved or cached tiles used'; /* (lidar is never in a saved pack: asking would only wait out the timeout) */
@@ -202,14 +252,21 @@ async function buildPatch(x, z, quiet) {
       patchIdx = new THREE.BufferAttribute(idx, 1); patchUv = new THREE.BufferAttribute(uvs, 2); }
     const geo2 = new THREE.BufferGeometry(), pos = new Float32Array(PM * PM * 3);
     for (let j = 0; j < PM; j++) for (let i = 0; i < PM; i++) { const k2 = j * PM + i; pos[k2 * 3] = pxs + (i / (PM - 1)) * psize; pos[k2 * 3 + 1] = ph[k2]; pos[k2 * 3 + 2] = pzs + (j / (PM - 1)) * psize; }
-    geo2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo2.setAttribute('uv', patchUv.clone()); geo2.setIndex(patchIdx.clone()); /* (copies: a patch's buffers are freed with it) */ geo2.computeBoundingSphere();
-    const tex = new THREE.DataTexture(r.img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) tex[k2] = terrainTex[k2]; tex.needsUpdate = true; gpuOnly(tex);
-    const mesh = new THREE.Mesh(geo2, looks.terrainMaterial(tex)); mesh.frustumCulled = false;
+    // (0.10.2) each point's height as the ground is drawn there now (the place's, or an older patch's), to glide from
+    const fromY = new Float32Array(PM * PM); for (let k2 = 0; k2 < PM * PM; k2++) { const hn = hAt(pos[k2 * 3], pos[k2 * 3 + 2]); fromY[k2] = Number.isNaN(hn) ? ph[k2] : hn; }
+    geo2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo2.setAttribute('fromY', new THREE.BufferAttribute(fromY, 1)); geo2.setAttribute('uv', patchUv.clone()); geo2.setIndex(patchIdx.clone()); /* (copies: a patch's buffers are freed with it) */ geo2.computeBoundingSphere();
+    const tex = texLike(r.img, N), mesh = new THREE.Mesh(geo2, looks.terrainMaterial(tex, true)), u = mesh.material.userData; mesh.frustumCulled = false;
+    u.from.value = terrainTex; u.uvA.value.set(psize / size, psize / size, pxs / size + 0.5, pzs / size + 0.5); u.grow.value = 0; /* (it starts as the place's own picture of that square) */
     busy('making a detail patch', performance.now() - tPd);
+    // (0.10.2) spread over pictures: the picture to the graphics chip in one, its program in the next, the patch shown after
+    const gone = () => myPlace !== placeN || !frame; const drop = () => { geo2.dispose(); tex.dispose(); mesh.material.dispose(); };
+    await nextFrame(); if (gone()) { drop(); building = false; return; } tPd = performance.now(); gpuOnly(tex); busy('sending a detail picture to the graphics chip', performance.now() - tPd);
     try { if (renderer.compileAsync) await renderer.compileAsync(mesh, cam, scene); } catch (e) {} /* (its graphics-chip program made before it is shown, not in the middle of a picture) */
-    tPd = performance.now(); world.add(mesh);
-    const pp = { mesh, tex, x0: pxs, z0: pzs, size: psize, h: ph, job: pjob, fr: pfr, sig, baseY: new Float32Array(ph), lod: makeGridLod(PM, 32) }; patches.push(pp); if (patches.length > 3) { const o = patches.shift(); world.remove(o.mesh); o.mesh.geometry.dispose(); o.tex.dispose(); o.mesh.material.dispose(); }
-    coarseHeights(); quakeLayout(); if (mode === 'stand') setMode('stand', spot.x, spot.z);
+    await nextFrame(); if (gone()) { drop(); building = false; return; }
+    tPd = performance.now(); const wasH = mode === 'stand' ? hAt(spot.x, spot.z) : NaN; world.add(mesh);
+    const pp = { mesh, tex, x0: pxs, z0: pzs, size: psize, h: ph, job: pjob, fr: pfr, sig, baseY: new Float32Array(ph), lod: makeGridLod(PM, 32), dirty: true }; patches.push(pp); if (patches.length > 3) { const o = patches.shift(); world.remove(o.mesh); o.mesh.geometry.dispose(); o.tex.dispose(); o.mesh.material.dispose(); glides = glides.filter((g) => g.m !== o.mesh.material); }
+    coarseHeights(); quakeLayout(); eyeFrom(wasH); if (mode === 'stand') setMode('stand', spot.x, spot.z);
+    glideStart(mesh.material, () => { u.from.value = pp.tex; u.uvA.value.set(1, 1, 0, 0); }); refillLater(r, () => restylePatch(pp), myPlace, pp);
     patchMs = performance.now() - t0; patchesBuilt++; patchErr = ''; patchSrc[src]++; patchLast = src; patchWhy = why;
     const km = Math.round(psize / 100) / 10, model = Math.round((psize / (PM - 1)) * 10) / 10, pic = Math.round((psize / N) * 10) / 10, secs = (patchMs / 1000).toFixed(1);
     if (quiet) hint('Sharper ground round you', src === '3DEP' ? 'USGS lidar map heights, every ' + pic + ' m, ' + km + ' km across' : 'Heights every ' + model + ' m, ' + km + ' km across');
@@ -222,15 +279,18 @@ async function buildPatch(x, z, quiet) {
   building = false;
 }
 // (0.8.21) the USGS lidar map that came after the standard detail was shown: the same patch takes its heights and picture, in place
-function sharpen(pp, a, lj, sig, t0) {
+async function sharpen(pp, a, lj, sig, t0) {
   if (!patches.includes(pp)) return; /* (the patch was dropped or the place changed meanwhile) */
   if (a.e) { if (patchLast === 'tiles') patchWhy = a.e.message; return; }
-  const r = a.v, ph = r.grid, pos = pp.mesh.geometry.attributes.position.array;
-  for (let k2 = 0; k2 < PM * PM; k2++) pos[k2 * 3 + 1] = ph[k2];
-  pp.mesh.geometry.attributes.position.needsUpdate = true; pp.mesh.geometry.computeBoundingSphere(); pp.h = ph; pp.job = lj;
-  const t2 = new THREE.DataTexture(r.img, r.N, r.N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) t2[k2] = terrainTex[k2]; t2.needsUpdate = true;
-  pp.mesh.material.map = t2; pp.mesh.material.needsUpdate = true; pp.tex.dispose(); pp.tex = t2; drapeCount(r);
-  coarseHeights(); quakeLayout(); if (mode === 'stand') setMode('stand', spot.x, spot.z);
+  const r = a.v, ph = r.grid, t2 = texLike(r.img, r.N), stay = () => patches.includes(pp);
+  // (0.10.2) the picture to the graphics chip a picture ahead; then the patch glides from the standard detail's heights
+  // and picture to the lidar map's (before: the heights were put back by the next far-ground step, and the patch went black)
+  await nextFrame(); if (!stay()) { t2.dispose(); return; } gpuOnly(t2); await nextFrame(); if (!stay()) { t2.dispose(); return; }
+  const wasH = mode === 'stand' ? hAt(spot.x, spot.z) : NaN, m = pp.mesh.material, u = m.userData, old = pp.tex; glideEnd(m);
+  const fy = pp.mesh.geometry.attributes.fromY; fy.array.set(pp.baseY); fy.needsUpdate = true; pp.baseY.set(ph); pp.h = ph; pp.job = lj; pp.dirty = true;
+  u.from.value = old; u.uvA.value.set(1, 1, 0, 0); looks.setTexture(m, t2); pp.tex = t2; drapeCount(r);
+  coarseHeights(); quakeLayout(); eyeFrom(wasH); if (mode === 'stand') setMode('stand', spot.x, spot.z);
+  glideStart(m, () => { u.from.value = pp.tex; if (old !== pp.tex) old.dispose(); }); refillLater(r, () => restylePatch(pp), placeN, pp);
   patchSrc.tiles = Math.max(0, patchSrc.tiles - 1); patchSrc['3DEP']++; if (pp === patches[patches.length - 1]) { patchLast = '3DEP'; patchWhy = ''; }
   lidarMs = performance.now() - t0; const pic = Math.round((pp.size / r.N) * 10) / 10;
   hint('Detail sharpened', 'USGS lidar map (3DEP) came in: heights every ' + pic + ' m in the picture, ' + (lidarMs / 1000).toFixed(1) + ' s from the pinch'); creditNow(true);
@@ -261,7 +321,7 @@ function coarseAt(x, z) { const fx = (x / size + 0.5) * (M - 1), fz = (z / size 
 // ground changes; a chunk of the place's ground that touches a detail patch keeps every point (the ground let down under
 // a patch must stay out of sight), and one wholly under a patch is not drawn. On the table every point is drawn.
 let lodTris = 0;
-function lodStep(force) {
+function lodStep(force, fresh) { /* (0.10.2: fresh = only the patches that changed are rewritten, not every one) */
   if (!terrain || !tLod) return; if (!force && ++lodTick % 8) return;
   const full = !lodOn || mode !== 'stand', minL = lodOn && mode === 'table' && heat >= 2 ? 1 : 0, ex = spot.x, ez = spot.z, cs = size / (M - 1), C = tLod.C, edge = cs * 1.01;
   const box = (ci, cj) => [-size / 2 + ci * C * cs, -size / 2 + cj * C * cs, -size / 2 + (ci + 1) * C * cs, -size / 2 + (cj + 1) * C * cs];
@@ -277,7 +337,7 @@ function lodStep(force) {
     return x - h < ub.x1 && x + h > ub.x0 && z - h < ub.z1 && z + h > ub.z0 && patched(x - h, z - h, x + h, z + h); } : null;
   let t = 0;
   if (tLod.update({ ex, ez, x0: -size / 2, z0: -size / 2, cell: cs, maxL: 1, full, minL, keep: (ci, cj) => touches(ci, cj) || coarseHit(ci, cj), hide: under }) || force) tLod.apply(terrain.geometry, tBaseY, coarseCut); t += tLod.tris;
-  for (const p of patches) { const pc = p.size / (PM - 1); if (p.lod.update({ ex, ez, x0: p.x0, z0: p.z0, cell: pc, maxL: 2, full, minL, keep: hits(p.x0, p.z0, pc) }) || force) p.lod.apply(p.mesh.geometry, p.baseY, cut(p.x0, p.z0, pc)); t += p.lod.tris; }
+  for (const p of patches) { const pc = p.size / (PM - 1); if (p.lod.update({ ex, ez, x0: p.x0, z0: p.z0, cell: pc, maxL: 2, full, minL, keep: hits(p.x0, p.z0, pc) }) || (force && (!fresh || p.dirty))) { p.lod.apply(p.mesh.geometry, p.baseY, cut(p.x0, p.z0, pc)); p.dirty = false; } t += p.lod.tris; }
   lodTris = t; }
 // (0.9.9) under the ground: a hole where the ring is (standing: ahead of you if the ring is on nothing, and never
 // round your own feet), its walls showing the rock column for that spot, depths, and the quakes in it
@@ -335,7 +395,7 @@ function setMode(m, x, z) {
   if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * TABLE_EX, s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; /* (0.6.5: the fog is never taken away, only pushed out of reach: taking it away and back made every move between the table and full size rebuild the terrain's graphics-chip program, a 455 ms stall on the phone) */ scene.background.set(0x221c17); }
   else if (m === 'model' || m === 'globe') { tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x221c17); }
   else if (m === 'scan') { tableTop.visible = false; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x05080c); }
-  else { spot = { x, z }; looks.sunTurn(northYaw); looks.ringsAt(x, z); const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; fog.near = 4000; fog.far = 40000; scene.background.set(0x9cc0e0); }
+  else { spot = { x, z }; looks.sunTurn(northYaw); looks.ringsAt(x, z); const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, standY(Number.isNaN(g) ? 0 : g) + EYE_H + eyeOff, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; fog.near = 4000; fog.far = 40000; scene.background.set(0x9cc0e0); }
   if (quakeEx !== (m === 'table' ? TABLE_EX : 1)) quakeLayout();
   if (was !== m) lodStep(true);
   if (m === 'stand' && un && un.on && un.inside(spot.x, spot.z)) { un.close(); lodStep(true); } /* (walked into the hole: it closes) */
@@ -835,6 +895,7 @@ function pick(by) {
   feel(pinchBuilds ? 'panel' : 'move');
   if (pinchBuilds) { if (!building) { hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(x, z); } return; }
   moves++;
+  if (mode === 'table') { warmDetail(x, z, true); } /* (0.10.2: fetched while the view blinks) */
   if (mode === 'table') blink(() => { following = false; setMode('stand', x, z); makePanels(); hint(site.name.split(',')[0], 'Pinch on the ground to walk there. Look at your feet for the table.'); rockAt(x, z, true); });
   else blink(() => { if (following) { following = false; makePanels(); } rebase(); setMode('stand', x, z); rockAt(x, z, true); });
 }
@@ -1192,6 +1253,7 @@ function arFollow() {
 // (after the review) the three worst gaps of the run, each with its time since Start, what the view had just started,
 // and whether the page's own thread stopped too (its tick, every 200 ms, came late): if both stopped, it was the
 // phone (the notice shade, heat, a call), not the view.
+const fLog = []; let fGap = 0; /* (each picture: [time, gap before it, the view's own time, what it last started], for scripts/load-bench.cjs; read and emptied with {frameLog:1}) */
 let gaps = [], runT0 = 0; const ticks = []; /* (ticks: [page time, gap before it] for the last 20 s) */
 function pageStalled(t1, gap) { const t0 = t1 - gap; return ticks.some(([t, g]) => g > Math.max(400, gap * 0.6) && t > t0 && t - g < t1); }
 // (0.8.7) what each picture asks of the graphics chip: draws and triangles (three.js counts them), and with ?gputime=1
@@ -1208,14 +1270,14 @@ function draw(now) {
   if (!going) return; raf(draw);
   if (!last) self.postMessage({ first: performance.timeOrigin + performance.now() }); /* (0.8.21: the first picture of a run, for the report's time from Start) */
   if (last) { const gap = now - last; pictures++; if (gap > 25) late++; if (gap > worst) { worst = gap; worstWhy = gap > 100 ? (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started') : ''; }
-    if (gap > 100 && performance.now() - runT0 > 2000) { gaps.push({ ms: Math.round(gap), at: Math.round((performance.now() - runT0) / 1000), why: worstWhy || (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started'), end: Date.now(), page: null, own: Math.round(blk.sum), top: blk.top > 10 ? blk.what + ', ' + Math.round(blk.top) + ' ms' : '' }); gaps.sort((a, b) => b.ms - a.ms); gaps.length = Math.min(gaps.length, 3); } } last = now; blk.sum = blk.top = 0; blk.what = '';
+    if (gap > 100 && performance.now() - runT0 > 2000) { gaps.push({ ms: Math.round(gap), at: Math.round((performance.now() - runT0) / 1000), why: worstWhy || (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started'), end: Date.now(), page: null, own: Math.round(blk.sum), top: blk.top > 10 ? blk.what + ', ' + Math.round(blk.top) + ' ms' : '' }); gaps.sort((a, b) => b.ms - a.ms); gaps.length = Math.min(gaps.length, 3); } } fGap = last ? now - last : 0; last = now; blk.sum = blk.top = 0; blk.what = '';
   const t0 = performance.now(); frameDt = prevNow ? Math.min(0.1, (now - prevNow) / 1000) : 0; settle(last ? frameDt : 0); prevNow = now;
   cam.quaternion.copy(headNow()); arFollow(); if (mode === 'scan') scanG.position.copy(arBase).negate(); cam.updateMatrixWorld();
   // what the ring is on
   rayO.setFromMatrixPosition(cam.matrixWorld); rayD.set(0, 0, -1).applyQuaternion(cam.quaternion);
   const pitch = Math.asin(Math.max(-1, Math.min(1, rayD.y))) / D;
   /* (0.9.9) with the ground open, looking down is for the hole: the places wait until you look almost straight down */
-  if (!menuOn && pitch < (un && un.on ? -80 : -50) && mode !== 'scan') { menuOn = true; note('showing the places at your feet'); fwdH.set(0, 0, -1).applyQuaternion(head); menuYaw = Math.atan2(-fwdH.x, -fwdH.z) / D; /* (from the last reading, not the guess ahead: a fast nod down must not swing the menu round) */ placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
+  if (!menuOn && pitch < (un && un.on ? -80 : -50) && mode !== 'scan') { menuOn = true; warmHere(); note('showing the places at your feet'); fwdH.set(0, 0, -1).applyQuaternion(head); menuYaw = Math.atan2(-fwdH.x, -fwdH.z) / D; /* (from the last reading, not the guess ahead: a fast nod down must not swing the menu round) */ placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
   menuA = menuOn && ready ? Math.min(1, menuA + frameDt / 0.16) : Math.max(0, menuA - frameDt / 0.2); menu.visible = menuA > 0; /* (0.8.9: the panels at your feet fade in, rising 3 cm, and fade out) */
   if (menu.visible) { const e = menuA * menuA * (3 - 2 * menuA); for (const p of panels) p.material.opacity = e; menu.position.y = (e - 1) * 0.03; }
   aimedPanel = panelHit(); for (const p of panels) { const lit = p === aimedPanel; if (p.userData.lit !== lit && !(performance.now() < (p.userData.pickedUntil || 0))) { p.userData.lit = lit; p.userData.draw(lit); p.scale.setScalar(lit ? 1.04 : 1); } }
@@ -1234,10 +1296,10 @@ function draw(now) {
   padCardStep(performance.now(), frameDt); guideStep(performance.now()); srcStep(performance.now(), frameDt); hudStep(now, frameDt); hudOverlaps(); placeHand(performance.now()); pulseStep(performance.now()); fadeStep(now);
   if (city) city.show(mode === 'stand'); /* (0.9.1: at full size only: on the table the whole place is a metre across, and its heights are drawn 1.5 times) */
   if (city && city.visible && mode === 'stand') city.update(lens.on ? lens.eyes.map((e) => e.cam) : mono ? [cam] : [stereo.cameraL, stereo.cameraR], lens.on && lens.ew ? lens.ew : mono ? W : W / 2, lens.on && lens.eh ? lens.eh : H); /* (the eyes as last drawn) */
-  if (mode === 'stand') { lodStep(false); autoDetail(performance.now()); } standing.update(cam, now, mode === 'stand' && !menuOn && ready, northYaw, spot); if (un.on) un.update(cam); looks.follow(cam); renderer.info.reset(); if (lens.on) lensRender(); else plainRender(); chipCount();
-  drawMs.push(performance.now() - t0); busy('the picture itself', performance.now() - t0); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
+  if (mode === 'stand') { lodStep(false); autoDetail(performance.now()); } standing.update(cam, now, mode === 'stand' && !menuOn && ready, northYaw, spot); if (un.on) un.update(cam); glideStep(); warmStep(performance.now()); looks.follow(cam); renderer.info.reset(); if (lens.on) lensRender(); else plainRender(); chipCount();
+  drawMs.push(performance.now() - t0); busy('the picture itself', performance.now() - t0); if (fLog.length < 4000) fLog.push([Math.round(now), Math.round(fGap * 10) / 10, Math.round((performance.now() - t0) * 10) / 10, lastEvent.what]); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now; eyesPace(pictures, late, now); if (going) heatS[heat]++;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, notesDropped, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), standing: standing ? standing.counts() : null, under: un ? un.counts() : null, lod: { on: lodOn, skirt: !!(skirt && skirt.visible), tris: lodTris, full: (terrain ? (M - 1) * (M - 1) * 2 : 0) + patches.length * (PM - 1) * (PM - 1) * 2 }, guideNow: guide.active ? guide.line() : null, heat: { now: heat, s: heatS.slice() }, eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed, from: eyes.from == null ? 1 : eyes.from }, predict: { on: predictOn, loaded: !!core, jumps: headJumps, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : aimedGlobe ? 'globe' : '', globeAim: aimedGlobe ? [aimedGlobe.lat, aimedGlobe.lon, aimedGlobe.site || ''] : null, detail: { auto: autoOn, autoBuilt, built: patchesBuilt, ms: patchMs, lidarMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table', globe: 'looking at the Earth globe' }[mode], globe: globe ? globe.stats() : null, site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, pulses, moving: { holds, holdMs: Math.round(holdMs), held: fadeAct === HOLD }, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, sources: { on: performance.now() < srcUntil, shown: srcShown }, hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, city3d: city ? city.stats() : null, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, notesDropped, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), standing: standing ? standing.counts() : null, under: un ? un.counts() : null, lod: { on: lodOn, skirt: !!(skirt && skirt.visible), tris: lodTris, full: (terrain ? (M - 1) * (M - 1) * 2 : 0) + patches.length * (PM - 1) * (PM - 1) * 2 }, guideNow: guide.active ? guide.line() : null, heat: { now: heat, s: heatS.slice() }, eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed, from: eyes.from == null ? 1 : eyes.from }, predict: { on: predictOn, loaded: !!core, jumps: headJumps, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : aimedGlobe ? 'globe' : '', globeAim: aimedGlobe ? [aimedGlobe.lat, aimedGlobe.lon, aimedGlobe.site || ''] : null, loading: { glides: glideCount, refills, warmed: warmAsked }, detail: { auto: autoOn, autoBuilt, built: patchesBuilt, ms: patchMs, lidarMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table', globe: 'looking at the Earth globe' }[mode], globe: globe ? globe.stats() : null, site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, pulses, moving: { holds, holdMs: Math.round(holdMs), held: fadeAct === HOLD }, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, sources: { on: performance.now() < srcUntil, shown: srcShown }, hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, city3d: city ? city.stats() : null, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -1245,6 +1307,7 @@ function draw(now) {
 self.onmessage = (e) => { const t = performance.now(), r = onMsg(e); busy('a message (' + Object.keys(e.data || {}).slice(0, 2).join(', ') + ')', performance.now() - t); return r; };
 async function onMsg(e) { const m = e.data;
   try {
+    if (m.frameLog) { self.postMessage({ frameLog: fLog.splice(0) }); return; }
     if (m.layers && !ready) layerOn = { ...m.layers }; /* (before the first place is made, so it is draped from the start) */
     if (m.canvas) { mono = !!m.mono; tilesOnly = m.detail === 'tiles'; lodOn = m.lod !== '0'; skirtOn = m.skirt !== '0'; autoOn = m.autoDetail !== false; /* (0.9.0: ?lod=0 draws every point everywhere, to compare) */ if (mono) lens.on = false; W = m.w; H = m.h; dpr = m.dpr || 1; SITES = m.sites || {}; Object.assign(lens, m.lens || {});
       renderer = new THREE.WebGPURenderer({ canvas: m.canvas, antialias: false, forceWebGL: !!m.webgl, trackTimestamp: !!m.gputime }); gpuTime = !!m.gputime; eyes.fixed = m.eyes === 'full' || +m.eyes > 0; if (+m.eyes > 0) eyes.scale = Math.max(0.5, Math.min(1, +m.eyes)); /* (?eyes=0.7: held at that size, to measure) */ /* (0.8.7: ?gputime=1 times each picture on the graphics chip, where the browser allows) */
