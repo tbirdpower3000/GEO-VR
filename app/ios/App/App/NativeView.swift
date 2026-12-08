@@ -514,7 +514,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
     private var hooks: NativeHooks?, hookErrs = 0, hookLastErr = "", hookCounts: [String: Int] = [:], opsDone = 0, pageOps = 0
     private var claimed = Set<String>(), presses: [[Any]] = [], hud = "", sky: simd_float4? = nil, groundName = "", groundTex: MTLTexture?
     private let altimeter = CMAltimeter(), speech = AVSpeechSynthesizer()
-    private var pressObs: NSObjectProtocol?
+    private var pressObs: NSObjectProtocol?, camVideoRange = false, camFormatErr = ""
     private var relAlt: Double = 0, pressure: Double = 0, padEngine: CHHapticEngine?, rumbles = 0, says = 0, taps = 0, messages = 0
 
     init(device: MTLDevice, places: [NativePlace], start: Int, extra: NativeExtras) {
@@ -732,10 +732,18 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         float2 s = float2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5);
         CO o; o.pos = float4(p, 1.0, 1.0); o.uv = float2(t[0].x * s.x + t[0].z * s.y + t[1].x, t[0].y * s.x + t[0].w * s.y + t[1].y); return o;
     }
-    fragment float4 fcam(CO i [[stage_in]], texture2d<float> yT [[texture(0)]], texture2d<float> cT [[texture(1)]]) {
+    // (app 9, Brian 8 Dec: "the color channels were raw") ARKit hands over the camera's own picture, before the Camera
+    // app's finishing: its brightness and colour in two planes (YCbCr). k.x: 1 when the picture uses the narrower
+    // "video" range (16-235), which is stretched to full first; then BT.601 to RGB (ARKit's own sums), then a light
+    // finish like a phone camera's: a gentle S curve for contrast (k.y) and more colour (k.z).
+    fragment float4 fcam(CO i [[stage_in]], texture2d<float> yT [[texture(0)]], texture2d<float> cT [[texture(1)]], constant float4& k [[buffer(0)]]) {
         constexpr sampler sm(filter::linear, address::clamp_to_edge);
         float y = yT.sample(sm, i.uv).r; float2 c = cT.sample(sm, i.uv).rg - float2(0.5, 0.5);
-        return float4(y + 1.402 * c.y, y - 0.344136 * c.x - 0.714136 * c.y, y + 1.772 * c.x, 1.0);
+        if (k.x > 0.5) { y = (y - 16.0 / 255.0) * (255.0 / 219.0); c *= 255.0 / 224.0; }
+        float3 rgb = clamp(float3(y + 1.402 * c.y, y - 0.344136 * c.x - 0.714136 * c.y, y + 1.772 * c.x), 0.0, 1.0);
+        float3 s = rgb * rgb * (3.0 - 2.0 * rgb); rgb = mix(rgb, s, k.y);
+        float l = dot(rgb, float3(0.299, 0.587, 0.114)); rgb = clamp(mix(float3(l), rgb, k.z), 0.0, 1.0);
+        return float4(rgb, 1.0);
     }
     """
 
@@ -962,6 +970,12 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         guard seeThrough, let cache = camCache, let f = ar.currentFrame else { return nil }
         let pb = f.capturedImage
         guard CVPixelBufferGetPlaneCount(pb) >= 2 else { return nil }
+        let pf = CVPixelBufferGetPixelFormatType(pb) // (app 9) 8-bit two-plane only; video range or full range
+        guard pf == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || pf == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange else {
+            if camFormatErr.isEmpty { camFormatErr = "see-through: camera picture in a form this app cannot read (\(pf))"; errs.append(camFormatErr) }
+            return nil
+        }
+        camVideoRange = pf == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         var yRef: CVMetalTexture?, cRef: CVMetalTexture?
         CVMetalTextureCacheCreateTextureFromImage(nil, cache, pb, nil, .r8Unorm, CVPixelBufferGetWidthOfPlane(pb, 0), CVPixelBufferGetHeightOfPlane(pb, 0), 0, &yRef)
         CVMetalTextureCacheCreateTextureFromImage(nil, cache, pb, nil, .rg8Unorm, CVPixelBufferGetWidthOfPlane(pb, 1), CVPixelBufferGetHeightOfPlane(pb, 1), 0, &cRef)
@@ -1126,6 +1140,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             enc.setRenderPipelineState(cp); enc.setDepthStencilState(camDepth); enc.setCullMode(.none)
             enc.setVertexBytes(&m, length: MemoryLayout<simd_float4>.stride * 2, index: 0)
             enc.setFragmentTexture(yt, index: 0); enc.setFragmentTexture(ct, index: 1)
+            var look = simd_float4(camVideoRange ? 1 : 0, 0.35, 1.18, 0); enc.setFragmentBytes(&look, length: MemoryLayout<simd_float4>.stride, index: 0)
             for eye in 0..<2 {
                 enc.setViewport(MTLViewport(originX: Double(eye) * w, originY: 0, width: w, height: h, znear: 0, zfar: 1))
                 enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
