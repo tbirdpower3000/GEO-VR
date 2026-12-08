@@ -103,6 +103,13 @@ export const SOURCES = [
     accuracy: 'Shapes to within about 1 to 2 cm close up, worse past about 5 m; placed on the map by GPS (5 to 10 m).',
     fix: { own: 'Scan again, or delete it under Saved scans.' },
     about: '' },
+  // (8 Dec) jet flight's plane: the F-104 model and the figures that set how it flies (assets/models/f104.json, docs/AIRCRAFT.md)
+  { id: 'aircraft', short: 'Size within ~2%; speeds and climb: sources differ by 10 to 25%', name: 'Jet flight: the F-104 and its figures', shows: 'Tools: Jet flight, the plane you fly behind and how fast it goes, climbs and stalls',
+    from: 'Size: the Smithsonian\'s record of the ex-NASA F-104A; speed, climb, ceiling, weights and thrust: This Day in Aviation and the Federation of American Scientists (each figure names its own in assets/models/f104.json). The shape is GEO-VR\'s own true-size model, made from code in Blender (scripts/blender/f104.py)',
+    licence: 'Figures are facts quoted from the sources named; the model is GEO-VR\'s own, with no markings',
+    accuracy: 'The size is within about 2%. Top speed (Mach 2 high up), climb and ceiling differ between sources by 10 to 25%; the stall speed has one source only. Roll and turn rates are not published: those are game choices, said as such.',
+    fix: { url: 'https://github.com/tbirdpower3000/GEO-VR/blob/main/assets/models/f104.json', label: 'Correct a figure in GEO-VR\'s F-104 spec; each figure links its own source' },
+    about: 'https://airandspace.si.edu/collection-objects/lockheed-f-104a-starfighter/nasm_A19761017000' },
   // (0.10.2) the Earth globe (Tools: Earth globe), from the Planetary Modeling Atlas's Earth pack (assets/earth/SOURCES.md)
   { id: 'globe-colour', globe: ['colour', 'clouds', 'night'], short: 'A world picture ~20 km a pixel; clouds and lights not live', name: 'Globe pictures (colour, clouds, night lights)', shows: 'Tools: Earth globe, the Colour, Clouds and Night lights maps',
     from: 'Celestia Content\'s Earth textures (the Mappamondo mosaic with Natural Earth II, and NASA Blue Marble Next Generation clouds and night lights), through the Planetary Modeling Atlas',
@@ -180,6 +187,12 @@ export const SOURCES = [
     accuracy: 'A model of how the plates moved, one of several that disagree: positions can be off by hundreds of kilometres, more before about 200 million years ago, and the older coastlines are best guesses drawn from rocks and fossils. Where a spot\'s plate is not in the model at that time, no place is shown.',
     fix: { url: 'https://github.com/GPlates/gplates-web-service/issues', label: 'Report to the GPlates Web Service (its issue list)' },
     about: 'https://www.gplates.org/' },
+  { id: 'sky', short: 'Star, Moon and planet places within ~1 arc minute (2 km); the phone\'s tilt: tens to hundreds of km', name: 'Sextant: stars, Sun, Moon and planets', shows: 'Tools: Sextant, the drawn sky (stars, constellation lines, Moon, planets) and the star fix against the GPS',
+    from: 'The 57 navigational stars and Polaris, and the faint star field, from the Yale Bright Star Catalogue, 5th revised edition (Hoffleit and Warren, 1991; the star file of VR Portal\'s Sky viewer), moved to today by precession; constellation lines from d3-celestial (Olaf Frohn), as in the Sky viewer; the Moon and planets from Astronomy Engine 2.1.19 (Don Cross), the Sky viewer\'s copy; the Sun from Meeus, Astronomical Algorithms (1998), chapter 25; all worked out on the phone (src/sky.js)',
+    licence: 'Bright Star Catalogue (CDS V/50): free to use with the citation Hoffleit, D. and Warren, W. H. Jr. (1991); constellation lines: BSD 3-Clause, (c) 2015 Olaf Frohn (assets/sky/LICENSE-d3-celestial.txt); Astronomy Engine: MIT, (c) 2019-2023 Don Cross; the formulas are published methods',
+    accuracy: 'Star, Sun, Moon and planet places within about 1 arc minute (about 2 km on the ground; checked on a computer against the open astronomy-engine library to under 0.6 arc minute, the Moon with its parallax). The fix is only as good as the phone\'s sense of down: about half a degree to a degree, and each degree is 111 km, so expect tens to hundreds of km. A real sextant: 1 to 5 km.',
+    fix: { url: 'https://cdsarc.cds.unistra.fr/viz-bin/cat/V/50', label: 'The Bright Star Catalogue at the CDS (VizieR V/50), with its contact; Moon and planets: github.com/cosinekitty/astronomy' },
+    about: 'https://github.com/cosinekitty/astronomy' },
 ];
 // the sources in use now. on: the layers switched on ({ imagery, geology, quakes, city }), city: 'osm' | 'google' |
 // 'google-ion' | 'scans', plus what the view is showing ({ standing, under, notes, scans, compare, globe: the globe's map id when on the globe }).
@@ -193,7 +206,7 @@ export function sourcesInUse(on = {}, now = {}) {
     if (s.id === 'geology' && now.rock) return true; /* (0.11.1: the What rock card reads the same map, with the layer on or off) */
     if (s.layer) return !!on[s.layer];
     if (s.id === 'column') return !!now.under; if (s.id === 'deep-rock' || s.id === 'deep-plates') return !!now.deep; if (s.id === 'peaks') return !!now.standing; if (s.id === 'detail') return !!now.detail;
-    if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'compare') return !!now.compare; if (s.id === 'scans') return !!now.scans;
+    if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'compare') return !!now.compare; if (s.id === 'scans') return !!now.scans; if (s.id === 'sky') return !!now.sextant;
     return false; });
 }
 // the correction route of a source as words and an address (address '' where there is none). at: { lat, lon } or null.

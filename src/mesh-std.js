@@ -16,6 +16,7 @@ export const KINDS = {
   scan: { source: 'scans', maxM: 300, what: 'a room or a patch of ground, from Tools: LiDAR scan (iPhone app)' },
   rock: { source: 'scans', maxM: 3, what: 'a rock or object close up, from Scan a rock (rock.html, iPhone app)' },
   'photo-scan': { source: 'scans', maxM: 3, what: "a rock or object from photos (Apple's Object Capture, iPhone app)" },
+  model: { source: 'aircraft', maxM: 100, what: 'a model made by hand or from code (Blender), at true size: a plane, a drone (assets/models)' }, /* (8 Dec: the F-104 for jet flight) */
 };
 
 // the block every .glb carries under asset.extras.geovr

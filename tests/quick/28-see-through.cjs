@@ -1,4 +1,4 @@
-// (0.11.10) See-through: Tools, See-through puts the back camera's picture in the view (Room: behind the place; Walk: over
+// (0.11.11) See-through: Tools, See-through puts the back camera's picture in the view (Room: behind the place; Walk: over
 // the terrain, faint terrain behind it; Off). The camera is made up here: a picture drawn on the page (green along the
 // top, red on the left, blue on the right), handed out in place of the real camera. It shows the picture reaches the view
 // the right way up and the right way round, that Walk lets the terrain show through it, that Off brings the sky back and
@@ -49,7 +49,7 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   ok(kept === 'off' && /ended off; \d+ camera pictures sent, \d+ drawn at 960 x 540, \d+ degrees across; stepped 3 times/.test(line), 'the step is kept for the next Start, and the report has a See-through line (' + line + ')');
   ok(errs.length === 0, 'nothing threw in see-through' + (errs.length ? ': ' + errs.join('; ') : ''));
   await pg.close();
-  // (0.11.10) the start page's See-through tile: the viewer starts at once, with the camera in front (Walk)
+  // (0.11.11) the start page's See-through tile: the viewer starts at once, with the camera in front (Walk)
   const p2 = await b.newPage({ viewport: { width: 844, height: 390 } }); p2.on('pageerror', (e) => errs.push(e.message));
   if (process.env.THREE_DIR) await p2.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
   await p2.addInitScript(fakeCam); await p2.addInitScript(() => { try { localStorage.setItem('geoIntro', '1'); } catch (e) {} if (window.DeviceOrientationEvent) DeviceOrientationEvent.requestPermission = async () => 'granted'; /* (as an iPhone answers Allow) */ });

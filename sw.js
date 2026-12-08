@@ -18,6 +18,7 @@ const isPinned = (u) => /^https:\/\/(cdn\.jsdelivr\.net\/npm\/(three@0\.178\.0|@
 // what is kept at install (every file in src/: a check compares them) so the page opens with no signal after one visit (each one best effort: one missing file never stops the install)
 const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new line, so two pull requests rarely clash here) */
   'index.html',
+  'src/aircraft-std.js',
   'src/arkit.js',
   'src/barometer.js',
   'src/city-ui.js',
@@ -33,6 +34,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'src/view/hand-moves.js',
   'src/view/hand.js',
   'src/view/hud.js',
+  'src/view/jet-plane.js',
   'src/view/lenses.js',
   'src/view/note-pins.js',
   'src/view/panels.js',
@@ -40,11 +42,13 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'src/view/quakes.js',
   'src/view/rock-lens.js',
   'src/view/scan.js',
+  'src/view/sextant.js',
   'src/view/sources-card.js',
   'src/view/state.js',
   'src/view/tools-ring.js',
   'src/flight.js',
   'src/gestures.js',
+  'src/glb-mesh.js',
   'src/globe.js',
   'src/guide.js',
   'src/hand-worker.js',
@@ -70,6 +74,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'src/rock.js',
   'src/scan-worker.js',
   'src/scans.js',
+  'src/sky.js',
   'src/sound.js',
   'src/sources-ui.js',
   'src/sources.js',
@@ -80,6 +85,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'src/ui.js',
   'src/under.js',
   'src/vendor/3d-tiles.js',
+  'src/vendor/astronomy.js',
   'src/vsmap.js',
   'src/weather.js',
   'src/wmm.js',
@@ -100,6 +106,10 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'assets/places/grand-canyon.jpg',
   'assets/places/yosemite.jpg',
   'assets/places/earth.jpg',
+  'assets/sky/stars.bin',
+  'assets/sky/constellations.json',
+  'assets/models/f104.glb',
+  'assets/models/f104.json',
 ];
 const THREE = ['https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js', 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.core.min.js'];
 
