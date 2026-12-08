@@ -15,7 +15,7 @@
 # edges, lips and the nozzle). Finish: bare aluminium in the NASA style, as plain materials (colour, metal, roughness; no
 # image textures) times a per-corner colour (COLOR_0) that carries the panel lines, a slight tone change from panel to
 # panel, heat staining toward the tail, a darker underside, the dark anti-glare panel and the painted radome.
-# No markings of any kind. About 30,000 triangles, so a phone draws it easily.
+# No markings of any kind. About 36,000 triangles (the limit is 40,000), to stay light on a phone.
 # Afterwards scripts/blender/stamp-glb.py writes the standard's asset.extras.geovr block into the file.
 import bpy, bmesh, math, sys, os, zlib, bisect
 from mathutils import Vector, Matrix
@@ -31,8 +31,8 @@ def mat(name, rgb, rough=0.45, metal=0.0):
     b.inputs['Base Color'].default_value = (*rgb, 1); b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal
     m.diffuse_color = (*rgb, 1); return m
 # the materials, in the order of the index numbers below; the per-corner colour (COLOR_0) multiplies their colour
-MATS = [mat('bare aluminium', (0.80, 0.81, 0.83), 0.30, 0.90),      # 0 METAL
-        mat('radome paint', (0.60, 0.60, 0.57), 0.50, 0.0),         # 1 RADOME
+MATS = [mat('bare aluminium', (0.78, 0.79, 0.81), 0.24, 0.95),      # 0 METAL
+        mat('radome paint', (0.50, 0.50, 0.475), 0.50, 0.0),         # 1 RADOME
         mat('anti-glare paint', (0.035, 0.037, 0.04), 0.75, 0.0),   # 2 ANTIGLARE
         mat('canopy glass', (0.035, 0.05, 0.055), 0.04, 0.0),       # 3 GLASS
         mat('canopy frame', (0.45, 0.46, 0.47), 0.42, 0.80),        # 4 FRAME
@@ -111,10 +111,11 @@ def fan(c, ring, m, closed=True, flip=False, panel=0):
 
 # ---- fuselage: one smooth loft whose rings and columns are placed so that panel lines fall on narrow face strips ------
 W = 0.016                                       # panel line width (m)
-CIRC = [3.30, 8.0, 9.6, 11.2, 13.0, 14.6, 15.5]   # joints all the way round
-LONG = [(25, 6.9, 15.5), (-35, 4.5, 15.5)]        # lines along the body (angle, from, to), mirrored
+CIRC = [3.30, 4.45, 8.0, 9.6, 11.2, 13.0, 14.6, 15.5]   # joints all the way round
+LONG = [(25, 6.9, 15.5), (-35, 3.3, 15.5), (68, 8.0, 13.0), (-65, 11.2, 15.5)]        # lines along the body (angle, from, to), mirrored
 RECTS = [('nose gear door', 4.75, 6.15, -102, -78), ('main gear doors', 8.70, 10.60, -88, -48), ('air brake', 11.75, 12.80, -24, 14),
-         ('hatch', 7.15, 7.75, 30, 48), ('aft hatch', 13.20, 13.80, 38, 56), ('gun bay', 6.5, 7.6, -40, -12)]
+         ('hatch', 7.15, 7.75, 30, 48), ('aft hatch', 13.20, 13.80, 38, 56), ('gun bay', 6.5, 7.6, -40, -12),
+         ('avionics bay', 2.55, 3.10, -10, 40), ('fuel panel', 9.75, 10.95, 40, 62), ('engine door', 13.15, 14.45, -70, -30)]
 FRAMES = [(4.57, 4.64), (4.97, 5.04), (5.70, 5.75), (6.36, 6.43)]   # windscreen base, windscreen arch, bow, rear
 GLASS_S = (4.57, 6.43); POSTS = (80, 100); AG = (3.40, 4.57, 58, 122)
 def mirror_t(t): return ((180 - t + 180) % 360) - 180
@@ -304,8 +305,8 @@ def dring(s, d, h, sg):
         out.append(vert(sg * (xi + d * ce), Y(s), ZI + h * se))
     return out
 DUCT = [(7.65, 0.295, 0.335, 'in'), (7.10, 0.315, 0.355, 'in'), (6.80, 0.326, 0.366, 'in'), (6.745, 0.34, 0.381, 'lip'),
-        (6.80, 0.356, 0.396, 'out'), (7.20, 0.372, 0.41, 'out'), (7.80, 0.362, 0.41, 'out'), (8.50, 0.325, 0.40, 'out'),
-        (9.30, 0.245, 0.365, 'out'), (10.10, 0.13, 0.31, 'out'), (10.80, 0.02, 0.25, 'out')]
+        (6.80, 0.356, 0.396, 'out'), (7.20, 0.366, 0.408, 'out'), (7.80, 0.345, 0.405, 'out'), (8.50, 0.29, 0.39, 'out'),
+        (9.20, 0.20, 0.355, 'out'), (9.90, 0.10, 0.31, 'out'), (10.50, 0.015, 0.26, 'out')]
 for sg in (1, -1):
     rows = [dring(s, d, h, sg) for (s, d, h, _) in DUCT]
     for i in range(len(rows) - 1):
@@ -335,11 +336,11 @@ def noise(x, y, z, seed=0):
         for b in (0, 1):
             for c in (0, 1): v += lat(i + a, j + b, k + c, seed) * (fx if a else 1 - fx) * (fy if b else 1 - fy) * (fz if c else 1 - fz)
     return v
-STAIN_BRONZE, STAIN_BLUE = (0.80, 0.70, 0.58), (0.58, 0.60, 0.70)
+STAIN_BRONZE, STAIN_BLUE = (0.55, 0.43, 0.31), (0.36, 0.38, 0.48)
 cols_out = []
 for p in me.polygons:
     m = FM[p.index]; panel = FP[p.index]; line = FL[p.index]; n = p.normal
-    hp = h01(panel); tone = 0.91 + 0.10 * hp; warm = 0.012 * (h01(panel, 'w') - 0.5)
+    hp = h01(panel); tone = 0.87 + 0.15 * hp; warm = 0.012 * (h01(panel, 'w') - 0.5)
     for li in p.loop_indices:
         x, y, z = me.vertices[me.loops[li].vertex_index].co; s = L / 2 - y
         if m == GLASS: c = [1, 1, 1]
@@ -352,10 +353,10 @@ for p in me.polygons:
             if line: c = [v * 0.55 for v in c]
             if isinstance(panel, tuple) and panel[0] == 'intake' and panel[2] == 'duct':     # deeper in the duct, darker
                 c = [v * (1 - 0.85 * smooth(6.8, 7.5, s)) for v in c]
-            f = smooth(12.2, 15.95, s) ** 1.3 if m == METAL else (0.7 if m == HOT else 0)
+            f = (0.35 * smooth(12.0, 13.0, s) + 0.65 * smooth(13.0, 15.95, s)) if m == METAL else (0.8 if m == HOT else 0)
             if f > 0:
                 b = noise(x * 2.2, y * 2.2, z * 2.2, 3); st = [STAIN_BRONZE[q] * (1 - b) + STAIN_BLUE[q] * b for q in range(3)]
-                c = [c[q] * (1 - 0.85 * f + 0.85 * f * st[q]) for q in range(3)]
+                c = [c[q] * (1 - f + f * st[q]) for q in range(3)]
             soot = smooth(15.3, 15.98, s) * (0.45 if m == METAL else 0.2); c = [v * (1 - soot) for v in c]
             if n.z < 0: g = 0.10 * (-n.z) * (0.5 + 0.5 * smooth(8, 15, s)); c = [v * (1 - g) for v in c]
         cols_out += [min(1, max(0, c[0])), min(1, max(0, c[1])), min(1, max(0, c[2])), 1.0]
@@ -403,15 +404,16 @@ if PICS:
         nt.links.new(at.outputs['Color'], mul.inputs[0]); nt.links.new(mul.outputs['Vector'], b.inputs['Base Color'])
     floor = bpy.data.objects.new('floor', bpy.data.meshes.new('floor')); scn.collection.objects.link(floor)
     bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=60); bm.to_mesh(floor.data); bm.free()
-    floor.location.z = -1.2; floor.data.materials.append(mat('floor', (0.30, 0.30, 0.29), 0.28))
-    sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = 4.0; sun.data.angle = math.radians(1.5)
+    floor.location.z = -1.2; floor.data.materials.append(mat('floor', (0.16, 0.16, 0.155), 0.3))
+    sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = 3.2; sun.data.angle = math.radians(1.5)
     sun.rotation_euler = (math.radians(42), math.radians(12), math.radians(35)); scn.collection.objects.link(sun)
     w = bpy.data.worlds.new('sky'); w.use_nodes = True; nt = w.node_tree; bg = nt.nodes['Background']
     tc = nt.nodes.new('ShaderNodeTexCoord'); sep = nt.nodes.new('ShaderNodeSeparateXYZ'); ramp = nt.nodes.new('ShaderNodeValToRGB')
-    nt.links.new(tc.outputs['Generated'], sep.inputs[0]); nt.links.new(sep.outputs['Z'], ramp.inputs['Fac'])
-    cr = ramp.color_ramp; cr.elements[0].position = 0.40; cr.elements[0].color = (0.16, 0.15, 0.13, 1); cr.elements[1].position = 1.0; cr.elements[1].color = (0.20, 0.36, 0.70, 1)
+    half = nt.nodes.new('ShaderNodeMath'); half.operation = 'MULTIPLY_ADD'; half.inputs[1].default_value = 0.5; half.inputs[2].default_value = 0.5
+    nt.links.new(tc.outputs['Generated'], sep.inputs[0]); nt.links.new(sep.outputs['Z'], half.inputs[0]); nt.links.new(half.outputs[0], ramp.inputs['Fac'])
+    cr = ramp.color_ramp; cr.elements[0].position = 0.40; cr.elements[0].color = (0.10, 0.095, 0.085, 1); cr.elements[1].position = 1.0; cr.elements[1].color = (0.20, 0.36, 0.70, 1)
     e = cr.elements.new(0.5); e.color = (0.80, 0.84, 0.88, 1); e = cr.elements.new(0.62); e.color = (0.50, 0.63, 0.82, 1)
-    nt.links.new(ramp.outputs['Color'], bg.inputs['Color']); bg.inputs['Strength'].default_value = 1.0; scn.world = w
+    nt.links.new(ramp.outputs['Color'], bg.inputs['Color']); bg.inputs['Strength'].default_value = 0.8; scn.world = w
     scn.render.engine = 'CYCLES'; scn.cycles.samples = 64; scn.cycles.device = 'CPU'; scn.render.resolution_x, scn.render.resolution_y = 1280, 720
     try: scn.cycles.use_denoising = True
     except Exception: pass

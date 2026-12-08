@@ -849,7 +849,7 @@ let city = null, cityWant = null;
 // where the head is, from ARKit (see arBase above)
 function arFollow() {
   if (!arOn) return; arOff.subVectors(arPos, arBase);
-  if (mode === 'stand') { if (Math.abs(arOff.x) + Math.abs(arOff.z) > 1e-4) { const c = Math.cos(-northYaw), sn = Math.sin(-northYaw); spot.x += c * arOff.x + sn * arOff.z; spot.z += -sn * arOff.x + c * arOff.z; arBase.x = arPos.x; arBase.z = arPos.z; if (fl.on) { fl.x = spot.x; fl.z = spot.z; } /* (0.11.7: flying, the head's own steps move the jet; before, they landed it at once in the iPhone app) */ setMode('stand', spot.x, spot.z); }
+  if (mode === 'stand') { if (Math.abs(arOff.x) + Math.abs(arOff.z) > 1e-4) { const c = Math.cos(-northYaw), sn = Math.sin(-northYaw), dx = c * arOff.x + sn * arOff.z, dz = -sn * arOff.x + c * arOff.z; spot.x += dx; spot.z += dz; arBase.x = arPos.x; arBase.z = arPos.z; if (fl.on) { fl.x += dx; fl.z += dz; } /* (F-104: moved by the same step, since the eye can be behind the plane) */ /* (0.11.7: flying, the head's own steps move the jet; before, they landed it at once in the iPhone app) */ setMode('stand', spot.x, spot.z); }
     cam.position.set(0, arPos.y - arBase.y, 0); }
   else cam.position.copy(arOff);
 }
