@@ -648,6 +648,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
     }
 
     private func result() -> [String: Any] {
+        let endLvl = UIDevice.current.batteryLevel; if endLvl >= 0 { b1 = endLvl } // (the end battery read at close, not up to a second old: Brian, 8 Dec)
         let chip = gpu.ms
         let secs = CACurrentMediaTime() - openedAt
         let ds = mtk.drawableSize
