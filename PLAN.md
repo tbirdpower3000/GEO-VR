@@ -339,13 +339,26 @@ Decided along the way:
   detection near 20 cm, and a scan of a fresh pile or a dug hole should show it at its measured size; plus how long the
   lidar takes to come. Unverified: the real USGS lidar index fields (the cloud cannot reach it; the page finds the layer
   by its collect_end field and says "not known" otherwise), and anything on a phone.
-- 0.10.7, seamless loading (the owner asked, 8 Dec 2026: "I want the views to load in seemlessly"): new ground glides in
+- 0.10.7, a more detailed atlas, step 2: past NASA's finest picture (zoom 8, about 610 m a pixel; from about 45 times
+  on) the globe goes on to zoom 12 with the AWS elevation tiles the terrain uses (src/globe.js): the zoom-8 colour
+  stretched over each finer tile, hill shading from the north-west worked out from the heights (no trig per pixel; the
+  sea left as NASA drew it), and the tile lifted by three times the ground's height (sea flat; at 800 times a 4 km
+  mountain stands about 60 cm). The PC run (real tiles, 75 pictures a second, worst gap 13.4 ms while zooming) found the
+  first shading too faint and the lift unseen at 175 times, so the slopes are steepened (about 4 times at zoom 9, 1.5 at
+  12) and the shading made stronger. The second PC run read well (clear shading, raised ridges, 0 late pictures) but
+  showed a square edge where the shaded zoom-9 tiles met the plain zoom-8 ones, so every tile from zoom 6 is now shaded
+  and lifted the same way. Coarser layers kept: 4 below the finest, not all the way to 4. Sources entry globe-shading (C8).
+  Checked on the PC's run of step 1: NASA's tiles line up (Greenland, 113 of 113 tiles, 75 pictures a second), but
+  coasts look blocky at 174 times; this step is for that. Measured by: the worst gap while zooming in on the phone (the
+  shading runs in the view's thread; its cost a tile is not measured yet), and whether the shading reads.
+  Not yet tried on the phone.
+- 0.10.8, seamless loading (the owner asked, 8 Dec 2026: "I want the views to load in seemlessly"): new ground glides in
   over 0.7 s (picture cross-faded, heights eased from what was shown, src/looks.js terrainMaterial with shape) for a
   detail patch, the late USGS lidar map and a layer switch; your eye height eases with the ground. Found on the way, in a
   desktop browser: the late lidar map turned the patch black (its picture was set as .map, which a node material does not
   read, and the shown picture was let go) and the next far-ground step put the standard heights back. Work spread over
   pictures (picture upload, then program, then shown; only changed patches rewritten; four patch materials made before
-  Start and used again); the new place's picture uploaded
+  Start and used again; each patch's program made ahead just as it is drawn, under the table's clipping, which removed an 80 ms pause on the PC); the new place's picture uploaded
   in the dark. Tile thread: tiles kept for the run (32 MB), a second try for tiles with no answer, "not offered here"
   remembered, a picture with missing tiles redone up to twice; detail fetched ahead where the ring rests on the table
   and the place round you when the places at your feet show. scripts/load-bench.cjs measures a patch and its sharpening.
