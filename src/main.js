@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.9.7';
+const VERSION = '0.9.8';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -176,14 +176,14 @@ function scanStartW() {
     if (m.file) saveScan(m.file.info, m.file.glb).then((i) => { scanName = i.name; if (worker) worker.postMessage({ scanSaved: i.name }); }).catch((er) => worker && worker.postMessage({ scanSaveErr: (er && er.message) || String(er) })); };
 }
 // ---------- field notes (src/notes.js): dropped in the viewer, kept on this phone, listed on the start page ----------
-import { PAD_NAMES, padButtons } from './padmap.js';
+import { PAD_NAMES, padButtons, TOOLS } from './padmap.js';
 import { listNotes, addNote, updateNote, removeNote, pinsOf, memoOk, memoStart, memoStop, memoBusy, memoPut, memoGet, exportNotes, notesLine } from './notes.js';
 const notesRun = { dropped: 0, memos: 0, memoErr: '' }; let rbDown = 0, rbRec = false, memoWait = null;
 function notesToView() { if (worker) worker.postMessage({ notesHere: pinsOf(listNotes()) }); }
-// Y: a short press drops a note; held past 0.4 s it records a voice memo until let go, then drops it
-let noteKey = null; /* (the button that started the note: Share or Y) */
+// a field note (Tools, then A): a short press drops a note; A held past 0.4 s it records a voice memo until let go, then drops it
+let noteKey = null; /* (the button held for the note: A in the Tools ring) */
 function noteButton(isDown, pressed) {
-  if (pressed != null && !rbDown) { rbDown = performance.now(); noteKey = pressed; padHit(pressed); }
+  if (pressed != null && !rbDown) { rbDown = performance.now(); noteKey = pressed; }
   if (isDown && rbDown && !rbRec && performance.now() - rbDown > 400) { rbRec = true;
     if (!memoOk()) { notesRun.memoErr = 'this browser cannot record'; } else memoStart().then((ok) => { if (!ok) notesRun.memoErr = 'the microphone was not allowed'; else if (worker) worker.postMessage({ noteRec: true }); }); }
   if (!isDown && rbDown) { rbDown = 0; noteKey = null; if (rbRec) { rbRec = false; memoWait = memoStop(); } else memoWait = null; worker.postMessage({ cmd: 'note', by: 'pad' }); } }
@@ -395,9 +395,8 @@ $('view').addEventListener('pointercancel', touchEnd);
 // (0.6.0) a game controller (an Xbox one, paired with the phone over Bluetooth, shows up as a standard gamepad in
 // Safari and in the app): read here each picture, while running. Left stick walks (or slides the table model); right
 // stick turns the table model, or looks round where there is no motion sensor; A picks (the same as a pinch); B goes
-// back to the table; X builds detail where the ring is; Share (or Y) drops a field note (held: a voice memo); a press of
-// the left stick goes to Where I am (src/padmap.js has the whole map); the left bumper starts a LiDAR scan and finishes it (iPhone app). Nothing needs the right
-// bumper (Brian, 7 Dec: his does not work; C6); the triggers zoom; the D-pad's up and
+// back to the table; X builds detail where the ring is; Y goes to Where I am; LB opens the Tools ring (field
+// note, LiDAR scan, look; 0.9.8, Brian 8 Dec). src/padmap.js has the whole map. Nothing needs the right bumper (C6); the triggers zoom; the D-pad's up and
 // down step through the places and its left and right turn the model; Menu stops and shows the start page.
 // (0.8.4) The View button (the small one left of the Xbox button) shows or hides a card of what each button does; it
 // shows by itself for 12 s at Start with the controller chosen. Picks are felt where the browser can rumble the
@@ -432,6 +431,10 @@ function rumble(kind, by = 'pad', why = 'pick') { const f = RUMBLE[kind]; if (!f
       .catch(() => { nativeFeel = false; }); return; }
   if (by === 'pad') padCan = false; }
 const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v) * PAD_DEAD) / (1 - PAD_DEAD));
+// (0.9.8) the Tools ring: its state on the page, drawn by the view ({ tools })
+const tools = { open: false, sel: 0, last: 0, opened: 0, stick: 0, used: {} };
+function toolsShow() { if (worker) worker.postMessage({ tools: { open: tools.open, sel: tools.sel, items: TOOLS.map((t) => [t.name, t.sub]) } }); }
+function toolsClose() { tools.open = false; toolsShow(); }
 function padStart() { padOn = true; padWas = []; cancelAnimationFrame(padRaf); padRaf = requestAnimationFrame(padRead); }
 function padStop() { padOn = false; cancelAnimationFrame(padRaf); }
 function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationFrame(padRead);
@@ -439,16 +442,25 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
   const ax = g.axes || [], bt = g.buttons || [], down = (i) => !!(bt[i] && (bt[i].pressed || bt[i].value > 0.5)), press = (i) => down(i) && !padWas[i];
   const lx = dz(ax[0] || 0), ly = -dz(ax[1] || 0), rx = dz(ax[2] || 0), ry = dz(ax[3] || 0);
   if (Math.abs(lx - padWalk[0]) > 0.02 || Math.abs(ly - padWalk[1]) > 0.02) { padWalk = [lx, ly]; worker.postMessage({ walk: { x: lx, y: ly } }); }
-  if (rx || ry) { if (dragLook) { lookYP.yaw += rx * 2.5; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 2)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 1.5 * D }); }
+  if ((rx || ry) && !tools.open) { if (dragLook) { lookYP.yaw += rx * 2.5; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 2)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 1.5 * D }); }
   const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (rt > 0.1 || lt > 0.1) worker.postMessage({ zoomBy: 1 + (rt - lt) * 0.025 });
   let i;
+  if (rbDown) noteButton(noteKey != null && down(noteKey), null); /* (a note being dropped: held A records a memo) */
+  // (0.9.8) the Tools ring (LB): while it is open the D-pad or the right stick aims, A uses the tool, B or LB closes it
+  if (tools.open) {
+    const st = Math.abs(rx) > 0.6 ? Math.sign(rx) : 0, stepBy = press(15) || press(13) || (st > 0 && tools.stick <= 0) ? 1 : press(14) || press(12) || (st < 0 && tools.stick >= 0) ? -1 : 0; tools.stick = st;
+    if (stepBy) { tools.sel = (tools.sel + stepBy + TOOLS.length) % TOOLS.length; toolsShow(); }
+    if (press(0)) { padHit(0); const t = TOOLS[tools.sel]; tools.last = tools.sel; tools.used[t.id] = (tools.used[t.id] || 0) + 1; toolsClose();
+      if (t.id === 'note') noteButton(true, 0); else worker.postMessage({ cmd: t.cmd, by: 'pad' }); }
+    else if ((i = anyPress(press, 'back')) != null || (i = anyPress(press, 'tools')) != null) { padHit(i); toolsClose(); }
+    if ((i = anyPress(press, 'stop')) != null) { padHit(i); toolsClose(); padWas = []; stop(); return; }
+    padWas = bt.map((b, k) => down(k)); return; }
+  if ((i = anyPress(press, 'tools')) != null) { padHit(i); tools.open = true; tools.sel = tools.last; tools.opened++; tools.stick = 0; toolsShow(); }
   if ((i = anyPress(press, 'pick')) != null) { padHit(i); worker.postMessage({ tap: true, by: 'pad' }); }
   if ((i = anyPress(press, 'back')) != null) { padHit(i); worker.postMessage({ cmd: 'table', by: 'pad' }); rumble('back', 'pad', 'B'); }
   if ((i = anyPress(press, 'card')) != null) { padHit(i); padCards++; worker.postMessage({ padCard: 'toggle' }); }
   if ((i = anyPress(press, 'detail')) != null) { padHit(i); worker.postMessage({ cmd: 'detail', by: 'pad' }); }
-  if ((i = anyPress(press, 'here')) != null) { padHit(i); worker.postMessage({ cmd: 'here', by: 'pad' }); } /* (Where I am: a press of the left stick; also a panel in the menu) */
-  if ((i = anyPress(press, 'scan')) != null) { padHit(i); worker.postMessage({ cmd: 'scan', by: 'pad' }); } /* (the left bumper: a LiDAR scan starts, and the next press finishes it) */
-  { const nb = PB('note'), held = nb.find((k) => down(k)), hit = nb.find((k) => press(k)); noteButton(held != null || (noteKey != null && down(noteKey)), hit); } /* (Share, or Y where Share cannot be read: a field note; held, with a voice memo. Never the right bumper: Brian's does not work, 7 Dec, C6) */
+  if ((i = anyPress(press, 'here')) != null) { padHit(i); worker.postMessage({ cmd: 'here', by: 'pad' }); } /* (Y: Where I am, as before) */
   if (press(14)) { padHit(14); worker.postMessage({ cmd: 'turnLeft', by: 'pad' }); } if (press(15)) { padHit(15); worker.postMessage({ cmd: 'turnRight', by: 'pad' }); }
   if (press(12) || press(13)) { padHit(press(13) ? 13 : 12); const ks = Object.keys(SITES), j = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((j < 0 ? 0 : j) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k, by: 'pad' }); }
   if ((i = anyPress(press, 'stop')) != null) { padHit(i); padWas = []; stop(); return; }
@@ -606,7 +618,7 @@ function reportText() {
   const off = layers.filter((l) => /^[^:]+: off$/.test(l)).map((l) => l.split(':')[0].toLowerCase().replace('3d', '3D'));
   const pad = padSeen ? padSeen.replace(/\(.*?\)/g, '').replace(/\s*Extended Gamepad.*$/i, '').trim().slice(0, 40) : '';
   const controls = [
-    'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' + rumbleSplit() : 'this browser cannot rumble the controller') + (feltBy.phone ? ', ' + feltBy.phone + ' picks felt in the phone' : '') + (stats.pulses ? ', ' + stats.pulses + ' picks shown by the ring' : '')),
+    'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' + rumbleSplit() : 'this browser cannot rumble the controller') + (feltBy.phone ? ', ' + feltBy.phone + ' picks felt in the phone' : '') + (stats.pulses ? ', ' + stats.pulses + ' picks shown by the ring' : '') + (tools.opened ? '; Tools opened ' + tools.opened + ' times' + (Object.keys(tools.used).length ? ' (' + Object.entries(tools.used).map(([k, n]) => (TOOLS.find((t) => t.id === k) || { name: k }).name + ' ' + n).join(', ') + ')' : '') : '')),
     guideLine,
     'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') + (CTL.wake ? ' (wake word "' + CTL.wake + '", heard ' + wakes + ' times)' : ' (no wake word)') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + pad + ', ' + padPresses + ' presses' + (padPresses ? ': ' + Object.entries(padBtn).map(([k, n]) => k + ' ' + n).join(', ') : '') + ')' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => ({ tap: 'touch (the viewer\'s button)', key: 'Space key', pad: 'controller A' }[k] || k) + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
     hands ? 'Hand moves: ' + (CTL.hand ? 'on; ' + (stats.handMoves ? stats.handMoves.taps + ' pinches picked, ' + stats.handMoves.drags + ' drags (turned ' + stats.handMoves.turned + ' degrees, zoomed ' + stats.handMoves.zoomed.toFixed(1) + 'x), ' + stats.handMoves.palms + ' open-hand backs, ' + stats.handMoves.saves + ' pinches kept through a lost hand' : 'none yet') : 'off (a pinch picks as the fingers close)') : null,
