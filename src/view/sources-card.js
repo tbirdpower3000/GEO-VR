@@ -6,6 +6,7 @@
 // (Moved out of src/draw-worker.js, the view's thread, which imports it. What it needs from there comes through V.)
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
 import { sourcesInUse, fixOf } from '../sources.js';
+import { C as KC, cardMesh } from '../hud-kit.js'; /* (0.11.0: the one look for every card and readout) */
 import { wxShown } from './hud.js';
 import { fwd } from './panels.js';
 import { scanMeshes } from './scan.js';
@@ -17,18 +18,17 @@ function srcToggle() {
   const cs = V.city ? V.city.stats() : null;
   const list = sourcesInUse({ ...V.layerOn, city: !!(cs && cs.on) }, { city: cs && cs.source, standing: V.mode === 'stand', under: !!(V.un && V.un.on), detail: V.patches.length > 0, weather: !!V.wxQuiet || wxShown > 0, notes: V.noteLL.length > 0, scans: scanMeshes.size > 0 || V.mode === 'model', compare: V.mode === 'model' && scanCompared(), globe: V.mode === 'globe' && V.globe && V.globe.layerNow() ? V.globe.layerNow().id : '' });
   if (srcMesh) { V.scene.remove(srcMesh); srcMesh.material.map.dispose(); srcMesh.material.dispose(); srcMesh.geometry.dispose(); }
-  const rows = list.slice(0, 8), W = 1024, H = 150 + rows.length * 104 + 70, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
-  const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.96)'); fill.addColorStop(1, 'rgba(28,24,20,0.96)');
-  g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 40); g.fillStyle = fill; g.fill(); g.lineWidth = 2.5; g.strokeStyle = 'rgba(201,133,74,0.7)'; g.beginPath(); g.roundRect(5, 5, W - 10, H - 10, 38); g.stroke();
-  g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 46); g.fillText('Where this comes from', 48, 64);
-  g.fillStyle = '#b8afa4'; g.font = F(500, 26); g.textAlign = 'right'; g.fillText('B: close', W - 48, 66); g.textAlign = 'left';
-  rows.forEach((s, i) => { const y = 150 + i * 104, f = fixOf(s, null);
-    g.fillStyle = '#ffffff'; g.font = F(600, 32); g.fillText(s.name, 48, y - 22, W - 96);
-    g.fillStyle = '#d9d1c7'; g.font = F(500, 26); g.fillText(s.short, 48, y + 12, W - 96);
-    g.fillStyle = '#c9854a'; g.font = F(500, 24); g.fillText((f.url ? 'Fix: ' : '') + f.label.split(' (')[0].split(';')[0], 48, y + 42, W - 96); });
-  g.fillStyle = '#b8afa4'; g.font = F(500, 26); g.fillText('Sources, licences and correction links: Settings, Data sources.', 48, H - 50, W - 96);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  srcMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.0, (1.0 * H) / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, opacity: 0 })); srcMesh.renderOrder = 23; srcMesh.userData.a = 0;
+  // (0.11.0) the kit's card: each source a row with its name, what it shows here and how sure, and the way to fix it
+  const rows = list.slice(0, 8), W = 1024, M = 20, rowH = 112, H = M * 2 + 150 + rows.length * rowH + 96;
+  srcMesh = cardMesh(THREE, 1.0, W, H, (k) => { k.panel(M, M, W - 2 * M, H - 2 * M, {}); const x = M + k.sp(5), inner = W - 2 * M - k.sp(10), g = k.g;
+    k.header(x, M + k.sp(3.5), inner, { kicker: 'Sources \u00b7 ' + rows.length + ' in view', title: 'Where this comes from' });
+    rows.forEach((s, i) => { const y = M + 150 + i * rowH, f = fixOf(s, null); if (i) k.rule(x, y - k.sp(1.25), inner, 0.08);
+      g.fillStyle = KC.accent; g.beginPath(); g.arc(x + k.sp(0.75), y + k.sp(2.5), k.sp(0.75), 0, Math.PI * 2); g.fill();
+      k.text('label', s.name, x + k.sp(3), y + k.sp(2.5), KC.white, { max: inner - k.sp(3) });
+      k.text('caption', s.short, x + k.sp(3), y + k.sp(6.5), KC.t2, { max: inner - k.sp(3) });
+      k.text('caption', (f.url ? 'Fix: ' : '') + f.label.split(' (')[0].split(';')[0], x + k.sp(3), y + k.sp(10), KC.accentHi, { max: inner - k.sp(3) }); });
+    k.rule(x, H - M - 82, inner); k.source('Licences and links: Settings, Data sources', x, H - M - 42, inner / 2); k.prompts([['B', 'Close']], x + inner, H - M - 42, 'right', k.sp(4)); }, 1024);
+  srcMesh.material.opacity = 0; srcMesh.renderOrder = 23; srcMesh.userData.a = 0;
   fwd.set(0, 0, -1).applyQuaternion(V.head); const yaw = Math.atan2(-fwd.x, -fwd.z), pitch = Math.max(-30, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / V.D - 6)) * V.D, o = V.cam ? V.cam.position : new THREE.Vector3();
   srcMesh.position.set(o.x - Math.sin(yaw) * Math.cos(pitch) * 1.3, o.y + Math.sin(pitch) * 1.3, o.z - Math.cos(yaw) * Math.cos(pitch) * 1.3); srcMesh.lookAt(o); V.scene.add(srcMesh);
   V.srcUntil = performance.now() + 40000; srcShown++; V.hintUntil = 0; V.note('showing the sources'); }

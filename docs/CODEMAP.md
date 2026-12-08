@@ -54,7 +54,8 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | The run report (Copy report) | `src/main.js` (reportText) | `scripts/report-row.cjs`, `REPORTS.md` |
 | Offline packs | `src/packs.js`, `sw.js` | |
 | Phone to computer | `src/stream.js`, `src/link.js`, `src/pc.js`, `pc.html` | `docs/STREAM.md` |
-| The start page and Settings look | `index.html` (its CSS), `src/ui.js` | |
+| The start page and Settings look | `index.html` (its CSS), `src/ui.js` | `src/pad-nav.js` (the controller there) |
+| How any card, label or readout in the headset looks | `src/hud-kit.js` | `docs/hud-style.md`; data cards: `src/view/hud.js` `hint(title, line, spec)` and `srcLine(id)` |
 | The iPhone app's native part | `app/ios/App/App/CapacitorView.swift`, `src/barometer.js` | `app/README.md`; build only when Brian asks |
 
 The sections still in draw-worker start with a line `// ---------- name ----------`; search for the name. In order:
@@ -102,6 +103,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/gestures.js` | 4 | Hand moves read from the hand finder's points |
 | `src/globe.js` | 13 | The Earth globe, from the Planetary Modeling Atlas |
 | `src/guide.js` | 4 | The guided first 30 seconds: its steps |
+| `src/hud-kit.js` | 15 | The headset's one look: every card, label, legend, button prompt and fade (rules: `docs/hud-style.md`) |
 | `src/hand-worker.js` | 6 | The hand finder's thread. VR Portal's own: change it there first |
 | `src/layers.js` | 3 | Map layers draped over the terrain: the list |
 | `src/link.js` | 11 | The phone-to-computer link, shared by both sides |
@@ -110,6 +112,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/main.js` | 88 | The page's thread (see above) |
 | `src/notes.js` | 5 | Field notes and voice memos, kept on the phone |
 | `src/packs.js` | 9 | Offline map packs |
+| `src/pad-nav.js` | 6 | The start page and Settings with the controller: focus frame, A, B, prompt strip |
 | `src/padmap.js` | 4 | The controller's buttons and the Tools ring, in one place |
 | `src/pc.js` | 19 | The computer's page (pc.html) |
 | `src/peaks.js` | 3 | Peak names round a place |
@@ -120,6 +123,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/rock.js` | 18 | Scan a rock's page (rock.html) |
 | `src/scan-worker.js` | 11 | The LiDAR scan's pieces, made ready to draw, in their own thread |
 | `src/scans.js` | 12 | Saved LiDAR scans, kept on the phone |
+| `src/sound.js` | 3 | Sound cues (tick, pick, back, open, alert), made on the spot; Settings > Sounds |
 | `src/sources-ui.js` | 2 | Settings, Data sources |
 | `src/sources.js` | 13 | Where each piece of data comes from, its accuracy, where to correct it |
 | `src/standing.js` | 13 | The full-size view's extras: compass band, peak names, rings, sun |

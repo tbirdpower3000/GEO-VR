@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.10.11';
+const VERSION = '0.11.0';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -190,6 +190,8 @@ function scanStartW() {
 // ---------- field notes (src/notes.js): dropped in the viewer, kept on this phone, listed on the start page ----------
 import { PAD_NAMES, padButtons, TOOLS } from './padmap.js';
 import { compareWords } from './compare.js'; /* (0.10.6: the report's Scan and compare line) */
+import { sfx, soundWake, soundOn, sounds } from './sound.js'; /* (0.11.0: the console's sound cues) */
+try { $('sndOn').checked = soundOn(); $('sndOn').onchange = () => { try { localStorage.setItem('geoSound', $('sndOn').checked ? 'on' : 'off'); } catch (e) {} if ($('sndOn').checked) { soundWake(); sfx('pick'); } }; } catch (e) {}
 import { listNotes, addNote, updateNote, removeNote, pinsOf, memoOk, memoStart, memoStop, memoBusy, memoPut, memoGet, exportNotes, notesLine } from './notes.js';
 const notesRun = { dropped: 0, memos: 0, memoErr: '' }; let rbDown = 0, rbRec = false, memoWait = null;
 function notesToView() { if (worker) worker.postMessage({ notesHere: pinsOf(listNotes()) }); }
@@ -291,7 +293,8 @@ function drawStart() {
     if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
     if (m.peakArea) { const a = m.peakArea; peaksFor(a).then((r) => { peakInfo = r; if (worker) worker.postMessage({ peaks: { key: a.key, list: r.list } }); }); } /* (0.9.0: peak names, src/peaks.js) */
     if (m.handSeen) handSeenAt = performance.now();
-    if (m.feel) rumble(m.feel, m.by, m.guideAt != null ? 'guide' : 'pick'); /* (0.8.4: a pick made with the controller, felt in it; 0.8.12: in the app, any pick) */
+    if (m.feel) { rumble(m.feel, m.by, m.guideAt != null ? 'guide' : 'pick'); sfx(m.feel === 'miss' ? 'miss' : m.feel === 'back' ? 'back' : 'pick'); }
+    if (m.sfx) { sfx(m.sfx); if (m.focus) rumble('tick', 'pad', 'focus'); } /* (0.11.0: the focus moved to a tile: a tick, heard and, where the controller can, felt) */ /* (0.8.4: a pick made with the controller, felt in it; 0.8.12: in the app, any pick) */
     if (m.guideAt != null) guideAt = m.guideAt;
     if (m.fieldNote) noteKeep(m.fieldNote);
     if (m.guide) { guideLine = m.guide; if (m.guideDone) { try { localStorage.setItem('geoGuide', 'done'); } catch (e) {} } } /* (the guided first 30 s, src/guide.js: shown once) */
@@ -313,7 +316,7 @@ async function quakesAsk() { if (!LAYERS.quakes || !quakeArea || quakeBusy) retu
   finally { quakeBusy = false; } }
 
 let startAt = 0; /* (0.8.11: when Start was pressed, on the clock the draw thread shares) */
-async function start() {
+async function start() { soundWake(); /* (0.11.0: iOS lets a page make sound only after a touch: Start is one) */
   startAt = performance.timeOrigin + performance.now();
   $('msg').textContent = '';
   if (!('transferControlToOffscreen' in HTMLCanvasElement.prototype)) { $('msg').textContent = 'This browser cannot draw in a background thread (no OffscreenCanvas). Use Safari on iOS 17 or later, or a current Chrome.'; return; }
@@ -420,7 +423,7 @@ $('view').addEventListener('pointercancel', touchEnd);
 // (the guided first 30 s) the first run with the controller teaches it by doing, in place of the button card; ?guide=1
 // asks for it again, and so does "How it works" on the start page (it forgets geoGuide)
 let guideLine = 'Guide: not shown', guideAt = -1;
-const rumbleSplit = () => { const n = { pick: 'picks', B: 'B (back to the table)', guide: 'guide steps' }, p = Object.keys(n).filter((k) => rumbleWhy[k]).map((k) => rumbleWhy[k] + ' ' + n[k]); return p.length ? ' (' + p.join(', ') + ')' : ''; };
+const rumbleSplit = () => { const n = { pick: 'picks', B: 'B (back to the table)', guide: 'guide steps', focus: 'focus ticks' }, p = Object.keys(n).filter((k) => rumbleWhy[k]).map((k) => rumbleWhy[k] + ' ' + n[k]); return p.length ? ' (' + p.join(', ') + ')' : ''; };
 const guideWanted = () => { if (Q.get('guide') === '1') return true; if (Q.get('guide') === '0' || Q.get('auto') === '1') return false; try { return localStorage.getItem('geoGuide') !== 'done'; } catch (e) { return false; } };
 let padOn = false, padRaf = 0, padT = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0, padRumbles = 0, padCan = null, padCards = 0, padBtn = {};
 // (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
@@ -432,17 +435,18 @@ function padHit(i) { padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padB
 // can, through Apple's GameController haptics: a pick made with the controller is felt in the controller, and when the
 // controller cannot rumble, or the pick came from the viewer's button, it is felt as a tap of the phone. Where neither
 // can be had, the ring's pulse in the view (drawn by the view itself) is the only sign, and it is there for every pick.
-const RUMBLE = { panel: [0.0, 0.5, 45], move: [0.55, 0.35, 90], miss: [0.0, 0.18, 30], back: [0.0, 0.35, 35] };
+const RUMBLE = { panel: [0.0, 0.5, 45], move: [0.55, 0.35, 90], miss: [0.0, 0.18, 30], back: [0.0, 0.35, 35], tick: [0.0, 0.14, 16] }; /* (0.11.0: tick, the focus moving; only ever felt in the controller, never as a phone tap) */
 // (0.9.6) each rumble's reason is counted for the report: Brian's 0.9.2 report had 34 rumbles for 25 picks felt in the phone
 // (they were 15 picks with A, 9 presses of B and 10 guide steps, as meant, but the report could not say so)
 let feltBy = { controller: 0, phone: 0 }, nativeFeel = appNative >= 3, rumbleWhy = {};
 const rumbled = (why) => { padRumbles++; feltBy.controller++; rumbleWhy[why] = (rumbleWhy[why] || 0) + 1; };
 function rumble(kind, by = 'pad', why = 'pick') { const f = RUMBLE[kind]; if (!f) return;
   const g = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean)[0] : null, v = g && g.vibrationActuator;
+  if (kind === 'tick' && !(g && ((v && v.playEffect) || padCan === true))) return; /* (no controller that can rumble: no tick, and never a phone tap for it) */
   if (by === 'pad' && v && v.playEffect) { padCan = true;
     try { const r = v.playEffect('dual-rumble', { startDelay: 0, duration: f[2], strongMagnitude: f[0], weakMagnitude: f[1] }); rumbled(why); if (r && r.catch) r.catch(() => {}); } catch (e) {} return; }
   if (nativeFeel && window.Capacitor) { /* (the app: the controller if it was the controller's pick and it can, else the phone) */
-    window.Capacitor.nativePromise('PadHaptics', 'play', { kind, pad: by === 'pad' }).then((r) => { const w = r && r.by; if (w === 'controller') { padCan = true; rumbled(why); } else if (w === 'phone') { if (by === 'pad' && padCan == null) padCan = false; feltBy.phone++; } })
+    window.Capacitor.nativePromise('PadHaptics', 'play', { kind: kind === 'tick' ? 'miss' : kind, pad: by === 'pad' }).then((r) => { const w = r && r.by; if (w === 'controller') { padCan = true; rumbled(why); } else if (w === 'phone') { if (by === 'pad' && padCan == null) padCan = false; feltBy.phone++; } })
       .catch(() => { nativeFeel = false; }); return; }
   if (by === 'pad') padCan = false; }
 let padThr = [0, 0]; const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v) * PAD_DEAD) / (1 - PAD_DEAD));
@@ -465,16 +469,16 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
   // (0.9.8) the Tools ring (LB): while it is open the D-pad or the right stick aims, A uses the tool, B or LB closes it
   if (tools.open) {
     const st = Math.abs(rx) > 0.6 ? Math.sign(rx) : 0, stepBy = press(15) || press(13) || (st > 0 && tools.stick <= 0) ? 1 : press(14) || press(12) || (st < 0 && tools.stick >= 0) ? -1 : 0; tools.stick = st;
-    if (stepBy) { tools.sel = (tools.sel + stepBy + TOOLS.length) % TOOLS.length; toolsShow(); }
-    if (press(0)) { padHit(0); const t = TOOLS[tools.sel]; tools.last = tools.sel; tools.used[t.id] = (tools.used[t.id] || 0) + 1; toolsClose();
+    if (stepBy) { tools.sel = (tools.sel + stepBy + TOOLS.length) % TOOLS.length; toolsShow(); sfx('move'); rumble('tick', 'pad', 'focus'); }
+    if (press(0)) { padHit(0); sfx('pick'); const t = TOOLS[tools.sel]; tools.last = tools.sel; tools.used[t.id] = (tools.used[t.id] || 0) + 1; toolsClose();
       if (t.id === 'note') noteButton(true, 0); else if (t.id === 'atlas') atlasCycle(); else worker.postMessage({ cmd: t.cmd, by: 'pad' }); }
-    else if ((i = anyPress(press, 'back')) != null || (i = anyPress(press, 'tools')) != null) { padHit(i); toolsClose(); }
+    else if ((i = anyPress(press, 'back')) != null || (i = anyPress(press, 'tools')) != null) { padHit(i); toolsClose(); sfx('close'); }
     if ((i = anyPress(press, 'stop')) != null) { padHit(i); toolsClose(); padWas = []; stop(); return; }
     padWas = bt.map((b, k) => down(k)); return; }
-  if ((i = anyPress(press, 'tools')) != null) { padHit(i); tools.open = true; tools.sel = tools.last; tools.opened++; tools.stick = 0; toolsShow(); }
+  if ((i = anyPress(press, 'tools')) != null) { padHit(i); sfx('open'); tools.open = true; tools.sel = tools.last; tools.opened++; tools.stick = 0; toolsShow(); }
   if ((i = anyPress(press, 'pick')) != null) { padHit(i); worker.postMessage({ tap: true, by: 'pad' }); }
-  if ((i = anyPress(press, 'back')) != null) { padHit(i); worker.postMessage({ cmd: 'table', by: 'pad' }); rumble('back', 'pad', 'B'); }
-  if ((i = anyPress(press, 'card')) != null) { padHit(i); padCards++; worker.postMessage({ padCard: 'toggle' }); }
+  if ((i = anyPress(press, 'back')) != null) { padHit(i); worker.postMessage({ cmd: 'table', by: 'pad' }); rumble('back', 'pad', 'B'); sfx('back'); }
+  if ((i = anyPress(press, 'card')) != null) { padHit(i); padCards++; worker.postMessage({ padCard: 'toggle' }); sfx('open'); }
   if ((i = anyPress(press, 'detail')) != null) { padHit(i); worker.postMessage({ cmd: 'detail', by: 'pad' }); }
   if ((i = anyPress(press, 'here')) != null) { padHit(i); worker.postMessage({ cmd: 'here', by: 'pad' }); } /* (Y: Where I am, as before) */
   if (press(14)) { padHit(14); worker.postMessage({ cmd: 'turnLeft', by: 'pad' }); } if (press(15)) { padHit(15); worker.postMessage({ cmd: 'turnRight', by: 'pad' }); }
@@ -645,7 +649,7 @@ function reportText() {
   const off = layers.filter((l) => /^[^:]+: off$/.test(l)).map((l) => l.split(':')[0].toLowerCase().replace('3d', '3D'));
   const pad = padSeen ? padSeen.replace(/\(.*?\)/g, '').replace(/\s*Extended Gamepad.*$/i, '').trim().slice(0, 40) : '';
   const controls = [
-    'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' + rumbleSplit() : 'this browser cannot rumble the controller') + (feltBy.phone ? ', ' + feltBy.phone + ' picks felt in the phone' : '') + (stats.pulses ? ', ' + stats.pulses + ' picks shown by the ring' : '') + (tools.opened ? '; Tools opened ' + tools.opened + ' times' + (Object.keys(tools.used).length ? ' (' + Object.entries(tools.used).map(([k, n]) => (TOOLS.find((t) => t.id === k) || { name: k }).name + ' ' + n).join(', ') + ')' : '') : '')),
+    'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' + rumbleSplit() : 'this browser cannot rumble the controller') + (feltBy.phone ? ', ' + feltBy.phone + ' picks felt in the phone' : '') + (stats.pulses ? ', ' + stats.pulses + ' picks shown by the ring' : '') + (tools.opened ? '; Tools opened ' + tools.opened + ' times' + (Object.keys(tools.used).length ? ' (' + Object.entries(tools.used).map(([k, n]) => (TOOLS.find((t) => t.id === k) || { name: k }).name + ' ' + n).join(', ') + ')' : '') : '') + '; sounds ' + (soundOn() ? sounds.played + ' cues' + (lastStats && lastStats.focusMoves ? ', the focus moved ' + lastStats.focusMoves + ' times' : '') : 'off')),
     guideLine,
     'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') + (CTL.wake ? ' (wake word "' + CTL.wake + '", heard ' + wakes + ' times)' : ' (no wake word)') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + pad + ', ' + padPresses + ' presses' + (padPresses ? ': ' + Object.entries(padBtn).map(([k, n]) => k + ' ' + n).join(', ') : '') + ')' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => ({ tap: 'touch (the viewer\'s button)', key: 'Space key', pad: 'controller A' }[k] || k) + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
     hands ? 'Hand moves: ' + (CTL.hand ? 'on; ' + (stats.handMoves ? stats.handMoves.taps + ' pinches picked, ' + stats.handMoves.drags + ' drags (turned ' + stats.handMoves.turned + ' degrees, zoomed ' + stats.handMoves.zoomed.toFixed(1) + 'x), ' + stats.handMoves.palms + ' open-hand backs, ' + stats.handMoves.saves + ' pinches kept through a lost hand' : 'none yet') : 'off (a pinch picks as the fingers close)') : null,

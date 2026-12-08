@@ -10,6 +10,8 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.w
 import { fwd, textPanel, makePanels } from './panels.js';
 import { PAD_MAP } from '../padmap.js';
 import { gPitch, gYaw, guide, guideMesh } from './guide-card.js';
+import { kit, C as KC, cardMesh } from '../hud-kit.js'; /* (0.11.0: the one look for every card and readout) */
+import { SOURCES } from '../sources.js';
 import { V } from './state.js'; /* (what this part reads from the view's thread: src/draw-worker.js fills it) */
 const HUD_R = 1.4, HUD_GAP = 0.03, hud = { yaw: 0, pitch: 0, glide: false, glideP: false, overlaps: 0, worst: 0, on: [] };
 const hE = new THREE.Euler(), hDir = new THREE.Vector3(), hY = new THREE.Vector3();
@@ -24,9 +26,41 @@ function listenCue(on, ms) { if (!on) { V.listenUntil = 0; return; } makeListen(
 let hintMesh = null;
 // (0.8.4) with the controller chosen, the words say its buttons, not a pinch
 const padWords = (t) => (V.ctl.with !== 'pad' ? t : String(t).replace('Pinch and move to turn or zoom it.', 'The right stick turns it; the triggers zoom.').replace(/\bpinch\b/g, 'press A').replace(/\bPinch\b/g, 'Press A'));
-function hint(title, line) { if (guide.active) return; /* (quiet while the guide talks) */ line = padWords(line); const was = hintMesh && hintMesh.userData.a > 0.02 ? hintMesh.userData : null; hudFree(hintMesh); if (!was) hudAnchor();
-  hintMesh = hudCard(textPanel([title, line], 0.7, 0.16, { big: 44, small: 32, bg: 'rgba(20,17,14,0.86)', wrap: true }));
-  if (was) { hintMesh.userData.a = was.a; hintMesh.userData.y = was.y; } /* (new words in the same place: no fade out and back in) */ V.hintUntil = performance.now() + 6000; }
+// (0.11.0) every card in the column is one kit card (src/hud-kit.js): a small capitals kicker saying what kind of thing it
+// is, the title, figures with their units, the words, a legend when colours mean something, and, for data, the source
+// line (C8: where from, how sure). spec: { kicker, stats: [[value, unit, label]], legend, source, prompts, tone, ms }
+function infoCard(title, line, spec = {}) {
+  const W = 800, wide = 0.7, meas = kit(new OffscreenCanvas(8, 8).getContext('2d'), W / wide), M = meas.sp(2.5), pad = meas.sp(4), inner = W - 2 * M - 2 * pad;
+  const body = line ? meas.wrap('body', line, inner, 4) : [], title1 = meas.wrap('title', title, inner, 2), srcRows = spec.source ? meas.wrap('caption', spec.source, spec.prompts ? inner * 0.6 : inner, 2) : [];
+  const parts = [];
+  if (spec.kicker) parts.push(['kicker', meas.lineH('kicker') + meas.sp(0.5)]);
+  parts.push(['title', title1.length * meas.lineH('title')]);
+  if (spec.stats && spec.stats.length) parts.push(['stats', meas.sp(1.5) + meas.lineH('numeral') + meas.lineH('caption')]);
+  if (body.length) parts.push(['body', meas.sp(1) + body.length * meas.lineH('body')]);
+  if (spec.legend && spec.legend.length) parts.push(['legend', meas.sp(1.5) + meas.lineH('caption')]);
+  if (spec.source || spec.prompts) parts.push(['foot', meas.sp(3) + Math.max(srcRows.length * meas.lineH('caption'), spec.prompts ? meas.sp(4.5) : 0)]);
+  const H = Math.round(parts.reduce((a, p) => a + p[1], 0) + pad * 1.5 + 2 * M);
+  return cardMesh(THREE, wide, W, H, (k) => {
+    k.panel(M, M, W - 2 * M, H - 2 * M, { tone: spec.tone === 'alert' ? 'alert' : 'base' }); const x = M + pad; let y = M + pad * 0.75;
+    for (const [what, h] of parts) {
+      if (what === 'kicker') k.text('kicker', spec.kicker, x, y + k.lineH('kicker') / 2, spec.tone === 'alert' ? KC.white : KC.accentHi);
+      else if (what === 'title') title1.forEach((t, i) => k.text('title', t, x, y + (i + 0.5) * k.lineH('title'), KC.white, { max: inner }));
+      else if (what === 'stats') { const n = spec.stats.length, cw = inner / n, yy = y + k.sp(1.5);
+        spec.stats.forEach(([v, u, l], i) => { const cx = x + i * cw; if (i) { k.g.fillStyle = 'rgba(240,235,228,0.16)'; k.g.fillRect(cx - k.sp(1.5), yy, Math.max(1, k.sp(0.15)), k.lineH('numeral') + k.lineH('caption')); }
+          k.value(String(v), u, cx, yy + k.lineH('numeral') / 2, 'numeral', spec.tone === 'alert' ? KC.white : KC.t1); k.text('caption', l, cx, yy + k.lineH('numeral') + k.lineH('caption') / 2, spec.tone === 'alert' ? '#ffe3d9' : KC.t2, { max: cw - k.sp(3) }); }); }
+      else if (what === 'body') body.forEach((t, i) => k.text('body', t, x, y + k.sp(1) + (i + 0.5) * k.lineH('body'), spec.tone === 'alert' ? '#fff3ee' : KC.t2));
+      else if (what === 'legend') k.legend(spec.legend, x, y + k.sp(1.5) + k.lineH('caption') / 2);
+      else if (what === 'foot') { k.rule(x, y + k.sp(1.5), inner); const y0 = y + k.sp(3);
+        if (spec.prompts) k.prompts(spec.prompts, x + inner, y0 + k.sp(2.25), 'right', k.sp(4));
+        srcRows.forEach((r, i) => k.source(r, x, y0 + (i + 0.5) * k.lineH('caption'), spec.prompts ? inner * 0.6 : inner)); }
+      y += h; }
+  }); }
+// the source line for a readout, from src/sources.js (C8): "Source: USGS Earthquake Hazards Program · within 1 to 5 km ..."
+const SOURCES_BY_ID = Object.fromEntries(SOURCES.map((s) => [s.id, s]));
+function srcLine(id) { const s = SOURCES_BY_ID[id]; if (!s) return ''; return 'Source: ' + String(s.from).split(/[,(;]/)[0].trim() + ' \u00b7 ' + s.short; }
+function hint(title, line, spec) { if (guide.active) return; /* (quiet while the guide talks) */ line = padWords(line); const was = hintMesh && hintMesh.userData.a > 0.02 ? hintMesh.userData : null; hudFree(hintMesh); if (!was) hudAnchor();
+  hintMesh = hudCard(infoCard(title, line, spec)); hintMesh.renderOrder = 20; /* (over the compass band and the labels, as the cards always were) */
+  if (was) { hintMesh.userData.a = was.a; hintMesh.userData.y = was.y; } /* (new words in the same place: no fade out and back in) */ V.hintUntil = performance.now() + (spec && spec.ms || 6000); self.postMessage({ sfx: spec && spec.tone === 'alert' ? 'alert' : 'card' }); }
 
 // (0.7.2) the weather: alerts from the National Weather Service, worked out on the page (src/weather.js). (0.8.9) An
 // alert is the top card of the column, in ember, for 15 s, and again whenever the alerts change; with none in force, the
@@ -35,7 +69,7 @@ let wxMesh = null, wxShown = 0;
 function showWeather(b) {
   if (!b.alert) { const had = !!V.wxQuiet; V.wxQuiet = b; V.wxUntil = 0; if (V.ready) makePanels(); if (!had) V.note('the weather is at your feet'); return; }
   V.wxQuiet = null; if (V.ready) makePanels(); hudFree(wxMesh); hudAnchor();
-  wxMesh = hudCard(textPanel([b.title, b.line], 0.7, 0.16, { big: 44, small: 32, bg: 'weather', alert: true, wrap: true })); V.wxUntil = performance.now() + 15000; wxShown++; self.postMessage({ wxShown }); V.note('showing the weather'); }
+  wxMesh = hudCard(infoCard(b.title, b.line, { kicker: 'Weather alert', tone: 'alert', source: srcLine('weather') })); wxMesh.renderOrder = 20; self.postMessage({ sfx: 'alert' }); V.wxUntil = performance.now() + 15000; wxShown++; self.postMessage({ wxShown }); V.note('showing the weather'); }
 // each picture: what is wanted, the fades, the stack, and the glide after the head
 function hudStep(now, dt) {
   const t = performance.now(), cards = [[wxMesh, t < V.wxUntil && !V.menuOn], [hintMesh, t < V.hintUntil && !V.menuOn], [listenMesh, t < V.listenUntil]];
@@ -50,6 +84,11 @@ function hudStep(now, dt) {
   if (padMesh && padMesh.visible) { let pd = hud.yaw - padYaw; pd = Math.atan2(Math.sin(pd), Math.cos(pd)); /* (stand on the controller card where the two meet) */
     if (Math.abs(pd) < 40 * V.D) foot = Math.max(foot, padPitch + Math.atan2(padMesh.geometry.parameters.height / 2 + HUD_GAP, 1.3)); }
   if (guideMesh && guideMesh.visible) { let gd = hud.yaw - gYaw; gd = Math.atan2(Math.sin(gd), Math.cos(gd)); if (Math.abs(gd) < 40 * V.D) foot = Math.max(foot, gPitch + Math.atan2(guideMesh.geometry.parameters.height / 2 + HUD_GAP, 1.3)); } /* (and on the guide's card) */
+  { const tall = shown.reduce((a, [m, w]) => a + (w ? m.geometry.parameters.height + HUD_GAP : 0), 0), look = Math.asin(Math.max(-1, Math.min(1, fwd.y))), over = foot + Math.atan2(tall, HUD_R) - (look + 21 * V.D);
+    if (over > 0.5 * V.D && !(guideMesh && guideMesh.visible)) { let pd = hud.yaw - padYaw; pd = Math.atan2(Math.sin(pd), Math.cos(pd));
+      const near = padMesh && padMesh.visible && Math.abs(pd) < 40 * V.D, top = () => padPitch + Math.atan2(padMesh.geometry.parameters.height / 2 + HUD_GAP, 1.3), want = Math.max(look - 24 * V.D, foot - over);
+      if (near) { const need = top() - want; if (need > 0 && padPitch > -40 * V.D) { padPitch = Math.max(-40 * V.D, padPitch - need); padCardPlace(padYaw); padMesh.lookAt(o); } foot = Math.max(want, top()); } /* (the column never comes down onto the button card: the card steps down first) */
+      else foot = want; } } /* (0.11.0: a tall stack, data cards with figures among them, keeps its top in view: the button card under it steps down, or the column does) */
   hE.set(foot, hud.yaw, 0, 'YXZ'); hDir.set(0, 0, -1).applyEuler(hE); hY.set(0, 1, 0).applyEuler(hE);
   // only cards still wanted take room; a fading card keeps its place until it is gone, and the rest slide (12 a second)
   let y = 0; const k = 1 - Math.exp(-dt * 12);
@@ -76,32 +115,14 @@ function hudOverlaps() { const ms = [wxMesh, hintMesh, listenMesh, padMesh, guid
 // it. It sits a little below where you look, 1.3 m off, and glides after you when you turn more than 25 degrees from it.
 let padMesh = null, padUntil = 0, padYaw = 0, padPitch = 0, padGlide = false;
 function padCardMesh() {
-  const W = 1024, H = 150 + Math.ceil(PAD_MAP.length / 2) * 96 - 30, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
-  const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.95)'); fill.addColorStop(1, 'rgba(28,24,20,0.95)');
-  g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 40); g.fillStyle = fill; g.fill();
-  const shine = g.createLinearGradient(0, 0, 0, H * 0.4); shine.addColorStop(0, 'rgba(255,255,255,0.10)'); shine.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = shine; g.fill();
-  g.lineWidth = 2.5; g.strokeStyle = 'rgba(255,255,255,0.3)'; g.beginPath(); g.roundRect(5, 5, W - 10, H - 10, 38); g.stroke();
-  g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 46); g.fillText('Controller', 48, 62);
-  g.fillStyle = '#b8afa4'; g.font = F(500, 28); g.textAlign = 'right'; g.fillText('View button: show or hide this', W - 48, 64);
-  // a badge: a round button with its letter, a stick, a trigger, the D-pad, or the two small buttons
-  const badge = (kind, x, y) => { g.save(); g.lineWidth = 3; g.textAlign = 'center'; g.font = F(700, 30);
-    const round = (col, t) => { g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.fillStyle = col; g.fill(); g.fillStyle = '#120e0b'; g.fillText(t, x, y + 1); };
-    if (kind === 'A') round('#5fbf5a', 'A'); else if (kind === 'B') round('#e0584f', 'B'); else if (kind === 'X') round('#4a90e2', 'X'); else if (kind === 'Y') round('#e6c74c', 'Y'); /* C1: the controller's own colours */
-    else if (kind === 'LS' || kind === 'RS') { g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.beginPath(); g.arc(x, y, 15, 0, Math.PI * 2); g.fillStyle = '#d9d1c7'; g.fill(); g.fillStyle = '#120e0b'; g.font = F(700, 18); g.fillText(kind[0], x, y + 1); }
-    else if (kind === 'T') { g.font = F(700, 22); for (const [dx, t] of [[-16, 'LT'], [18, 'RT']]) { g.beginPath(); g.roundRect(x + dx - 17, y - 22, 34, 44, [14, 14, 6, 6]); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; g.fillText(t[0], x + dx, y + 1); } }
-    else if (kind === 'D') { g.fillStyle = '#d9d1c7'; g.fillRect(x - 9, y - 27, 18, 54); g.fillRect(x - 27, y - 9, 54, 18); }
-    else if (kind === 'M') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; for (const dy of [-7, 0, 7]) g.fillRect(x - 10, y + dy - 1.5, 20, 3); }
-    else if (kind === 'LB') { g.beginPath(); g.roundRect(x - 30, y - 18, 60, 36, [18, 8, 8, 8]); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; g.font = F(700, 22); g.fillText('LB', x, y + 1); }
-    else if (kind === 'RB') { g.beginPath(); g.roundRect(x - 30, y - 18, 60, 36, [8, 18, 8, 8]); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; g.font = F(700, 22); g.fillText('RB', x, y + 1); }
-    else if (kind === 'S') { g.beginPath(); g.roundRect(x - 16, y - 22, 32, 44, 10); g.strokeStyle = '#d9d1c7'; g.stroke(); g.beginPath(); g.moveTo(x, y + 9); g.lineTo(x, y - 11); g.moveTo(x - 7, y - 4); g.lineTo(x, y - 11); g.lineTo(x + 7, y - 4); g.strokeStyle = '#f0ebe4'; g.lineWidth = 3; g.stroke(); } /* (Share: the upload arrow) */
-    else if (kind === 'V') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.strokeStyle = '#f0ebe4'; g.lineWidth = 2.5; g.strokeRect(x - 10, y - 8, 13, 11); g.strokeRect(x - 4, y - 3, 13, 11); }
-    g.restore(); };
-  // (0.9.5) drawn from src/padmap.js, so the card always matches what the buttons do: two to a row
-  const rows = []; for (let k = 0; k < PAD_MAP.length; k += 2) rows.push(PAD_MAP.slice(k, k + 2).map((p) => [p.badge, p.name, p.what]));
-  rows.forEach((r, i) => r.forEach(([k, name, what], j) => { const x = 48 + j * 488, y = 150 + i * 96; badge(k, x + 34, y);
-    g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 32); g.fillText(name, x + 86, y - 15, 380); g.fillStyle = '#d9d1c7'; g.font = F(500, 26); g.fillText(what, x + 86, y + 20, 380); }));
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, (0.8 * H) / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  // (0.11.0) drawn with the kit: its glass, its button glyphs (our own style, not the maker's artwork), its type
+  const rows = []; for (let q = 0; q < PAD_MAP.length; q += 2) rows.push(PAD_MAP.slice(q, q + 2));
+  const W = 1024, M = 20, top = 128, rowH = 100, H = M * 2 + top + rows.length * rowH + 76;
+  const m = cardMesh(THREE, 0.8, W, H, (k) => { k.panel(M, M, W - 2 * M, H - 2 * M, {}); const x = M + k.sp(5), inner = W - 2 * M - k.sp(10);
+    k.header(x, M + k.sp(3.5), inner, { kicker: 'Controller', title: 'What each button does' });
+    rows.forEach((r, i) => r.forEach((p, j) => { const cx = x + j * (inner / 2), y = M + top + k.sp(2) + i * rowH + rowH / 2, d = k.sp(6.5);
+      k.glyph(p.badge, cx + k.sp(4.5), y, d); k.text('label', p.name, cx + k.sp(11), y - k.sp(2), KC.white, { max: inner / 2 - k.sp(13) }); k.text('caption', p.what, cx + k.sp(11), y + k.sp(2.25), KC.t2, { max: inner / 2 - k.sp(13) }); }));
+    k.rule(x, H - M - 70, inner); k.prompts([['V', 'Show or hide']], x + inner, H - M - 35, 'right', k.sp(4)); }, 1138);
   m.renderOrder = 21; return m; }
 function padCardPlace(yaw) { fwd.set(0, 0, -1).applyQuaternion(V.head); if (yaw == null) { padYaw = Math.atan2(-fwd.x, -fwd.z); padPitch = Math.max(-40, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / V.D - 17)) * V.D; } const hp = padPitch, o = V.cam ? V.cam.position : V.UP.clone().setY(0);
   padMesh.position.set(o.x - Math.sin(padYaw) * Math.cos(hp) * 1.3, o.y + Math.sin(hp) * 1.3, o.z - Math.cos(padYaw) * Math.cos(hp) * 1.3); padMesh.rotation.set(hp, padYaw, 0, 'YXZ'); }
@@ -113,4 +134,4 @@ function padCardStep(now, dt = 0) {
   if (padMesh.visible) { fwd.set(0, 0, -1).applyQuaternion(V.head); let dy = Math.atan2(-fwd.x, -fwd.z) - padYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (Math.abs(dy) > 25 * V.D) padGlide = true; else if (Math.abs(dy) < 2 * V.D) padGlide = false;
     if (padGlide) { padYaw += dy * 0.08; padCardPlace(padYaw); } /* (turned away, it glides after you, never jumps) */ padMesh.lookAt(V.cam ? V.cam.position : V.UP.clone().setY(0)); } } /* (it faces the eye, level, so its words stay square on) */
 
-export { hint, wxShown, showWeather, padCardStep, hudStep, hudOverlaps, padMesh, hud, listenCue, hintMesh, makeListen, listenMesh };
+export { infoCard, srcLine, hint, wxShown, showWeather, padCardStep, hudStep, hudOverlaps, padMesh, hud, listenCue, hintMesh, makeListen, listenMesh };
