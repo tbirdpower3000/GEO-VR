@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.11.16';
+const VERSION = '0.11.18';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -481,7 +481,7 @@ function padStart() { padOn = true; padWas = []; padT = 0; cancelAnimationFrame(
 function padStop() { padOn = false; cancelAnimationFrame(padRaf); }
 function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationFrame(padRead);
   const dt = padT ? Math.min(0.1, Math.max(0, (t - padT) / 1000)) : 1 / 60; padT = t; /* (0.10.3: sticks and triggers go by the time since the last picture, not per picture: a 120 or 144 Hz screen read them twice as often and turned and zoomed twice as fast) */
-  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller'; padStamp = g.timestamp || 0;
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller'; { const ts = g.timestamp || 0, nw = performance.now(); padStamp = ts > nw - 100 && ts <= nw ? ts : 0; } /* (0.11.17: the iPhone's controller time is on another clock (a 2000 ms press in Brian's 0.11.12 run): used only when it is from the last 0.1 s on this page's clock, else the time of reading) */
   const ax = g.axes || [], bt = g.buttons || [], down = (i) => !!(bt[i] && (bt[i].pressed || bt[i].value > 0.5)), press = (i) => down(i) && !padWas[i];
   const lx = dz(ax[0] || 0), ly = -dz(ax[1] || 0), rx = dz(ax[2] || 0), ry = dz(ax[3] || 0);
   if (Math.abs(lx - padWalk[0]) > 0.02 || Math.abs(ly - padWalk[1]) > 0.02) { padWalk = [lx, ly]; worker.postMessage({ walk: { x: lx, y: ly } }); }
