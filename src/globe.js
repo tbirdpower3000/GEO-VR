@@ -6,7 +6,7 @@
 // (Mount St. Helens, say), otherwise the nine elevation tiles round the spot, as Where I am does round the GPS.
 // It runs in the view's thread (src/draw-worker.js). Other worlds can use the same pack shape later.
 const D = Math.PI / 180;
-const R0 = 0.4, AT = [0, -0.2, -1.15]; /* (80 cm across, just above the pedestal's top) */
+const R0 = 0.4, AT = [0, -0.2, -1.15], AL = Math.hypot(AT[1], AT[2]); /* (80 cm across, just above the pedestal's top) */
 const SAND = 0xc9854a, CHALK = 0xf0ebe4, LIVE = 0x6cc4e6;
 let Z = null;
 
@@ -68,7 +68,7 @@ export function makeGlobe(THREE, { scene, label, base }) {
   function unwrap() { while (view.spinT - view.spin > Math.PI) view.spinT -= 2 * Math.PI; while (view.spinT - view.spin < -Math.PI) view.spinT += 2 * Math.PI; }
   function spinBy(a) { view.spinT += a; counts.spun++; }
   function tiltBy(a) { view.tiltT = Math.max(-75 * D, Math.min(75 * D, view.tiltT + a)); }
-  function zoomBy(f) { view.zoomT = Math.max(1, Math.min(3, view.zoomT * f)); }
+  function zoomBy(f) { view.zoomT = Math.max(1, Math.min(6, view.zoomT * f)); }
   // the left stick: sideways spins, up and down tips (slower when the globe is big, so the ground under the ring moves alike)
   function stick(w, dt) { if (!w || (!w.x && !w.y)) return; view.spinT -= w.x * 70 * D * dt / view.zoom; tiltBy(w.y * 50 * D * dt / view.zoom); if (Math.abs(w.x) > 0.3) counts.spun += dt; }
 
@@ -104,7 +104,7 @@ export function makeGlobe(THREE, { scene, label, base }) {
     if (!group.visible) { if (aimMark) aimMark.visible = false; if (tag) tag.visible = false; return; }
     const k = 1 - Math.exp(-dt * 7); unwrap(); view.spin += (view.spinT - view.spin) * k; view.tilt += (view.tiltT - view.tilt) * k; view.zoom += (view.zoomT - view.zoom) * k;
     spinner.rotation.set(view.tilt, view.spin, 0, 'XYZ'); group.scale.setScalar(view.zoom);
-    group.position.set(AT[0], AT[1] + (view.zoom - 1) * R0 * 0.9, AT[2] - (view.zoom - 1) * R0 * 0.8); /* (bigger, it rises off the pedestal and stands back, so it never comes into your face) */
+    const back = (view.zoom - 1) * R0 / AL; group.position.set(AT[0], AT[1] * (1 + back), AT[2] * (1 + back)); /* (bigger, it stands back along the line from your eyes, so its near side stays where it was, under the ring, and never comes into your face; it used to rise as well, out from under the ring) */
     if (air) air.material.opacity = 0.16;
     if (!h) { aimMark.visible = false; if (tag && performance.now() - tagAt > 1200) tag.visible = false; return; }
     aimMark.visible = true; aimMark.position.copy(h.at).addScaledVector(h.normal, 0.002); aimMark.lookAt(hp.copy(h.at).add(h.normal)); aimMark.scale.setScalar(h.site ? 1.5 : 1);
@@ -116,7 +116,7 @@ export function makeGlobe(THREE, { scene, label, base }) {
   function show(on) { group.visible = !!on; if (!on) { if (aimMark) aimMark.visible = false; if (tag) tag.visible = false; } }
   function opened() { counts.opened++; }
   function picked(h) { counts.picks++; if (h.site) counts.places++; else counts.spots++; }
-  const stats = () => ({ ...counts, spun: Math.round(counts.spun), layer: pack ? pack.layers[layer].label : '', loaded: !!pack, grids: !!grids });
+  const stats = () => ({ ...counts, spun: Math.round(counts.spun), layer: pack ? pack.layers[layer].label : '', loaded: !!pack, grids: !!grids, spin: Math.round(view.spin / D), tilt: Math.round(view.tilt / D), zoom: Math.round(view.zoom * 100) / 100 });
   // for the checks: which way to look (yaw, pitch in degrees) to put the ring on a spot, with the globe as it is
   function lookAt(lat, lon, camPos) { group.updateMatrixWorld(true); const v = unit(lat, lon).multiplyScalar(R0).applyMatrix4(spinner.matrixWorld).sub(camPos), l = v.length(); return [Math.atan2(-v.x, -v.z) / D, Math.asin(v.y / l) / D]; }
   const credit = () => (pack ? 'The globe\'s maps are from the Planetary Modeling Atlas: NASA Blue Marble, Celestia, ETOPO1 relief, EIGEN-6C4 gravity and geoid, the Earth Impact Database (all credits in assets/earth/SOURCES.md)' : '');

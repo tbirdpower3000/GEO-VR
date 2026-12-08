@@ -564,6 +564,9 @@ server.listen(0, async () => {
       await aimAt(10, 20); await pg.evaluate(() => window.geoVR.tap());
       await pg.waitForFunction(() => { const l = window.geoVR.last(); return /Picked on the globe/.test(l.site) && l.mode === 'on the table'; }, null, { timeout: 15000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last());
       ok(/Picked on the globe/.test(g.site) && etiles === 9 && g.mode === 'on the table', 'a pick anywhere else on the globe builds the terrain there from nine elevation tiles (' + g.site + ', ' + etiles + ' tiles)');
+      await pg.evaluate(() => window.geoVR.send({ zoomBy: 8 })); await pg.waitForTimeout(1300); g = await pg.evaluate(() => window.geoVR.last()); /* (Brian, 8 Dec: "the zoom and movement seem to be messed up": zoomed in, the model reached past you) */
+      ok(g.tableView.zoom === 8 && g.tableView.cut && g.tableView.tall < 1, 'zoomed in eight times on the table, the model is cut at the table\'s edges and its heights stop growing (' + JSON.stringify(g.tableView) + ')');
+      await pg.evaluate(() => window.geoVR.send({ zoomBy: 1 / 8 })); await pg.waitForTimeout(300);
       const rg = await pg.evaluate(() => window.geoVR.report()), gl = (rg.match(/Earth globe: .*/) || [''])[0];
       ok(/opened 2 times; 2 spots picked \(1 opened a GEO-VR place, 1 built a new one\)/.test(gl) && !/\u00b0/.test(rg) && /Place: Picked on the globe;/.test(rg), 'the report counts the globe\'s picks, and never says where (' + gl + ')');
       await pg.close(); }

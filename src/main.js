@@ -409,7 +409,7 @@ $('view').addEventListener('pointercancel', touchEnd);
 let guideLine = 'Guide: not shown', guideAt = -1;
 const rumbleSplit = () => { const n = { pick: 'picks', B: 'B (back to the table)', guide: 'guide steps' }, p = Object.keys(n).filter((k) => rumbleWhy[k]).map((k) => rumbleWhy[k] + ' ' + n[k]); return p.length ? ' (' + p.join(', ') + ')' : ''; };
 const guideWanted = () => { if (Q.get('guide') === '1') return true; if (Q.get('guide') === '0' || Q.get('auto') === '1') return false; try { return localStorage.getItem('geoGuide') !== 'done'; } catch (e) { return false; } };
-let padOn = false, padRaf = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0, padRumbles = 0, padCan = null, padCards = 0, padBtn = {};
+let padOn = false, padRaf = 0, padT = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0, padRumbles = 0, padCan = null, padCards = 0, padBtn = {};
 // (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
 // (0.9.5) the buttons and what each does are in src/padmap.js, one place for this, the button card and the C6 check
 const PB = (act) => padButtons(act), anyPress = (press, act) => PB(act).find((i) => press(i));
@@ -437,15 +437,16 @@ const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v
 const tools = { open: false, sel: 0, last: 0, opened: 0, stick: 0, used: {} };
 function toolsShow() { if (worker) worker.postMessage({ tools: { open: tools.open, sel: tools.sel, items: TOOLS.map((t) => [t.name, t.sub]) } }); }
 function toolsClose() { tools.open = false; toolsShow(); }
-function padStart() { padOn = true; padWas = []; cancelAnimationFrame(padRaf); padRaf = requestAnimationFrame(padRead); }
+function padStart() { padOn = true; padWas = []; padT = 0; cancelAnimationFrame(padRaf); padRaf = requestAnimationFrame(padRead); }
 function padStop() { padOn = false; cancelAnimationFrame(padRaf); }
 function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationFrame(padRead);
+  const dt = padT ? Math.min(0.1, Math.max(0, (t - padT) / 1000)) : 1 / 60; padT = t; /* (0.10.0: sticks and triggers go by the time since the last picture, not per picture: a 120 or 144 Hz screen read them twice as often and turned and zoomed twice as fast) */
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller';
   const ax = g.axes || [], bt = g.buttons || [], down = (i) => !!(bt[i] && (bt[i].pressed || bt[i].value > 0.5)), press = (i) => down(i) && !padWas[i];
   const lx = dz(ax[0] || 0), ly = -dz(ax[1] || 0), rx = dz(ax[2] || 0), ry = dz(ax[3] || 0);
   if (Math.abs(lx - padWalk[0]) > 0.02 || Math.abs(ly - padWalk[1]) > 0.02) { padWalk = [lx, ly]; worker.postMessage({ walk: { x: lx, y: ly } }); }
-  if ((rx || ry) && !tools.open) { if (dragLook) { lookYP.yaw += rx * 2.5; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 2)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 1.5 * D }); }
-  const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (rt > 0.1 || lt > 0.1) worker.postMessage({ zoomBy: 1 + (rt - lt) * 0.025 });
+  if ((rx || ry) && !tools.open) { if (dragLook) { lookYP.yaw += rx * 120 * dt; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 90 * dt)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 60 * D * dt }); } /* (full over: 60 degrees a second) */
+  const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (rt > 0.1 || lt > 0.1) worker.postMessage({ zoomBy: Math.pow(2, (rt - lt) * 1.2 * dt) }); /* (a full pull: a bit over twice as big each second; it was 4.4 times a second at 60 Hz) */
   let i;
   if (rbDown) noteButton(noteKey != null && down(noteKey), null); /* (a note being dropped: held A records a memo) */
   // (0.9.8) the Tools ring (LB): while it is open the D-pad or the right stick aims, A uses the tool, B or LB closes it

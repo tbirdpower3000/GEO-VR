@@ -109,5 +109,14 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(owner[3] === 'here' && !map.some((p) => p.act === 'note') && tools.some((t) => t.id === 'note'), 'C7 field notes are in the Tools ring, not on a button; Y is Where I am', 'Y: ' + owner[3]);
 }
 
+// ---- C8 (8 Dec 2026): "the zoom and movement seem to be messed up". The sticks and triggers go by the time between
+// pictures, never a fixed step per picture (a 120 or 144 Hz screen turned and zoomed twice as fast); zoomed in on the
+// table, the model is cut at the table's edges and its heights stop growing, so it never reaches round you.
+{
+  const m = read('src/main.js'), d = read('src/draw-worker.js');
+  ok(/zoomBy: Math\.pow\(2, \(rt - lt\) \* [\d.]+ \* dt\)/.test(m) && /turnBy: -rx \* \d+ \* D \* dt/.test(m) && !/zoomBy: 1 \+ \(rt - lt\)/.test(m), 'C8 the triggers and the right stick go by time, not by picture');
+  ok(/new THREE\.ClippingGroup\(\)[^\n]*tableClip\.add\(world\)/.test(d) && /Math\.min\(tv\.zoom, 2\)/.test(d), 'C8 the table model is cut at the table\'s edges, and its heights stop growing past twice');
+}
+
 console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');
 process.exit(failed ? 1 : 0);

@@ -296,3 +296,9 @@ Decided along the way:
   often it was opened and picked, never where. Measured by: on the phone, pictures a second and the worst gap while
   spinning the globe and on opening it (its pictures are made then, in the dark), and whether the ring lands where
   you aim. Not yet tried on the phone. Not offline: the globe's files (about 3 MB) are not in the saved copy.
+  With it (8 Dec, the owner: "the zoom and movement seem to be messed up"): the triggers and the right stick go by
+  time, not by picture (they zoomed 4.4 times a second at 60 Hz, faster on a 120 or 144 Hz screen; now about twice a
+  second, and 60 degrees a second); zoomed in on the table the model is cut at the table's edges and its heights stop
+  growing past twice, so it no longer reaches round you; the globe zooms to six times, standing back so the spot under
+  the ring stays there. tests/controls.test.cjs drives every control with a made-up controller (CHROME=1 for the
+  installed Chrome).
