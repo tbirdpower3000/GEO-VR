@@ -53,6 +53,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'src/looks.js',
   'src/main.js',
   'src/mesh-std.js',
+  'src/native-view.js',
   'src/notes.js',
   'src/packs.js',
   'src/pad-nav.js',

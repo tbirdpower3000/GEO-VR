@@ -27,6 +27,8 @@ import ImageIO
 //    On My iPhone, GEO-VR, Scans; and hands one to the share sheet (AirDrop, Mail, Save to Files).
 //  - (native part 4) PageWatch: a note when iOS closes the page, read by the page at its next start; ScanBlobs: the
 //    LiDAR scan's pieces handed to the page as bytes (geoscan://) rather than as text.
+//  - (native part 6) NativeViewPlugin, in its own file NativeView.swift: a trial of the headset view drawn by the
+//    app's own Swift code (Metal), to compare with the page's view.
 // The native part's number is GEO-VR-app/N in app/capacitor.config.json: raise it, and APP_NEEDS in src/barometer.js,
 // when the page starts to use something new from here.
 
@@ -57,6 +59,7 @@ class GeoViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(DeviceStatePlugin())
         bridge?.registerPluginInstance(PadHapticsPlugin())
         bridge?.registerPluginInstance(ObjectCapturePlugin())
+        bridge?.registerPluginInstance(NativeViewPlugin()) // (native part 6) the native view, in NativeView.swift
     }
 
     override func viewDidAppear(_ animated: Bool) {

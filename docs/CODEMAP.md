@@ -60,7 +60,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | Phone to computer | `src/stream.js`, `src/link.js`, `src/pc.js`, `pc.html` | `docs/STREAM.md` |
 | The start page and Settings look | `index.html` (its CSS), `src/ui.js` | `src/pad-nav.js` (the controller there) |
 | How any card, label or readout in the headset looks | `src/hud-kit.js` | `docs/hud-style.md`; data cards: `src/view/hud.js` `hint(title, line, spec)` and `srcLine(id)` |
-| The iPhone app's native part | `app/ios/App/App/CapacitorView.swift`, `src/barometer.js` | `app/README.md`; build only when Brian asks |
+| The iPhone app's native part | `app/ios/App/App/CapacitorView.swift`, `app/ios/App/App/NativeView.swift` (the native view), `src/barometer.js` | `app/README.md`; build only when Brian asks |
 
 The sections still in draw-worker start with a line `// ---------- name ----------`; search for the name. In order:
 the terrain; map layers; detail on demand; what you look at; moving (blink); easier controls (command); building the
@@ -116,6 +116,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/looks.js` | 13 | How the terrain, sky and air are drawn |
 | `src/main.js` | 88 | The page's thread (see above) |
 | `src/mesh-std.js` | 6 | The mesh standard: the block every saved .glb carries, the place as an OGC GeoPose (beside it only), the file checker |
+| `src/native-view.js` | 4 | The app's native view (Swift, trial): its start-page button and its figures |
 | `src/notes.js` | 5 | Field notes and voice memos, kept on the phone |
 | `src/packs.js` | 9 | Offline map packs |
 | `src/pad-nav.js` | 6 | The start page and Settings with the controller: focus frame, A, B, prompt strip |

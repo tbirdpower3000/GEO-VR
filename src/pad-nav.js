@@ -53,7 +53,7 @@ function wake() { if (!bar) { const st = document.createElement('style'); st.tex
   active = true; bar.classList.add('on'); clearTimeout(barT); barT = setTimeout(() => bar.classList.remove('on'), 5000); } /* (the prompts show for 5 s after each press, then step out of the way) */
 function sleep() { active = false; if (bar) bar.classList.remove('on'); if (cur) cur.h.classList.remove('padfocus'); cur = null; }
 addEventListener('pointerdown', () => { if (active) sleep(); }, true);
-function read() { raf = requestAnimationFrame(read); const pg = $('panel'); if (!pg || pg.hidden) { if (active) sleep(); was = []; return; } /* (the viewer is running: src/main.js has the controller) */
+function read() { raf = requestAnimationFrame(read); const pg = $('panel'); if (!pg || pg.hidden || document.body.dataset.native) { /* (0.11.4: or the app's native view has it, src/native-view.js) */ if (active) sleep(); was = []; return; } /* (the viewer is running: src/main.js has the controller) */
   const g = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean)[0] : null; if (!g) return;
   const bt = g.buttons || [], ax = g.axes || [], down = (i) => !!(bt[i] && (bt[i].pressed || bt[i].value > 0.5)), hit = (i) => down(i) && !was[i];
   const lx = ax[0] || 0, ly = ax[1] || 0, now = performance.now(), st = Math.hypot(lx, ly) > 0.6;
