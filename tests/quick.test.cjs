@@ -118,6 +118,7 @@ server.listen(0, async () => {
     ok(errs.length === 0, 'nothing threw' + (errs.length ? ': ' + errs.join('; ') : ''));
     const rep = await p.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Pictures a second/.test(rep) && /Picks: \d+/.test(rep), 'Stop makes a report');
+    ok(!/Under the ground: not opened/.test(rep) || /Under the ground: not opened \(Tools ring: LB/.test(rep), 'the report says Under the ground is in the Tools ring (LB), not only the spoken word (' + ((/Under the ground: .*/.exec(rep) || [''])[0]) + ')');
     { const ln = rep.split('\n'), lg = (/^For the log: (\{.*\})$/m.exec(rep) || [])[1]; let j = null; try { j = JSON.parse(lg); } catch (e) {}
       ok(/^In short: (smooth|mostly smooth|not smooth) \(\d+\.\d pictures a second, \d+% late, worst gap \d+ ms\)/.test(ln[1]) && ['SPEED', 'VIEW', 'PLACE AND MAP LAYERS', 'CONTROLS', 'SENSORS'].every((h) => ln.includes(h)) && ln.indexOf('SPEED') < ln.indexOf('CONTROLS'), 'the report opens with a short summary, then its lines under headings (' + ln[1] + ')');
       ok(j && j.v === window_v(rep) && typeof j.fps === 'number' && typeof j.late === 'number' && typeof j.gap === 'number' && Array.isArray(j.worked) && !/\d+\.\d{3,}\s*,/.test(lg), 'the report ends with one line for the log that a script can read, with no position (' + (lg || 'none').slice(0, 80) + ')');
@@ -474,7 +475,7 @@ server.listen(0, async () => {
       if (process.env.SHOT_DIR) await pa.screenshot({ path: path.join(process.env.SHOT_DIR, 'sources-card.png') });
       await pa.evaluate(() => window.geoVR.send({ cmd: 'table', by: 'pad' })); await pa.waitForTimeout(1500); s = await pa.evaluate(() => window.geoVR.last());
       ok(s.sources && !s.sources.on && s.mode === 'standing at full size', 'B closes the Sources card first, and you stay where you are (' + JSON.stringify({ src: s.sources, mode: s.mode }) + ')');
-      ok(await pa.evaluate(() => document.querySelectorAll('#srcList .src').length) >= 13, 'Settings, Data sources lists every source, with its links');
+      ok(await pa.evaluate(() => document.querySelectorAll("#srcList .src").length) >= 19, 'Settings, Data sources lists every source, with its links');
       // (the RTX 3060 run, 7 Dec: Yosemite's walls showed one old unit and no granite) the map's rock, missing from the column, goes on top
       { const { parseColumn } = await import(require('url').pathToFileURL(path.join(__dirname, '..', 'src', 'under.js')).href);
         const colJ = { success: { data: [{ unit_id: 5, unit_name: 'Old slate', t_age: 160, b_age: 300, min_thick: 500, max_thick: 900, lith: [] }, { unit_id: 4, unit_name: 'Young gravel', t_age: 0, b_age: 2, min_thick: 0, max_thick: 0, lith: [] }] } };
