@@ -409,7 +409,7 @@ $('view').addEventListener('pointercancel', touchEnd);
 let guideLine = 'Guide: not shown', guideAt = -1;
 const rumbleSplit = () => { const n = { pick: 'picks', B: 'B (back to the table)', guide: 'guide steps' }, p = Object.keys(n).filter((k) => rumbleWhy[k]).map((k) => rumbleWhy[k] + ' ' + n[k]); return p.length ? ' (' + p.join(', ') + ')' : ''; };
 const guideWanted = () => { if (Q.get('guide') === '1') return true; if (Q.get('guide') === '0' || Q.get('auto') === '1') return false; try { return localStorage.getItem('geoGuide') !== 'done'; } catch (e) { return false; } };
-let padOn = false, padRaf = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0, padRumbles = 0, padCan = null, padCards = 0, padBtn = {};
+let padOn = false, padRaf = 0, padT = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0, padRumbles = 0, padCan = null, padCards = 0, padBtn = {};
 // (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
 // (0.9.5) the buttons and what each does are in src/padmap.js, one place for this, the button card and the C6 check
 const PB = (act) => padButtons(act), anyPress = (press, act) => PB(act).find((i) => press(i));
@@ -437,15 +437,16 @@ const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v
 const tools = { open: false, sel: 0, last: 0, opened: 0, stick: 0, used: {} };
 function toolsShow() { if (worker) worker.postMessage({ tools: { open: tools.open, sel: tools.sel, items: TOOLS.map((t) => [t.name, t.sub]) } }); }
 function toolsClose() { tools.open = false; toolsShow(); }
-function padStart() { padOn = true; padWas = []; cancelAnimationFrame(padRaf); padRaf = requestAnimationFrame(padRead); }
+function padStart() { padOn = true; padWas = []; padT = 0; cancelAnimationFrame(padRaf); padRaf = requestAnimationFrame(padRead); }
 function padStop() { padOn = false; cancelAnimationFrame(padRaf); }
 function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationFrame(padRead);
+  const dt = padT ? Math.min(0.1, Math.max(0, (t - padT) / 1000)) : 1 / 60; padT = t; /* (0.10.3: sticks and triggers go by the time since the last picture, not per picture: a 120 or 144 Hz screen read them twice as often and turned and zoomed twice as fast) */
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller';
   const ax = g.axes || [], bt = g.buttons || [], down = (i) => !!(bt[i] && (bt[i].pressed || bt[i].value > 0.5)), press = (i) => down(i) && !padWas[i];
   const lx = dz(ax[0] || 0), ly = -dz(ax[1] || 0), rx = dz(ax[2] || 0), ry = dz(ax[3] || 0);
   if (Math.abs(lx - padWalk[0]) > 0.02 || Math.abs(ly - padWalk[1]) > 0.02) { padWalk = [lx, ly]; worker.postMessage({ walk: { x: lx, y: ly } }); }
-  if ((rx || ry) && !tools.open) { if (dragLook) { lookYP.yaw += rx * 2.5; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 2)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 1.5 * D }); }
-  const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (rt > 0.1 || lt > 0.1) worker.postMessage({ zoomBy: 1 + (rt - lt) * 0.025 });
+  if ((rx || ry) && !tools.open) { if (dragLook) { lookYP.yaw += rx * 120 * dt; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 90 * dt)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 60 * D * dt }); } /* (full over: 60 degrees a second) */
+  const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (rt > 0.1 || lt > 0.1) worker.postMessage({ zoomBy: Math.pow(2, (rt - lt) * 1.2 * dt) }); /* (a full pull: a bit over twice as big each second; it was 4.4 times a second at 60 Hz) */
   let i;
   if (rbDown) noteButton(noteKey != null && down(noteKey), null); /* (a note being dropped: held A records a memo) */
   // (0.9.8) the Tools ring (LB): while it is open the D-pad or the right stick aims, A uses the tool, B or LB closes it
@@ -621,7 +622,7 @@ function reportText() {
     'Geology: ' + (stats.geology && stats.geology.on ? 'on, ' + stats.geology.tiles.got + ' of ' + stats.geology.tiles.asked + ' map tiles drawn; ' + stats.geology.picks + ' rocks named' + layMs(stats.geology.tiles) + (stats.geology.lastErr ? '; last failure: ' + stats.geology.lastErr : '') : 'off'),
     'Photos: ' + (stats.imagery && stats.imagery.on ? 'on, ' + stats.imagery.tiles.got + ' of ' + stats.imagery.tiles.asked + ' photo tiles drawn' + (stats.imagery.tiles.failed ? ' (' + stats.imagery.tiles.failed + ' did not come' + (stats.imagery.tiles.none ? ', ' + stats.imagery.tiles.none + ' of them not offered there: the photo service covers the US' : '') + ')' : '') + layMs(stats.imagery.tiles) : 'off'),
     'Standing view: ' + (stats.standing ? 'compass band and distance rings; ' + (stats.standing.named ? stats.standing.named + ' peak names' : stats.standing.peaks ? stats.standing.peaks + ' high points labelled by height' : 'no peaks labelled (no named peak on the map here, and no hill rising ' + (stats.standing.rise || 120) + ' m above the ground round it)') + (peakInfo ? ' (' + { bundled: 'bundled with the app', osm: 'from OpenStreetMap', saved: 'a saved copy', none: 'no names' }[peakInfo.from] + (peakInfo.err ? ': ' + peakInfo.err : '') + ')' : '') + ', ' + stats.standing.shown + ' in sight at the end' : 'not drawn yet'),
-    'Under the ground: ' + (stats.under && stats.under.opens ? 'opened ' + stats.under.opens + ' time' + (stats.under.opens > 1 ? 's' : '') + (stats.under.on ? '; open now, ' + (stats.under.sizeM / 1000).toFixed(1) + ' km across, ' + (stats.under.depthM / 1000).toFixed(1) + ' km below sea level, ' + (stats.under.layers ? stats.under.layers + ' rock layers from Macrostrat' + (stats.under.topFromMap ? ' (the top one from its map)' : '') : 'no rock column' + (stats.under.err ? ' (' + stats.under.err + ')' : '')) + ', ' + stats.under.quakesIn + ' quakes inside' + (stats.under.leaned ? ', layers leaned by your measured dip' : '') : '; closed at the end') : 'not opened (say "Geo, underground")'),
+    'Under the ground: ' + (stats.under && stats.under.opens ? 'opened ' + stats.under.opens + ' time' + (stats.under.opens > 1 ? 's' : '') + (stats.under.on ? '; open now, ' + (stats.under.sizeM / 1000).toFixed(1) + ' km across, ' + (stats.under.depthM / 1000).toFixed(1) + ' km below sea level, ' + (stats.under.layers ? stats.under.layers + ' rock layers from Macrostrat' + (stats.under.topFromMap ? ' (the top one from its map)' : '') : 'no rock column' + (stats.under.err ? ' (' + stats.under.err + ')' : '')) + ', ' + stats.under.quakesIn + ' quakes inside' + (stats.under.leaned ? ', layers leaned by your measured dip' : '') : '; closed at the end') : 'not opened (Tools ring: LB, then Under the ground; or say "Geo, underground")'),
     'Buildings and city 3D: ' + city.line(stats),
     offlineLine(offlineOk() ? swCount : null),
   ];

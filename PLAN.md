@@ -296,7 +296,15 @@ Decided along the way:
   often it was opened and picked, never where. Measured by: on the phone, pictures a second and the worst gap while
   spinning the globe and on opening it (its pictures are made then, in the dark), and whether the ring lands where
   you aim. Not yet tried on the phone. Not offline: the globe's files (about 3 MB) are not in the saved copy.
-- 0.10.3, seamless loading (the owner asked, 8 Dec 2026: "I want the views to load in seemlessly"): new ground glides in
+- 0.10.3, zoom and movement fixed (the owner, 8 Dec: "the zoom and movement seem to be messed up"): the triggers and the right stick go by
+  time, not by picture (they zoomed 4.4 times a second at 60 Hz, faster on a 120 or 144 Hz screen; now about twice a
+  second, and 60 degrees a second); zoomed in on the table the model is cut at the table's edges and its heights stop
+  growing past twice, so it no longer reaches round you; the globe zooms to six times, standing back so the spot under
+  the ring stays there. tests/controls.test.cjs drives every control with a made-up controller (CHROME=1 for the
+  installed Chrome).
+  On the PC (Chrome, RTX 3060, 75 Hz
+  screen) the bot passed 30 of 30 with the fix and failed 17 of 30 on 0.10.1.
+- 0.10.4, seamless loading (the owner asked, 8 Dec 2026: "I want the views to load in seemlessly"): new ground glides in
   over 0.7 s (picture cross-faded, heights eased from what was shown, src/looks.js terrainMaterial with shape) for a
   detail patch, the late USGS lidar map and a layer switch; your eye height eases with the ground. Found on the way, in a
   desktop browser: the late lidar map turned the patch black (its picture was set as .map, which a node material does not
