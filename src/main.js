@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.10.6';
+const VERSION = '0.10.7';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -189,6 +189,7 @@ function scanStartW() {
 }
 // ---------- field notes (src/notes.js): dropped in the viewer, kept on this phone, listed on the start page ----------
 import { PAD_NAMES, padButtons, TOOLS } from './padmap.js';
+import { compareWords } from './compare.js'; /* (0.10.6: the report's Scan and compare line) */
 import { listNotes, addNote, updateNote, removeNote, pinsOf, memoOk, memoStart, memoStop, memoBusy, memoPut, memoGet, exportNotes, notesLine } from './notes.js';
 const notesRun = { dropped: 0, memos: 0, memoErr: '' }; let rbDown = 0, rbRec = false, memoWait = null;
 function notesToView() { if (worker) worker.postMessage({ notesHere: pinsOf(listNotes()) }); }
@@ -279,6 +280,7 @@ function drawStart() {
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
     if (m.first && stats.firstMs == null && startAt) stats.firstMs = Math.max(0, m.first - startAt);
+    if (m.cmpStats) stats.cmp = m.cmpStats; /* (0.10.6: scan and compare, for the report) */
     if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.globe = s.globe; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.atlas = s.atlas; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; stats.under = s.under; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.scan) scanCmd(m.scan);
@@ -655,6 +657,7 @@ function reportText() {
     ...arLines(),
     ...(stats.ground ? [groundLine(stats.ground)] : []),
     ...(stats.scanVs && stats.scanVs.mapped ? ['Scan against the map (app): measured; ' + stats.scanVs.rocks + ' rock? and ' + stats.scanVs.plants + ' plant? marked (guesses from shape and colour); colours ended ' + (stats.scanVs.colours === 'map' ? 'against the map' : 'from the camera')] : []),
+    ...(stats.cmp && stats.cmp.summary ? ['Scan and compare (app): ' + compareWords(stats.cmp.summary) + (stats.cmp.shown ? '; the card shown ' + stats.cmp.shown + ' times' : '') + '; colours ended ' + ({ cam: 'from the camera', map: 'against the map', change: 'as what changed' }[(stats.scanVs || {}).colours] || 'from the camera')] : []), /* (0.10.6: counts only, never where, C3) */
     streamLine(),
   ];
   const parts = [['SPEED', speed], ['VIEW', view], ['PLACE AND MAP LAYERS', layers.filter((l) => !/^[^:]+: off$/.test(l)).concat(off.length ? ['Off: ' + off.join(', ')] : [])], ['CONTROLS', controls], ['SENSORS', sensors]]

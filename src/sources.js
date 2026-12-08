@@ -85,6 +85,12 @@ export const SOURCES = [
     accuracy: 'Usually right to within about half a degree; near iron, power lines or magnetic rock the phone\'s compass itself can be off by many degrees.',
     fix: { url: 'https://www.ncei.noaa.gov/products/world-magnetic-model', label: 'NOAA\'s page for the model (with its contact)' },
     about: 'https://www.ncei.noaa.gov/products/world-magnetic-model' },
+  { id: 'compare', short: 'Shows changes over ~20 to 30 cm; since the lidar flight', name: 'Scan and compare (what changed)', shows: 'Tools: Compare, on a LiDAR scan on the table (iPhone app, US)',
+    from: 'Your LiDAR scan, lined up on the USGS 3D Elevation Program (3DEP) lidar heights of a 40 m square round you; when and how well that area was flown from the USGS lidar index (WESM)',
+    licence: 'Your scan is yours, kept on this phone; the lidar heights are public domain (US Government); credit: U.S. Geological Survey',
+    accuracy: 'Only changes bigger than what the two can tell apart are coloured, worked out each time: the phone\'s LiDAR (about 2 cm within 5 m), the USGS lidar (about 10 cm on open ground, its quality level\'s figure; worse under trees and on steep rock) and how well the scan lined up. Usually 20 to 30 cm. The lidar is often several years old, so a change can be from any time since it was flown. It is the bare ground: plants always stand above it, so green above the ground is left out. Where most of a scan changed, the lining up can be fooled.',
+    fix: { url: 'https://www.usgs.gov/faqs/i-found-error-a-map-how-can-i-report-it-and-when-will-you-fix-it', label: 'Report a lidar map error to USGS (tnm_help@usgs.gov); for your scan, scan again' },
+    about: 'https://www.usgs.gov/3d-elevation-program' },
   { id: 'notes', short: 'Your GPS: usually 5 to 10 m', name: 'Your field notes', shows: 'the pins and notes you drop (Tools: Field note)',
     from: 'You: your words or voice, at the phone\'s GPS spot',
     licence: 'Yours; kept on this phone only',
@@ -154,7 +160,7 @@ export const SOURCES = [
     accuracy: 'At the finest (zoom 8) one pixel is about 610 m at the equator, finer towards the poles; nothing past 85 degrees north or south. A cloud-free picture put together from MODIS images of the early 2000s, so newer changes (lakes, ice, cities) are not in it; the shading is drawn from a height model, not a photo.',
     fix: { url: 'https://forum.earthdata.nasa.gov/', label: 'Report a problem to NASA Earthdata (its user forum, which covers GIBS)' },
     about: 'https://nasa-gibs.github.io/gibs-api-docs/' },
-  // (0.10.6) past NASA's finest zoom: hill shading and a slight lift from the terrain's own elevation tiles (src/globe.js)
+  // (0.10.7) past NASA's finest zoom: hill shading and a slight lift from the terrain's own elevation tiles (src/globe.js)
   { id: 'globe-shading', globe: ['colour', 'relief'], short: 'Heights ~2.4 km to ~40 m apart as you zoom; the colour stays at ~610 m', name: 'Globe close-up shading and lift (elevation tiles)', shows: 'the Earth globe zoomed in past about 6 times, Colour or Relief map: the hill shading and the raised ground in front of you',
     from: 'Terrain Tiles on AWS (Mapzen/Tilezen, the "terrarium" set, zoom 6 to 12), the same set the terrain uses: in the US from USGS 3DEP, elsewhere mostly SRTM; the colour under it is NASA\'s zoom-8 Blue Marble tile, stretched',
     licence: 'Open data; credit: Mapzen, USGS 3DEP, NASA SRTM and the other sources Tilezen lists',
@@ -163,7 +169,7 @@ export const SOURCES = [
     about: 'https://registry.opendata.aws/terrain-tiles/' },
 ];
 // the sources in use now. on: the layers switched on ({ imagery, geology, quakes, city }), city: 'osm' | 'google' |
-// 'google-ion' | 'scans', plus what the view is showing ({ standing, under, notes, scans, globe: the globe's map id when on the globe }).
+// 'google-ion' | 'scans', plus what the view is showing ({ standing, under, notes, scans, compare, globe: the globe's map id when on the globe }).
 export function sourcesInUse(on = {}, now = {}) {
   return SOURCES.filter((s) => {
     if (s.globe) return !!now.globe && (s.globe.includes('*') || s.globe.includes(now.globe)); /* (on the globe: the map shown, the names) */
@@ -173,7 +179,7 @@ export function sourcesInUse(on = {}, now = {}) {
     if (s.id === 'google3d') return !!on.city && (now.city === 'google' || now.city === 'google-ion');
     if (s.layer) return !!on[s.layer];
     if (s.id === 'column') return !!now.under; if (s.id === 'peaks') return !!now.standing; if (s.id === 'detail') return !!now.detail;
-    if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'scans') return !!now.scans;
+    if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'compare') return !!now.compare; if (s.id === 'scans') return !!now.scans;
     return false; });
 }
 // the correction route of a source as words and an address (address '' where there is none). at: { lat, lon } or null.

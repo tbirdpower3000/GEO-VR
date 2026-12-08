@@ -15,7 +15,7 @@ const SAND = 0xc9854a, CHALK = 0xf0ebe4, LIVE = 0x6cc4e6;
 // 2026: the address answers to zoom 8, with Access-Control-Allow-Origin: *.
 const ZMAX = 800;
 export const GLOBE_TILES = (z, x, y) => 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/' + z + '/' + y + '/' + x + '.jpeg';
-// (0.10.6, step 2) past zoom 8 NASA has no finer picture, so the colour of the zoom-8 tile is stretched and the AWS
+// (0.10.7, step 2) past zoom 8 NASA has no finer picture, so the colour of the zoom-8 tile is stretched and the AWS
 // elevation tiles (the same terrarium set the terrain uses; about 600 m a pixel at zoom 8, 38 m at 12) add what it
 // lacks: hill shading from the north-west (slopes steepened most at the coarser zooms, where the heights are smoothed), and the
 // near patch lifted by three times the ground's height (sea kept flat).

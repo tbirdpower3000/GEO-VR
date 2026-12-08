@@ -22,6 +22,7 @@ import { makeHand, placeHand, handJoints, handBones } from './view/hand.js';
 import { quakesClear, quakeLayout, quakes, quakeEx, showQuake, makeQuakes, quakeHit, qMark, quakeGroup, quakesSet, qv, qRings, qLines, qDots, qc } from './view/quakes.js';
 import { scanCol, scanColours, scanMapped, scanMeshes, scanStart, scanPts, scanTris, scanG, scanEnd, measureDip, dips, scanFromMap, bumpN, onScan, box3, bc } from './view/scan.js';
 import { pinsMake, pinsScale, dropNote } from './view/note-pins.js';
+import { compareIn, compareTool, cmpStep, cmpClose } from './view/compare-card.js'; /* (0.10.6: scan and compare) */
 import { handMoves, moves2, handTurn } from './view/hand-moves.js';
 import { lens, heat, lensBuild, lensRender, plainRender, eyesPace, heatS, eyes, heatSet } from './view/lenses.js';
 import { V } from './view/state.js';
@@ -72,6 +73,7 @@ Object.defineProperties(V, {
   layerOn: { get: () => layerOn },
   ld3: { get: () => ld3 },
   lidarDy: { get: () => lidarDy },
+  LIDAR: { get: () => LIDAR },
   lift: { get: () => lift },
   listenUntil: { get: () => listenUntil, set: (v) => { listenUntil = v; } },
   lo3: { get: () => lo3 },
@@ -118,6 +120,7 @@ Object.defineProperties(V, {
   standHere: { get: () => standHere },
   stereo: { get: () => stereo },
   tableEx: { get: () => tableEx },
+  tilesOnly: { get: () => tilesOnly },
   toolsNow: { get: () => toolsNow },
   tv: { get: () => tv },
   un: { get: () => un },
@@ -660,6 +663,8 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
   if (mode === 'globe' && (c === 'detail' || c === 'layer')) { globeLayer(); return; } /* (on the globe X shows its next map) */
   if (c === 'turnLeft' || c === 'turnRight') { if (mode === 'table') gTot.tableMoved++; tv.yaw += (c === 'turnLeft' ? 1 : -1) * 30 * D; if (mode === 'table') setMode('table'); return; }
   if (c === 'table' && srcUntil > performance.now()) { srcUntil = 0; pulse('back'); return; } /* (B closes the Sources card first) */
+  if (c === 'table' && cmpClose()) { pulse('back'); return; } /* (and the Compare card) */
+  if (c === 'compare') { compareTool(); return; } /* (0.10.6: Tools, Compare) */
   if (c === 'table') { pulse('back'); if (mode !== 'table') blink(() => { setMode('table'); makePanels(); }); return; }
   if (c === 'reset') { Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); if (mode === 'table') setMode('table'); return; }
   if (c === 'detail') { if (aimed) { pulse('panel'); hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(aimed.x, aimed.z); } return; }
@@ -765,7 +770,7 @@ function draw(now) {
   if (hintLater && mode === 'stand' && hintLater[0] === 'Map data') { hintLater = null; creditSeen = {}; } /* (0.9.0: standing, the credit is in the compass band) */
   if (hintLater && performance.now() > hintUntil && !menuOn) { const h = hintLater; hintLater = null; hint(h[0], h[1]); } /* (the credit, once, after the place's own words) */
   if (wxNext && ready && !fadeAct && !guide.active && !guideWant) { showWeather(wxNext); wxNext = null; }
-  padCardStep(performance.now(), frameDt); guideStep(performance.now()); srcStep(performance.now(), frameDt); hudStep(now, frameDt); hudOverlaps(); placeHand(performance.now()); pulseStep(performance.now()); fadeStep(now);
+  padCardStep(performance.now(), frameDt); guideStep(performance.now()); srcStep(performance.now(), frameDt); cmpStep(performance.now(), frameDt); hudStep(now, frameDt); hudOverlaps(); placeHand(performance.now()); pulseStep(performance.now()); fadeStep(now);
   if (city) city.show(mode === 'stand'); /* (0.9.1: at full size only: on the table the whole place is a metre across, and its heights are drawn 1.5 times) */
   if (city && city.visible && mode === 'stand') city.update(lens.on ? lens.eyes.map((e) => e.cam) : mono ? [cam] : [stereo.cameraL, stereo.cameraR], lens.on && lens.ew ? lens.ew : mono ? W : W / 2, lens.on && lens.eh ? lens.eh : H); /* (the eyes as last drawn) */
   if (mode === 'stand') { lodStep(false); autoDetail(performance.now()); } standing.update(cam, now, mode === 'stand' && !menuOn && ready, northYaw, spot); if (un.on) un.update(cam); looks.follow(cam); renderer.info.reset(); if (lens.on) lensRender(); else plainRender(); chipCount();
@@ -816,6 +821,7 @@ async function onMsg(e) { const m = e.data;
     if (m.scanStart) scanStart(); /* (for the checks) */
     if (m.groundAny) groundAny = true;
     if (m.scanColours) { scanColours(m.scanColours); if (mode === 'model') makePanels(); } /* (for the checks) */
+    if (m.compareTest) compareIn(m.compareTest); /* (for the checks: a made-up comparison of the scan on the table) */
     if (m.dipTest && mode === 'model') { scanG.updateMatrixWorld(true); box3.setFromObject(scanG); box3.getCenter(bc); cam.getWorldPosition(rayO); rayD.copy(bc).sub(rayO).normalize(); measureDip(); } /* (for the checks: the ring on the model's middle) */
     if (m.cam) { if (m.cam.w && m.cam.h) picAspect = Math.min(m.cam.w, m.cam.h) / Math.max(m.cam.w, m.cam.h); if (m.cam.across) camAcross = m.cam.across; }
     if (m.size && m.size.rot != null) rot = m.size.rot;
