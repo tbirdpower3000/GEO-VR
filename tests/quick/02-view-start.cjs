@@ -3,6 +3,8 @@ module.exports = async ({ p, port, ok }) => {
   await p.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&fakehand=1&ahead=0'); /* (0.10.10: nothing fetched ahead, so the detail checks count only the tiles a patch asks for) */
   await p.waitForFunction(() => window.geoVR && window.geoVR.last(), null, { timeout: 30000 });
   await p.evaluate(() => window.geoVR.look(-10, -32)); await p.waitForTimeout(1500);
+  /* (0.11.6: on GitHub's software stand-in the start can pass a whole second with no picture (8 Dec, PR 109); wait up to 10 s for a second that has some) */
+  await p.waitForFunction(() => window.geoVR.last().pictures > 0, null, { timeout: 10000 }).catch(() => {});
   let s = await p.evaluate(() => window.geoVR.last());
   ok(s.pictures > 0, 'pictures are drawn (' + s.pictures + ' in the last second, ' + s.backend + ')');
   ok(/St\. Helens|Canyon|Yosemite/.test(s.site) && s.buildMs > 0, 'the terrain is built (' + s.site + ', ' + Math.round(s.buildMs) + ' ms)');

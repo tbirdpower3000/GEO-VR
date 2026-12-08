@@ -282,7 +282,7 @@ function drawStart() {
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
     if (m.first && stats.firstMs == null && startAt) stats.firstMs = Math.max(0, m.first - startAt);
-    if (m.droneOn != null) { droneOn = m.droneOn; padStick2 = [0, 0]; if (droneOn) worker.postMessage({ droneWind: droneWindNow() }); } /* (0.11.7: Fly drone started or stopped) */
+    if (m.droneOn != null) { droneOn = m.droneOn; padStick2 = [0, 0]; if (droneOn) worker.postMessage({ droneWind: droneWindNow() }); } /* (0.11.8: Fly drone started or stopped) */
     if (m.cmpStats) stats.cmp = m.cmpStats; /* (0.10.6: scan and compare, for the report) */
     if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.loading = s.loading; stats.gps = s.gps; stats.site = s.site; stats.globe = s.globe; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.rockLens = s.rockLens; stats.imagery = s.imagery; stats.atlas = s.atlas; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; stats.under = s.under; stats.deep = s.deep; stats.flight = s.flight; stats.drone = s.drone; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
@@ -460,7 +460,7 @@ function droneWindNow() {
   if (!o || o.windKmh == null) return { speed: 0, gust: 0, from: 0, by: 'none' };
   return { speed: o.windKmh / 3.6, gust: (o.gustKmh || 0) / 3.6, from: (o.windDir || 0) * D, by: 'weather', time: o.time || null };
 }
-let padThr = [0, 0], droneOn = false, padStick2 = [0, 0]; /* (0.11.7: while a drone flies, the right stick and the D-pad are its) */ const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v) * PAD_DEAD) / (1 - PAD_DEAD));
+let padThr = [0, 0], droneOn = false, padStick2 = [0, 0]; /* (0.11.8: while a drone flies, the right stick and the D-pad are its) */ const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v) * PAD_DEAD) / (1 - PAD_DEAD));
 // (0.9.8) the Tools ring: its state on the page, drawn by the view ({ tools })
 const tools = { open: false, sel: 0, last: 0, opened: 0, stick: 0, used: {} };
 function toolsShow() { if (worker) worker.postMessage({ tools: { open: tools.open, sel: tools.sel, items: TOOLS.map((t) => [t.name, t.sub]) } }); }
@@ -493,7 +493,7 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
   if ((i = anyPress(press, 'card')) != null) { padHit(i); padCards++; worker.postMessage({ padCard: 'toggle' }); sfx('open'); }
   if ((i = anyPress(press, 'detail')) != null) { padHit(i); worker.postMessage({ cmd: 'detail', by: 'pad' }); }
   if ((i = anyPress(press, 'here')) != null) { padHit(i); worker.postMessage({ cmd: 'here', by: 'pad' }); } /* (Y: Where I am, as before) */
-  if (droneOn && (press(12) || press(13))) { padHit(press(12) ? 12 : 13); worker.postMessage({ cmd: 'droneCam', arg: press(12) ? 'fpv' : 'watch', by: 'pad' }); padWas = bt.map((b, k) => down(k)); return; } /* (0.11.7: D-pad up, its camera; down, watch it) */
+  if (droneOn && (press(12) || press(13))) { padHit(press(12) ? 12 : 13); worker.postMessage({ cmd: 'droneCam', arg: press(12) ? 'fpv' : 'watch', by: 'pad' }); padWas = bt.map((b, k) => down(k)); return; } /* (0.11.8: D-pad up, its camera; down, watch it) */
   if (press(14)) { padHit(14); worker.postMessage({ cmd: 'turnLeft', by: 'pad' }); } if (press(15)) { padHit(15); worker.postMessage({ cmd: 'turnRight', by: 'pad' }); }
   if (press(12) || press(13)) { padHit(press(13) ? 13 : 12); const ks = Object.keys(SITES), j = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((j < 0 ? 0 : j) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k, by: 'pad' }); }
   if ((i = anyPress(press, 'stop')) != null) { padHit(i); padWas = []; stop(); return; }
@@ -533,6 +533,7 @@ function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0
   if (has('turn left')) return ['turnLeft']; if (has('turn right')) return ['turnRight'];
   if (has('reset view', 'reset map', 'reset table')) return ['reset']; if (has('more detail', 'build detail', 'add detail')) return ['detail']; if (has('rocks off', 'rock card off', 'hide the rock', 'what rock off')) return ['rock', 'off']; if (has('what rock', 'which rock', 'name the rock')) return ['rock', 'on'];
   if (has('where am i', 'where i am')) return ['here'];
+  if (has('take off', 'jet flight', 'start flying', 'fly mode')) return ['jet']; /* (0.11.7: "Geo, take off"; again to land) */
   if (has('underground', 'under the ground', 'look under', 'cut away')) return ['under'];
   if (has('back to today', 'deep time off')) return ['deeptime', 'off']; if (has('deep time', 'long ago', 'million years', 'go back in time')) return ['deeptime']; /* (0.11.2) */
   if (has('gravity map', 'show gravity', 'gravity on')) return ['atlas', 'gravity']; if (has('geoid map', 'show geoid', 'geoid on')) return ['atlas', 'geoid']; if (has('gravity off', 'geoid off', 'atlas off')) return ['atlas', 'off'];

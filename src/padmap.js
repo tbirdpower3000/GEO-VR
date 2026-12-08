@@ -25,6 +25,7 @@ export const PAD_MAP = [
 // the Tools ring, in order round it (the last one used comes up first). cmd is the view's command; a tool with hold
 // does something else while A is held (the field note: a voice memo).
 export const TOOLS = [
+  { id: 'jet', name: 'Jet flight', sub: 'again or B: land', cmd: 'jet' }, /* (0.10.11, Brian 8 Dec: fly like a jet; only the camera moves, C10. 0.11.7: first in the ring, so LB then A takes off, after Brian could not get it started) */
   { id: 'note', name: 'Field note', sub: 'hold A: voice memo', cmd: 'note', hold: 'memo' },
   { id: 'rock', name: 'What rock', sub: 'aim the ring; again: off', cmd: 'rock' }, /* (0.11.1, Brian 8 Dec: look at a spot to see what rock it is) */
   { id: 'scan', name: 'LiDAR scan', sub: 'again: finish', cmd: 'scan' },
@@ -35,8 +36,7 @@ export const TOOLS = [
   { id: 'earth', name: 'Earth globe', sub: 'spin it, pick a spot', cmd: 'earth' }, /* (0.10.0: the atlas's Earth; again: back to the table) */
   { id: 'atlas', name: 'Gravity map', sub: 'gravity, geoid, off', cmd: 'atlas' }, /* (0.10.4: the atlas's gravity and geoid laid on the ground; the page steps it, src/main.js atlasCycle) */
   { id: 'sources', name: 'Sources', sub: 'where the data is from', cmd: 'sources' }, /* (0.10.1, Brian 8 Dec: say where data comes from and how accurate it is; C8) */
-  { id: 'drone', name: 'Fly drone', sub: 'your drone; again or B: stop', cmd: 'drone' }, /* (0.11.7, Brian 8 Dec: test-fly the drones from My drones) */
-  { id: 'jet', name: 'Jet flight', sub: 'again or B: land', cmd: 'jet' }, /* (0.10.11, Brian 8 Dec: fly like a jet; only the camera moves, C10; last in the ring, so one step left from where it opens) */
+  { id: 'drone', name: 'Fly drone', sub: 'your drone; again or B: stop', cmd: 'drone' }, /* (0.11.8, Brian 8 Dec: test-fly the drones from My drones) */
 ];
 // each button's name, for the report's count of presses
 export const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu', 10: 'left stick press', 11: 'right stick press', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 16: 'Xbox', 17: 'Share' };

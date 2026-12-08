@@ -1,4 +1,4 @@
-// (0.11.7) Fly drone: a drone kept in My drones flies over the place from the Tools ring. It lands ahead of you on the
+// (0.11.8) Fly drone: a drone kept in My drones flies over the place from the Tools ring. It lands ahead of you on the
 // ground, the left stick lifts it and it holds its height when let go, the right stick flies it, D-pad up shows its own
 // camera, B stops the flight and puts you back where you stood, and nothing throws. Also: a drone of 600,000 triangles
 // is simplified when it is kept, so it flies smoothly (the spec's example 6; its frame rate is measured on the PC).
