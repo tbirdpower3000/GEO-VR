@@ -324,3 +324,18 @@ Decided along the way:
   and a slight bump on the near patch; finer gravity and geoid (EGM2008 or WGM2012), prepared on the PC. Measured by:
   pictures a second and the worst gap while zooming in on the phone, and how long the close-up tiles take to come.
   Not yet tried on the phone.
+- 0.10.6, scan and compare (the owner picked it, 8 Dec 2026: "your LiDAR scan of the ground sits on top of the USGS lidar
+  map, and whatever changed (a rockfall, erosion, a new cut) is coloured in"): a scan begun standing at your spot asks
+  the USGS 3DEP service for the lidar heights of a 40 m square round you (81 by 81, 0.5 m apart), and the USGS lidar
+  index for when and how well it was flown. When the scan ends, src/compare.js (in the scan's thread) lines it up on
+  them: slid up to 3.5 m and turned up to 6 degrees (GPS and compass error) to the smallest middle spread, then raised
+  or lowered; only raised or lowered on flat ground. Each point's height above the lidar ground is a change when it is
+  over the level of detection (95%: phone 2 cm, lidar 10 cm or its quality level's figure, and this scan's own spread);
+  green above the ground is a plant and left out. 50 cm squares give areas and volumes higher and lower. Browns higher,
+  blues lower, grey no measurable change (no yellow, C1). On the table: the colours and a card at once; Tools, Compare
+  shows or hides them; the saved .glb keeps each point's change (_MAPDIFF) and the .json the summary (no place). Sources
+  has a "Scan and compare" entry (C8). The report's "Scan and compare" line has counts only (C3). Measured by: on the
+  phone, a scan of ground that has not changed (a paved lot, a lawn) should come out almost all grey with a level of
+  detection near 20 cm, and a scan of a fresh pile or a dug hole should show it at its measured size; plus how long the
+  lidar takes to come. Unverified: the real USGS lidar index fields (the cloud cannot reach it; the page finds the layer
+  by its collect_end field and says "not known" otherwise), and anything on a phone.

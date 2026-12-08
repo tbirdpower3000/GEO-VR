@@ -7,6 +7,8 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.w
 import { hint } from './hud.js';
 import { makePanels } from './panels.js';
 import { fitPlane, strikeDip, dipWords } from '../dip.js';
+import { GRID as CMP_GRID } from '../compare.js';
+import { compareIn, cmpReset, cmpHide, scanCompared } from './compare-card.js'; /* (0.10.6: scan and compare) */
 import { V } from './state.js'; /* (what this part reads from the view's thread: src/draw-worker.js fills it) */
 const scanG = new THREE.Group(), scanMeshes = new Map(); let scanEnding = false, scanPts = 0, scanTris = 0;
 function scanClear() { for (const m of scanMeshes.values()) { scanG.remove(m); m.geometry.dispose(); } scanMeshes.clear(); scanPts = scanTris = 0; bumpClear(); }
@@ -15,8 +17,9 @@ function scanPiece(p) {
   const n = p.pos.length / 3; if (!n || !p.idx.length) { scanMeshes.delete(p.id); return; }
   // (turned to the view's frame and coloured already, in src/scan-worker.js)
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3)); g.setIndex(new THREE.BufferAttribute(p.idx, 1));
-  g.setAttribute('color', new THREE.BufferAttribute(scanCol === 'map' && p.col2 ? p.col2 : p.col, 3)); g.computeBoundingSphere();
-  const mesh = new THREE.Mesh(g, V.scanMat); mesh.frustumCulled = false; mesh.userData = { n, t: p.idx.length / 3, cols: { cam: p.col, map: p.col2 || null } }; scanPts += n; scanTris += mesh.userData.t; scanG.add(mesh); scanMeshes.set(p.id, mesh);
+  const cols = { cam: p.col, map: p.col2 || null, change: p.col3 || null };
+  g.setAttribute('color', new THREE.BufferAttribute(colsOf(cols), 3)); g.computeBoundingSphere();
+  const mesh = new THREE.Mesh(g, V.scanMat); mesh.frustumCulled = false; mesh.userData = { n, t: p.idx.length / 3, cols }; scanPts += n; scanTris += mesh.userData.t; scanG.add(mesh); scanMeshes.set(p.id, mesh);
 }
 // pieces from the scan's own thread: a scan in progress, or (model) a saved scan to show on the table
 let scanNorth = 0;
@@ -25,14 +28,15 @@ function onScan(m) {
   if (m.groundDone) { V.groundDone(m.groundDone); return; }
   if (m.north !== undefined) scanNorth = m.north;
   if (m.features) { bumpMarks(m.features); if (!m.model) return; }
-  if (m.model) { if (!V.ready) { V.pendingModel = m; return; } scanCol = 'cam'; scanClear(); for (const p of m.scanPieces) scanPiece(p); if (m.features) bumpMarks(m.features); scanToTable(); hint(m.model, 'A saved scan. Lean in to look; at your feet, back to the terrain' + (scanMapped() ? ', or its colours against the map.' : '.')); return; }
+  if (m.compare && !m.model) { compareIn(m.compare); return; } /* (a saved scan's own comparison comes with it, below) */
+  if (m.model) { if (!V.ready) { V.pendingModel = m; return; } scanCol = 'cam'; scanClear(); cmpReset(m.compare); for (const p of m.scanPieces) scanPiece(p); if (m.features) bumpMarks(m.features); scanToTable(); hint(m.model, 'A saved scan. Lean in to look; at your feet, back to the terrain' + (scanCompared() ? '. Tools, Compare: what changed since the USGS lidar.' : scanMapped() ? ', or its colours against the map.' : '.')); return; }
   if (V.mode !== 'scan') return;
   for (const id of m.removed || []) { const o = scanMeshes.get(id); if (o) { scanG.remove(o); scanPts -= o.userData.n; scanTris -= o.userData.t; o.geometry.dispose(); scanMeshes.delete(id); } }
   for (const p of m.scanPieces) scanPiece(p); if (m.done) scanToTable();
 }
 function scanStart() {
   if (!V.arkit || !V.arkit.lidar || V.mode === 'scan') return; mapRefSend(); scanCol = 'cam'; V.fadeAct = null; /* (a move still waiting in a blink must not take you out of the scan) */ scanClear(); V.scanErr = ''; scanEnding = false; scanG.scale.setScalar(1); scanG.position.set(0, 0, 0);
-  V.setMode('scan'); V.menuOn = false; self.postMessage({ scan: 'start' }); V.note('starting a scan');
+  V.setMode('scan'); V.menuOn = false; cmpReset(null); self.postMessage({ scan: 'start' }); V.note('starting a scan');
   hint('Scanning with the LiDAR', 'Look over it from a few sides, from about a metre. ' + (V.ctl.with === 'pad' ? 'Press A or the left bumper to finish.' : 'Pinch to finish.'));
 }
 function scanEnd() { if (V.mode !== 'scan' || scanEnding) return; scanEnding = true; self.postMessage({ scan: 'stop' }); hint('Finishing the scan', 'Reading the last pieces...'); }
@@ -57,10 +61,23 @@ function mapRefSend() {
   if (!scanFromMap) { V.snapPort.postMessage({ mapRef: null }); return; }
   const G = 61, cell = 0.5, gx0 = V.spot.x - 15, gz0 = V.spot.z - 15, grid = new Float32Array(G * G);
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) grid[j * G + i] = V.hAt(gx0 + i * cell, gz0 + j * cell);
-  V.snapPort.postMessage({ mapRef: { grid, G, cell, gx0, gz0, north: V.northYaw, ox: V.arPos.x, oy: V.arPos.y, oz: V.arPos.z, sx: V.spot.x, sz: V.spot.z, eyeY: V.hAt(V.spot.x, V.spot.z) + V.lift + V.lidarDy + V.EYE_H + V.cam.position.y } }, [grid.buffer]);
+  V.snapPort.postMessage({ mapRef: { grid, G, cell, gx0, gz0, north: V.northYaw, ox: V.arPos.x, oy: V.arPos.y, oz: V.arPos.z, sx: V.spot.x, sz: V.spot.z, eyeY: V.hAt(V.spot.x, V.spot.z) + V.lift + V.lidarDy + V.EYE_H + V.cam.position.y, lidar: lidarAsk() } }, [grid.buffer]);
+}
+// (0.10.6, scan and compare) the USGS lidar heights of a 40 m square round you, a height every 0.5 m, asked for by the
+// scan's thread as the scan begins (src/compare.js lines the scan up on them when it ends). The square is given in the
+// place's own metres and, for the service, in Web Mercator metres; the spot's latitude and longitude go only to the USGS
+// lidar index (when it was flown), never into the report or a file.
+function lidarAsk() {
+  const frame = V.frame, spot = V.spot; if (!frame || V.tilesOnly || (self.navigator && navigator.onLine === false)) return null;
+  const span = CMP_GRID.G * CMP_GRID.cell, bx0 = spot.x - span / 2, bz0 = spot.z - span / 2, R = 6378137, n = 2 ** frame.z;
+  const mxOf = (x) => ((frame.x0 + (x / frame.size + 0.5) * 3) / n) * 2 * Math.PI * R - Math.PI * R, myOf = (z) => Math.PI * R - ((frame.y0 + (z / frame.size + 0.5) * 3) / n) * 2 * Math.PI * R;
+  const bbox = [mxOf(bx0), myOf(bz0 + span), mxOf(bx0 + span), myOf(bz0)].map((v) => v.toFixed(2)).join(','), ll = V.frameLatLon(spot.x, spot.z);
+  return { url: V.LIDAR + '?bbox=' + bbox + '&bboxSR=3857&imageSR=3857&size=' + CMP_GRID.G + ',' + CMP_GRID.G + '&format=tiff&pixelType=F32&compression=LZ77&interpolation=RSP_BilinearInterpolation&noDataInterpretation=esriNoDataMatchAny&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image',
+    span, bx0, bz0, base: V.base, lat: ll.lat, lon: ll.lon };
 }
 const scanMapped = () => [...scanMeshes.values()].some((m) => m.userData.cols && m.userData.cols.map);
-function scanColours(which) { scanCol = which; for (const m of scanMeshes.values()) { const c = m.userData.cols; if (!c) continue; const a = which === 'map' && c.map ? c.map : c.cam; m.geometry.setAttribute('color', new THREE.BufferAttribute(a, 3)); } if (bumpG) bumpG.visible = which === 'map'; }
+const colsOf = (c) => (scanCol === 'change' && c.change ? c.change : scanCol === 'map' && c.map ? c.map : c.cam);
+function scanColours(which) { scanCol = which; for (const m of scanMeshes.values()) { const c = m.userData.cols; if (!c) continue; m.geometry.setAttribute('color', new THREE.BufferAttribute(colsOf(c), 3)); } if (bumpG) bumpG.visible = which === 'map'; if (which !== 'change') cmpHide(); }
 function bumpClear() { if (bumpG) { scanG.remove(bumpG); for (const c of bumpG.children) c.geometry.dispose(); bumpG = null; } bumpN = { rock: 0, plant: 0 }; }
 const bumpMat = {};
 function bumpMarks(list) {
