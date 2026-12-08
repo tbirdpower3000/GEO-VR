@@ -21,6 +21,7 @@
 //   tool jet                     open a tool as a person would: LB, point a stick at its group, A, point at the tool,
 //                                A (the names are the ids in src/padmap.js TOOLS: jet, note, scan, rock, deeptime...)
 //   mark                         remember where you stand now and the whole report (from a fresh one), for "moved" and "same"
+//   expect tools.open is false   the Tools wheel's state (open, level, group), read from the page, not the view's report
 //   expect siteKey same          the report's value is what it was at the last mark (nothing changed it)
 //   expect moved >= 2 within 3   how far you have walked on the map since the last mark, in whole metres (the view
 //                                reports where you stand to the metre)
@@ -75,7 +76,8 @@ function parse(text) {
 }
 
 // does the view's report meet an expect line? (run in the page)
-const meets = ([p, op, want]) => { const l = window.geoVR && window.geoVR.last(); if (!l) return { ok: false, got: 'no report yet' };
+const meets = ([p, op, want]) => { let l = window.geoVR && window.geoVR.last(); if (!l) return { ok: false, got: 'no report yet' };
+  if (/^tools\./.test(p) && window.geoVR.tools) { l = { tools: window.geoVR.tools() }; } /* (the Tools wheel is the page's own: tools.open, tools.level, tools.group) */
   const at = (o) => { let x = o; for (const k of p.split('.')) x = x == null ? x : x[k]; return x; };
   if (op === 'same') { const m = window.__tourSnap; if (!m) return { ok: false, got: 'no mark yet' }; const a = JSON.stringify(at(l)), b = JSON.stringify(at(m)); return { ok: a === b, got: String(a) + (a === b ? '' : ' (at the mark: ' + b + ')') }; }
   let v = l; if (p === 'moved') { const m = window.__tourMark || l.spot; v = Math.round(Math.hypot(l.spot.x - m.x, l.spot.z - m.z)); } else for (const k of p.split('.')) v = v == null ? v : v[k];

@@ -71,6 +71,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | The start page and Settings look | `index.html` (its CSS), `src/ui.js` | `src/pad-nav.js` (the controller there) |
 | How any card, label or readout in the headset looks | `src/hud-kit.js` | `docs/hud-style.md`; data cards: `src/view/hud.js` `hint(title, line, spec)` and `srcLine(id)` |
 | The virtual wearer: tours played on a computer with a fake phone and controller (a test aid, not the app) | `tests/tours/*.tour` (the moves), `tests/sim/tour.cjs` (reads and plays them) | `tests/sim/fake-phone.js` (glide), `scripts/sim.cjs` (`--tour=name`, `--record=name`, `--pad=real`), `tests/quick/35-tours.cjs`, `tests/quick/36-tour-record.cjs` |
+| The random wearer (random presses and moves from the controller map; nightly, report only) | `scripts/random-wearer.cjs` | `tests/sim/tour.cjs`, `.github/workflows/random-wearer.yml` |
 | The iPhone app's native part | `app/ios/App/App/CapacitorView.swift`, `app/ios/App/App/NativeView.swift` (the native view), `src/barometer.js` | `app/README.md`; build only when Brian asks |
 
 The sections still in draw-worker start with a line `// ---------- name ----------`; search for the name. In order:
