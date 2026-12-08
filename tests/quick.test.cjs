@@ -475,7 +475,7 @@ server.listen(0, async () => {
       if (process.env.SHOT_DIR) await pa.screenshot({ path: path.join(process.env.SHOT_DIR, 'sources-card.png') });
       await pa.evaluate(() => window.geoVR.send({ cmd: 'table', by: 'pad' })); await pa.waitForTimeout(1500); s = await pa.evaluate(() => window.geoVR.last());
       ok(s.sources && !s.sources.on && s.mode === 'standing at full size', 'B closes the Sources card first, and you stay where you are (' + JSON.stringify({ src: s.sources, mode: s.mode }) + ')');
-      ok(await pa.evaluate(() => document.querySelectorAll('#srcList .src').length) >= 13, 'Settings, Data sources lists every source, with its links');
+      ok(await pa.evaluate(() => document.querySelectorAll("#srcList .src").length) >= 19, 'Settings, Data sources lists every source, with its links');
       // (the RTX 3060 run, 7 Dec: Yosemite's walls showed one old unit and no granite) the map's rock, missing from the column, goes on top
       { const { parseColumn } = await import(require('url').pathToFileURL(path.join(__dirname, '..', 'src', 'under.js')).href);
         const colJ = { success: { data: [{ unit_id: 5, unit_name: 'Old slate', t_age: 160, b_age: 300, min_thick: 500, max_thick: 900, lith: [] }, { unit_id: 4, unit_name: 'Young gravel', t_age: 0, b_age: 2, min_thick: 0, max_thick: 0, lith: [] }] } };
