@@ -11,12 +11,14 @@ import { makeLooks } from './looks.js';
 const looks = makeLooks(THREE); /* (0.7.1: the looks, src/looks.js) */
 import { fitPlane, strikeDip, dipWords } from './dip.js';
 import { makeCity3d } from './city3d.js';
-import { sourcesInUse, fixOf } from './sources.js';
+import { SOURCES, sourcesInUse, fixOf } from './sources.js';
+const SOURCES_BY_ID = Object.fromEntries(SOURCES.map((s) => [s.id, s]));
 import { PAD_MAP } from './padmap.js'; /* (what each controller button does, for the button card) */
 import { makeGuide, GUIDE_STEPS } from './guide.js'; /* (the guided first 30 s) */
 import { makeGridLod } from './lod.js';
 import { makeStanding } from './standing.js';
 import { makeUnder, parseColumn } from './under.js';
+import { kit, C as KC, HEX, ease as kease, fadeStep as kfade, cardMesh, fmt } from './hud-kit.js'; /* (0.11.0: the one look for every card and readout) */
 import { makeGlobe } from './globe.js'; /* (0.10.0: the Earth globe, from the Planetary Modeling Atlas) */
 let standing = null, un = null, unAsk = 0, lastDip = null; /* (0.9.9: under the ground, src/under.js; lastDip: this run's last strike and dip) */ /* (0.9.0: the compass band, peak names and ring labels, src/standing.js) */
 
@@ -208,13 +210,14 @@ async function buildPatch(x, z, quiet) {
     busy('making a detail patch', performance.now() - tPd);
     try { if (renderer.compileAsync) await renderer.compileAsync(mesh, cam, scene); } catch (e) {} /* (its graphics-chip program made before it is shown, not in the middle of a picture) */
     tPd = performance.now(); world.add(mesh);
-    const pp = { mesh, tex, x0: pxs, z0: pzs, size: psize, h: ph, job: pjob, fr: pfr, sig, baseY: new Float32Array(ph), lod: makeGridLod(PM, 32) }; patches.push(pp); if (patches.length > 3) { const o = patches.shift(); world.remove(o.mesh); o.mesh.geometry.dispose(); o.tex.dispose(); o.mesh.material.dispose(); }
+    const pp = { mesh, tex, x0: pxs, z0: pzs, size: psize, h: ph, job: pjob, fr: pfr, sig, baseY: new Float32Array(ph), lod: makeGridLod(PM, 32) }; patches.push(pp); edgeFlash(pp); if (patches.length > 3) { const o = patches.shift(); world.remove(o.mesh); o.mesh.geometry.dispose(); o.tex.dispose(); o.mesh.material.dispose(); }
     coarseHeights(); quakeLayout(); if (mode === 'stand') setMode('stand', spot.x, spot.z);
     patchMs = performance.now() - t0; patchesBuilt++; patchErr = ''; patchSrc[src]++; patchLast = src; patchWhy = why;
     const km = Math.round(psize / 100) / 10, model = Math.round((psize / (PM - 1)) * 10) / 10, pic = Math.round((psize / N) * 10) / 10, secs = (patchMs / 1000).toFixed(1);
-    if (quiet) hint('Sharper ground round you', src === '3DEP' ? 'USGS lidar map heights, every ' + pic + ' m, ' + km + ' km across' : 'Heights every ' + model + ' m, ' + km + ' km across');
+    const dSpec = { kicker: 'Detail', stats: [[String(km), 'km', 'Across'], [String(src === '3DEP' ? pic : model), 'm', 'Between heights'], quiet ? null : [String(secs), 's', 'To build']].filter(Boolean), source: srcLine(src === '3DEP' ? 'detail' : 'terrain') };
+    if (quiet) hint('Sharper ground round you', src === '3DEP' ? 'USGS lidar map heights, every ' + pic + ' m, ' + km + ' km across' : 'Heights every ' + model + ' m, ' + km + ' km across', dSpec);
     else hint('Detail built', src === '3DEP' ? 'USGS lidar map (3DEP): ' + km + ' km across, heights every ' + pic + ' m in the picture, ' + model + ' m in the model, in ' + secs + ' s'
-      : 'Standard detail' + (tilesOnly ? ' (USGS lidar map switched off)' : why ? ' (USGS lidar map not reachable here: ' + why + ')' : '') + ': ' + km + ' km across, one height every ' + model + ' m, in ' + secs + ' s'); creditNow(true);
+      : 'Standard detail' + (tilesOnly ? ' (USGS lidar map switched off)' : why ? ' (USGS lidar map not reachable here: ' + why + ')' : '') + ': ' + km + ' km across, one height every ' + model + ' m, in ' + secs + ' s', dSpec); creditNow(true);
     if (pp.sig !== layerSig() && patches.includes(pp)) restylePatch(pp).catch(() => {}); /* (a layer was switched while it was being built) */
     busy('putting in a detail patch', performance.now() - tPd);
     if (lidarP) lidarP.then((a) => sharpen(pp, a, lj, sig, t0)); /* (not awaited: the next pinch need not wait for it) */
@@ -233,7 +236,7 @@ function sharpen(pp, a, lj, sig, t0) {
   coarseHeights(); quakeLayout(); if (mode === 'stand') setMode('stand', spot.x, spot.z);
   patchSrc.tiles = Math.max(0, patchSrc.tiles - 1); patchSrc['3DEP']++; if (pp === patches[patches.length - 1]) { patchLast = '3DEP'; patchWhy = ''; }
   lidarMs = performance.now() - t0; const pic = Math.round((pp.size / r.N) * 10) / 10;
-  hint('Detail sharpened', 'USGS lidar map (3DEP) came in: heights every ' + pic + ' m in the picture, ' + (lidarMs / 1000).toFixed(1) + ' s from the pinch'); creditNow(true);
+  hint('Detail sharpened', 'USGS lidar map (3DEP) came in: heights every ' + pic + ' m in the picture, ' + (lidarMs / 1000).toFixed(1) + ' s from the pinch', { kicker: 'Detail', stats: [[String(pic), 'm', 'Between heights'], [(lidarMs / 1000).toFixed(1), 's', 'From the pick']], source: srcLine('detail') }); creditNow(true);
   if (sig !== layerSig()) restylePatch(pp).catch(() => {}); }
 // (0.9.0) detail by itself: standing at full size with no detail patch round you (you are in none, or near its edge), one
 // is built where you stand, at most every 4 s, without a pinch, so the ground at your feet is sharp when you arrive and
@@ -414,7 +417,8 @@ function setCam() { const close = mode !== 'stand', near = close ? 0.05 : 0.3, f
 // (each step of one magnitude about 1.6 times wider); colour with age: ember for the past day, glacier blue for the past
 // week, grey before that. On the table the heights are drawn 1.5 times, and so are the depths. Rest the ring on one, or
 // pinch, for its magnitude, time and depth (and USGS's aftershock forecast, for the large ones).
-const QMAX = 300, QCOL = [[86400e3, 0xf08466], [7 * 86400e3, 0x6cc4e6], [Infinity, 0x958a7e]];
+const QMAX = 300, QCOL = [[86400e3, HEX.alert], [7 * 86400e3, HEX.accentHi], [Infinity, HEX.muted]]; /* (0.11.0: ember the last day, light sandstone the last week, muted older: blue is kept for live sensors) */
+const QLEGEND = [{ color: KC.alert, label: 'Last day', shape: 'ring' }, { color: KC.accentHi, label: 'Last week', shape: 'ring' }, { color: KC.muted, label: 'Older', shape: 'ring' }, { color: KC.t2, label: 'Dot: depth', shape: 'dot', size: 0.6 }];
 let quakes = [], quakeGroup = null, qRings = null, qDots = null, qLines = null, qMark = null, quakeEx = 0, quakesOn = true, aimedQuake = null, quakePicks = 0, quakeKey = '';
 const qm = new THREE.Matrix4(), qq = new THREE.Quaternion(), qs = new THREE.Vector3(), qp = new THREE.Vector3(), qc = new THREE.Color(), FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 function makeQuakes() {
@@ -458,19 +462,31 @@ function showQuake(q) { quakePicks++; const d = new Date(q.t);
   let more = ''; const wk = q.oaf && (q.oaf.find((w) => /week/.test(w.label)) || q.oaf[0]);
   if (wk) { const pc = (m) => { const b = wk.bins.find((x) => x.mag === m); return b ? 'magnitude ' + m + ' or more ' + (b.p < 0.01 ? 'under 1%' : Math.round(b.p * 100) + '%') : null; };
     more = '. Aftershocks in the next ' + (wk.label || 'week') + ' (USGS forecast): ' + [pc(3), pc(5)].filter(Boolean).join(', '); }
-  hint('Magnitude ' + q.mag.toFixed(1) + ' earthquake', qAgo(q.t) + ' (' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '), ' + (q.depth < 1 ? 'less than 1' : Math.round(q.depth)) + ' km deep' + more + '. USGS: spot within about 1 to 5 km'); } /* (0.10.1, C8: where it is from and how sure; LB, Sources for more) */
+  hint(fmt.mag(q.mag) + ' earthquake', qAgo(q.t) + ', ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (more ? more.replace(/^\. /, '. ') : '') + '.',
+    { kicker: 'Earthquake', stats: [[q.mag.toFixed(1), '', 'Magnitude'], [q.depth < 1 ? '<1' : String(Math.round(q.depth)), 'km', 'Deep'], [qAgo(q.t).split(' ')[0], qAgo(q.t).split(' ')[1], 'Ago']], legend: QLEGEND, source: srcLine('quakes'), ms: 9000 }); } /* (0.10.1, C8: where it is from and how sure; LB, Sources for more) */
 
 // ---------- what you look at ----------
 // The ring in the middle of the view; where its line meets the ground, a marker. The line is followed through the
 // terrain's grid in steps, then narrowed down, so no triangle by triangle search is needed (fast enough for each picture).
-let ringFill = null, ring = null, marker = null, aimed = null, aimedPanel = null;
+let ringFill = null, ring = null, marker = null, aimed = null, aimedPanel = null, focusMoves = 0;
 // (0.8.12) every pick is seen: a ring that swells out from the aiming ring and fades in a quarter second, glacier blue
 // when something happened, faint chalk when nothing was under the ring. It is drawn with the aiming ring (it moves
 // with the head), so it never needs a new picture of its own.
 let pulseMesh = null, pulseT = -1e9, pulseK = '', pulses = 0, missHinted = 0;
 const PULSE = { panel: [ACCENT, 0.95, 1.9], move: [ACCENT, 0.95, 2.4], back: [ACCENT, 0.8, 1.7], miss: [CHALK, 0.45, 1.5] };
 function pulse(k) { if (!PULSE[k]) return; pulseT = performance.now(); pulseK = k; pulses++; if (pulseMesh) pulseMesh.material.color.set(PULSE[k][0]); }
-function pulseStep(t) { if (!pulseMesh) return; const e = (t - pulseT) / 260; if (e < 0 || e >= 1) { pulseMesh.visible = false; return; }
+// (0.11.0) a new detail patch shows where it is: a low sandstone curtain along its edges rises and fades in 2.2 s (the
+// patch's own edge blends into the ground, so without it there is nothing to say "this is now sharper")
+const flashes = [];
+function edgeFlash(p) { const N = 48, pos = [], idx = [], c = [[p.x0, p.z0], [p.x0 + p.size, p.z0], [p.x0 + p.size, p.z0 + p.size], [p.x0, p.z0 + p.size], [p.x0, p.z0]], tall = p.size * 0.015;
+  for (let e = 0; e < 4; e++) for (let i = 0; i <= N; i++) { const t = i / N, x = c[e][0] + (c[e + 1][0] - c[e][0]) * t, z = c[e][1] + (c[e + 1][1] - c[e][1]) * t, h = hAt(x, z), y = Number.isNaN(h) ? 0 : h;
+    const v = pos.length / 3; pos.push(x, y, z, x, y + tall, z); if (i) idx.push(v - 2, v - 1, v, v - 1, v + 1, v); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const l = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: HEX.accentHi, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, fog: false })); l.renderOrder = 13; l.frustumCulled = false; world.add(l); flashes.push({ l, t0: performance.now() }); }
+function flashStep(now) { for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i], e = (now - f.t0) / 2200;
+  if (e >= 1 || !f.l.parent) { world.remove(f.l); f.l.geometry.dispose(); f.l.material.dispose(); flashes.splice(i, 1); continue; }
+  f.l.material.opacity = 0.5 * (e < 0.12 ? kease.out(e / 0.12) : 1 - kease.smooth((e - 0.12) / 0.88)); f.l.scale.y = 1; } }
+function pulseStep(t) { flashStep(t); if (!pulseMesh) return; const e = (t - pulseT) / 260; if (e < 0 || e >= 1) { pulseMesh.visible = false; return; }
   const q = 1 - (1 - e) * (1 - e), P = PULSE[pulseK]; pulseMesh.visible = true; pulseMesh.scale.setScalar(1 + (P[2] - 1) * q); pulseMesh.material.opacity = P[1] * (1 - e); }
 const rayO = new THREE.Vector3(), rayD = new THREE.Vector3(), inv = new THREE.Matrix4(), lo3 = new THREE.Vector3(), ld3 = new THREE.Vector3();
 function groundHit() {
@@ -522,35 +538,27 @@ const PICON = { mic: 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10
   layers: 'M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5', scan: 'M12 2 3 7v10l9 5 9-5V7l-9-5ZM3 7l9 5 9-5M12 12v10', mountain: 'M3 19l6-11 4 6 2.5-3.5L21 19Z', check: 'M5 12.5l4.5 4.5L19 7.5', sun: 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8ZM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4', info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01', cloud: 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z', globe: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z' };
 function drawIcon(g, name, cx, cy, size, color, width = 1.75) { g.save(); g.translate(cx - size / 2, cy - size / 2); g.scale(size / 24, size / 24); g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = color; g.stroke(new Path2D(PICON[name])); g.restore(); }
 function textPanel(lines, wide, tall, opts = {}) {
-  // (0.5.1) the first line is the title; the rest wrap to the panel's width rather than being squeezed, and with
-  // opts.wrap the panel grows to fit them. (0.6.5) Glass like the page: lit along the top edge, shaded below; an
-  // optional icon on the left with the words beside it; aimed at, a blue outline (not a fill, which flickers at the
-  // lens edge); picked, a blue fill; opts.sel, a blue tick for the place you are at.
-  const px = 512, big = opts.big || 46, small = opts.small || 30, fontOf = (q) => (q === 0 ? '600 ' + big : '500 ' + small) + 'px system-ui, -apple-system, sans-serif';
-  const ix = opts.icon ? 116 : 0, maxW = opts.icon ? (opts.sel ? 316 : 372) : px - 56;
-  const meas = new OffscreenCanvas(8, 8).getContext('2d'), rows = [];
-  lines.forEach((l, q) => { if (q === 0) { rows.push([l, 0]); return; } meas.font = fontOf(1); let cur = '';
-    for (const w of String(l).split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && meas.measureText(t).width > maxW) { rows.push([cur, 1]); cur = w; } else cur = t; } if (cur) rows.push([cur, 1]); });
-  const lh = (k) => (k ? small * 1.22 : big * 1.18), textH = rows.reduce((a, r) => a + lh(r[1]), 0);
-  if (opts.wrap) tall = (wide * (textH + 40)) / px;
-  const c = new OffscreenCanvas(px, Math.round((px * tall) / wide)), g = c.getContext('2d');
-  const draw = (lit) => { const W = c.width, H = c.height, r = 36, picked = lit === 'picked'; g.clearRect(0, 0, W, H);
-    const fill = g.createLinearGradient(0, 0, 0, H);
-    if (picked) { fill.addColorStop(0, 'rgba(226,173,126,0.97)'); fill.addColorStop(1, 'rgba(168,105,58,0.97)'); }
-    else if (lit) { fill.addColorStop(0, 'rgba(84,70,56,0.98)'); fill.addColorStop(1, 'rgba(44,37,30,0.98)'); }
-    else if (opts.alert) { fill.addColorStop(0, 'rgba(196,84,52,0.96)'); fill.addColorStop(1, 'rgba(122,40,22,0.96)'); } /* (0.7.2: ember, for a weather alert) */
-    else { fill.addColorStop(0, opts.bg ? 'rgba(52,44,36,0.92)' : 'rgba(64,54,44,0.94)'); fill.addColorStop(1, opts.bg ? 'rgba(20,17,14,0.9)' : 'rgba(28,24,20,0.94)'); }
-    g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, r); g.fillStyle = fill; g.fill();
-    const shine = g.createLinearGradient(0, 0, 0, H * 0.5); shine.addColorStop(0, 'rgba(255,255,255,0.10)'); shine.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = shine; g.fill(); /* (the glass's sheen) */
-    const edge = g.createLinearGradient(0, 0, 0, H); edge.addColorStop(0, 'rgba(255,255,255,0.38)'); edge.addColorStop(0.5, 'rgba(255,255,255,0.10)'); edge.addColorStop(1, 'rgba(255,255,255,0.06)');
-    g.lineWidth = lit && !picked ? 6 : 2.5; g.strokeStyle = lit && !picked ? '#c9854a' : edge; g.beginPath(); g.roundRect(lit && !picked ? 6 : 5, lit && !picked ? 6 : 5, W - (lit && !picked ? 12 : 10), H - (lit && !picked ? 12 : 10), r - 2); g.stroke();
-    const ink = picked ? '#1c1008' : null;
-    if (opts.icon) drawIcon(g, opts.icon, 64, H / 2, 64, ink || (lit ? '#ffffff' : '#b8afa4'), 1.75);
-    if (opts.sel) { g.beginPath(); g.arc(462, H / 2, 22, 0, Math.PI * 2); g.fillStyle = picked ? '#1c1008' : '#c9854a'; g.fill(); drawIcon(g, 'check', 462, H / 2, 28, picked ? '#c9854a' : '#1c1008', 3); }
-    g.textAlign = opts.icon ? 'left' : 'center'; g.textBaseline = 'middle'; let y = (H - textH) / 2;
-    for (const [l, k] of rows) { g.fillStyle = ink || (k === 0 ? (lit ? '#ffffff' : '#f0ebe4') : opts.sel ? '#c9854a' : '#d9d1c7'); g.font = fontOf(k); y += lh(k) / 2; g.fillText(l, opts.icon ? ix : W / 2, y, opts.icon ? maxW : W - 40); y += lh(k) / 2; }
+  // (0.5.1) the first line is the title; the rest wrap to the panel's width, and with opts.wrap the panel grows to fit
+  // them. (0.11.0) Drawn with the one kit (src/hud-kit.js): its glass, its type sizes in the eye, an icon on the left;
+  // aimed at, the console focus (a sandstone rim and corner brackets, and the tile lifts a little); picked, a sandstone
+  // fill; opts.sel, a sandstone tick for the place you are at.
+  const px = 512, small = opts.small || 30, big = opts.big || 46, ppm = 1138 * (big / 46); /* (the type keeps the size it had: a title of 46 pixels) */
+  const meas = kit(new OffscreenCanvas(8, 8).getContext('2d'), ppm), pad = meas.sp(4.5), ix = opts.icon ? meas.sp(13) : 0, maxW = px - pad * 2 - ix - (opts.sel ? meas.sp(6) : 0);
+  const tRole = 'title', bRole = small >= 32 ? 'label' : 'body', rows = [[lines[0], tRole]];
+  lines.slice(1).forEach((l) => { for (const r of meas.wrap(bRole, l, maxW)) rows.push([r, bRole]); });
+  const lh = (role) => meas.lineH(role), textH = rows.reduce((a, r) => a + lh(r[1]), 0) + (rows.length > 1 ? meas.sp(0.5) : 0);
+  const M = meas.sp(2.5); /* (room round the glass for the focus brackets and the halo) */
+  if (opts.wrap) tall = (wide * (textH + pad * 1.6 + 2 * M)) / px;
+  const c = new OffscreenCanvas(px, Math.round((px * tall) / wide)), g = c.getContext('2d'), k = kit(g, ppm);
+  const draw = (lit) => { const W = c.width, H = c.height, picked = lit === 'picked'; g.clearRect(0, 0, W, H);
+    k.panel(M, M, W - 2 * M, H - 2 * M, { state: picked ? 'press' : lit ? 'focus' : 'rest', tone: opts.alert ? 'alert' : opts.bg ? 'clear' : 'base' });
+    const ink = picked ? KC.onAccent : null, x0 = M + pad - meas.sp(1.5);
+    if (opts.icon) drawIcon(g, opts.icon, x0 + ix / 2, H / 2, k.px(0.05) * 1.25, ink || (lit ? KC.accentHi : KC.t2), 1.9);
+    if (opts.sel) { const cx = W - M - pad + meas.sp(1), r = k.sp(2.6); g.beginPath(); g.arc(cx - r, H / 2, r, 0, Math.PI * 2); g.fillStyle = picked ? KC.onAccent : KC.accent; g.fill(); drawIcon(g, 'check', cx - r, H / 2, r * 1.3, picked ? KC.accent : KC.onAccent, 3); }
+    let y = (H - textH) / 2; const tx = opts.icon ? x0 + ix + meas.sp(1) : W / 2, al = opts.icon ? 'left' : 'center';
+    rows.forEach(([l, role], q) => { if (q === 1) y += meas.sp(0.5); y += lh(role) / 2; k.text(role, l, tx, y, ink || (q === 0 ? (lit ? KC.white : KC.t1) : opts.sel ? KC.accentHi : KC.t2), { align: al, max: opts.icon ? maxW : W - 2 * M - pad }); y += lh(role) / 2; });
     tex.needsUpdate = true; };
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
   m.renderOrder = 20; draw(false); m.userData.draw = draw; m.userData.lit = false; return m;
 }
@@ -568,7 +576,7 @@ function makePanels() {
   if (mode === 'globe') { const L = globe.layerNow(); items.push({ icon: 'layers', lines: ['Globe map', L ? L.label : ''], act: () => globeLayer() }); items.push({ icon: 'back', lines: ['Back to ' + (site ? site.name.split(',')[0] : 'the table')], act: () => blink(() => { setMode('table'); makePanels(); }) }); }
   if (mode === 'model') items.push({ icon: 'back', lines: ['Back to the terrain'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
   if (mode === 'stand') items.push({ icon: 'back', lines: ['Back to the table'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
-  if (wxQuiet) items.push({ icon: 'cloud', lines: ['Weather', wxQuiet.short || wxQuiet.title], act: () => { hint(wxQuiet.title, wxQuiet.line); } }); /* (0.8.9: calm weather waits here; a pick shows the full line) */
+  if (wxQuiet) items.push({ icon: 'cloud', lines: ['Weather', wxQuiet.short || wxQuiet.title], act: () => { hint(wxQuiet.title, wxQuiet.line, { kicker: 'Weather', source: srcLine('weather'), ms: 9000 }); } }); /* (0.8.9: calm weather waits here; a pick shows the full line) */
   for (const [k, s] of Object.entries(SITES)) items.push({ icon: 'mountain', sel: k === siteKey, lines: [s.name.split(',')[0], k === siteKey ? 'Here now' : (s.name.split(',')[1] || '').trim()], act: () => { if (k !== siteKey) blink(() => loadSite(k).catch((e) => self.postMessage({ error: e.message })), s.name.split(',')[0]); } });
   if (mode !== 'globe' && mode !== 'scan') items.push({ icon: 'globe', lines: ['Earth', 'Spin it, pick a spot'], act: () => openGlobe() }); /* (0.10.0: last, after the places, so the rows above stay where they were) */
   items.forEach((it, q) => { const p = textPanel(it.lines, 0.34, 0.16, { big: 46, small: 34, icon: it.icon, sel: it.sel }); p.userData.act = it.act; p.userData.title = it.lines[0]; p.userData.row = Math.floor(q / 3); p.userData.col = q % 3; p.userData.inRow = Math.min(3, items.length - p.userData.row * 3); panels.push(p); menu.add(p); });
@@ -608,9 +616,41 @@ function listenCue(on, ms) { if (!on) { listenUntil = 0; return; } makeListen();
 let hintMesh = null, hintUntil = 0;
 // (0.8.4) with the controller chosen, the words say its buttons, not a pinch
 const padWords = (t) => (ctl.with !== 'pad' ? t : String(t).replace('Pinch and move to turn or zoom it.', 'The right stick turns it; the triggers zoom.').replace(/\bpinch\b/g, 'press A').replace(/\bPinch\b/g, 'Press A'));
-function hint(title, line) { if (guide.active) return; /* (quiet while the guide talks) */ line = padWords(line); const was = hintMesh && hintMesh.userData.a > 0.02 ? hintMesh.userData : null; hudFree(hintMesh); if (!was) hudAnchor();
-  hintMesh = hudCard(textPanel([title, line], 0.7, 0.16, { big: 44, small: 32, bg: 'rgba(20,17,14,0.86)', wrap: true }));
-  if (was) { hintMesh.userData.a = was.a; hintMesh.userData.y = was.y; } /* (new words in the same place: no fade out and back in) */ hintUntil = performance.now() + 6000; }
+// (0.11.0) every card in the column is one kit card (src/hud-kit.js): a small capitals kicker saying what kind of thing it
+// is, the title, figures with their units, the words, a legend when colours mean something, and, for data, the source
+// line (C8: where from, how sure). spec: { kicker, stats: [[value, unit, label]], legend, source, prompts, tone, icon }
+function infoCard(title, line, spec = {}) {
+  const W = 800, wide = 0.7, meas = kit(new OffscreenCanvas(8, 8).getContext('2d'), W / wide), M = meas.sp(2.5), pad = meas.sp(4), inner = W - 2 * M - 2 * pad;
+  const body = line ? meas.wrap('body', line, inner, 4) : [], title1 = meas.wrap('title', title, inner, 2), srcRows = spec.source ? meas.wrap('caption', spec.source, spec.prompts ? inner * 0.6 : inner, 2) : [];
+  const parts = [];
+  if (spec.kicker) parts.push(['kicker', meas.lineH('kicker') + meas.sp(0.5)]);
+  parts.push(['title', title1.length * meas.lineH('title')]);
+  if (spec.stats && spec.stats.length) parts.push(['stats', meas.sp(1.5) + meas.lineH('numeral') + meas.lineH('caption')]);
+  if (body.length) parts.push(['body', meas.sp(1) + body.length * meas.lineH('body')]);
+  if (spec.legend && spec.legend.length) parts.push(['legend', meas.sp(1.5) + meas.lineH('caption')]);
+  if (spec.source || spec.prompts) parts.push(['foot', meas.sp(3) + Math.max(srcRows.length * meas.lineH('caption'), spec.prompts ? meas.sp(4.5) : 0)]);
+  const H = Math.round(parts.reduce((a, p) => a + p[1], 0) + pad * 1.5 + 2 * M);
+  return cardMesh(THREE, wide, W, H, (k) => {
+    k.panel(M, M, W - 2 * M, H - 2 * M, { tone: spec.tone === 'alert' ? 'alert' : 'base' }); const x = M + pad; let y = M + pad * 0.75;
+    for (const [what, h] of parts) {
+      if (what === 'kicker') k.text('kicker', spec.kicker, x, y + k.lineH('kicker') / 2, spec.tone === 'alert' ? KC.white : KC.accentHi);
+      else if (what === 'title') title1.forEach((t, i) => k.text('title', t, x, y + (i + 0.5) * k.lineH('title'), KC.white, { max: inner }));
+      else if (what === 'stats') { const n = spec.stats.length, cw = inner / n, yy = y + k.sp(1.5);
+        spec.stats.forEach(([v, u, l], i) => { const cx = x + i * cw; if (i) { g2(k).fillStyle = 'rgba(240,235,228,0.16)'; g2(k).fillRect(cx - k.sp(1.5), yy, Math.max(1, k.sp(0.15)), k.lineH('numeral') + k.lineH('caption')); }
+          k.value(String(v), u, cx, yy + k.lineH('numeral') / 2, 'numeral', spec.tone === 'alert' ? KC.white : KC.t1); k.text('caption', l, cx, yy + k.lineH('numeral') + k.lineH('caption') / 2, spec.tone === 'alert' ? '#ffe3d9' : KC.t2, { max: cw - k.sp(3) }); }); }
+      else if (what === 'body') body.forEach((t, i) => k.text('body', t, x, y + k.sp(1) + (i + 0.5) * k.lineH('body'), spec.tone === 'alert' ? '#fff3ee' : KC.t2));
+      else if (what === 'legend') k.legend(spec.legend, x, y + k.sp(1.5) + k.lineH('caption') / 2);
+      else if (what === 'foot') { k.rule(x, y + k.sp(1.5), inner); const y0 = y + k.sp(3);
+        if (spec.prompts) k.prompts(spec.prompts, x + inner, y0 + k.sp(2.25), 'right', k.sp(4));
+        srcRows.forEach((r, i) => k.source(r, x, y0 + (i + 0.5) * k.lineH('caption'), spec.prompts ? inner * 0.6 : inner)); }
+      y += h; }
+  }); }
+const g2 = (k) => k.g;
+// the source line for a readout, from src/sources.js (C8): "USGS Earthquake Hazards Program · within 1 to 5 km ..."
+function srcLine(id) { const s = SOURCES_BY_ID[id]; if (!s) return ''; return 'Source: ' + String(s.from).split(/[,(;]/)[0].trim() + ' \u00b7 ' + s.short; }
+function hint(title, line, spec) { if (guide.active) return; /* (quiet while the guide talks) */ line = padWords(line); const was = hintMesh && hintMesh.userData.a > 0.02 ? hintMesh.userData : null; hudFree(hintMesh); if (!was) hudAnchor();
+  hintMesh = hudCard(infoCard(title, line, spec)); hintMesh.renderOrder = 20; /* (over the compass band and the labels, as the cards always were) */
+  if (was) { hintMesh.userData.a = was.a; hintMesh.userData.y = was.y; } /* (new words in the same place: no fade out and back in) */ hintUntil = performance.now() + (spec && spec.ms || 6000); self.postMessage({ sfx: spec && spec.tone === 'alert' ? 'alert' : 'card' }); }
 
 // (0.7.2) the weather: alerts from the National Weather Service, worked out on the page (src/weather.js). (0.8.9) An
 // alert is the top card of the column, in ember, for 15 s, and again whenever the alerts change; with none in force, the
@@ -619,7 +659,7 @@ let wxMesh = null, wxUntil = 0, wxNext = null, wxShown = 0, wxQuiet = null;
 function showWeather(b) {
   if (!b.alert) { const had = !!wxQuiet; wxQuiet = b; wxUntil = 0; if (ready) makePanels(); if (!had) note('the weather is at your feet'); return; }
   wxQuiet = null; if (ready) makePanels(); hudFree(wxMesh); hudAnchor();
-  wxMesh = hudCard(textPanel([b.title, b.line], 0.7, 0.16, { big: 44, small: 32, bg: 'weather', alert: true, wrap: true })); wxUntil = performance.now() + 15000; wxShown++; self.postMessage({ wxShown }); note('showing the weather'); }
+  wxMesh = hudCard(infoCard(b.title, b.line, { kicker: 'Weather alert', tone: 'alert', source: srcLine('weather') })); wxMesh.renderOrder = 20; self.postMessage({ sfx: 'alert' }); wxUntil = performance.now() + 15000; wxShown++; self.postMessage({ wxShown }); note('showing the weather'); }
 // each picture: what is wanted, the fades, the stack, and the glide after the head
 function hudStep(now, dt) {
   const t = performance.now(), cards = [[wxMesh, t < wxUntil && !menuOn], [hintMesh, t < hintUntil && !menuOn], [listenMesh, t < listenUntil]];
@@ -660,32 +700,14 @@ function hudOverlaps() { const ms = [wxMesh, hintMesh, listenMesh, padMesh, guid
 // it. It sits a little below where you look, 1.3 m off, and glides after you when you turn more than 25 degrees from it.
 let padMesh = null, padUntil = 0, padWant = null, padShown = 0, padYaw = 0, padPitch = 0, padGlide = false;
 function padCardMesh() {
-  const W = 1024, H = 150 + Math.ceil(PAD_MAP.length / 2) * 96 - 30, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
-  const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.95)'); fill.addColorStop(1, 'rgba(28,24,20,0.95)');
-  g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 40); g.fillStyle = fill; g.fill();
-  const shine = g.createLinearGradient(0, 0, 0, H * 0.4); shine.addColorStop(0, 'rgba(255,255,255,0.10)'); shine.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = shine; g.fill();
-  g.lineWidth = 2.5; g.strokeStyle = 'rgba(255,255,255,0.3)'; g.beginPath(); g.roundRect(5, 5, W - 10, H - 10, 38); g.stroke();
-  g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 46); g.fillText('Controller', 48, 62);
-  g.fillStyle = '#b8afa4'; g.font = F(500, 28); g.textAlign = 'right'; g.fillText('View button: show or hide this', W - 48, 64);
-  // a badge: a round button with its letter, a stick, a trigger, the D-pad, or the two small buttons
-  const badge = (kind, x, y) => { g.save(); g.lineWidth = 3; g.textAlign = 'center'; g.font = F(700, 30);
-    const round = (col, t) => { g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.fillStyle = col; g.fill(); g.fillStyle = '#120e0b'; g.fillText(t, x, y + 1); };
-    if (kind === 'A') round('#5fbf5a', 'A'); else if (kind === 'B') round('#e0584f', 'B'); else if (kind === 'X') round('#4a90e2', 'X'); else if (kind === 'Y') round('#e6c74c', 'Y'); /* C1: the controller's own colours */
-    else if (kind === 'LS' || kind === 'RS') { g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.beginPath(); g.arc(x, y, 15, 0, Math.PI * 2); g.fillStyle = '#d9d1c7'; g.fill(); g.fillStyle = '#120e0b'; g.font = F(700, 18); g.fillText(kind[0], x, y + 1); }
-    else if (kind === 'T') { g.font = F(700, 22); for (const [dx, t] of [[-16, 'LT'], [18, 'RT']]) { g.beginPath(); g.roundRect(x + dx - 17, y - 22, 34, 44, [14, 14, 6, 6]); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; g.fillText(t[0], x + dx, y + 1); } }
-    else if (kind === 'D') { g.fillStyle = '#d9d1c7'; g.fillRect(x - 9, y - 27, 18, 54); g.fillRect(x - 27, y - 9, 54, 18); }
-    else if (kind === 'M') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; for (const dy of [-7, 0, 7]) g.fillRect(x - 10, y + dy - 1.5, 20, 3); }
-    else if (kind === 'LB') { g.beginPath(); g.roundRect(x - 30, y - 18, 60, 36, [18, 8, 8, 8]); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; g.font = F(700, 22); g.fillText('LB', x, y + 1); }
-    else if (kind === 'RB') { g.beginPath(); g.roundRect(x - 30, y - 18, 60, 36, [8, 18, 8, 8]); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; g.font = F(700, 22); g.fillText('RB', x, y + 1); }
-    else if (kind === 'S') { g.beginPath(); g.roundRect(x - 16, y - 22, 32, 44, 10); g.strokeStyle = '#d9d1c7'; g.stroke(); g.beginPath(); g.moveTo(x, y + 9); g.lineTo(x, y - 11); g.moveTo(x - 7, y - 4); g.lineTo(x, y - 11); g.lineTo(x + 7, y - 4); g.strokeStyle = '#f0ebe4'; g.lineWidth = 3; g.stroke(); } /* (Share: the upload arrow) */
-    else if (kind === 'V') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.strokeStyle = '#f0ebe4'; g.lineWidth = 2.5; g.strokeRect(x - 10, y - 8, 13, 11); g.strokeRect(x - 4, y - 3, 13, 11); }
-    g.restore(); };
-  // (0.9.5) drawn from src/padmap.js, so the card always matches what the buttons do: two to a row
-  const rows = []; for (let k = 0; k < PAD_MAP.length; k += 2) rows.push(PAD_MAP.slice(k, k + 2).map((p) => [p.badge, p.name, p.what]));
-  rows.forEach((r, i) => r.forEach(([k, name, what], j) => { const x = 48 + j * 488, y = 150 + i * 96; badge(k, x + 34, y);
-    g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 32); g.fillText(name, x + 86, y - 15, 380); g.fillStyle = '#d9d1c7'; g.font = F(500, 26); g.fillText(what, x + 86, y + 20, 380); }));
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, (0.8 * H) / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  // (0.11.0) drawn with the kit: its glass, its button glyphs (our own style, not the maker's artwork), its type
+  const rows = []; for (let q = 0; q < PAD_MAP.length; q += 2) rows.push(PAD_MAP.slice(q, q + 2));
+  const W = 1024, M = 20, top = 128, rowH = 100, H = M * 2 + top + rows.length * rowH + 76;
+  const m = cardMesh(THREE, 0.8, W, H, (k) => { k.panel(M, M, W - 2 * M, H - 2 * M, {}); const x = M + k.sp(5), inner = W - 2 * M - k.sp(10);
+    k.header(x, M + k.sp(3.5), inner, { kicker: 'Controller', title: 'What each button does' });
+    rows.forEach((r, i) => r.forEach((p, j) => { const cx = x + j * (inner / 2), y = M + top + k.sp(2) + i * rowH + rowH / 2, d = k.sp(6.5);
+      k.glyph(p.badge, cx + k.sp(4.5), y, d); k.text('label', p.name, cx + k.sp(11), y - k.sp(2), KC.white, { max: inner / 2 - k.sp(13) }); k.text('caption', p.what, cx + k.sp(11), y + k.sp(2.25), KC.t2, { max: inner / 2 - k.sp(13) }); }));
+    k.rule(x, H - M - 70, inner); k.prompts([['V', 'Show or hide']], x + inner, H - M - 35, 'right', k.sp(4)); }, 1138);
   m.renderOrder = 21; return m; }
 function padCardPlace(yaw) { fwd.set(0, 0, -1).applyQuaternion(head); if (yaw == null) { padYaw = Math.atan2(-fwd.x, -fwd.z); padPitch = Math.max(-40, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D - 17)) * D; } const hp = padPitch, o = cam ? cam.position : UP.clone().setY(0);
   padMesh.position.set(o.x - Math.sin(padYaw) * Math.cos(hp) * 1.3, o.y + Math.sin(hp) * 1.3, o.z - Math.cos(padYaw) * Math.cos(hp) * 1.3); padMesh.rotation.set(hp, padYaw, 0, 'YXZ'); }
@@ -708,18 +730,17 @@ function srcToggle() {
   const cs = city ? city.stats() : null;
   const list = sourcesInUse({ ...layerOn, city: !!(cs && cs.on) }, { city: cs && cs.source, standing: mode === 'stand', under: !!(un && un.on), detail: patches.length > 0, weather: !!wxQuiet || wxShown > 0, notes: noteLL.length > 0, scans: scanMeshes.size > 0 || mode === 'model' });
   if (srcMesh) { scene.remove(srcMesh); srcMesh.material.map.dispose(); srcMesh.material.dispose(); srcMesh.geometry.dispose(); }
-  const rows = list.slice(0, 8), W = 1024, H = 150 + rows.length * 104 + 70, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
-  const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.96)'); fill.addColorStop(1, 'rgba(28,24,20,0.96)');
-  g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 40); g.fillStyle = fill; g.fill(); g.lineWidth = 2.5; g.strokeStyle = 'rgba(201,133,74,0.7)'; g.beginPath(); g.roundRect(5, 5, W - 10, H - 10, 38); g.stroke();
-  g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 46); g.fillText('Where this comes from', 48, 64);
-  g.fillStyle = '#b8afa4'; g.font = F(500, 26); g.textAlign = 'right'; g.fillText('B: close', W - 48, 66); g.textAlign = 'left';
-  rows.forEach((s, i) => { const y = 150 + i * 104, f = fixOf(s, null);
-    g.fillStyle = '#ffffff'; g.font = F(600, 32); g.fillText(s.name, 48, y - 22, W - 96);
-    g.fillStyle = '#d9d1c7'; g.font = F(500, 26); g.fillText(s.short, 48, y + 12, W - 96);
-    g.fillStyle = '#c9854a'; g.font = F(500, 24); g.fillText((f.url ? 'Fix: ' : '') + f.label.split(' (')[0].split(';')[0], 48, y + 42, W - 96); });
-  g.fillStyle = '#b8afa4'; g.font = F(500, 26); g.fillText('Sources, licences and correction links: Settings, Data sources.', 48, H - 50, W - 96);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  srcMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.0, (1.0 * H) / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, opacity: 0 })); srcMesh.renderOrder = 23; srcMesh.userData.a = 0;
+  // (0.11.0) the kit's card: each source a row with its name, what it shows here and how sure, and the way to fix it
+  const rows = list.slice(0, 8), W = 1024, M = 20, rowH = 112, H = M * 2 + 150 + rows.length * rowH + 96;
+  srcMesh = cardMesh(THREE, 1.0, W, H, (k) => { k.panel(M, M, W - 2 * M, H - 2 * M, {}); const x = M + k.sp(5), inner = W - 2 * M - k.sp(10);
+    k.header(x, M + k.sp(3.5), inner, { kicker: 'Sources \u00b7 ' + rows.length + ' in view', title: 'Where this comes from' });
+    rows.forEach((s, i) => { const y = M + 150 + i * rowH, f = fixOf(s, null); if (i) k.rule(x, y - k.sp(1.25), inner, 0.08);
+      g2(k).fillStyle = KC.accent; g2(k).beginPath(); g2(k).arc(x + k.sp(0.75), y + k.sp(2.5), k.sp(0.75), 0, Math.PI * 2); g2(k).fill();
+      k.text('label', s.name, x + k.sp(3), y + k.sp(2.5), KC.white, { max: inner - k.sp(3) });
+      k.text('caption', s.short, x + k.sp(3), y + k.sp(6.5), KC.t2, { max: inner - k.sp(3) });
+      k.text('caption', (f.url ? 'Fix: ' : '') + f.label.split(' (')[0].split(';')[0], x + k.sp(3), y + k.sp(10), KC.accentHi, { max: inner - k.sp(3) }); });
+    k.rule(x, H - M - 82, inner); k.source('Licences and links: Settings, Data sources', x, H - M - 42, inner / 2); k.prompts([['B', 'Close']], x + inner, H - M - 42, 'right', k.sp(4)); }, 1024);
+  srcMesh.material.opacity = 0; srcMesh.renderOrder = 23; srcMesh.userData.a = 0;
   fwd.set(0, 0, -1).applyQuaternion(head); const yaw = Math.atan2(-fwd.x, -fwd.z), pitch = Math.max(-30, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D - 6)) * D, o = cam ? cam.position : new THREE.Vector3();
   srcMesh.position.set(o.x - Math.sin(yaw) * Math.cos(pitch) * 1.3, o.y + Math.sin(pitch) * 1.3, o.z - Math.cos(yaw) * Math.cos(pitch) * 1.3); srcMesh.lookAt(o); scene.add(srcMesh);
   srcUntil = performance.now() + 40000; srcShown++; hintUntil = 0; note('showing the sources'); }
@@ -733,15 +754,22 @@ let toolsMesh = null, toolsNow = { open: false, sel: 0, items: [] }, toolsShown 
 function toolsDraw() {
   if (toolsMesh) { scene.remove(toolsMesh); toolsMesh.material.map.dispose(); toolsMesh.material.dispose(); toolsMesh.geometry.dispose(); toolsMesh = null; }
   if (!toolsNow.open || !scene) return;
-  const S = 640, c = new OffscreenCanvas(S, S), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif', R = S / 2, it = toolsNow.items, n = Math.max(1, it.length);
-  g.beginPath(); g.arc(R, R, R - 6, 0, Math.PI * 2); g.fillStyle = 'rgba(28,24,20,0.92)'; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,0.28)'; g.stroke();
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  it.forEach(([name], k) => { const an = -Math.PI / 2 + (k * 2 * Math.PI) / n, x = R + Math.cos(an) * 196, y = R + Math.sin(an) * 196, on = k === toolsNow.sel;
-    g.beginPath(); g.arc(x, y, 92, 0, Math.PI * 2); g.fillStyle = on ? '#c9854a' : 'rgba(64,54,44,0.95)'; g.fill(); g.fillStyle = on ? '#14110e' : '#f0ebe4'; g.font = F(700, 30);
-    const w = name.split(' '); if (w.length > 1 && g.measureText(name).width > 160) { g.fillText(w.slice(0, -1).join(' '), x, y - 17, 170); g.fillText(w[w.length - 1], x, y + 17, 170); } else g.fillText(name, x, y, 170); });
-  const cur = it[toolsNow.sel] || ['', '']; g.fillStyle = '#ffffff'; g.font = F(600, 30); g.fillText('Tools', R, R - 22); g.fillStyle = '#d9d1c7'; g.font = F(500, 24); g.fillText(cur[1] || 'A: use', R, R + 16, 200); g.fillText('B: close', R, R + 48);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  toolsMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false })); toolsMesh.renderOrder = 24;
+  // (0.11.0) a console radial menu, drawn with the kit: a glass disc, each tool a glass button round it, the one aimed at
+  // in the focus (sandstone, brackets, a little bigger), a pointer from the middle toward it, and the prompts in the middle
+  const S = 720, it = toolsNow.items, n = Math.max(1, it.length), R = S / 2;
+  toolsMesh = cardMesh(THREE, 0.66, S, S, (k) => { const g = k.g;
+    g.save(); g.shadowColor = 'rgba(8,6,4,0.55)'; g.shadowBlur = 24; g.beginPath(); g.arc(R, R, R - 30, 0, Math.PI * 2); const f = g.createRadialGradient(R, R * 0.7, 0, R, R, R); f.addColorStop(0, 'rgba(58,49,40,0.93)'); f.addColorStop(1, 'rgba(22,19,15,0.93)'); g.fillStyle = f; g.fill(); g.restore();
+    g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.22)'; g.beginPath(); g.arc(R, R, R - 31, 0, Math.PI * 2); g.stroke();
+    const an0 = -Math.PI / 2 + (toolsNow.sel * 2 * Math.PI) / n; g.save(); g.strokeStyle = KC.accent; g.lineWidth = 10; g.lineCap = 'round'; g.beginPath(); g.arc(R, R, R - 44, an0 - Math.PI / n * 0.8, an0 + Math.PI / n * 0.8); g.stroke(); g.restore(); /* (the arc toward the one aimed at) */
+    it.forEach(([name], q) => { const an = -Math.PI / 2 + (q * 2 * Math.PI) / n, on = q === toolsNow.sel, rr = on ? 104 : 90, x = R + Math.cos(an) * 220, y = R + Math.sin(an) * 220;
+      k.panel(x - rr, y - rr * 0.62, rr * 2, rr * 1.24, { state: on ? 'focus' : 'rest', tone: on ? 'base' : 'clear', r: rr * 0.5 });
+      const w = name.split(' '), two = w.length > 1 && k.width('label', name) > rr * 1.7;
+      if (two) { k.text('label', w.slice(0, -1).join(' '), x, y - 17, on ? KC.white : KC.t1, { align: 'center', max: rr * 1.8 }); k.text('label', w[w.length - 1], x, y + 17, on ? KC.white : KC.t1, { align: 'center', max: rr * 1.8 }); }
+      else k.text('label', name, x, y, on ? KC.white : KC.t1, { align: 'center', max: rr * 1.8 }); });
+    const cur = it[toolsNow.sel] || ['', ''];
+    k.text('kicker', 'Tools', R, R - 58, KC.accentHi, { align: 'center' }); k.text('caption', cur[1] || '', R, R - 22, KC.t2, { align: 'center', max: 210 });
+    k.prompts([['A', 'Use']], R, R + 22, 'center', 40); k.prompts([['B', 'Close']], R, R + 70, 'center', 40); }, 1090);
+  toolsMesh.renderOrder = 24;
   fwd.set(0, 0, -1).applyQuaternion(head); const yaw = Math.atan2(-fwd.x, -fwd.z), pitch = Math.max(-35, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D - 8)) * D, o = cam ? cam.position : new THREE.Vector3();
   toolsMesh.position.set(o.x - Math.sin(yaw) * Math.cos(pitch) * 1.2, o.y + Math.sin(pitch) * 1.2, o.z - Math.cos(yaw) * Math.cos(pitch) * 1.2); toolsMesh.lookAt(o); scene.add(toolsMesh); }
 
@@ -751,29 +779,16 @@ function toolsDraw() {
 // are. Other words ahead (hint) wait until it is over, so only one thing talks at a time.
 const guide = makeGuide(); const gTot = { turned: 0, walked: 0, tableMoved: 0 }; let guideMesh = null, guideWant = false, gYaw = 0, gPitch = 0, gGlide = false, gLastYaw = null, gLastT = 0;
 function guideCard(st, idx) {
-  const W = 1024, H = 440, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
-  const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.95)'); fill.addColorStop(1, 'rgba(28,24,20,0.95)');
-  g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 44); g.fillStyle = fill; g.fill();
-  const glow = g.createRadialGradient(150, 60, 0, 150, 60, 420); glow.addColorStop(0, 'rgba(201,133,74,0.22)'); glow.addColorStop(1, 'rgba(201,133,74,0)'); g.fillStyle = glow; g.fill();
-  g.lineWidth = 3; g.strokeStyle = 'rgba(201,133,74,0.75)'; g.beginPath(); g.roundRect(5, 5, W - 10, H - 10, 42); g.stroke();
-  const n = GUIDE_STEPS.length, end = st.key === 'end';
-  g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#9fd6ee'; g.font = F(600, 34); g.fillText(end ? 'Getting started · done' : 'Getting started · ' + (idx + 1) + ' of ' + n, 56, 64);
-  // the button to use, drawn as it looks; the head and the View button as plain outlines
-  const x = 136, y = 222; g.save(); g.lineWidth = 5; g.textAlign = 'center';
-  const round = (col, t) => { g.beginPath(); g.arc(x, y, 62, 0, Math.PI * 2); g.fillStyle = col; g.fill(); g.fillStyle = '#120e0b'; g.font = F(700, 64); g.fillText(t, x, y + 3); };
-  if (st.badge === 'A') round('#5fbf5a', 'A'); else if (st.badge === 'B') round('#e0584f', 'B');
-  else if (st.badge === 'LS' || st.badge === 'RS') { g.beginPath(); g.arc(x, y, 62, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.beginPath(); g.arc(x, y, 36, 0, Math.PI * 2); g.fillStyle = '#d9d1c7'; g.fill(); g.fillStyle = '#120e0b'; g.font = F(700, 34); g.fillText(st.badge[0], x, y + 2);
-    g.strokeStyle = '#c9854a'; g.lineWidth = 6; g.lineCap = 'round'; const a = st.badge === 'LS' ? [[0, -1]] : [[-1, 0], [1, 0]]; for (const [dx, dy] of a) { g.beginPath(); g.moveTo(x + dx * 76, y + dy * 76); g.lineTo(x + dx * 96, y + dy * 96); g.stroke(); } }
-  else if (st.badge === 'head') { g.strokeStyle = '#d9d1c7'; g.beginPath(); g.arc(x, y - 6, 40, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.moveTo(x - 50, y + 62); g.quadraticCurveTo(x, y + 30, x + 50, y + 62); g.stroke();
-    g.strokeStyle = '#c9854a'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.arc(x, y - 6, 68, -2.6, -0.55); g.stroke(); g.beginPath(); g.moveTo(x + 50, y - 58); g.lineTo(x + 64, y - 34); g.lineTo(x + 38, y - 36); g.stroke(); }
-  else { g.beginPath(); g.arc(x, y, 62, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.lineWidth = 5; g.strokeStyle = '#f0ebe4'; g.strokeRect(x - 26, y - 20, 32, 26); g.strokeRect(x - 8, y - 6, 32, 26); }
-  g.restore();
-  g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(650, 60); g.fillText(st.title, 252, 160, W - 296);
-  g.fillStyle = '#d9d1c7'; g.font = F(500, 42); { const rows = []; let cur = ''; for (const w of st.line.split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && g.measureText(t).width > W - 300) { rows.push(cur); cur = w; } else cur = t; } rows.push(cur); rows.slice(0, 2).forEach((r, k) => g.fillText(r, 252, 232 + k * 52, W - 296)); }
-  // how far along: one bar a step, blue when done
-  const bw = (W - 112 - (n - 1) * 14) / n; for (let k = 0; k < n; k++) { g.beginPath(); g.roundRect(56 + k * (bw + 14), H - 62, bw, 10, 5); g.fillStyle = end || k < idx ? '#c9854a' : k === idx ? 'rgba(201,133,74,0.45)' : 'rgba(255,255,255,0.14)'; g.fill(); }
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, (0.9 * H) / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  // (0.11.0) the kit's card: the step's button drawn large on the left, the step in the kicker, progress pips along the foot
+  const W = 1024, H = 460, M = 20, n = GUIDE_STEPS.length, end = st.key === 'end';
+  const m = cardMesh(THREE, 0.9, W, H, (k) => { k.panel(M, M, W - 2 * M, H - 2 * M, { state: 'focus', focusT: 1 }); const g = k.g, x = 136 + M / 2, y = 222;
+    k.text('kicker', end ? 'Getting started \u00b7 done' : 'Getting started \u00b7 ' + (idx + 1) + ' of ' + n, 56 + M / 2, 72, KC.accentHi);
+    const glow = g.createRadialGradient(x, y, 0, x, y, 120); glow.addColorStop(0, 'rgba(201,133,74,0.25)'); glow.addColorStop(1, 'rgba(201,133,74,0)'); g.fillStyle = glow; g.fillRect(x - 130, y - 130, 260, 260);
+    k.glyph(st.badge === 'head' ? 'head' : st.badge || 'V', x, y, 124);
+    if (st.badge === 'LS' || st.badge === 'RS') { g.save(); g.strokeStyle = KC.accent; g.lineWidth = 6; g.lineCap = 'round'; for (const [dx, dy] of st.badge === 'LS' ? [[0, -1]] : [[-1, 0], [1, 0]]) { g.beginPath(); g.moveTo(x + dx * 76, y + dy * 76); g.lineTo(x + dx * 96, y + dy * 96); g.stroke(); } g.restore(); }
+    k.text('display', st.title, 262, 160, KC.white, { max: W - 310 });
+    k.wrap('body', st.line, W - 310, 2).forEach((r, q) => k.text('label', r, 262, 236 + q * 48, KC.t2, { max: W - 310 }));
+    const bw = (W - 2 * M - 112 - (n - 1) * 14) / n; for (let q = 0; q < n; q++) { g.beginPath(); g.roundRect(56 + M / 2 + q * (bw + 14), H - M - 56, bw, 10, 5); g.fillStyle = end || q < idx ? KC.accent : q === idx ? 'rgba(201,133,74,0.45)' : 'rgba(255,255,255,0.14)'; g.fill(); } }, 1138);
   m.renderOrder = 22; return m; }
 function guidePlace(yaw) { fwd.set(0, 0, -1).applyQuaternion(head); if (yaw == null) { gYaw = Math.atan2(-fwd.x, -fwd.z); gPitch = Math.max(-40, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D - 15)) * D; } const o = cam ? cam.position : UP.clone().setY(0);
   guideMesh.position.set(o.x - Math.sin(gYaw) * Math.cos(gPitch) * 1.3, o.y + Math.sin(gPitch) * 1.3, o.z - Math.cos(gYaw) * Math.cos(gPitch) * 1.3); guideMesh.lookAt(o); }
@@ -820,13 +835,14 @@ async function rockAt(x, z, quiet) {
     const num = (v) => (v == null || isNaN(+v) ? '' : Math.abs(+v) < 10 ? String(Math.round(+v * 10) / 10) : String(Math.round(+v))), top = u.t_int_name, bot = u.b_int_name;
     const when = bot && top && bot !== top ? bot + ' to ' + top : bot || top || u.best_int_name || '', yrs = u.b_age != null && u.t_age != null ? num(u.b_age) + ' to ' + num(u.t_age) + ' million years' : '';
     const lith = String(u.lith || ''), major = /Major:\{([^}]*)\}/.exec(lith), kind = (major ? major[1] : lith.replace(/[{}]|Major:|Minor:/g, '')).split(',')[0].trim().slice(0, 30);
-    hint(u.name || u.strat_name || 'Unnamed rock unit', ([[when, yrs].filter(Boolean).join(', '), kind ? 'mostly ' + kind : ''].filter(Boolean).join('; ') || 'No age given') + '. Macrostrat map: edges can be far off'); rockPicks++; }
+    hint(u.name || u.strat_name || 'Unnamed rock unit', when ? when + (kind ? '; mostly ' + kind : '') : kind ? 'Mostly ' + kind : 'No age given',
+      { kicker: 'Rock under the ring', stats: [u.b_age != null ? [num(u.b_age) + (u.t_age != null && num(u.t_age) !== num(u.b_age) ? '\u2013' + num(u.t_age) : ''), 'Ma', 'Million years old'] : null, kind ? [kind.split(' ')[0].replace(/^./, (c) => c.toUpperCase()), '', 'Mostly'] : null].filter(Boolean), source: srcLine('geology'), ms: 8000 }); rockPicks++; }
   catch (e) { clearTimeout(tm); if (!quiet) { rockErr = e && e.name === 'AbortError' ? 'the rock map did not answer in 10 s' : (e && e.message) || 'the rock map failed'; hint('No rock named', rockErr); } } }
 const pickedBy = { tap: 0, key: 0, pinch: 0, rest: 0, voice: 0, pad: 0 }; /* (tap: a touch on the screen, which is what the viewer's button does; key: Space on a keyboard) */
 function pick(by) {
   if (!ready || fadeAct) return; picks++; if (by) pickedBy[by] = (pickedBy[by] || 0) + 1; note('a pick'); restArm = false; restDir.copy(rayD);
   const feel = (k) => { pulse(k); self.postMessage({ feel: k, by }); }; /* (0.8.4: felt in the controller, where it can rumble; 0.8.12: every pick, by any means, is also seen as a pulse of the ring, and in the iPhone app felt in the phone when no controller can rumble) */
-  if (aimedPanel) { feel('panel'); const ap = aimedPanel; ap.userData.draw('picked'); ap.userData.lit = 'picked'; ap.userData.pickedUntil = performance.now() + 160; ap.userData.act(); return; } /* (a blue flash as it is picked) */
+  if (aimedPanel) { feel('panel'); const ap = aimedPanel; ap.userData.draw('picked'); ap.userData.lit = 'picked'; ap.userData.litT = performance.now(); ap.userData.pickedUntil = performance.now() + 160; ap.userData.act(); return; } /* (a blue flash as it is picked) */
   if (aimedQuake && mode !== 'scan' && mode !== 'model') { feel('panel'); showQuake(aimedQuake); return; } /* (a pick on an earthquake says what it was; it does not move you) */
   if (mode === 'scan') { feel('move'); scanEnd(); return; }
   if (mode === 'model') { if (!measureDip()) { missed++; missWhy.face++; feel('miss'); } else feel('panel'); return; }
@@ -878,7 +894,7 @@ function scanToTable() {
   box3.getCenter(bc); box3.getSize(bs); const k = 0.9 / Math.max(bs.x, bs.z, bs.y * 0.8, 0.05);
   scanG.scale.setScalar(k); scanG.position.set(-k * bc.x, -0.64 - k * box3.min.y, -1.15 - k * bc.z);
   setMode('model'); makePanels(); note('the scan on the table');
-  hint('Your scan, on the table', Math.round(bs.x * 10) / 10 + ' x ' + Math.round(bs.z * 10) / 10 + ' m, ' + Math.round(bs.y * 10) / 10 + ' m high; ' + scanPts + ' points. Pinch on a face for its strike and dip.' + (scanMapped() ? ' At your feet: its colours against the map.' : ''));
+  hint('Your scan, on the table', Math.round(bs.x * 10) / 10 + ' x ' + Math.round(bs.z * 10) / 10 + ' m, ' + Math.round(bs.y * 10) / 10 + ' m high; ' + scanPts + ' points. Pinch on a face for its strike and dip.' + (scanMapped() ? ' At your feet: its colours against the map.' : ''), { kicker: 'LiDAR scan', stats: [[(Math.round(bs.x * 10) / 10) + '\u00d7' + (Math.round(bs.z * 10) / 10), 'm', 'Across'], [String(Math.round(bs.y * 10) / 10), 'm', 'High'], [scanPts.toLocaleString('en-US'), '', 'Points']], source: srcLine('scans') });
 }
 
 // ---------- (LiDAR step 5) the scan against the map (src/vsmap.js, in the scan's thread) ----------
@@ -905,7 +921,8 @@ function bumpMarks(list) {
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), mat); b.position.set(f.at[0], f.at[1] + 0.08, f.at[2]); bumpG.add(b); }
   scanG.add(bumpG);
 }
-function mapColourHint() { hint(scanCol === 'map' ? 'Against the map' : 'The camera\'s colours', scanCol === 'map' ? 'Warm: above the map. Cool: below. Grey: on it. ' + bumpN.rock + ' rock? (blue) and ' + bumpN.plant + ' plant? (green) marked: guesses from shape and colour.' : 'As the camera saw it.'); }
+function mapColourHint() { hint(scanCol === 'map' ? 'Against the map' : 'The camera\'s colours', scanCol === 'map' ? bumpN.rock + ' rock? (sandstone balls) and ' + bumpN.plant + ' plant? (green) marked: guesses from shape and colour.' : 'As the camera saw it.',
+  scanCol === 'map' ? { kicker: 'Scan against the map', legend: [{ color: 'rgb(217,72,15)', label: 'Above, 0.5 m+', shape: 'block' }, { color: 'rgb(150,150,150)', label: 'On it', shape: 'block' }, { color: 'rgb(28,126,214)', label: 'Below, 0.5 m+', shape: 'block' }], source: srcLine('scans'), ms: 9000 } : { kicker: 'LiDAR scan', source: srcLine('scans') }); }
 
 // ---------- (LiDAR step 2) strike and dip: pinch on a face of the model (src/dip.js does the sums) ----------
 // The ring's ray is met with the scan; the scan's points within 15 cm of that spot (true size, whatever the model's
@@ -923,7 +940,7 @@ function measureDip() {
   const sd = strikeDip(f.normal, scanNorth), rough = f.flat > 0.05, words = dipWords(sd); dips++;
   dipDisc = new THREE.Mesh(new THREE.CircleGeometry(DIP_R, 40), new THREE.MeshBasicMaterial({ color: rough ? 0xf08466 : 0xc9854a, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, fog: false }));
   dipDisc.position.set(f.at[0], f.at[1], f.at[2]); dipDisc.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...f.normal)); dipDisc.renderOrder = 5; scanG.add(dipDisc);
-  hint(words, (rough ? 'A rough patch: read it as a guess. ' : '') + f.points + ' points within 15 cm, ' + Math.round(f.rms * 1000) + ' mm off flat' + '.');
+  hint(words, (rough ? 'A rough patch: read it as a guess. ' : '') + f.points + ' points within 15 cm, ' + Math.round(f.rms * 1000) + ' mm off flat' + '.', { kicker: rough ? 'Strike and dip \u00b7 rough' : 'Strike and dip', stats: [[sd.strike != null ? fmt.deg(sd.strike) : 'level', '', 'Strike'], [fmt.deg(sd.dip || 0), '', 'Dip'], [String(Math.round(f.rms * 1000)), 'mm', 'Off flat']], source: srcLine('scans'), ms: 9000 });
   if (!rough) lastDip = sd;
   self.postMessage({ dip: { ...sd, words, rough, points: f.points, offFlatMm: Math.round(f.rms * 1000), at: f.at.map((v) => Math.round(v * 100) / 100), time: new Date().toISOString() } });
   note('strike and dip'); return true;
@@ -935,11 +952,12 @@ function measureDip() {
 // On a scan on the table, the note is for the scan. Each note of this place shows as a sandstone pin, so you find it again.
 const pinMat = new THREE.MeshBasicMaterial({ color: ACCENT, fog: false }), pinStem = new THREE.MeshBasicMaterial({ color: CHALK, fog: false });
 const pinHead = new THREE.SphereGeometry(0.14, 16, 12).translate(0, 1, 0), pinLine = new THREE.CylinderGeometry(0.025, 0.025, 1, 6).translate(0, 0.5, 0);
+const pinFoot = new THREE.RingGeometry(0.12, 0.2, 32).rotateX(-Math.PI / 2).translate(0, 0.01, 0), pinFootMat = new THREE.MeshBasicMaterial({ color: HEX.accentHi, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, fog: false }); /* (0.11.0: a ring where it stands, like the quakes') */
 function llToXZ(lat, lon) { if (!frame) return null; const n = 2 ** frame.z, mx = ((lon + 180) / 360) * n, my = ((1 - Math.log(Math.tan(lat * D) + 1 / Math.cos(lat * D)) / Math.PI) / 2) * n;
   const x = ((mx - frame.x0) / 3 - 0.5) * frame.size, z = ((my - frame.y0) / 3 - 0.5) * frame.size; return Math.abs(x) <= size / 2 && Math.abs(z) <= size / 2 ? { x, z } : null; }
 function pinsMake() { if (!scene) return; if (notePins) { world.remove(notePins); } notePins = new THREE.Group(); notePins.renderOrder = 6;
   for (const n of noteLL) { const p = llToXZ(n.lat, n.lon); if (!p) continue; const h = hAt(p.x, p.z); if (Number.isNaN(h)) continue;
-    const g = new THREE.Group(); g.add(new THREE.Mesh(pinLine, pinStem), new THREE.Mesh(pinHead, pinMat)); g.position.set(p.x, h, p.z); notePins.add(g); }
+    const g = new THREE.Group(); g.add(new THREE.Mesh(pinLine, pinStem), new THREE.Mesh(pinHead, pinMat), new THREE.Mesh(pinFoot, pinFootMat)); g.position.set(p.x, h, p.z); notePins.add(g); }
   world.add(notePins); pinsScale(); }
 function pinsScale() { if (!notePins) return; const s = mode === 'table' ? size * 0.03 : 6; for (const g of notePins.children) g.scale.set(s, s, s); notePins.visible = mode === 'table' || mode === 'stand'; }
 function dropNote(text, by) {
@@ -1218,7 +1236,9 @@ function draw(now) {
   if (!menuOn && pitch < (un && un.on ? -80 : -50) && mode !== 'scan') { menuOn = true; note('showing the places at your feet'); fwdH.set(0, 0, -1).applyQuaternion(head); menuYaw = Math.atan2(-fwdH.x, -fwdH.z) / D; /* (from the last reading, not the guess ahead: a fast nod down must not swing the menu round) */ placeMenu(); } else if (menuOn && pitch > -35) menuOn = false;
   menuA = menuOn && ready ? Math.min(1, menuA + frameDt / 0.16) : Math.max(0, menuA - frameDt / 0.2); menu.visible = menuA > 0; /* (0.8.9: the panels at your feet fade in, rising 3 cm, and fade out) */
   if (menu.visible) { const e = menuA * menuA * (3 - 2 * menuA); for (const p of panels) p.material.opacity = e; menu.position.y = (e - 1) * 0.03; }
-  aimedPanel = panelHit(); for (const p of panels) { const lit = p === aimedPanel; if (p.userData.lit !== lit && !(performance.now() < (p.userData.pickedUntil || 0))) { p.userData.lit = lit; p.userData.draw(lit); p.scale.setScalar(lit ? 1.04 : 1); } }
+  const wasAimed = aimedPanel; aimedPanel = panelHit(); if (aimedPanel && aimedPanel !== wasAimed) { focusMoves++; self.postMessage({ sfx: 'move', focus: true }); } /* (0.11.0: the console tick, heard and felt, each time the focus moves to a tile) */
+  for (const p of panels) { const u = p.userData, lit = p === aimedPanel; if (u.lit !== lit && !(performance.now() < (u.pickedUntil || 0))) { u.lit = lit; u.draw(lit); u.litT = performance.now(); }
+    const e = Math.min(1, (performance.now() - (u.litT || 0)) / 140), sc = u.lit === true ? 1 + 0.05 * kease.back(e) : u.lit === 'picked' ? 0.97 + 0.03 * kease.out(e) : 1.05 - 0.05 * kease.out(e); p.scale.setScalar(u.litT ? sc : 1); } /* (the focus lifts the tile with a small overshoot in 0.14 s, a pick presses it in) */
   aimed = aimedPanel || mode === 'scan' || mode === 'model' || mode === 'globe' ? null : groundHit(); aimedQuake = aimedPanel || mode === 'scan' || mode === 'model' || mode === 'globe' ? null : quakeHit();
   aimedGlobe = mode === 'globe' && !aimedPanel && globe ? globe.hit(rayO, rayD) : null; if (globe) globe.update(frameDt, cam, aimedGlobe);
   if (aimedQuake) { qMark.position.set(aimedQuake.x, aimedQuake.fy, aimedQuake.z); qMark.scale.set(aimedQuake.r * 0.9, (aimedQuake.r * 0.9) / quakeEx, aimedQuake.r * 0.9); qMark.visible = true; } else qMark.visible = false;
@@ -1237,7 +1257,7 @@ function draw(now) {
   if (mode === 'stand') { lodStep(false); autoDetail(performance.now()); } standing.update(cam, now, mode === 'stand' && !menuOn && ready, northYaw, spot); if (un.on) un.update(cam); looks.follow(cam); renderer.info.reset(); if (lens.on) lensRender(); else plainRender(); chipCount();
   drawMs.push(performance.now() - t0); busy('the picture itself', performance.now() - t0); if (performance.now() - fadeT < 600) afterMove = Math.max(afterMove, performance.now() - t0);
   if (now - sinceReport >= 1000) { sinceReport = now; eyesPace(pictures, late, now); if (going) heatS[heat]++;
-    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, missed, notesDropped, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), standing: standing ? standing.counts() : null, under: un ? un.counts() : null, lod: { on: lodOn, skirt: !!(skirt && skirt.visible), tris: lodTris, full: (terrain ? (M - 1) * (M - 1) * 2 : 0) + patches.length * (PM - 1) * (PM - 1) * 2 }, guideNow: guide.active ? guide.line() : null, heat: { now: heat, s: heatS.slice() }, eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed, from: eyes.from == null ? 1 : eyes.from }, predict: { on: predictOn, loaded: !!core, jumps: headJumps, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : aimedGlobe ? 'globe' : '', globeAim: aimedGlobe ? [aimedGlobe.lat, aimedGlobe.lon, aimedGlobe.site || ''] : null, detail: { auto: autoOn, autoBuilt, built: patchesBuilt, ms: patchMs, lidarMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table', globe: 'looking at the Earth globe' }[mode], globe: globe ? globe.stats() : null, site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, pulses, moving: { holds, holdMs: Math.round(holdMs), held: fadeAct === HOLD }, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, sources: { on: performance.now() < srcUntil, shown: srcShown }, hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, city3d: city ? city.stats() : null, buildMs, hand: performance.now() - handSeen < 1000 } });
+    self.postMessage({ stats: { pictures, late, worst, drawMs: drawMs.length ? drawMs.reduce((a, b) => a + b, 0) / drawMs.length : 0, backend, lens: lens.on ? { size: lens.size, fov: lens.fov, ew: lens.ew, eh: lens.eh } : null, picks, moves, focusMoves, missed, notesDropped, missWhy: { ...missWhy }, worstWhy, pickedBy, voiceCmds, listening: performance.now() < listenUntil, tableView: { zoom: tv.zoom, yaw: Math.round(tv.yaw / D) }, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, gaps, quakes: { on: quakesOn, n: quakes.length, picked: quakePicks, aim: !!aimedQuake }, afterMove: Math.round(afterMove), moveMs: Math.round(moveMs), chip: chipStats(), standing: standing ? standing.counts() : null, under: un ? un.counts() : null, lod: { on: lodOn, skirt: !!(skirt && skirt.visible), tris: lodTris, full: (terrain ? (M - 1) * (M - 1) * 2 : 0) + patches.length * (PM - 1) * (PM - 1) * 2 }, guideNow: guide.active ? guide.line() : null, heat: { now: heat, s: heatS.slice() }, eyes: { scale: eyes.scale, eased: eyes.eased, low: eyes.low, steps: eyes.steps, fixed: eyes.fixed, from: eyes.from == null ? 1 : eyes.from }, predict: { on: predictOn, loaded: !!core, jumps: headJumps, share: predictFrames ? predictUsed / predictFrames : 0, lead: LEAD_MS, rate: core && predictOn ? Math.round(core.head_rate()) : 0 }, aim: aimedPanel ? 'panel' : aimed ? 'ground' : aimedGlobe ? 'globe' : '', globeAim: aimedGlobe ? [aimedGlobe.lat, aimedGlobe.lon, aimedGlobe.site || ''] : null, detail: { auto: autoOn, autoBuilt, built: patchesBuilt, ms: patchMs, lidarMs, err: patchErr, on: pinchBuilds, src: { ...patchSrc }, last: patchLast, why: patchWhy }, compass: northKnown ? { acc: northAcc, yaw: Math.round(((northYaw / D) % 360 + 360) % 360), from: northFrom } : null, ar: arOn ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, jumps: arJumps, track: arTrack } : null, scan: { points: scanPts, tris: scanTris, pieces: scanMeshes.size, err: scanErr, dips, mapped: scanMapped(), fromMap: scanFromMap, colours: scanCol, rocks: bumpN.rock, plants: bumpN.plant }, ground: snapSt.runs || snapSt.few ? { ...snapSt, ms: snapSt.ms.length ? snapSt.ms.slice().sort((a, b) => a - b)[snapSt.ms.length >> 1] : 0, dy: lidarDy, off: Math.hypot(snapOff.x, snapOff.z) } : null, gps: geo ? { acc: geo.acc, alt: geo.alt, altAcc: geo.altAcc, above: gpsAbove, following, where: here && siteKey === 'here' } : null, mode: { table: 'on the table', stand: 'standing at full size', scan: 'scanning with the LiDAR', model: 'a scanned model on the table', globe: 'looking at the Earth globe' }[mode], globe: globe ? globe.stats() : null, site: site ? site.name : '', siteKey, geology: { on: !!layerOn.geology, tiles: { ...layStats.geology }, picks: rockPicks, lastErr: rockErr, rockMode: false }, imagery: { on: !!layerOn.imagery, tiles: { ...layStats.imagery } }, pulses, moving: { holds, holdMs: Math.round(holdMs), held: fadeAct === HOLD }, feet: panels.map((p) => p.userData.title), padCard: { on: !!(padMesh && padMesh.visible && padMesh.userData.a > 0.5), shown: padShown }, sources: { on: performance.now() < srcUntil, shown: srcShown }, hud: { on: hud.on, overlaps: hud.overlaps, worst: hud.worst, weatherAtFeet: !!wxQuiet, menu: Math.round(menuA * 100) / 100 }, handMoves: { on: ctl.hand, ...moves2.counts, turned: Math.round(handTurn.turned), zoomed: handTurn.zoomed }, look: looks.now, city3d: city ? city.stats() : null, buildMs, hand: performance.now() - handSeen < 1000 } });
     pictures = 0; late = 0; worst = 0; worstWhy = ''; drawMs = []; }
   for (const g of gaps) if (g.page == null && Date.now() - g.end > 1500) g.page = pageStalled(g.end, g.ms); /* (decided once the page's ticks round it are in) */
 }
@@ -1314,7 +1334,7 @@ async function onMsg(e) { const m = e.data;
     if (m.notesHere) { noteLL = m.notesHere; if (ready) pinsMake(); }
     if (m.walk) walkIn = m.walk;
     if (m.weather) wxNext = m.weather;
-    if (m.hudDemo === 'off') { hintUntil = wxUntil = listenUntil = 0; if (wxQuiet) { wxQuiet = null; if (ready) makePanels(); } } else if (m.hudDemo) { hint('A hint', 'Words that say what to do next, for a few seconds.'); hintUntil = performance.now() + 30000; wxNext = { title: 'Winter Storm Warning', line: 'Severe, until 6 PM', alert: true }; listenCue(true, 30000); padWant = 'show'; } /* (held 30 s, not 6 and 8: a slow test machine drew the first picture after the hint had gone) */ /* (0.8.9, for the checks and pictures: every card at once) */
+    if (m.hudDemo === 'off') { hintUntil = wxUntil = listenUntil = 0; if (wxQuiet) { wxQuiet = null; if (ready) makePanels(); } } else if (m.hudDemo) { hint(m.hudDemo === 'data' ? 'M3.4 earthquake' : 'A hint', m.hudDemo === 'data' ? 'An example card: 2 hours ago, Dec 8, 12:40 AM.' : 'Words that say what to do next, for a few seconds.', m.hudDemo === 'data' ? { kicker: 'Earthquake (example)', stats: [['3.4', '', 'Magnitude'], ['7', 'km', 'Deep'], ['2', 'hours', 'Ago']], legend: QLEGEND, source: srcLine('quakes') } : { kicker: 'Hint' }); hintUntil = performance.now() + 30000; wxNext = { title: 'Winter Storm Warning', line: 'Severe, until 6 PM', alert: true }; listenCue(true, 30000); padWant = 'show'; } /* (held 30 s, not 6 and 8: a slow test machine drew the first picture after the hint had gone) */ /* (0.8.9, for the checks and pictures: every card at once) */
     if (m.zoomBy && mode === 'globe') globe.zoomBy(m.zoomBy); else if (m.zoomBy) { zoomTable(m.zoomBy); if (mode === 'table') gTot.tableMoved++; }
     if (m.turnBy && mode === 'globe') globe.spinBy((m.turnBy * 1.5) / globe.view.zoom); else if (m.turnBy) { if (mode === 'table') gTot.tableMoved++; tv.yaw += m.turnBy; if (mode === 'table') setMode('table'); }
     if (m.stop) going = false;

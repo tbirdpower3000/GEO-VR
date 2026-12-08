@@ -8,24 +8,25 @@
 //   st.counts() -> { peaks, shown, named }
 const D = Math.PI / 180;
 const ACCENT = '#C9854A'; /* (the sandstone accent, Brian's choice of 7 Dec) */
-const FONT = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
+import { kit, C as KC, FAMILY, fadeStep as kfade } from './hud-kit.js';
+const FONT = (w, px) => w + ' ' + px + 'px ' + FAMILY;
 
 // a glass label: a title and an optional second line, on a dark frosted pill (the panels' look), drawn once
 export function label(THREE, title, line, opts = {}) {
-  const S = 2, meas = new OffscreenCanvas(8, 8).getContext('2d'); meas.font = FONT(600, 30 * S); const tw = meas.measureText(title).width; meas.font = FONT(500, 22 * S); const lw = line ? meas.measureText(line).width : 0;
-  const W = Math.ceil(Math.max(tw, lw) + 44 * S + (opts.dot ? 22 * S : 0)), H = (line ? 78 : 50) * S + (opts.stem ? 40 * S : 0), c = new OffscreenCanvas(W, H), g = c.getContext('2d');
-  const ph = (line ? 78 : 50) * S, r = 22 * S;
-  const fill = g.createLinearGradient(0, 0, 0, ph); fill.addColorStop(0, 'rgba(36,30,24,0.88)'); fill.addColorStop(1, 'rgba(20,17,14,0.88)');
-  g.beginPath(); g.roundRect(2, 2, W - 4, ph - 4, r); g.fillStyle = fill; g.fill();
-  const edge = g.createLinearGradient(0, 0, 0, ph); edge.addColorStop(0, 'rgba(255,255,255,0.45)'); edge.addColorStop(1, 'rgba(255,255,255,0.08)'); g.lineWidth = 1.5 * S; g.strokeStyle = edge; g.stroke();
-  let x = 22 * S; if (opts.dot) { g.beginPath(); g.arc(x + 6 * S, line ? 26 * S : ph / 2, 6 * S, 0, Math.PI * 2); g.fillStyle = opts.dot; g.fill(); x += 22 * S; }
-  g.textBaseline = 'middle'; g.fillStyle = '#F0EBE4'; g.font = FONT(600, 30 * S); g.fillText(title, x, line ? 27 * S : ph / 2 + S);
-  if (line) { g.fillStyle = '#B8AFA4'; g.font = FONT(500, 22 * S); g.fillText(line, x, 57 * S); }
-  if (opts.stem) { g.fillStyle = 'rgba(20,17,14,0.5)'; g.fillRect(W / 2 - 2.5 * S, ph - 2, 5 * S, H - ph + 2); g.fillStyle = 'rgba(240,235,228,0.95)'; g.fillRect(W / 2 - 1.25 * S, ph - 2, 2.5 * S, H - ph + 2); } /* (a line down to the summit) */
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(W / H, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
-  m.renderOrder = 19; m.frustumCulled = false; m.visible = false; m.userData.stemFrom = opts.stem ? (H - ph) / H : 0; return m;
+  // (0.11.0) drawn with the kit (src/hud-kit.js): its clear glass, its type, a coloured dot for what kind of thing it is
+  const ppm = 2143, meas = kit(new OffscreenCanvas(8, 8).getContext('2d'), ppm), S = 2, M = 10 * S;
+  const tw = meas.width('label', title), lw = line ? meas.width('caption', line) : 0, ph = (line ? 78 : 50) * S;
+  const W = Math.ceil(Math.max(tw, lw) + 44 * S + (opts.dot ? 22 * S : 0)) + 2 * M, H = ph + 2 * M + (opts.stem ? 40 * S : 0), c = new OffscreenCanvas(W, H), g = c.getContext('2d'), k = kit(g, ppm);
+  k.panel(M, M, W - 2 * M, ph, { tone: 'clear', r: 22 * S });
+  let x = M + 22 * S; if (opts.dot) { g.beginPath(); g.arc(x + 6 * S, M + (line ? 26 * S : ph / 2), 6 * S, 0, Math.PI * 2); g.fillStyle = opts.dot; g.fill(); x += 22 * S; }
+  k.text('label', title, x, M + (line ? 27 * S : ph / 2 + S), KC.t1); if (line) k.text('caption', line, x, M + 57 * S, KC.t2);
+  if (opts.stem) { const y0 = M + ph - 2; g.fillStyle = 'rgba(20,17,14,0.5)'; g.fillRect(W / 2 - 2.5 * S, y0, 5 * S, H - y0); g.fillStyle = 'rgba(240,235,228,0.95)'; g.fillRect(W / 2 - 1.25 * S, y0, 2.5 * S, H - y0); g.beginPath(); g.arc(W / 2, H - 4 * S, 4 * S, 0, Math.PI * 2); g.fill(); } /* (a line down to the summit, a dot on it) */
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(W / H, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
+  m.renderOrder = 19; m.frustumCulled = false; m.visible = false; m.userData.a = 0; m.userData.stemFrom = opts.stem ? (H - M - ph) / H : 0; return m;
 }
+// (0.11.0) a label's fade: in 0.18 s, out 0.24 s, so names never pop on or off as you turn or a ridge comes between
+function fadeTo(m, want, dt) { if (!m) return; const o = kfade(m.userData, want, dt); m.material.opacity = o; m.visible = m.userData.a > 0; }
 export function drop(m) { if (!m) return; m.parent && m.parent.remove(m); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); }
 
 // the compass band: an open ring 3 m round your eyes, 13 to 18 degrees above the horizon, with a mark every 5 degrees,
@@ -55,8 +56,23 @@ function compassBand(THREE) {
   let had = [false, '']; m.userData.credit = (names = had[0], maps = had[1]) => { if (names === had[0] && maps === had[1]) return; had = [names, maps]; paint(names, maps); tex.needsUpdate = true; }; return m;
 }
 
+// (0.11.0) the heading readout: a small glass box with the bearing in figures and its compass point, redrawn only when
+// the whole degree changes (a few times a second at most while turning)
+const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+function headingTag(THREE) { const W = 256, H = 96, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), k = kit(g, 2600);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; let was = -1;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3 * H / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  m.renderOrder = 18; m.frustumCulled = false; m.visible = false;
+  m.userData.set = (b) => { if (b === was) return; was = b; g.clearRect(0, 0, W, H); k.panel(8, 4, W - 16, H - 22, { tone: 'clear', r: 18, halo: false });
+    g.fillStyle = ACCENT; g.beginPath(); g.moveTo(W / 2 - 10, H - 9); g.lineTo(W / 2 + 10, H - 9); g.lineTo(W / 2, H); g.fill(); /* (the caret, pointing down at the band) */
+    k.text('numeral', String(b).padStart(3, '0') + '\u00b0', W / 2 - 14, 4 + (H - 22) / 2, KC.t1, { align: 'center' }); k.text('caption', POINTS[Math.round(b / 45) % 8], W - 34, 4 + (H - 22) / 2, ACCENT, { align: 'center' }); tex.needsUpdate = true; };
+  return m; }
+
 export function makeStanding(THREE, { scene, world, hAt }) {
   const band = compassBand(THREE); scene.add(band);
+  // (0.11.0) the heading readout under the band, where you look: the bearing in figures, like a flight instrument's
+  const headTag = headingTag(THREE); scene.add(headTag);
+  let lastT = 0; const want = new Set();
   const RINGS = [1000, 2000, 5000, 10000], ringTags = RINGS.map((R) => { const m = label(THREE, R / 1000 + ' km', '', {}); scene.add(m); return m; });
   let peaks = [], named = 0, rr = 0, hid = 0; const kept = [], bp = new THREE.Vector3();
   // a label's pill as a box in the view (x and y over the distance in front), a tenth wider each way; null behind you
@@ -85,11 +101,14 @@ export function makeStanding(THREE, { scene, world, hAt }) {
       out.sort((a, b) => b.h - a.h); return out.slice(0, 8); },
     setSummits(list) { st.setPeaks([], () => null); peaks = list.map((p) => ({ ...p, name: '', mesh: null, seen: true, lastD: -1 })); },
     update(cam, now, on, northYaw, spot) {
-      band.visible = on; for (const t of ringTags) t.visible = false; for (const p of peaks) if (p.mesh) p.mesh.visible = false;
-      if (!on) return;
+      const dt = lastT ? Math.min(0.1, (now - lastT) / 1000) : 0; lastT = now;
+      band.visible = on; headTag.visible = on; for (const t of ringTags) t.visible = false; for (const p of peaks) if (p.mesh) p.mesh.visible = false;
+      if (!on) { for (const t of ringTags) t.userData.a = 0; for (const p of peaks) if (p.mesh) p.mesh.userData.a = 0; return; }
       cam.getWorldPosition(cp); band.position.copy(cp); band.rotation.y = northYaw;
       world.updateMatrixWorld(); inv.copy(world.matrixWorld).invert(); eye.copy(cp).applyMatrix4(inv); /* (your eyes in the land's own metres) */
       fwd.set(0, 0, -1).applyQuaternion(cam.quaternion); const yaw0 = Math.atan2(-fwd.x, -fwd.z) - northYaw;
+      { const brg = Math.round(((-yaw0 / D) % 360 + 360) % 360) % 360, hy = yaw0 + northYaw, r = 2.9, y = r * Math.tan(20.5 * D); /* (just above the band, its caret pointing down at it: clear of the cards in front of you, which stand lower) */ headTag.userData.set(brg);
+        headTag.position.set(cp.x - Math.sin(hy) * r, cp.y + y, cp.z - Math.cos(hy) * r); headTag.rotation.set(0, hy, 0); }
       // the distance rings' labels, on each ring a little right of your look, standing on the ground
       RINGS.forEach((R, k) => { const yaw = yaw0 + (12 + 9 * k) * D, x = spot.x - Math.sin(yaw) * R, z = spot.z - Math.cos(yaw) * R, g = hAt(x, z); const t = ringTags[k]; if (Number.isNaN(g) || !clear(eye, { x, z, h: g - 10 })) return; /* (spread out to the right of your look, one below the next; hidden behind a hill as its ring is) */
         wp.set(x, g + R * 0.012, z).applyMatrix4(world.matrixWorld); const d = wp.distanceTo(cp); t.position.copy(wp); t.scale.setScalar(d * 0.045); t.quaternion.copy(cam.quaternion); t.visible = true; });
@@ -99,8 +118,8 @@ export function makeStanding(THREE, { scene, world, hAt }) {
       for (const p of peaks) { const dx = p.x - eye.x, dz = p.z - eye.z, dist = Math.hypot(dx, dz);
         if (dist < 400 || dist > 32000 || !p.seen) continue;
         const km = dist < 9500 ? (dist / 1000).toFixed(1) : String(Math.round(dist / 1000));
-        if (!p.mesh || p.lastD !== km) { if (p.mesh) drop(p.mesh); const ele = Math.round(p.ele != null ? p.ele : p.h);
-          p.mesh = label(THREE, p.name || ele.toLocaleString('en-US') + ' m', (p.name ? ele.toLocaleString('en-US') + ' m, ' : 'High point, ') + km + ' km', { dot: p.name ? ACCENT : '#B8AFA4', stem: true }); scene.add(p.mesh); p.lastD = km; }
+        if (!p.mesh || p.lastD !== km) { const a0 = p.mesh ? p.mesh.userData.a : 0; if (p.mesh) drop(p.mesh); const ele = Math.round(p.ele != null ? p.ele : p.h);
+          p.mesh = label(THREE, p.name || ele.toLocaleString('en-US') + ' m', (p.name ? ele.toLocaleString('en-US') + ' m, ' : 'High point, ') + km + ' km', { dot: p.name ? ACCENT : '#B8AFA4', stem: true }); p.mesh.userData.a = a0; scene.add(p.mesh); p.lastD = km; } /* (a new distance keeps the label's fade) */
         wp.set(p.x, p.h, p.z).applyMatrix4(world.matrixWorld); const d = wp.distanceTo(cp), s = d * 0.075;
         p.mesh.scale.setScalar(s); p.mesh.quaternion.copy(cam.quaternion); p.mesh.position.copy(wp).addScaledVector(fwd.set(0, 1, 0).applyQuaternion(cam.quaternion), s * 0.5 + d * 0.003); p.mesh.visible = true; }
       // (0.9.0) no label over another: the peaks highest first, then the ring labels; one that would cover a label
@@ -108,8 +127,10 @@ export function makeStanding(THREE, { scene, world, hAt }) {
       inv.copy(cam.matrixWorld).invert(); kept.length = 0; hid = 0;
       for (const m of [...peaks.map((p) => p.mesh), ...ringTags]) { if (!m || !m.visible) continue; const r = box(m);
         if (r && kept.some((k) => r[0] < k[2] && r[2] > k[0] && r[1] < k[3] && r[3] > k[1])) { m.visible = false; hid++; } else if (r) kept.push(r); }
+      // (0.11.0) then each fades toward what was decided (a label going keeps its last place while it fades)
+      for (const m of [...peaks.map((p) => p.mesh), ...ringTags]) if (m) fadeTo(m, m.visible, dt);
     },
-    counts() { return { peaks: peaks.length, named, rise: st.rise || 120, shown: peaks.filter((p) => p.mesh && p.mesh.visible).length, rings: ringTags.filter((t) => t.visible).length, crowded: hid }; },
+    counts() { return { peaks: peaks.length, named, rise: st.rise || 120, shown: peaks.filter((p) => p.mesh && p.mesh.visible && p.mesh.userData.a > 0.5).length, rings: ringTags.filter((t) => t.visible && t.userData.a > 0.5).length, crowded: hid }; },
   };
   // is the top of the peak in sight from the eye? the line between them is followed in 48 steps over the ground
   function clear(e, p) { const top = p.h + 15; for (let k = 2; k < 47; k++) { const f = k / 48, x = e.x + (p.x - e.x) * f, z = e.z + (p.z - e.z) * f, g = hAt(x, z); if (!Number.isNaN(g) && g > e.y + (top - e.y) * f) return false; } return true; }
