@@ -10,14 +10,14 @@ export const LAYERS = {
   // maxZ 14 is a guess that has not been checked against Macrostrat's own tiles; it is only a setting
   geology: { name: 'Geology', url: (z, x, y) => 'https://tiles.macrostrat.org/carto/' + z + '/' + x + '/' + y + '.png', maxZ: 14, mode: 'over', alpha: 0.6,
     credit: 'Geology: Macrostrat (CC BY 4.0) and the maps it draws on' },
-  // (0.10.4) the Planetary Modeling Atlas's gravity and geoid, the same numbers as the Earth globe's (assets/earth/grids.bin):
-  // not fetched, but drawn in the tile thread from that file (an 'atlas:' address). One value every half degree, about
-  // 55 km apart, so over a place only the broad trend shows: a colour wash (laid on by multiplying, so where the value is near nothing the relief shows as it is) and a contour line every step. span: the
+  // (0.10.4) the Planetary Modeling Atlas's gravity and geoid, not fetched, but drawn in the tile thread (an 'atlas:'
+  // address). (0.10.8) From the finer grids (assets/earth/gravity10.bin, geoid10.bin): one value every sixth of a degree,
+  // about 18 km apart (the globe's half-degree grids.bin if they cannot load), so over a place broad features show: a colour wash (laid on by multiplying, so where the value is near nothing the relief shows as it is) and a contour line every step. span: the
   // value that takes the strongest colour; step: the contour spacing. local: nothing to fetch or save for offline use.
   gravity: { name: 'Gravity (atlas)', url: (z, x, y) => 'atlas:fa/' + z + '/' + x + '/' + y, maxZ: 11, mode: 'multiply', alpha: 0.85, local: true, grid: 'fa', unit: 'mGal', span: 60, step: 5,
-    credit: 'Gravity: EIGEN-6C4 free-air anomaly (GFZ Potsdam, CC BY 4.0), via Fatiando a Terra and the Planetary Modeling Atlas; one value every half degree' },
+    credit: 'Gravity: EIGEN-6C4 gravity disturbance at 10 km up (GFZ Potsdam, CC BY 4.0), via Fatiando a Terra; one value every sixth of a degree' },
   geoid: { name: 'Geoid (atlas)', url: (z, x, y) => 'atlas:geo/' + z + '/' + x + '/' + y, maxZ: 11, mode: 'multiply', alpha: 0.85, local: true, grid: 'geo', unit: 'm', span: 60, step: 0.5,
-    credit: 'Geoid: EIGEN-6C4 geoid height (GFZ Potsdam, CC BY 4.0), via Fatiando a Terra and the Planetary Modeling Atlas; one value every half degree' },
+    credit: 'Geoid: EIGEN-6C4 geoid height (GFZ Potsdam, CC BY 4.0), via Fatiando a Terra; one value every sixth of a degree' },
 };
 // a frame's edges in degrees [west, south, east, north] (frame: { z, x0, y0, n })
 export function frameBounds(fr) { const k = 2 ** fr.z, lon = (x) => (x / k) * 360 - 180, lat = (y) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / k))) * 180) / Math.PI;

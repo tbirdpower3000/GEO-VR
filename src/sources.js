@@ -85,6 +85,12 @@ export const SOURCES = [
     accuracy: 'Usually right to within about half a degree; near iron, power lines or magnetic rock the phone\'s compass itself can be off by many degrees.',
     fix: { url: 'https://www.ncei.noaa.gov/products/world-magnetic-model', label: 'NOAA\'s page for the model (with its contact)' },
     about: 'https://www.ncei.noaa.gov/products/world-magnetic-model' },
+  { id: 'compare', short: 'Shows changes over ~20 to 30 cm; since the lidar flight', name: 'Scan and compare (what changed)', shows: 'Tools: Compare, on a LiDAR scan on the table (iPhone app, US)',
+    from: 'Your LiDAR scan, lined up on the USGS 3D Elevation Program (3DEP) lidar heights of a 40 m square round you; when and how well that area was flown from the USGS lidar index (WESM)',
+    licence: 'Your scan is yours, kept on this phone; the lidar heights are public domain (US Government); credit: U.S. Geological Survey',
+    accuracy: 'Only changes bigger than what the two can tell apart are coloured, worked out each time: the phone\'s LiDAR (about 2 cm within 5 m), the USGS lidar (about 10 cm on open ground, its quality level\'s figure; worse under trees and on steep rock) and how well the scan lined up. Usually 20 to 30 cm. The lidar is often several years old, so a change can be from any time since it was flown. It is the bare ground: plants always stand above it, so green above the ground is left out. Where most of a scan changed, the lining up can be fooled.',
+    fix: { url: 'https://www.usgs.gov/faqs/i-found-error-a-map-how-can-i-report-it-and-when-will-you-fix-it', label: 'Report a lidar map error to USGS (tnm_help@usgs.gov); for your scan, scan again' },
+    about: 'https://www.usgs.gov/3d-elevation-program' },
   { id: 'notes', short: 'Your GPS: usually 5 to 10 m', name: 'Your field notes', shows: 'the pins and notes you drop (Tools: Field note)',
     from: 'You: your words or voice, at the phone\'s GPS spot',
     licence: 'Yours; kept on this phone only',
@@ -110,16 +116,16 @@ export const SOURCES = [
     accuracy: 'Kept as one height every half degree (about 55 km), so a mountain or trench reads as a broad bump. The sea floor away from ship surveys is worked out from satellites and can be off by hundreds of metres.',
     fix: { url: 'https://github.com/fatiando-data/earth-topography-10arcmin/issues', label: 'Report to Fatiando a Terra (its issue list)' },
     about: 'https://github.com/fatiando-data/earth-topography-10arcmin' },
-  { id: 'globe-gravity', globe: ['gravity'], short: 'EIGEN-6C4 at 10 km up, every half degree', name: 'Globe gravity', shows: 'Tools: Earth globe, the Gravity map and its value under the ring',
+  { id: 'globe-gravity', globe: ['gravity'], short: 'EIGEN-6C4 at 10 km up; ring value every sixth of a degree', name: 'Globe gravity', shows: 'Tools: Earth globe, the Gravity map and its value under the ring',
     from: 'EIGEN-6C4 gravity model (Forste et al., 2014) at 10 km up, minus WGS84 normal gravity (Boule), from Fatiando a Terra, through the Planetary Modeling Atlas',
     licence: 'Open (GFZ, CC BY 4.0 as published by Fatiando a Terra); credit: Forste et al. (2014), Fatiando a Terra',
-    accuracy: 'A smooth model, kept every half degree (about 55 km): it shows big highs and lows, not anything under a single hill. Read to within a few mGal.',
+    accuracy: 'A smooth model. The map on the globe is kept every half degree (about 55 km); the value under the ring comes from the finer grid, every sixth of a degree (about 18 km), the same the ground uses. Either way it shows big highs and lows, not anything under a single hill. Read to within a few mGal.',
     fix: { url: 'https://github.com/fatiando-data/earth-gravity-10arcmin/issues', label: 'Report to Fatiando a Terra (its issue list)' },
     about: 'https://github.com/fatiando-data/earth-gravity-10arcmin' },
-  { id: 'globe-geoid', globe: ['geoid'], short: 'EIGEN-6C4 geoid, every half degree', name: 'Globe geoid (sea level shape)', shows: 'Tools: Earth globe, the Geoid map and its value under the ring',
+  { id: 'globe-geoid', globe: ['geoid'], short: 'EIGEN-6C4 geoid; ring value every sixth of a degree', name: 'Globe geoid (sea level shape)', shows: 'Tools: Earth globe, the Geoid map and its value under the ring',
     from: 'EIGEN-6C4 geoid height above the WGS84 ellipsoid, from Fatiando a Terra, through the Planetary Modeling Atlas',
     licence: 'Open (GFZ, CC BY 4.0 as published by Fatiando a Terra); credit: Forste et al. (2014), Fatiando a Terra',
-    accuracy: 'Kept every half degree (about 55 km); within about a metre of the full model in most places.',
+    accuracy: 'The map on the globe is kept every half degree (about 55 km); the value under the ring comes from the finer grid, every sixth of a degree (about 18 km), kept to 10 cm. Within a few tens of centimetres of the full model in most places.',
     fix: { url: 'https://github.com/fatiando-data/earth-geoid-10arcmin/issues', label: 'Report to Fatiando a Terra (its issue list)' },
     about: 'https://github.com/fatiando-data/earth-geoid-10arcmin' },
   { id: 'globe-craters', globe: ['*'], short: 'Spots rounded to ~1 km; some sizes and ages disputed', name: 'Globe impact craters', shows: 'Tools: Earth globe, the crater names under the ring',
@@ -134,17 +140,17 @@ export const SOURCES = [
     accuracy: 'Spots rounded to 0.01 degree (about 1 km); the notes are short summaries, not checked against each agency.',
     fix: { url: 'https://github.com/tbirdpower3000/planetary-atlas-v15mk2', label: 'Change it in the atlas (your project, earth.json)' },
     about: 'https://github.com/tbirdpower3000/planetary-atlas-v15mk2' },
-  // (0.10.4) the atlas's gravity and geoid laid on the ground (src/layers.js: gravity, geoid)
-  { id: 'atlas-gravity', layer: 'gravity', short: 'Every half degree (~55 km); a few mGal', name: 'Gravity (atlas)', shows: 'Map layers: Gravity (atlas), on the ground; Tools: Gravity map',
-    from: 'The EIGEN-6C4 gravity field (GFZ Potsdam), as Fatiando a Terra\'s grid of the free-air anomaly, by way of the Planetary Modeling Atlas (the same numbers as the Earth globe)',
-    licence: 'EIGEN-6C4: CC BY 4.0 (Förste et al. 2014); grid: Fatiando a Terra, CC BY 4.0',
-    accuracy: 'One value every half degree, about 55 km apart, smoothed between: over a place 20 to 30 km across it shows only the broad trend, not single hills. The field itself is good to a few mGal at that spacing.',
+  // (0.10.4; finer grids 0.10.8) the atlas's gravity and geoid laid on the ground (src/layers.js: gravity, geoid)
+  { id: 'atlas-gravity', layer: 'gravity', short: 'Every sixth of a degree (~18 km); a few mGal', name: 'Gravity (atlas)', shows: 'Map layers: Gravity (atlas), on the ground; Tools: Gravity map',
+    from: 'The EIGEN-6C4 gravity field (GFZ Potsdam), as Fatiando a Terra\'s 10-arc-minute grid of gravity at 10 km above the ellipsoid (release v1, doi 10.5281/zenodo.5882207), less WGS84 normal gravity (Boule): the gravity disturbance, the same quantity as the Earth globe\'s',
+    licence: 'EIGEN-6C4: CC BY 4.0 (Förste et al. 2014, doi 10.5880/icgem.2015.1); grid: Fatiando a Terra, CC BY 4.0',
+    accuracy: 'One value every sixth of a degree, about 18 km apart, smoothed between, and worked out 10 km up, so it is smoother than at the ground: over a place 20 to 30 km across it shows features tens of km wide, not single hills. The model itself is good to a few mGal at that spacing.',
     fix: { url: 'https://github.com/fatiando-data/earth-gravity-10arcmin/issues', label: 'Report it to Fatiando a Terra (the grid\'s issue list); the field is GFZ\'s EIGEN-6C4' },
     about: 'https://github.com/fatiando-data/earth-gravity-10arcmin' },
-  { id: 'atlas-geoid', layer: 'geoid', short: 'Every half degree (~55 km); a few tens of cm', name: 'Geoid (atlas)', shows: 'Map layers: Geoid (atlas), on the ground; Tools: Gravity map',
-    from: 'The EIGEN-6C4 geoid (GFZ Potsdam), as Fatiando a Terra\'s grid, by way of the Planetary Modeling Atlas (the same numbers as the Earth globe)',
-    licence: 'EIGEN-6C4: CC BY 4.0 (Förste et al. 2014); grid: Fatiando a Terra, CC BY 4.0',
-    accuracy: 'One value every half degree, about 55 km apart, smoothed between; the geoid changes slowly, so this is close to the full model: within a few tens of centimetres.',
+  { id: 'atlas-geoid', layer: 'geoid', short: 'Every sixth of a degree (~18 km); kept to 10 cm', name: 'Geoid (atlas)', shows: 'Map layers: Geoid (atlas), on the ground; Tools: Gravity map',
+    from: 'The EIGEN-6C4 geoid (GFZ Potsdam), as Fatiando a Terra\'s 10-arc-minute grid (release v1, doi 10.5281/zenodo.5882205)',
+    licence: 'EIGEN-6C4: CC BY 4.0 (Förste et al. 2014, doi 10.5880/icgem.2015.1); grid: Fatiando a Terra, CC BY 4.0',
+    accuracy: 'One value every sixth of a degree, about 18 km apart, smoothed between; the grid keeps the height to 10 cm, and the model is good to a few tens of centimetres in most places.',
     fix: { url: 'https://github.com/fatiando-data/earth-geoid-10arcmin/issues', label: 'Report it to Fatiando a Terra (the grid\'s issue list); the model is GFZ\'s EIGEN-6C4' },
     about: 'https://github.com/fatiando-data/earth-geoid-10arcmin' },
   // (0.10.5) the sharper globe: NASA's Blue Marble map tiles laid on the patch in front of you as it zooms in (src/globe.js)
@@ -154,9 +160,16 @@ export const SOURCES = [
     accuracy: 'At the finest (zoom 8) one pixel is about 610 m at the equator, finer towards the poles; nothing past 85 degrees north or south. A cloud-free picture put together from MODIS images of the early 2000s, so newer changes (lakes, ice, cities) are not in it; the shading is drawn from a height model, not a photo.',
     fix: { url: 'https://forum.earthdata.nasa.gov/', label: 'Report a problem to NASA Earthdata (its user forum, which covers GIBS)' },
     about: 'https://nasa-gibs.github.io/gibs-api-docs/' },
+  // (0.10.7) past NASA's finest zoom: hill shading and a slight lift from the terrain's own elevation tiles (src/globe.js)
+  { id: 'globe-shading', globe: ['colour', 'relief'], short: 'Heights ~2.4 km to ~40 m apart as you zoom; the colour stays at ~610 m', name: 'Globe close-up shading and lift (elevation tiles)', shows: 'the Earth globe zoomed in past about 6 times, Colour or Relief map: the hill shading and the raised ground in front of you',
+    from: 'Terrain Tiles on AWS (Mapzen/Tilezen, the "terrarium" set, zoom 6 to 12), the same set the terrain uses: in the US from USGS 3DEP, elsewhere mostly SRTM; the colour under it is NASA\'s zoom-8 Blue Marble tile, stretched',
+    licence: 'Open data; credit: Mapzen, USGS 3DEP, NASA SRTM and the other sources Tilezen lists',
+    accuracy: 'The shading and lift come from heights about 2.4 km apart at zoom 6 down to about 40 m at zoom 12 (less towards the poles), lit from the north-west with the slopes steepened (up to about 4 times at zoom 9) so the shape reads; the lift is three times the true height, and the sea is kept flat. The colour does not get sharper past zoom 8 (about 610 m a pixel): only the shape of the ground does.',
+    fix: { url: 'https://github.com/tilezen/joerd/issues', label: 'Report bad heights to Tilezen (its issue list); the tiles are a fixed copy, so a fix may not come' },
+    about: 'https://registry.opendata.aws/terrain-tiles/' },
 ];
 // the sources in use now. on: the layers switched on ({ imagery, geology, quakes, city }), city: 'osm' | 'google' |
-// 'google-ion' | 'scans', plus what the view is showing ({ standing, under, notes, scans, globe: the globe's map id when on the globe }).
+// 'google-ion' | 'scans', plus what the view is showing ({ standing, under, notes, scans, compare, globe: the globe's map id when on the globe }).
 export function sourcesInUse(on = {}, now = {}) {
   return SOURCES.filter((s) => {
     if (s.globe) return !!now.globe && (s.globe.includes('*') || s.globe.includes(now.globe)); /* (on the globe: the map shown, the names) */
@@ -166,7 +179,7 @@ export function sourcesInUse(on = {}, now = {}) {
     if (s.id === 'google3d') return !!on.city && (now.city === 'google' || now.city === 'google-ion');
     if (s.layer) return !!on[s.layer];
     if (s.id === 'column') return !!now.under; if (s.id === 'peaks') return !!now.standing; if (s.id === 'detail') return !!now.detail;
-    if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'scans') return !!now.scans;
+    if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'compare') return !!now.compare; if (s.id === 'scans') return !!now.scans;
     return false; });
 }
 // the correction route of a source as words and an address (address '' where there is none). at: { lat, lon } or null.

@@ -1,6 +1,6 @@
 // (A part of the quick check: tests/quick.test.cjs runs every file here, in order of their numbers.)
 module.exports = async ({ p, port, ok }) => {
-  await p.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&fakehand=1');
+  await p.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&fakehand=1&ahead=0'); /* (0.10.10: nothing fetched ahead, so the detail checks count only the tiles a patch asks for) */
   await p.waitForFunction(() => window.geoVR && window.geoVR.last(), null, { timeout: 30000 });
   await p.evaluate(() => window.geoVR.look(-10, -32)); await p.waitForTimeout(1500);
   let s = await p.evaluate(() => window.geoVR.last());

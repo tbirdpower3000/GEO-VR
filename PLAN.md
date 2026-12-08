@@ -324,3 +324,56 @@ Decided along the way:
   and a slight bump on the near patch; finer gravity and geoid (EGM2008 or WGM2012), prepared on the PC. Measured by:
   pictures a second and the worst gap while zooming in on the phone, and how long the close-up tiles take to come.
   Not yet tried on the phone.
+- 0.10.6, scan and compare (the owner picked it, 8 Dec 2026: "your LiDAR scan of the ground sits on top of the USGS lidar
+  map, and whatever changed (a rockfall, erosion, a new cut) is coloured in"): a scan begun standing at your spot asks
+  the USGS 3DEP service for the lidar heights of a 40 m square round you (81 by 81, 0.5 m apart), and the USGS lidar
+  index for when and how well it was flown. When the scan ends, src/compare.js (in the scan's thread) lines it up on
+  them: slid up to 3.5 m and turned up to 6 degrees (GPS and compass error) to the smallest middle spread, then raised
+  or lowered; only raised or lowered on flat ground. Each point's height above the lidar ground is a change when it is
+  over the level of detection (95%: phone 2 cm, lidar 10 cm or its quality level's figure, and this scan's own spread);
+  green above the ground is a plant and left out. 50 cm squares give areas and volumes higher and lower. Browns higher,
+  blues lower, grey no measurable change (no yellow, C1). On the table: the colours and a card at once; Tools, Compare
+  shows or hides them; the saved .glb keeps each point's change (_MAPDIFF) and the .json the summary (no place). Sources
+  has a "Scan and compare" entry (C8). The report's "Scan and compare" line has counts only (C3). Measured by: on the
+  phone, a scan of ground that has not changed (a paved lot, a lawn) should come out almost all grey with a level of
+  detection near 20 cm, and a scan of a fresh pile or a dug hole should show it at its measured size; plus how long the
+  lidar takes to come. Unverified: the real USGS lidar index fields (the cloud cannot reach it; the page finds the layer
+  by its collect_end field and says "not known" otherwise), and anything on a phone.
+- 0.10.7, a more detailed atlas, step 2: past NASA's finest picture (zoom 8, about 610 m a pixel; from about 45 times
+  on) the globe goes on to zoom 12 with the AWS elevation tiles the terrain uses (src/globe.js): the zoom-8 colour
+  stretched over each finer tile, hill shading from the north-west worked out from the heights (no trig per pixel; the
+  sea left as NASA drew it), and the tile lifted by three times the ground's height (sea flat; at 800 times a 4 km
+  mountain stands about 60 cm). The PC run (real tiles, 75 pictures a second, worst gap 13.4 ms while zooming) found the
+  first shading too faint and the lift unseen at 175 times, so the slopes are steepened (about 4 times at zoom 9, 1.5 at
+  12) and the shading made stronger. The second PC run read well (clear shading, raised ridges, 0 late pictures) but
+  showed a square edge where the shaded zoom-9 tiles met the plain zoom-8 ones, so every tile from zoom 6 is now shaded
+  and lifted the same way. Coarser layers kept: 4 below the finest, not all the way to 4. Sources entry globe-shading (C8).
+  Checked on the PC's run of step 1: NASA's tiles line up (Greenland, 113 of 113 tiles, 75 pictures a second), but
+  coasts look blocky at 174 times; this step is for that. Measured by: the worst gap while zooming in on the phone (the
+  shading runs in the view's thread; its cost a tile is not measured yet), and whether the shading reads.
+  Not yet tried on the phone.
+- 0.10.8, a more detailed atlas, step 3: the gravity and geoid on the ground now come from grids three times finer,
+  one value every sixth of a degree (about 18 km apart, was 55 km): assets/earth/gravity10.bin and geoid10.bin (2161
+  by 1081, Int16, 4.7 MB each, loaded only when the layer is on), made on the PC with a small script from
+  Fatiando a Terra's EIGEN-6C4 grids (CC BY 4.0). Gravity is the disturbance at 10 km up (gravity less WGS84 normal
+  gravity), the same quantity as the globe's; the geoid is kept to 10 cm. If they cannot load, the half-degree grids
+  are used (the card then says so). Checked on the PC: Mount St. Helens +16.2 mGal (was +6.6 at half a degree), Hawaii
+  436 (was 418), the Mariana Trench -236 (was -178). Sources entries updated (C8); .gitattributes keeps *.bin binary
+  so Windows checkouts do not change them. Not yet tried on the phone. Next: the same grids for the globe's ring
+  values when zoomed in.
+- 0.10.9, a more detailed atlas, step 4: on the Earth globe's Gravity and Geoid maps the value under the ring comes from
+  the same finer grids the ground uses (every sixth of a degree, about 18 km; src/globe.js asks for the one file it needs
+  only when that map is shown, and shows the half-degree value until it comes). The globe's own map pictures stay at
+  half a degree. Sources entries say so (C8). Not yet tried on the phone.
+- 0.10.10, seamless loading (the owner asked, 8 Dec 2026: "I want the views to load in seemlessly"): new ground glides in
+  over 0.7 s (picture cross-faded, heights eased from what was shown, src/looks.js terrainMaterial with shape) for a
+  detail patch, the late USGS lidar map and a layer switch; your eye height eases with the ground. Found on the way, in a
+  desktop browser: the late lidar map turned the patch black (its picture was set as .map, which a node material does not
+  read, and the shown picture was let go) and the next far-ground step put the standard heights back. Work spread over
+  pictures (picture upload, then program, then shown; only changed patches rewritten; four patch materials made before
+  Start and used again; each patch's program made ahead just as it is drawn, under the table's clipping, which removed an 80 ms pause on the PC); the new place's picture uploaded
+  in the dark. Tile thread: tiles kept for the run (32 MB), a second try for tiles with no answer, "not offered here"
+  remembered, a picture with missing tiles redone up to twice; detail fetched ahead where the ring rests on the table
+  and the place round you when the places at your feet show. scripts/load-bench.cjs measures a patch and its sharpening.
+  Measured by: on the phone, the worst gaps while detail builds and sharpens (the 0.10.0 run had 124 to 134 ms), the
+  Photos line's tiles that did not come, and whether any patch pops or goes dark. Not yet tried on the phone.

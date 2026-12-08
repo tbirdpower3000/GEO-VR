@@ -12,15 +12,25 @@ import { readTiff } from './tiff.js';
 const counter = typeof BroadcastChannel === 'function' ? new BroadcastChannel('geo-tile-count') : null;
 let packs = null; const saved = () => packs || (packs = (self.caches ? caches.open('geo-tiles') : Promise.reject(new Error('no cache'))).catch(() => null));
 // (0.10.4) the atlas's gravity and geoid (src/layers.js, 'atlas:' addresses): drawn here from the Earth globe's own
-// numbers (assets/earth/grids.bin: 720 by 361, rows from 90 N, columns from 180 W, every half degree), read once
+// numbers, read once. (0.10.8) First the finer grids (assets/earth/gravity10.bin and geoid10.bin, grids10.json: every
+// 1/6 degree, about 18 km, 2161 by 1081, rows from 90 N, columns from 180 W to 180 E both included; made on the PC from
+// Fatiando a Terra's EIGEN-6C4 grids); if they cannot load, the globe's own half-degree grids.bin (720 by 361).
 let atlas = null;
+const FINE = { fa: 'gravity10.bin', geo: 'geoid10.bin' };
 function atlasGrids() { return atlas || (atlas = (async () => { const base = new URL('../assets/earth/', import.meta.url);
+  try { const meta = await (await fetch(new URL('grids10.json', base))).json(), by = {};
+    for (const id of Object.keys(FINE)) { const g = meta.grids.find((m) => m.file === FINE[id]), r = await fetch(new URL(g.file, base)); if (!r.ok) throw new Error(r.status);
+      by[id] = { a: new Int16Array(await r.arrayBuffer(), 0, meta.rows * meta.cols), scale: g.scale, unit: g.unit }; }
+    return { rows: meta.rows, cols: meta.cols, per: 6, wrap: false, fine: true, by }; }
+  catch (e) { /* (the finer grids missing: the half-degree ones) */ }
   const meta = await (await fetch(new URL('earth.json', base))).json(), r = await fetch(new URL(meta.grids.file, base)); if (!r.ok) throw new Error('the atlas grids did not load (' + r.status + ')');
   const buf = await r.arrayBuffer(), g = meta.grids, by = {}; for (const m of g.list) by[m.id] = { a: new Int16Array(buf, m.offset, g.rows * g.cols), scale: m.scale, unit: m.unit };
-  return { rows: g.rows, cols: g.cols, by }; })().catch((e) => { atlas = null; throw e; })); }
-// a value at a spot, smoothly between the grid's points
-function atlasAt(G, id, lat, lon) { const t = G.by[id], fy = Math.max(0, Math.min(G.rows - 1, (90 - lat) * 2)), fx = ((((lon + 180) * 2) % G.cols) + G.cols) % G.cols;
-  const y0 = Math.floor(fy), y1 = Math.min(G.rows - 1, y0 + 1), x0 = Math.floor(fx), x1 = (x0 + 1) % G.cols, u = fx - x0, v = fy - y0, a = t.a, C = G.cols;
+  return { rows: g.rows, cols: g.cols, per: 2, wrap: true, fine: false, by }; })().catch((e) => { atlas = null; throw e; })); }
+// a value at a spot, smoothly between the grid's points (per: points a degree; wrap: the last column joins the first,
+// else the last column is 180 E itself)
+function atlasAt(G, id, lat, lon) { const t = G.by[id], P = G.per, C = G.cols, fy = Math.max(0, Math.min(G.rows - 1, (90 - lat) * P));
+  let fx = (lon + 180) * P; if (G.wrap) fx = ((fx % C) + C) % C; else fx = Math.max(0, Math.min(C - 1, (((fx % (C - 1)) + (C - 1)) % (C - 1))));
+  const y0 = Math.floor(fy), y1 = Math.min(G.rows - 1, y0 + 1), x0 = Math.floor(fx), x1 = G.wrap ? (x0 + 1) % C : Math.min(C - 1, x0 + 1), u = fx - x0, v = fy - y0, a = t.a;
   return ((a[y0 * C + x0] * (1 - u) + a[y0 * C + x1] * u) * (1 - v) + (a[y1 * C + x0] * (1 - u) + a[y1 * C + x1] * u) * v) * t.scale; }
 // blue below, warm brown above, near white at nothing (no yellow: CORRECTIONS.md C1)
 const DIV = [[0, [25, 45, 120]], [0.2, [50, 105, 190]], [0.4, [160, 195, 230]], [0.5, [240, 236, 228]], [0.6, [232, 184, 150]], [0.8, [201, 110, 66]], [1, [120, 32, 25]]];
@@ -38,12 +48,40 @@ async function atlasTile(url, L) { const [, id, z, x, y] = /^atlas:(\w+)\/(\d+)\
 // the lowest, highest and middle value over a place's edges [west, south, east, north], for the hint and the report
 async function atlasSpan(id, bnd) { const G = await atlasGrids(); let lo = Infinity, hi = -Infinity;
   for (let j = 0; j <= 8; j++) for (let i = 0; i <= 8; i++) { const w = atlasAt(G, id, bnd[1] + ((bnd[3] - bnd[1]) * j) / 8, bnd[0] + ((bnd[2] - bnd[0]) * i) / 8); lo = Math.min(lo, w); hi = Math.max(hi, w); }
-  return { lo, hi, mid: atlasAt(G, id, (bnd[1] + bnd[3]) / 2, (bnd[0] + bnd[2]) / 2), unit: G.by[id].unit }; }
-async function getTile(url, signal, L) { if (url.startsWith('atlas:')) return atlasTile(url, L);
+  return { lo, hi, mid: atlasAt(G, id, (bnd[1] + bnd[3]) / 2, (bnd[0] + bnd[2]) / 2), unit: G.by[id].unit, fine: G.fine }; }
+// (0.10.10, seamless loading) tiles already fetched this run are kept here (up to 32 MB, the least used let go first), so
+// a picture redone (a layer switched, the USGS lidar map coming in after the standard detail, a tile filled in later) or a
+// place fetched ahead of time (warm, below) needs no second trip. A tile the service says it does not have (404, 400:
+// outside the aerial photos' US area, say) is remembered and not asked for again this run.
+const mem = new Map(), none = new Set(), MEM_CAP = 32 * 1048576; let memBytes = 0;
+function memPut(url, b) { if (b.size > 8 * 1048576 || mem.has(url)) return; mem.set(url, b); memBytes += b.size;
+  for (const [k, v] of mem) { if (memBytes <= MEM_CAP) break; mem.delete(k); memBytes -= v.size; } }
+function memGet(url) { const b = mem.get(url); if (b) { mem.delete(url); mem.set(url, b); } return b; } /* (moved to the end: kept longest) */
+// A tile as a Blob, or an Error with .kind: 'none' (the service has no such tile), 'net' (no answer, or a server
+// trouble: worth one more try) or 'slow' (not in time). Order: this run's memory, a saved pack, the network.
+const inflight = new Map(); /* (an address being fetched: a second ask waits for the same answer, not a second download) */
+async function getBlob(url, signal, L) { const m = memGet(url); if (m) return m; const f = inflight.get(url);
+  if (f) return signal ? Promise.race([f, new Promise((ok, bad) => signal.addEventListener('abort', () => bad(Object.assign(new Error('did not come in time'), { kind: 'slow' })), { once: true }))]) : f; /* (joined, but given up on at this ask's own time) */
+  const p = getBlob2(url, signal, L); inflight.set(url, p); try { return await p; } finally { inflight.delete(url); } }
+async function getBlob2(url, signal, L) {
+  if (url.startsWith('atlas:')) { const b = await (await atlasTile(url, L)).blob(); memPut(url, b); return b; } /* (0.10.10: drawn here, from the atlas's numbers) */
+  if (none.has(url)) throw Object.assign(new Error('the service has no tile here'), { kind: 'none' });
   const c = await saved(); const hit = c && await c.match(url).catch(() => null);
-  if (hit) { if (counter) counter.postMessage('pack'); return hit; }
-  const r = await fetch(url, { signal }); if (r.ok && counter && new URL(url, self.location.href).origin !== self.location.origin) counter.postMessage('net'); return r; } /* (a bundled place's own picture is a page file, not a map tile) */
-self.onmessage = async (e) => { const { id, job } = e.data;
+  if (hit) { if (counter) counter.postMessage('pack'); const b = await hit.blob(); memPut(url, b); return b; }
+  let r; try { r = await fetch(url, { signal }); } catch (e) { throw Object.assign(new Error(e && e.name === 'AbortError' ? 'did not come in time' : 'no answer'), { kind: e && e.name === 'AbortError' ? 'slow' : 'net' }); }
+  if (!r.ok) { const kind = r.status === 404 || r.status === 400 || r.status === 403 || r.status === 410 ? 'none' : 'net'; if (kind === 'none') none.add(url); throw Object.assign(new Error('could not load (' + r.status + ')'), { kind, status: r.status }); }
+  if (counter && new URL(url, self.location.href).origin !== self.location.origin) counter.postMessage('net'); /* (a bundled place's own picture is a page file, not a map tile) */
+  const b = await r.blob(); memPut(url, b); return b; }
+// one tile, given up to 10 s; a tile that had no answer (or a server trouble) is asked once more, as a phone signal often
+// drops one request of many; one that is only slow is not (on a weak signal a second wait would only double it)
+async function fetchTile(url, L) { const t0 = performance.now();
+  for (let k = 0; ; k++) { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), k ? 8000 : 10000);
+    try { const b = await getBlob(url, ac.signal, L); clearTimeout(tm); return b; }
+    catch (e) { clearTimeout(tm); if (k || e.kind !== 'net' || performance.now() - t0 > 10000 || (self.navigator && navigator.onLine === false)) throw e; await new Promise((ok) => setTimeout(ok, 600)); } } }
+// (0.10.10) {warm: [address, ...]}: fetched ahead, four at a time, into this run's memory (a place you are likely to go to)
+async function warm(urls) { if (self.navigator && navigator.onLine === false) return; const q = urls.filter((u) => !mem.has(u) && !none.has(u)); let i = 0;
+  await Promise.all([0, 1, 2, 3].map(async () => { while (i < q.length) { const u = q[i++]; await (/format=tiff/.test(u) ? lidarBlob(u) : fetchTile(u)).catch(() => {}); } })); }
+self.onmessage = async (e) => { if (e.data && e.data.warm) { warm(e.data.warm); return; } if (e.data && e.data.forget) { mem.clear(); none.clear(); memBytes = 0; return; } /* (forget: for the checks, a service that changes its answer) */ const { id, job } = e.data;
   try { const r = await build(job); self.postMessage({ id, ...r }, [r.grid.buffer, r.img.buffer]); }
   catch (er) { self.postMessage({ id, error: (er && er.message) || String(er) }); } };
 
@@ -63,10 +101,9 @@ async function tileHeights(job) {
   // Each tile is given 10 s: on a weak signal a fetch can hang for minutes, and while it does the view waits. The
   // pixels are read exactly as stored (no colour adjustment, no premultiplied alpha), because the heights are coded
   // in them: one step of red is 256 m.
-  const bmps = await Promise.all(job.tiles.map(async ([url, i, j]) => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);
-    try { const r = await getTile(url, ac.signal); if (!r.ok) throw new Error((job.what || 'A tile') + ' could not load (' + r.status + ')'); const bl = await r.blob(); clearTimeout(tm);
-      return [await createImageBitmap(bl, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), i, j]; }
-    catch (e) { clearTimeout(tm); if (e && e.name === 'AbortError') throw new Error('No signal: ' + (job.what || 'a tile').toLowerCase() + ' did not come in 10 s'); throw e; } }));
+  const bmps = await Promise.all(job.tiles.map(async ([url, i, j]) => {
+    try { return [await createImageBitmap(await fetchTile(url), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), i, j]; }
+    catch (e) { if (e && e.kind === 'slow') throw new Error('No signal: ' + (job.what || 'a tile').toLowerCase() + ' did not come in 10 s'); throw new Error((job.what || 'A tile') + ' ' + ((e && e.message) || 'could not load')); } }));
   const T = bmps[0][0].width, N = T * job.n, c = new OffscreenCanvas(N, N), g = c.getContext('2d', { willReadFrequently: true });
   for (const [b, i, j] of bmps) { g.drawImage(b, i * T, j * T); b.close(); }
   const px = g.getImageData(0, 0, N, N).data, hN = new Float32Array(N * N); let lo = 1e9, hi = -1e9; free(c);
@@ -77,9 +114,13 @@ async function tileHeights(job) {
 // USGS lidar map (USGS 3DEP): job.tiff is the address of one TIFF picture of heights. It is read here; any height that is
 // missing (no number, or a number that cannot be a height on Earth) is counted, and if more than 1% are missing there is
 // no lidar here and this throws, so the caller can fall back to the standard tiles. A few gaps are filled with the lowest height.
+async function lidarBlob(url, what) { const m = memGet(url); if (m) return m; const f = inflight.get(url); if (f) return f;
+  const p = fetch(url, { signal: AbortSignal.timeout(25000) }).then((r) => { if (!r.ok) throw new Error((what || 'The USGS lidar map') + ' could not load (' + r.status + ')'); return r.blob(); });
+  inflight.set(url, p); try { const b = await p; memPut(url, b); return b; } finally { inflight.delete(url); } }
 async function lidarHeights(job) {
-  const r = await fetch(job.tiff, { signal: AbortSignal.timeout(25000) }); /* (0.8.21: the service took 4 to 16 s to start answering on the PC bench; the standard detail is shown meanwhile) */ if (!r.ok) throw new Error((job.what || 'The USGS lidar map') + ' could not load (' + r.status + ')');
-  const t = await readTiff(await r.arrayBuffer()), hN = t.data, N = t.w; if (t.h !== t.w) throw new Error('The USGS lidar map is not square');
+  // (0.8.21: the service took 4 to 16 s to start answering on the PC bench; the standard detail is shown meanwhile)
+  const b = await lidarBlob(job.tiff, job.what);
+  const t = await readTiff(await b.arrayBuffer()), hN = t.data, N = t.w; if (t.h !== t.w) throw new Error('The USGS lidar map is not square');
   let lo = 1e9, hi = -1e9, bad = 0; const gone = (h) => !(h >= -1000 && h <= 9000) || (t.nodata !== null && h === t.nodata);
   for (let q = 0; q < hN.length; q++) { const h = hN[q]; if (gone(h)) bad++; else { if (h < lo) lo = h; if (h > hi) hi = h; } }
   if (bad > hN.length * 0.01 || lo > hi) throw new Error('No USGS lidar map here');
@@ -100,11 +141,11 @@ async function drape(layers, relief, N, shade) {
   rc.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(relief.buffer, relief.byteOffset, relief.length), N, N), 0, 0);
   g.imageSmoothingQuality = 'high'; g.drawImage(rc, 0, 0, S, S);
   let sc = null; if (shade) { sc = new OffscreenCanvas(N, N); const gi = new Uint8ClampedArray(N * N * 4); for (let q = 0; q < N * N; q++) { gi[q * 4] = gi[q * 4 + 1] = gi[q * 4 + 2] = shade[q]; gi[q * 4 + 3] = 255; } sc.getContext('2d').putImageData(new ImageData(gi, N, N), 0, 0); }
-  const stats = { asked: 0, got: 0, failed: 0, ms: 0, err: '', by: {} };
-  for (const L of layers) { const k = S / L.S, by = stats.by[L.id] = { asked: 0, got: 0, failed: 0, ms: 0 }, lt = performance.now(); /* (0.8.21: each layer's time, for the report) */
-    const got = await Promise.all(L.tiles.map(async ([url, dx, dy, dw, dh]) => { stats.asked++; by.asked++; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);
-      try { const r = await getTile(url, ac.signal, L); if (!r.ok) throw new Error('a map tile could not load (' + r.status + ')'); const bl = await r.blob(); clearTimeout(tm); return [await createImageBitmap(bl), dx, dy, dw, dh]; }
-      catch (e) { clearTimeout(tm); stats.failed++; by.failed++; if (!stats.err) stats.err = e && e.name === 'AbortError' ? 'a map tile did not come in 10 s' : (e && e.message) || 'a map tile failed'; return null; } }));
+  const stats = { asked: 0, got: 0, failed: 0, ms: 0, err: '', by: {}, again: 0 }; /* (again: tiles that may come on a later try) */
+  for (const L of layers) { const k = S / L.S, by = stats.by[L.id] = { asked: 0, got: 0, failed: 0, ms: 0, none: 0 }, lt = performance.now(); /* (0.8.21: each layer's time, for the report; 0.10.10: none = tiles the service does not have) */
+    const got = await Promise.all(L.tiles.map(async ([url, dx, dy, dw, dh]) => { stats.asked++; by.asked++;
+      try { return [await createImageBitmap(await fetchTile(url, L)), dx, dy, dw, dh]; }
+      catch (e) { stats.failed++; by.failed++; if (e && e.kind === 'none') by.none++; else stats.again++; if (!stats.err) stats.err = e && e.kind === 'slow' ? 'a map tile did not come in 10 s' : 'a map tile ' + ((e && e.message) || 'failed'); return null; } }));
     g.globalAlpha = L.alpha; g.globalCompositeOperation = L.mode === 'multiply' ? 'multiply' : 'source-over'; const kn = N / S;
     by.ms = Math.round(performance.now() - lt); if (L.grid && L.bounds) { try { by.span = await atlasSpan(L.grid, L.bounds); } catch (e) {} }
     for (const t of got) if (t) { const dx = t[1] * k, dy = t[2] * k, dw = t[3] * k + 0.5, dh = t[4] * k + 0.5; g.drawImage(t[0], dx, dy, dw, dh); t[0].close(); stats.got++; by.got++;

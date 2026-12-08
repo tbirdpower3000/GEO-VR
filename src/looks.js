@@ -7,7 +7,7 @@
 //   dusk    VR Portal's Sky colours (deep blue above, a glow along the horizon) round the table and over the land,
 //           with sharp stars; the land in cool moonlight, the haze in the horizon's blue
 //   survey  as clear, with height lines every 100 m (heavier every 500 m), for reading the shape of the ground
-// makeLooks(THREE) -> { names, label(n), apply(n), terrainMaterial(tex), setTexture(mat, tex), setMode(m, far), dome, now, samples }
+// makeLooks(THREE) -> { names, label(n), apply(n), terrainMaterial(tex, shape), setTexture(mat, tex), setMode(m, far), dome, now, samples }
 
 export const LOOKS = ['plain', 'clear', 'dusk', 'survey'];
 const LABEL = { plain: 'Plain', clear: 'Clear day', dusk: 'Dusk', survey: 'Survey lines' };
@@ -76,7 +76,16 @@ export function makeLooks(THREE) {
     const air = mix(U.haze, vec3(1.0, 0.93, 0.8), glow.mul(0.45));
     return mix(c, air, mix(lin, ex, U.hazeKind).mul(U.hazeOn));
   })();
-  const terrainMaterial = (tex) => { const tn = texture(tex), m = new THREE.MeshBasicNodeMaterial({ fog: false }); m.colorNode = terrainColor(tn); m.userData.tex = tn; return m; };
+  // (0.10.10, seamless loading) every piece of ground can glide from what was shown to what is new: its picture is
+  // cross-faded from an earlier one (u.from, read at u.uvA: scale x, y, then offset x, y, so a detail patch can start
+  // from the place's own picture under it) and, with shape on, each point eases from its height before (the 'fromY'
+  // attribute) to its new one, as u.grow goes from 0 to 1. At 1 it draws exactly as before. A picture or a height is
+  // never swapped in one frame: that was the pop when a detail patch or the USGS lidar map came in.
+  const terrainMaterial = (tex, shape) => { const tn = texture(tex), m = new THREE.MeshBasicNodeMaterial({ fog: false });
+    const uvA = uniform(new THREE.Vector4(1, 1, 0, 0)), grow = uniform(1), from = texture(tex, T.uv().mul(uvA.xy).add(uvA.zw));
+    m.colorNode = terrainColor(mix(from, tn, grow));
+    if (shape) m.positionNode = vec3(T.positionGeometry.x, mix(T.attribute('fromY', 'float'), T.positionGeometry.y, grow), T.positionGeometry.z);
+    m.userData.tex = tn; m.userData.from = from; m.userData.uvA = uvA; m.userData.grow = grow; return m; };
   const setTexture = (m, tex) => { m.userData.tex.value = tex; };
 
   // the sky: a ball round the eye, drawn first, behind everything; top, horizon and ground colours, and VR Portal's

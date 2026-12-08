@@ -13,7 +13,7 @@ module.exports = async ({ b, port, ok, errs, path, fs, root, testsDir, cors }) =
   await cx.route(/macrostrat\.org\/api\//, (rt) => { apiHits++; rt.fulfill({ path: path.join(testsDir, 'fixtures', 'macrostrat-unit.json'), contentType: 'application/json', headers: cors }); });
   const p7 = await cx.newPage(); p7.on('pageerror', (e) => errs.push(e.message));
   await p7.addInitScript(() => { try { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('geoIntro', '1'); localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoLayers', JSON.stringify({ imagery: true, geology: true })); } } catch (e) {} });
-  const base = 'http://localhost:' + port + '/index.html?webgl=1&mono=1';
+  const base = 'http://localhost:' + port + '/index.html?webgl=1&mono=1&ahead=0';
   await p7.goto(base);
   const ctl = await p7.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller && navigator.serviceWorker.controller.state === 'activated', null, { timeout: 20000 }).then(() => true, () => false);
   ok(ctl, 'the service worker registers and controls the page');

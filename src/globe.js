@@ -15,6 +15,12 @@ const SAND = 0xc9854a, CHALK = 0xf0ebe4, LIVE = 0x6cc4e6;
 // 2026: the address answers to zoom 8, with Access-Control-Allow-Origin: *.
 const ZMAX = 800;
 export const GLOBE_TILES = (z, x, y) => 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/' + z + '/' + y + '/' + x + '.jpeg';
+// (0.10.7, step 2) past zoom 8 NASA has no finer picture, so the colour of the zoom-8 tile is stretched and the AWS
+// elevation tiles (the same terrarium set the terrain uses; about 600 m a pixel at zoom 8, 38 m at 12) add what it
+// lacks: hill shading from the north-west (slopes steepened most at the coarser zooms, where the heights are smoothed), and the
+// near patch lifted by three times the ground's height (sea kept flat).
+export const GLOBE_ELEV = (z, x, y) => 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + z + '/' + x + '/' + y + '.png';
+const PIC_MAX = 8, SHADE_MIN = 6, ELEV_MAX = 12, EARTH_R = 6371000, LIFT_EX = 3; /* (heights lifted three times: at the true height a 1 km hill at 175 times stands 1 cm, too little to see) */
 let Z = null;
 
 export function makeGlobe(THREE, { scene, label, base }) {
@@ -40,6 +46,16 @@ export function makeGlobe(THREE, { scene, label, base }) {
   async function getGrids() { if (gridsAsked) return; gridsAsked = true;
     try { const r = await fetch(base + pack.grids.file); if (!r.ok) throw new Error(r.status); const b = await r.arrayBuffer(); grids = {}; const n = pack.grids.rows * pack.grids.cols;
       for (const g of pack.grids.list) grids[g.id] = { a: new Int16Array(b, g.offset, n), scale: g.scale, unit: g.unit }; } catch (e) { grids = null; } }
+  // (0.10.9) the Gravity and Geoid maps' ring values from the finer grids (assets/earth/gravity10.bin, geoid10.bin: every
+  // sixth of a degree, about 18 km; 2161 by 1081, rows from 90 N, columns 180 W to 180 E both included), the same the
+  // ground uses; asked for only when that map is shown (4.7 MB each), the half-degree value until it comes
+  const fine = {}, fineAsked = {}, FINE_FILE = { fa: 'gravity10.bin', geo: 'geoid10.bin' };
+  async function getFine(id) { if (fineAsked[id] || !FINE_FILE[id]) return; fineAsked[id] = true;
+    try { const meta = await (await fetch(base + 'grids10.json')).json(), g = meta.grids.find((m) => m.file === FINE_FILE[id]), r = await fetch(base + g.file); if (!r.ok) throw new Error(r.status);
+      fine[id] = { a: new Int16Array(await r.arrayBuffer(), 0, meta.rows * meta.cols), scale: g.scale, rows: meta.rows, cols: meta.cols }; } catch (e) { /* (the half-degree value stays) */ } }
+  function fineValue(id, lat, lon) { const g = fine[id]; if (!g) return null; const R = g.rows, C = g.cols, P = (C - 1) / 360;
+    const y = Math.max(0, Math.min(R - 1.001, (90 - lat) * P)), x = Math.max(0, Math.min(C - 1.001, ((((lon + 180) % 360) + 360) % 360) * P)), i = Math.floor(y), j = Math.floor(x), fy = y - i, fx = x - j, a = g.a;
+    return ((a[i * C + j] * (1 - fx) + a[i * C + j + 1] * fx) * (1 - fy) + (a[(i + 1) * C + j] * (1 - fx) + a[(i + 1) * C + j + 1] * fx) * fy) * g.scale; }
   // a grid's value at a spot (rows from 90 N, columns from 180 W, every half degree; the nearest four, blended)
   function value(id, lat, lon) { const g = grids && grids[id]; if (!g) return null; const R = pack.grids.rows, C = pack.grids.cols, st = 180 / (R - 1);
     const y = Math.max(0, Math.min(R - 1.001, (90 - lat) / st)), x = (((lon + 180) % 360) + 360) % 360 / st, i = Math.floor(y), j = Math.floor(x) % C, j1 = (j + 1) % C, fy = y - i, fx = x - Math.floor(x), a = g.a;
@@ -100,8 +116,8 @@ export function makeGlobe(THREE, { scene, label, base }) {
   function lines(h) {
     const L = layerNow(), where = Math.abs(h.lat).toFixed(1) + '° ' + (h.lat >= 0 ? 'N' : 'S') + ', ' + Math.abs(h.lon).toFixed(1) + '° ' + (h.lon >= 0 ? 'E' : 'W');
     const top = value('topo', h.lat, h.lon), bits = [];
-    if (L.grid === 'fa') { const g = value('fa', h.lat, h.lon); if (g != null) bits.push('Gravity ' + (g >= 0 ? '+' : '') + fmt(g) + ' mGal'); }
-    else if (L.grid === 'geo') { const g = value('geo', h.lat, h.lon); if (g != null) bits.push('Geoid ' + (g >= 0 ? '+' : '') + g.toFixed(1) + ' m'); }
+    if (L.grid === 'fa') { getFine('fa'); const f = fineValue('fa', h.lat, h.lon), g = f != null ? f : value('fa', h.lat, h.lon); if (g != null) bits.push('Gravity ' + (g >= 0 ? '+' : '') + fmt(g) + ' mGal'); }
+    else if (L.grid === 'geo') { getFine('geo'); const f = fineValue('geo', h.lat, h.lon), g = f != null ? f : value('geo', h.lat, h.lon); if (g != null) bits.push('Geoid ' + (g >= 0 ? '+' : '') + g.toFixed(1) + ' m'); }
     if (top != null) bits.push(top < 0 ? 'Sea floor ' + fmt(-top) + ' m down' : 'Height ' + fmt(top) + ' m');
     const title = h.site ? h.name : h.name ? h.name + (h.kind ? ' (' + h.kind.toLowerCase() + ')' : '') : where;
     return [title, (h.site ? 'GEO-VR place: pick to stand in it. ' : '') + bits.join(' · ')]; }
@@ -111,23 +127,47 @@ export function makeGlobe(THREE, { scene, label, base }) {
   // with the 5 by 5 round it, and 3 by 3 at each coarser zoom down to 4 so there is always something while the fine ones
   // come. A tile is a piece of the sphere cut along its web-mercator edges, a hair above the atlas's picture (finer zooms
   // a hair higher). At most 6 asked at once; at most 90 kept, the least lately wanted let go.
-  const dtiles = new Map(), dcount = { asked: 0, got: 0, failed: 0, level: 0, shown: 0 }; let dBusy = 0, dWant = [], dLast = 0, dOn = true;
-  const dlevel = () => Math.max(0, Math.min(8, Math.ceil(Math.log2(5.7 * view.zoom))));
-  function tileMesh(z, x, y) { const n = Math.max(2, Math.ceil(64 / 2 ** Math.max(0, z - 2))), k = 2 ** z, lift = 1 + 0.0002 * (1 + 0.15 * z), pos = [], uv = [], idx = [], v = new THREE.Vector3();
+  const dtiles = new Map(), dcount = { asked: 0, got: 0, failed: 0, level: 0, shown: 0, shaded: 0 }; let dBusy = 0, dWant = [], dLast = 0, dOn = true;
+  const dlevel = () => Math.max(0, Math.min(ELEV_MAX, Math.ceil(Math.log2(5.7 * view.zoom))));
+  function tileMesh(z, x, y) { const n = z >= SHADE_MIN ? 32 : Math.max(2, Math.ceil(64 / 2 ** Math.max(0, z - 2))), k = 2 ** z, lift = 1 + 0.0002 * (1 + 0.15 * z), pos = [], uv = [], idx = [], v = new THREE.Vector3();
     for (let j = 0; j <= n; j++) { const my = (y + j / n) / k, lat = (Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180) / Math.PI;
       for (let i = 0; i <= n; i++) { unit(lat, ((x + i / n) / k) * 360 - 180, v).multiplyScalar(R0 * lift); pos.push(v.x, v.y, v.z); uv.push(i / n, j / n); } }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
     const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ fog: false })); m.visible = false; m.renderOrder = 1 + z; return m; }
+  // the ground's heights in a terrarium tile: (red * 256 + green + blue / 256) - 32768 metres
+  async function elevOf(z, x, y) { const r = await fetch(GLOBE_ELEV(z, x, y)); if (!r.ok) throw new Error(r.status); const bmp = await createImageBitmap(await r.blob());
+    const c = new OffscreenCanvas(256, 256), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0, 256, 256); bmp.close && bmp.close();
+    const px = g.getImageData(0, 0, 256, 256).data, e = new Float32Array(256 * 256); for (let i = 0; i < e.length; i++) e[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768; return e; }
+  // hill shading, lit from the north-west 45 degrees up (the ground's normal dotted with the light; no trig per pixel);
+  // flat ground keeps its colour, the sea is left as it is (NASA's picture already shades the sea floor)
+  function shade(px, e, z, y) { const k = 2 ** z, lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / k))), cell = (40075016 * Math.cos(lat)) / (256 * k);
+    const ex = Math.max(1.5, Math.min(4.5, 4.5 - 0.75 * (z - 8))) / (2 * cell), lc = Math.cos(45 * D) * Math.SQRT1_2, lx = -lc, ly = lc, lz = Math.sin(45 * D);
+    for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const o = j * 256 + i; if (e[o] <= 0) continue;
+      const gx = (e[j * 256 + Math.min(255, i + 1)] - e[j * 256 + Math.max(0, i - 1)]) * ex, gs = (e[Math.min(255, j + 1) * 256 + i] - e[Math.max(0, j - 1) * 256 + i]) * ex;
+      const hs = (-gx * lx + gs * ly + lz) / Math.sqrt(gx * gx + gs * gs + 1); /* (normal east, north, up = -dz/dx, +dz/dsouth, 1) */
+      const f = Math.max(0.3, Math.min(1.5, 1 + 0.95 * (Math.max(0, hs) / lz - 1))), q = o * 4; px[q] = Math.min(255, px[q] * f); px[q + 1] = Math.min(255, px[q + 1] * f); px[q + 2] = Math.min(255, px[q + 2] * f); } }
+  // the near patch lifted by three times the ground's height (at 800 times a 4 km mountain stands about 60 cm, at 175 times 13 cm)
+  function bump(mesh, e) { const pos = mesh.geometry.attributes.position, n = Math.round(Math.sqrt(pos.count)) - 1, v = new THREE.Vector3();
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const o = j * (n + 1) + i, h = e[Math.round((j / n) * 255) * 256 + Math.round((i / n) * 255)];
+      if (h > 0) { v.fromBufferAttribute(pos, o).multiplyScalar(1 + (LIFT_EX * h) / EARTH_R); pos.setXYZ(o, v.x, v.y, v.z); } }
+    pos.needsUpdate = true; mesh.geometry.computeBoundingSphere(); }
   async function tileLoad(t) { dBusy++; dcount.asked++;
-    try { const r = await fetch(GLOBE_TILES(t.z, t.x, t.y)); if (!r.ok) throw new Error(r.status); const bmp = await createImageBitmap(await r.blob());
+    try { const up = Math.max(0, t.z - PIC_MAX), pz = t.z - up, px0 = t.x >> up, py0 = t.y >> up;
+      const r = await fetch(GLOBE_TILES(pz, px0, py0)); if (!r.ok) throw new Error(r.status); let bmp = await createImageBitmap(await r.blob());
+      if (t.z >= SHADE_MIN) { /* from zoom 6 every tile is shaded and lifted alike, so no edge shows where the shaded ones end; finer than NASA's finest (8), the part of the zoom-8 picture under the tile is stretched */
+        const f = 2 ** up, w = 256 / f, c = new OffscreenCanvas(256, 256), g = c.getContext('2d', { willReadFrequently: true });
+        g.imageSmoothingEnabled = true; g.drawImage(bmp, (t.x - px0 * f) * w, (t.y - py0 * f) * w, w, w, 0, 0, 256, 256); bmp.close && bmp.close();
+        try { const e = await elevOf(t.z, t.x, t.y); if (t.gone) return; const img = g.getImageData(0, 0, 256, 256); shade(img.data, e, t.z, t.y); g.putImageData(img, 0, 0); bump(t.mesh, e); dcount.shaded++; }
+        catch (e) { /* (no heights: the picture alone) */ }
+        bmp = c.transferToImageBitmap(); }
       if (t.gone) { bmp.close && bmp.close(); return; } const tx = new THREE.Texture(bmp); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; tx.needsUpdate = true;
       t.mesh.material.map = tx; t.mesh.material.needsUpdate = true; t.ready = true; dcount.got++; }
     catch (e) { t.failed = true; dcount.failed++; } finally { dBusy--; } }
   function tileFree(key) { const t = dtiles.get(key); if (!t) return; t.gone = true; spinner.remove(t.mesh); t.mesh.geometry.dispose(); if (t.mesh.material.map) t.mesh.material.map.dispose(); t.mesh.material.dispose(); dtiles.delete(key); }
   function tilesWanted(lat, lon) { const L = dlevel(), out = []; dcount.level = L; if (L < 4) return out;
     const sx = (lon + 180) / 360, s = Math.sin(Math.max(-85, Math.min(85, lat)) * D), sy = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
-    for (let z = 4; z <= L; z++) { const k = 2 ** z, cx = Math.floor(sx * k), cy = Math.floor(sy * k), r = z === L ? 2 : 1;
+    for (let z = Math.max(4, L - 4); z <= L; z++) { const k = 2 ** z, cx = Math.floor(sx * k), cy = Math.floor(sy * k), r = z === L ? 2 : 1;
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const y = cy + dy; if (y < 0 || y >= k) continue; out.push([z, (((cx + dx) % k) + k) % k, y]); } }
     return out; }
   const fwd = new THREE.Vector3(), camAt = new THREE.Vector3();
@@ -160,7 +200,7 @@ export function makeGlobe(THREE, { scene, label, base }) {
   function show(on) { group.visible = !!on; if (!on) { if (aimMark) aimMark.visible = false; if (tag) tag.visible = false; } }
   function opened() { counts.opened++; }
   function picked(h) { counts.picks++; if (h.site) counts.places++; else counts.spots++; }
-  const stats = () => ({ ...counts, tiles: { ...dcount, kept: dtiles.size }, spun: Math.round(counts.spun), layer: pack ? pack.layers[layer].label : '', loaded: !!pack, grids: !!grids, spin: Math.round(view.spin / D), tilt: Math.round(view.tilt / D), zoom: Math.round(view.zoom * 100) / 100 });
+  const stats = () => ({ ...counts, tiles: { ...dcount, kept: dtiles.size }, spun: Math.round(counts.spun), layer: pack ? pack.layers[layer].label : '', loaded: !!pack, grids: !!grids, fine: Object.keys(fine), spin: Math.round(view.spin / D), tilt: Math.round(view.tilt / D), zoom: Math.round(view.zoom * 100) / 100 });
   // for the checks: which way to look (yaw, pitch in degrees) to put the ring on a spot, with the globe as it is
   function lookAt(lat, lon, camPos) { group.updateMatrixWorld(true); const v = unit(lat, lon).multiplyScalar(R0).applyMatrix4(spinner.matrixWorld).sub(camPos), l = v.length(); return [Math.atan2(-v.x, -v.z) / D, Math.asin(v.y / l) / D]; }
   const credit = () => (pack ? 'The globe\'s maps are from the Planetary Modeling Atlas: NASA Blue Marble, Celestia, ETOPO1 relief, EIGEN-6C4 gravity and geoid, the Earth Impact Database (all credits in assets/earth/SOURCES.md)' : '');
