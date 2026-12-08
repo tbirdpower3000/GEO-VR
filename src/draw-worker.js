@@ -889,8 +889,8 @@ function chipStats() { const f = Math.max(1, chipFrames), o = { n: chipFrames /*
   callsSum = trisSum = chipFrames = 0; gpuMsSum = 0; gpuFrames = 0; return o; }
 let prevNow = 0, picGap = 0, frameDt = 0, worstWhy = '', last = 0, pictures = 0, late = 0, worst = 0, drawMs = [], sinceReport = 0, pinch = false, wasPinch = false, handSeen = 0;
 // (0.11.12) how fast the app answers (src/lag.js): a press, or the newest head reading, to the picture just drawn
-const lagP = lagCount(), lagH = lagCount(); let pressT = 0, headT = 0, headNew = false;
-function lagStep() { const t = abs(); if (pressT) { lagP.add(t - pressT); pressT = 0; }
+const lagP = lagCount(), lagH = lagCount(); const pressQ = []; let headT = 0, headNew = false; /* (every press since the last picture: on a slow machine several come before one picture, and each is its own wait) */
+function lagStep() { const t = abs(); while (pressQ.length) lagP.add(t - pressQ.shift());
   if (headNew && headT && performance.now() - runT0 > 2000) lagH.add(t - headT); headNew = false; }
 function draw(now) {
   if (!going) return; raf(draw);
@@ -1008,7 +1008,7 @@ async function onMsg(e) { const m = e.data;
     if (m.cmd) command(m.cmd, m.arg, m.by);
     if (m.noteRec) { hint('Recording a voice memo', 'Let go to drop the note here.'); hintUntil = performance.now() + 30000; }
     if (m.notesHere) { noteLL = m.notesHere; if (ready) pinsMake(); }
-    if (m.head && m.t) { headT = m.t; headNew = true; } if (m.pressT) pressT = m.pressT; /* (0.11.12: when the reading or the press was taken, on the page) */
+    if (m.head && m.t) { headT = m.t; headNew = true; } if (m.pressT && pressQ.length < 30) pressQ.push(m.pressT); /* (0.11.12: when the reading or the press was taken, on the page) */
     if (m.walk) walkIn = m.walk; if (m.thr) flyIn = m.thr; /* (the triggers, held: [left, right]) */
     if (m.weather) wxNext = m.weather;
     if (m.hudDemo === 'off') { hintUntil = wxUntil = listenUntil = 0; if (wxQuiet) { wxQuiet = null; if (ready) makePanels(); } } else if (m.hudDemo) { hint(m.hudDemo === 'data' ? 'M3.4 earthquake' : 'A hint', m.hudDemo === 'data' ? 'An example card: 2 hours ago, Dec 8, 12:40 AM.' : 'Words that say what to do next, for a few seconds.', m.hudDemo === 'data' ? { kicker: 'Earthquake (example)', stats: [['3.4', '', 'Magnitude'], ['7', 'km', 'Deep'], ['2', 'hours', 'Ago']], legend: QLEGEND, source: srcLine('quakes') } : { kicker: 'Hint' }); hintUntil = performance.now() + 30000; wxNext = { title: 'Winter Storm Warning', line: 'Severe, until 6 PM', alert: true }; listenCue(true, 30000); padWant = 'show'; } /* (held 30 s, not 6 and 8: a slow test machine drew the first picture after the hint had gone) */ /* (0.8.9, for the checks and pictures: every card at once) */
