@@ -1,0 +1,41 @@
+{
+  "standard": "geo-vr-aircraft",
+  "v": 1,
+  "kind": "plane",
+  "name": "F-104 Starfighter (F-104A figures)",
+  "model": "f104.glb",
+  "note": "The model is GEO-VR's own true-size model made from code in Blender (scripts/blender/f104.py), wheels up, no markings. Figures are for the F-104A; sources differ, and each figure says by how much. Checked 8 Dec 2026 from search results: the machine that wrote this could not open the pages themselves, so each figure is as the source was quoted.",
+  "figures": {
+    "length": { "value": 16.6, "unit": "m", "source": "nasm", "accuracy": "Within 0.1 m (54 ft 9 in), the pitot probe on the nose included" },
+    "span": { "value": 6.7, "unit": "m", "source": "nasm", "accuracy": "Within 0.1 m (21 ft 11 in), across the tip tanks; one other source gives 6.36 m (without them)" },
+    "height": { "value": 4.1, "unit": "m", "source": "nasm", "accuracy": "Within 0.1 m (13 ft 6 in), standing on its wheels; the model is wheels up, so it is about 4.0 m" },
+    "massEmpty": { "value": 6071, "unit": "kg", "source": "nasm", "accuracy": "Sources give 5,980 to 6,071 kg (13,184 to 13,384 lb)" },
+    "massTakeoff": { "value": 10258, "unit": "kg", "source": "tdia", "accuracy": "Gross weight 22,614 lb; from 8,159 kg in combat (fuel half gone) up to the 11,721 kg maximum" },
+    "massMax": { "value": 11721, "unit": "kg", "source": "tdia", "accuracy": "25,840 lb; the Smithsonian gives the same in pounds (its 11,271 kg looks like a slip)" },
+    "thrustMax": { "value": 65830, "unit": "N", "source": "tdia", "accuracy": "14,800 lbf with afterburner (J79); others give up to 15,000 lbf (66.7 kN), by engine version" },
+    "thrustDry": { "value": 42700, "unit": "N", "source": "tdia", "accuracy": "9,600 lbf without afterburner; sources give 9,300 to 9,800 lbf" },
+    "vMax": { "value": 592, "unit": "m/s", "source": "tdia", "accuracy": "1,150 knots (Mach 2) at 35,000 ft (10.7 km); sources give Mach 2.0 to 2.2 (592 to 648 m/s); slower near the ground" },
+    "vStall": { "value": 88.5, "unit": "m/s", "source": "tdia", "accuracy": "198 mph (319 km/h); one source only, not confirmed by a second; depends on weight and flaps" },
+    "climb": { "value": 244, "unit": "m/s", "source": "fas", "accuracy": "48,000 ft a minute at the start; another source gives 60,395 ft a minute (307 m/s)" },
+    "ceiling": { "value": 17680, "unit": "m", "source": "fas", "accuracy": "58,000 ft, the figure most sources give; others give 55,200 to 64,795 ft; it zoomed far higher in record flights" },
+    "gMax": { "value": null, "unit": "g", "why": "Not found in any source checked on 8 Dec 2026" },
+    "rollRate": { "value": null, "unit": "deg/s", "why": "Not found in any source checked on 8 Dec 2026 (only words like 'a good roll rate', from a game wiki)" },
+    "turnRate": { "value": null, "unit": "deg/s", "why": "Not found in any source checked on 8 Dec 2026; the F-104 was known as a poor turner" }
+  },
+  "game": {
+    "turnDeg": { "value": 20, "why": "Game choice, not a published figure: the most it turns a second, kept low because the F-104 turned poorly and a phone in a viewer needs gentle turns" },
+    "rollDeg": { "value": 90, "why": "Game choice, not a published figure: how fast it rolls into a bank (degrees a second)" },
+    "gMax": { "value": 7.33, "why": "Game choice, not a published figure in the sources checked: the limit often quoted for the F-104A (7.33 g), not confirmed here" }
+  },
+  "sources": [
+    { "id": "nasm", "title": "Smithsonian National Air and Space Museum: Lockheed F-104A Starfighter (ex-NASA 818), collection record",
+      "url": "https://airandspace.si.edu/collection-objects/lockheed-f-104a-starfighter/nasm_A19761017000",
+      "fix": { "none": "The record has no public edit route; the museum takes corrections through its contact page", "url": "https://airandspace.si.edu/contact-us" } },
+    { "id": "tdia", "title": "This Day in Aviation: 17 April 1956 (F-104A first flight, with its specifications)",
+      "url": "https://www.thisdayinaviation.com/17-april-1956/",
+      "fix": { "url": "https://www.thisdayinaviation.com/17-april-1956/", "label": "Leave a correction in the page's comments" } },
+    { "id": "fas", "title": "Federation of American Scientists: F-104 Starfighter",
+      "url": "https://nuke.fas.org/guide/usa/airdef/f-104.htm",
+      "fix": { "none": "An old page with no correction route; a better source would replace it here" } }
+  ]
+}
