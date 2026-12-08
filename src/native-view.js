@@ -1,4 +1,4 @@
-// (0.11.3, app 6) The native view: a trial of the headset view drawn by the iPhone app's own Swift code (Metal) instead
+// (0.11.4, app 6) The native view: a trial of the headset view drawn by the iPhone app's own Swift code (Metal) instead
 // of this page, so the two can be compared on the same phone (Brian, 8 Dec 2026: "can we make it in swift and run it").
 // In the app with native part 6 or later, the start page gets a "Try the native view" button under Start. It opens the
 // place picked on the start page (or the first of the list, for Where I am and the globe) as the same table the page

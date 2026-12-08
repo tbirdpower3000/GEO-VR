@@ -126,7 +126,7 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
-**Version 0.11.3** adds a trial of the headset view written in Swift, inside the iPhone app (app number 6), to compare
+**Version 0.11.4** adds a trial of the headset view written in Swift, inside the iPhone app (app number 6), to compare
 with the web page's view on the same phone. On the start page, "Try the native view (Swift, trial)" opens the picked
 place as the same table: the same height tiles, size, eyes and side-by-side picture, drawn with Apple's Metal, the
 head's turn from the motion sensors, and the Xbox controller (left stick moves, right stick turns and zooms, A stands at
