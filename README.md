@@ -203,6 +203,7 @@ real services or on a phone.
   and Celestia pictures, ETOPO1 relief, EIGEN-6C4 gravity and geoid, the Earth Impact Database; every source is listed in
   `assets/earth/SOURCES.md`. Zoomed in, the globe's close-up pictures are NASA's Blue Marble Shaded Relief and Bathymetry
   map tiles from NASA GIBS (no copyright restrictions), https://nasa-gibs.github.io/gibs-api-docs/
+  Past their finest zoom, the globe's hill shading and slight lift come from the same AWS Terrain Tiles the terrain uses.
 - Buildings and city 3D (optional, your own key): Cesium OSM Buildings (OpenStreetMap contributors, ODbL, via Cesium ion), or
   Google Photorealistic 3D Tiles (Google and its data providers, shown as the service gives them)
 

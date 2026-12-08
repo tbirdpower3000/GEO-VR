@@ -339,3 +339,16 @@ Decided along the way:
   detection near 20 cm, and a scan of a fresh pile or a dug hole should show it at its measured size; plus how long the
   lidar takes to come. Unverified: the real USGS lidar index fields (the cloud cannot reach it; the page finds the layer
   by its collect_end field and says "not known" otherwise), and anything on a phone.
+- 0.10.7, a more detailed atlas, step 2: past NASA's finest picture (zoom 8, about 610 m a pixel; from about 45 times
+  on) the globe goes on to zoom 12 with the AWS elevation tiles the terrain uses (src/globe.js): the zoom-8 colour
+  stretched over each finer tile, hill shading from the north-west worked out from the heights (no trig per pixel; the
+  sea left as NASA drew it), and the tile lifted by three times the ground's height (sea flat; at 800 times a 4 km
+  mountain stands about 60 cm). The PC run (real tiles, 75 pictures a second, worst gap 13.4 ms while zooming) found the
+  first shading too faint and the lift unseen at 175 times, so the slopes are steepened (about 4 times at zoom 9, 1.5 at
+  12) and the shading made stronger. The second PC run read well (clear shading, raised ridges, 0 late pictures) but
+  showed a square edge where the shaded zoom-9 tiles met the plain zoom-8 ones, so every tile from zoom 6 is now shaded
+  and lifted the same way. Coarser layers kept: 4 below the finest, not all the way to 4. Sources entry globe-shading (C8).
+  Checked on the PC's run of step 1: NASA's tiles line up (Greenland, 113 of 113 tiles, 75 pictures a second), but
+  coasts look blocky at 174 times; this step is for that. Measured by: the worst gap while zooming in on the phone (the
+  shading runs in the view's thread; its cost a tile is not measured yet), and whether the shading reads.
+  Not yet tried on the phone.

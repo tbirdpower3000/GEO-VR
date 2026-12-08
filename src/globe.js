@@ -15,6 +15,12 @@ const SAND = 0xc9854a, CHALK = 0xf0ebe4, LIVE = 0x6cc4e6;
 // 2026: the address answers to zoom 8, with Access-Control-Allow-Origin: *.
 const ZMAX = 800;
 export const GLOBE_TILES = (z, x, y) => 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/' + z + '/' + y + '/' + x + '.jpeg';
+// (0.10.7, step 2) past zoom 8 NASA has no finer picture, so the colour of the zoom-8 tile is stretched and the AWS
+// elevation tiles (the same terrarium set the terrain uses; about 600 m a pixel at zoom 8, 38 m at 12) add what it
+// lacks: hill shading from the north-west (slopes steepened most at the coarser zooms, where the heights are smoothed), and the
+// near patch lifted by three times the ground's height (sea kept flat).
+export const GLOBE_ELEV = (z, x, y) => 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + z + '/' + x + '/' + y + '.png';
+const PIC_MAX = 8, SHADE_MIN = 6, ELEV_MAX = 12, EARTH_R = 6371000, LIFT_EX = 3; /* (heights lifted three times: at the true height a 1 km hill at 175 times stands 1 cm, too little to see) */
 let Z = null;
 
 export function makeGlobe(THREE, { scene, label, base }) {
@@ -111,23 +117,47 @@ export function makeGlobe(THREE, { scene, label, base }) {
   // with the 5 by 5 round it, and 3 by 3 at each coarser zoom down to 4 so there is always something while the fine ones
   // come. A tile is a piece of the sphere cut along its web-mercator edges, a hair above the atlas's picture (finer zooms
   // a hair higher). At most 6 asked at once; at most 90 kept, the least lately wanted let go.
-  const dtiles = new Map(), dcount = { asked: 0, got: 0, failed: 0, level: 0, shown: 0 }; let dBusy = 0, dWant = [], dLast = 0, dOn = true;
-  const dlevel = () => Math.max(0, Math.min(8, Math.ceil(Math.log2(5.7 * view.zoom))));
-  function tileMesh(z, x, y) { const n = Math.max(2, Math.ceil(64 / 2 ** Math.max(0, z - 2))), k = 2 ** z, lift = 1 + 0.0002 * (1 + 0.15 * z), pos = [], uv = [], idx = [], v = new THREE.Vector3();
+  const dtiles = new Map(), dcount = { asked: 0, got: 0, failed: 0, level: 0, shown: 0, shaded: 0 }; let dBusy = 0, dWant = [], dLast = 0, dOn = true;
+  const dlevel = () => Math.max(0, Math.min(ELEV_MAX, Math.ceil(Math.log2(5.7 * view.zoom))));
+  function tileMesh(z, x, y) { const n = z >= SHADE_MIN ? 32 : Math.max(2, Math.ceil(64 / 2 ** Math.max(0, z - 2))), k = 2 ** z, lift = 1 + 0.0002 * (1 + 0.15 * z), pos = [], uv = [], idx = [], v = new THREE.Vector3();
     for (let j = 0; j <= n; j++) { const my = (y + j / n) / k, lat = (Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180) / Math.PI;
       for (let i = 0; i <= n; i++) { unit(lat, ((x + i / n) / k) * 360 - 180, v).multiplyScalar(R0 * lift); pos.push(v.x, v.y, v.z); uv.push(i / n, j / n); } }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
     const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ fog: false })); m.visible = false; m.renderOrder = 1 + z; return m; }
+  // the ground's heights in a terrarium tile: (red * 256 + green + blue / 256) - 32768 metres
+  async function elevOf(z, x, y) { const r = await fetch(GLOBE_ELEV(z, x, y)); if (!r.ok) throw new Error(r.status); const bmp = await createImageBitmap(await r.blob());
+    const c = new OffscreenCanvas(256, 256), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0, 256, 256); bmp.close && bmp.close();
+    const px = g.getImageData(0, 0, 256, 256).data, e = new Float32Array(256 * 256); for (let i = 0; i < e.length; i++) e[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768; return e; }
+  // hill shading, lit from the north-west 45 degrees up (the ground's normal dotted with the light; no trig per pixel);
+  // flat ground keeps its colour, the sea is left as it is (NASA's picture already shades the sea floor)
+  function shade(px, e, z, y) { const k = 2 ** z, lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / k))), cell = (40075016 * Math.cos(lat)) / (256 * k);
+    const ex = Math.max(1.5, Math.min(4.5, 4.5 - 0.75 * (z - 8))) / (2 * cell), lc = Math.cos(45 * D) * Math.SQRT1_2, lx = -lc, ly = lc, lz = Math.sin(45 * D);
+    for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const o = j * 256 + i; if (e[o] <= 0) continue;
+      const gx = (e[j * 256 + Math.min(255, i + 1)] - e[j * 256 + Math.max(0, i - 1)]) * ex, gs = (e[Math.min(255, j + 1) * 256 + i] - e[Math.max(0, j - 1) * 256 + i]) * ex;
+      const hs = (-gx * lx + gs * ly + lz) / Math.sqrt(gx * gx + gs * gs + 1); /* (normal east, north, up = -dz/dx, +dz/dsouth, 1) */
+      const f = Math.max(0.3, Math.min(1.5, 1 + 0.95 * (Math.max(0, hs) / lz - 1))), q = o * 4; px[q] = Math.min(255, px[q] * f); px[q + 1] = Math.min(255, px[q + 1] * f); px[q + 2] = Math.min(255, px[q + 2] * f); } }
+  // the near patch lifted by three times the ground's height (at 800 times a 4 km mountain stands about 60 cm, at 175 times 13 cm)
+  function bump(mesh, e) { const pos = mesh.geometry.attributes.position, n = Math.round(Math.sqrt(pos.count)) - 1, v = new THREE.Vector3();
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const o = j * (n + 1) + i, h = e[Math.round((j / n) * 255) * 256 + Math.round((i / n) * 255)];
+      if (h > 0) { v.fromBufferAttribute(pos, o).multiplyScalar(1 + (LIFT_EX * h) / EARTH_R); pos.setXYZ(o, v.x, v.y, v.z); } }
+    pos.needsUpdate = true; mesh.geometry.computeBoundingSphere(); }
   async function tileLoad(t) { dBusy++; dcount.asked++;
-    try { const r = await fetch(GLOBE_TILES(t.z, t.x, t.y)); if (!r.ok) throw new Error(r.status); const bmp = await createImageBitmap(await r.blob());
+    try { const up = Math.max(0, t.z - PIC_MAX), pz = t.z - up, px0 = t.x >> up, py0 = t.y >> up;
+      const r = await fetch(GLOBE_TILES(pz, px0, py0)); if (!r.ok) throw new Error(r.status); let bmp = await createImageBitmap(await r.blob());
+      if (t.z >= SHADE_MIN) { /* from zoom 6 every tile is shaded and lifted alike, so no edge shows where the shaded ones end; finer than NASA's finest (8), the part of the zoom-8 picture under the tile is stretched */
+        const f = 2 ** up, w = 256 / f, c = new OffscreenCanvas(256, 256), g = c.getContext('2d', { willReadFrequently: true });
+        g.imageSmoothingEnabled = true; g.drawImage(bmp, (t.x - px0 * f) * w, (t.y - py0 * f) * w, w, w, 0, 0, 256, 256); bmp.close && bmp.close();
+        try { const e = await elevOf(t.z, t.x, t.y); if (t.gone) return; const img = g.getImageData(0, 0, 256, 256); shade(img.data, e, t.z, t.y); g.putImageData(img, 0, 0); bump(t.mesh, e); dcount.shaded++; }
+        catch (e) { /* (no heights: the picture alone) */ }
+        bmp = c.transferToImageBitmap(); }
       if (t.gone) { bmp.close && bmp.close(); return; } const tx = new THREE.Texture(bmp); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; tx.needsUpdate = true;
       t.mesh.material.map = tx; t.mesh.material.needsUpdate = true; t.ready = true; dcount.got++; }
     catch (e) { t.failed = true; dcount.failed++; } finally { dBusy--; } }
   function tileFree(key) { const t = dtiles.get(key); if (!t) return; t.gone = true; spinner.remove(t.mesh); t.mesh.geometry.dispose(); if (t.mesh.material.map) t.mesh.material.map.dispose(); t.mesh.material.dispose(); dtiles.delete(key); }
   function tilesWanted(lat, lon) { const L = dlevel(), out = []; dcount.level = L; if (L < 4) return out;
     const sx = (lon + 180) / 360, s = Math.sin(Math.max(-85, Math.min(85, lat)) * D), sy = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
-    for (let z = 4; z <= L; z++) { const k = 2 ** z, cx = Math.floor(sx * k), cy = Math.floor(sy * k), r = z === L ? 2 : 1;
+    for (let z = Math.max(4, L - 4); z <= L; z++) { const k = 2 ** z, cx = Math.floor(sx * k), cy = Math.floor(sy * k), r = z === L ? 2 : 1;
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const y = cy + dy; if (y < 0 || y >= k) continue; out.push([z, (((cx + dx) % k) + k) % k, y]); } }
     return out; }
   const fwd = new THREE.Vector3(), camAt = new THREE.Vector3();
