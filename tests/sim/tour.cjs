@@ -4,7 +4,7 @@
 // Xbox pad, both made up. It shows only the page's side: nothing here was tried on a phone.
 //   node scripts/sim.cjs --tour=stand-and-walk              a window you can watch, then a table of the steps
 //   node scripts/sim.cjs --tour=stand-and-walk --headless   the same with no window (exits 1 when a step fails)
-// The quick check plays tests/tours/stand-and-walk.tour too (tests/quick/35-tours.cjs).
+// The quick check plays stand-and-walk and jet-flight too (tests/quick/35-tours.cjs).
 //
 // THE MOVES (# starts a note; numbers are degrees, metres and seconds)
 //   wait 2                       wait two seconds
@@ -18,7 +18,10 @@
 //   send {"scanStart":true}      a message straight to the view, as the page sends it (for things with no button yet)
 //   expect mode has standing within 15     wait up to 15 s until the view's report (geoVR.last()) says so, else a fail
 //   expect scan.pieces >= 4 within 8       numbers: >= <= > < =; text: has (contains) or is
-//   mark                         remember where you stand now (from a fresh report), for "expect moved"
+//   tool jet                     open a tool as a person would: LB, point a stick at its group, A, point at the tool,
+//                                A (the names are the ids in src/padmap.js TOOLS: jet, note, scan, rock, deeptime...)
+//   mark                         remember where you stand now and the whole report (from a fresh one), for "moved" and "same"
+//   expect siteKey same          the report's value is what it was at the last mark (nothing changed it)
 //   expect moved >= 2 within 3   how far you have walked on the map since the last mark, in whole metres (the view
 //                                reports where you stand to the metre)
 //   shot standing                save a picture of the page as standing.png
@@ -59,11 +62,12 @@ function parse(text) {
         if (w[0] === 'hold') st.s = num(w[2], 'the seconds'); break;
       case 'stick': st.stick = STICKS.includes(w[1]) ? w[1] : bad('no such stick (' + STICKS.join(' ') + ')'); st.value = Math.max(-1, Math.min(1, num(w[2], 'the push'))); st.s = over('for'); break;
       case 'send': try { st.msg = JSON.parse(line.slice(4).trim()); } catch (e) { bad('the message is not JSON'); } break;
-      case 'expect': { st.path = w[1] || bad('what to expect'); st.op = w[2]; if (!['has', 'is', '>=', '<=', '>', '<', '='].includes(st.op)) bad('the test should be has, is, >=, <=, >, < or =');
-        const j = w.indexOf('within'); st.want = w.slice(3, j < 0 ? undefined : j).join(' '); if (!st.want) bad('what it should be'); st.s = j < 0 ? 0 : num(w[j + 1], 'the seconds after "within"'); break; }
+      case 'expect': { st.path = w[1] || bad('what to expect'); st.op = w[2]; if (!['has', 'is', '>=', '<=', '>', '<', '=', 'same'].includes(st.op)) bad('the test should be has, is, >=, <=, >, <, = or same');
+        const j = w.indexOf('within'); st.want = w.slice(3, j < 0 ? undefined : j).join(' '); if (!st.want && st.op !== 'same') bad('what it should be'); st.s = j < 0 ? 0 : num(w[j + 1], 'the seconds after "within"'); break; }
       case 'mark': break;
+      case 'tool': st.tool = w[1] || bad('which tool (its id in src/padmap.js TOOLS)'); break;
       case 'shot': st.name = (w[1] || 'shot').replace(/[^\w-]/g, '_'); break;
-      default: bad('no such move (wait look turn walk press hold stick send mark expect shot)');
+      default: bad('no such move (wait look turn walk press hold stick tool send mark expect shot)');
     }
     out.push(st);
   });
@@ -72,9 +76,31 @@ function parse(text) {
 
 // does the view's report meet an expect line? (run in the page)
 const meets = ([p, op, want]) => { const l = window.geoVR && window.geoVR.last(); if (!l) return { ok: false, got: 'no report yet' };
+  const at = (o) => { let x = o; for (const k of p.split('.')) x = x == null ? x : x[k]; return x; };
+  if (op === 'same') { const m = window.__tourSnap; if (!m) return { ok: false, got: 'no mark yet' }; const a = JSON.stringify(at(l)), b = JSON.stringify(at(m)); return { ok: a === b, got: String(a) + (a === b ? '' : ' (at the mark: ' + b + ')') }; }
   let v = l; if (p === 'moved') { const m = window.__tourMark || l.spot; v = Math.round(Math.hypot(l.spot.x - m.x, l.spot.z - m.z)); } else for (const k of p.split('.')) v = v == null ? v : v[k];
   const n = +want, ok = op === 'has' ? String(v).includes(want) : op === 'is' ? String(v) === want : op === '>=' ? v >= n : op === '<=' ? v <= n : op === '>' ? v > n : op === '<' ? v < n : +v === n;
   return { ok: !!ok, got: typeof v === 'object' ? JSON.stringify(v) : String(v) }; };
+
+// open a tool with the controller only, as a person would (the wheel's pages: src/padmap.js TOOL_GROUPS; the page's
+// state: geoVR.tools()). A stick pushed toward a place on the wheel points at it (the first is at the top, then round
+// to the right). Returns what it did; throws, naming the step, when the wheel does not do what was asked.
+async function tool(page, id) {
+  const P = await page.evaluate(async () => { const m = await import('/src/padmap.js'); return { groups: m.TOOL_GROUPS.map((g) => [g.id, m.groupTools(g.id).map((t) => t.id)]) }; });
+  const gi = P.groups.findIndex((g) => g[1].includes(id)); if (gi < 0) throw new Error('no tool "' + id + '" on the wheel (' + P.groups.map((g) => g[1].join(' ')).join(', ') + ')');
+  const T = () => page.evaluate(() => window.geoVR.tools()), until = (f, a, why) => page.waitForFunction(f, a, { timeout: 4000 }).catch(() => { throw new Error(why); });
+  const press = (b) => page.evaluate(async (k) => { const two = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    window.__sim.set(k, true); await Promise.all([two(), new Promise((r) => setTimeout(r, 120))]); window.__sim.set(k, false); await two(); }, b);
+  const point = async (q, n) => { const an = -Math.PI / 2 + (q * 2 * Math.PI) / n; /* (the right stick, pushed full toward that place, held until the wheel points there) */
+    await page.evaluate((a) => { window.__sim.set('rx', Math.cos(a)); window.__sim.set('ry', Math.sin(a)); }, an);
+    await until((q) => window.geoVR.tools().sel === q, q, 'the stick did not point the wheel at place ' + (q + 1) + ' of ' + n).finally(() => page.evaluate(() => { window.__sim.set('rx', 0); window.__sim.set('ry', 0); })); };
+  let t = await T(); if (!t.open) { await press('LB'); await until(() => window.geoVR.tools().open, null, 'LB did not open the Tools wheel'); t = await T(); }
+  if (t.level === 'tools') { await press('B'); await until(() => window.geoVR.tools().level === 'groups', null, 'B did not go back to the groups'); }
+  await point(gi, P.groups.length); await press('A'); await until((g) => { const t = window.geoVR.tools(); return t.level === 'tools' && t.group === g; }, P.groups[gi][0], 'A did not open the group ' + P.groups[gi][0]);
+  const items = (await T()).items, ti = items.indexOf(id); if (ti < 0) throw new Error('"' + id + '" is not in its group\'s wheel (' + items.join(' ') + ')');
+  await point(ti, items.length); await press('A'); await until(() => !window.geoVR.tools().open, null, 'A did not use the tool');
+  return 'LB, group ' + (gi + 1) + ' of ' + P.groups.length + ' (' + P.groups[gi][0] + '), A, tool ' + (ti + 1) + ' of ' + items.length + ', A';
+}
 
 // play the moves on a page that runs the fake phone; returns one row a move, and whether all held
 async function play(page, steps, opts = {}) {
@@ -97,7 +123,8 @@ async function play(page, steps, opts = {}) {
       else if (st.do === 'stick') { await page.evaluate((a) => window.__sim.set(a.stick, a.value), st); await page.waitForTimeout(st.s * 1000); await page.evaluate((a) => window.__sim.set(a, 0), st.stick); }
       else if (st.do === 'mark') { const was = await page.evaluate(() => (window.__tourWas = window.geoVR && window.geoVR.last(), true)); /* (wait for a report sent after this line, up to 3 s) */
         ok = was && await page.waitForFunction(() => { const l = window.geoVR.last(); return l && l !== window.__tourWas && l.spot; }, null, { timeout: 3000 }).then(() => true, () => false);
-        if (ok) await page.evaluate(() => { window.__tourMark = { ...window.geoVR.last().spot }; }); else note = 'no fresh report in 3 s'; }
+        if (ok) await page.evaluate(() => { window.__tourMark = { ...window.geoVR.last().spot }; window.__tourSnap = JSON.parse(JSON.stringify(window.geoVR.last())); }); else note = 'no fresh report in 3 s'; }
+      else if (st.do === 'tool') note = await tool(page, st.tool);
       else if (st.do === 'send') await page.evaluate((m) => window.geoVR.send(m), st.msg);
       else if (st.do === 'expect') { const end = Date.now() + st.s * 1000; let r;
         for (;;) { r = await page.evaluate(meets, [st.path, st.op, st.want]); if (r.ok || Date.now() >= end) break; await page.waitForTimeout(250); }
