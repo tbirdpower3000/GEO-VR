@@ -4,16 +4,25 @@
 # replaces the file on the "iphone-app" release, the one place to download it from.
 name: iPhone app
 
-# GitHub's Mac machines are few (about 5 at once on this account), and every branch push used to start two Mac builds
-# (its push and its pull request), so main's build, the one that goes on the phone, waited behind them. Now the Mac
-# builds main, and a pull request only when it changes the app's own native part. A pull request that changes only the
-# page is checked on Linux instead (app-copy.yml): the page copy into the app, where a new CDN script would stop the build.
+# When the Mac builds (Brian, 8 Dec 2026: "standardize how and when we have GitHub Mac machines build the app"). The
+# installed app opens the site's page, so a change to the page alone reaches the phone on the app's next start and needs
+# no new app. A new app is needed only when the app's own native part changes. So the Mac builds:
+#  1. a pull request that changes the native part (the Swift, the app's settings, its packages, the page-copy script or
+#     this file): to prove it compiles before it is merged;
+#  2. main, after such a change is merged: that build goes on the iphone-app release, the one to put on the phone;
+#  3. main once a week (Monday 10:00 UTC), so the release's built-in copy of the page (used offline) stays fresh and a
+#     new .ipa is there for the 7-day Sideloadly refresh;
+#  4. by hand (Actions, iPhone app, Run workflow) when wanted.
+# A change to the page only is checked on Linux instead (app-copy.yml), so the few Mac machines are not used for it.
+# Each build keeps Xcode's own build cache (irgaly/xcode-cache), so a small Swift change does not rebuild everything.
 on:
   push:
     branches: [main]
-    paths: ['app/**', 'src/**', 'wasm/**', 'demo/**', 'index.html', 'rock.html', '.github/workflows/ios-app.yml']
+    paths: ['app/ios/**', 'app/capacitor.config.json', 'app/package.json', 'app/package-lock.json', 'app/copy-web.cjs', '.github/workflows/ios-app.yml']
   pull_request:
-    paths: ['app/**', '.github/workflows/ios-app.yml']
+    paths: ['app/ios/**', 'app/capacitor.config.json', 'app/package.json', 'app/package-lock.json', 'app/copy-web.cjs', '.github/workflows/ios-app.yml']
+  schedule:
+    - cron: '0 10 * * 1'
   workflow_dispatch:
 
 # Read only by default: the build (which runs npm and the page copy, also for pull requests) cannot change the
@@ -43,6 +52,16 @@ jobs:
         run: |
           sw_vers
           xcodebuild -version
+
+      # Xcode's build cache from the last build (DerivedData with each file's time kept, and the Swift packages), so an
+      # unchanged file is not compiled again
+      - uses: irgaly/xcode-cache@v1
+        with:
+          key: xcode-cache-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            xcode-cache-${{ github.ref_name }}-
+            xcode-cache-main-
+          deriveddata-directory: app/build
 
       - name: Copy the web page into the app
         working-directory: app
