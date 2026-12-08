@@ -118,6 +118,9 @@ jobs:
       # and holds no GPS position (under a second)
       - name: The mesh standard
         run: node tests/mesh.test.cjs
+      # My drones (src/drone-file.js): a drone's 3D file is checked, sized and stood up the same way every time (under a second)
+      - name: Drone files
+        run: node tests/drones.test.cjs
       # (C8) every Fix and About link in Settings, Data sources still answers; a site that is down should not stop a
       # merge, so this only reports (read its lines in the log)
       - name: Data source links answer (report only)
