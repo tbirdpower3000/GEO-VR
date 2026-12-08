@@ -8,12 +8,23 @@ module.exports = async ({ b, port, ok, errs, path, testsDir, nws, cors, root }) 
   { const { flight, LEAN_MAX } = await import(require('url').pathToFileURL(path.join(root, 'src', 'flight.js')).href);
     const f = flight(), half = 10000, flat = () => 0; f.start(0, 0, 0, 0); let outside = 0, under = 0;
     for (let i = 0; i < 7200; i++) { f.step(1 / 60, { thr: 1 }, flat, half); if (Math.max(Math.abs(f.x), Math.abs(f.z)) > half) outside++; }
-    ok(f.edgeTurns > 0 && outside === 0 && f.v === 400, 'flat out, the map\'s edge turns the nose home and you never leave the place (' + f.edgeTurns + ' turns home)');
+    ok(f.edgeTurns > 0 && outside === 0 && f.v > 300 && f.v <= 400 * 1.15, 'flat out, the map\'s edge turns the nose home and you never leave the place (' + f.edgeTurns + ' turns home)');
     const wall = (x, z) => Math.max(0, 7000 - z); f.start(0, 9000, 0, 0); f.v = 400; /* (a slope of 45 degrees, 7 km long) */
-    for (let i = 0; i < 600; i++) { f.step(1 / 60, { sy: -1 }, wall, half); if (f.y < wall(f.x, f.z) + 2 - 1e-6) under++; }
+    for (let i = 0; i < 600; i++) { f.step(1 / 60, { sy: 1 }, wall, half); if (f.y < wall(f.x, f.z) + 2 - 1e-6) under++; }
     ok(under === 0 && f.snaps === 0 && f.lifted > 2000, 'diving at a 45 degree mountainside at full speed, you are lifted smoothly over it, never into it (lifted ' + Math.round(f.lifted) + ' m, ' + f.snaps + ' jumps)');
-    f.start(0, 0, 0, 0); for (let i = 0; i < 300; i++) f.step(1 / 60, { sx: 1 }, flat, half);
-    ok(Math.abs(f.lean() - LEAN_MAX) < 1e-6 && f.hdg < -1, 'a full bank turns you right, the view leaning no more than ' + Math.round(LEAN_MAX * 180 / Math.PI) + ' degrees'); }
+    f.start(0, 0, 0, 0); for (let i = 0; i < 600; i++) f.step(1 / 60, { sx: 1 }, flat, half);
+    ok(Math.abs(f.lean() - LEAN_MAX) < 1e-6 && f.hdg < -1, 'a full bank turns you right, the view leaning no more than ' + Math.round(LEAN_MAX * 180 / Math.PI) + ' degrees');
+    // (0.11.8, Brian 8 Dec: "I want it to bleed in turns, stall and have cockpit warnings"; C11)
+    const t = flight(); t.start(0, 0, 0, 0); t.v = 300; for (let i = 0; i < 90; i++) t.step(1 / 60, { sx: 1 }, flat, half); const v0 = t.v, h0 = t.hdg;
+    for (let i = 0; i < 300; i++) t.step(1 / 60, { sx: 0.001, sy: -0.85 }, flat, half);
+    ok(t.v < v0 - 25 && t.n > 5 && t.stalls === 0 && h0 - t.hdg > 1, 'a hard turn pulls over 5 g and bleeds speed (' + Math.round(v0) + ' to ' + Math.round(t.v) + ' m/s in 5 s, ' + t.n.toFixed(1) + ' g, no stall)');
+    const s = flight(); s.start(0, 0, 0, 0); s.v = 125; s.thr = 0.2; let sawSpeed = false; for (let i = 0; i < 120; i++) { s.step(1 / 60, { sy: -1 }, flat, half); sawSpeed = sawSpeed || s.warn.text === 'SPEED'; }
+    const stalled = s.stalled && s.warn.text === 'STALL'; for (let i = 0; i < 900; i++) s.step(1 / 60, { thr: 1 }, flat, half);
+    ok(stalled && s.stalls === 1 && !s.stalled, 'a full yank when slow stalls (STALL shown), and letting go with the throttle up flies out of it (' + Math.round(s.v) + ' m/s after)');
+    const p = flight(); p.start(0, 0, 0, 0); p.v = 300; let pull = false; for (let i = 0; i < 400 && !pull; i++) { p.step(1 / 60, { sy: 1 }, flat, half); pull = p.warn.text === 'PULL UP'; }
+    ok(pull && p.y > 2, 'diving at the ground, PULL UP warns while there is still room (' + Math.round(p.y) + ' m up)');
+    const o = flight(); o.start(0, 0, 0, 0); o.v = 395; o.thr = 1; o.pitch = -0.5; for (let i = 0; i < 240; i++) o.step(1 / 60, { thr: 1 }, () => -20000, half);
+    ok(o.warned.OVERSPEED >= 1, 'past the top speed, OVERSPEED is shown'); }
 
   const pj = await b.newPage({ viewport: { width: 844, height: 390 } }); pj.on('pageerror', (e) => errs.push(e.message));
   if (process.env.THREE_DIR) await pj.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
@@ -21,7 +32,7 @@ module.exports = async ({ b, port, ok, errs, path, testsDir, nws, cors, root }) 
   await pj.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoControlWith', 'pad'); } catch (e) {} });
   await pj.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1&webgl=1&mono=1&photos=0&autodetail=0');
   await pj.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
-  const until = (f, ms) => pj.waitForFunction(f, null, { timeout: ms || 10000 }).catch(() => {});
+  const until = (f, ms, arg) => pj.waitForFunction(f, arg === undefined ? null : arg, { timeout: ms || 10000 }).catch(() => {});
   const fl = async () => (await pj.evaluate(() => window.geoVR.last())).flight || {};
   // from the table: the tool takes you to full size, flying
   await pj.evaluate(() => window.geoVR.look(0, -10)); await pj.evaluate(() => window.geoVR.send({ cmd: 'jet', by: 'pad' }));
@@ -32,16 +43,17 @@ module.exports = async ({ b, port, ok, errs, path, testsDir, nws, cors, root }) 
   for (let i = 1; i <= 12; i++) { await pj.evaluate((k) => window.geoVR.send({ pos: [0.01 * k, 1.6, -0.02 * k], track: 'normal' }), i); await pj.waitForTimeout(80); }
   await pj.waitForTimeout(600); f = await fl(); ok(f.on && f.lands === 0, 'ARKit\'s small head steps do not land the jet (' + JSON.stringify({ on: f.on, lands: f.lands }) + ')');
   { const { TOOLS } = await import(require('url').pathToFileURL(path.join(root, 'src', 'padmap.js')).href); ok(TOOLS[0].id === 'jet', 'Jet flight is first in the Tools ring: LB then A takes off'); }
-  // the right trigger: faster; let go and the speed holds
-  await pj.evaluate(() => window.geoVR.send({ thr: [0, 1] })); await until(() => window.geoVR.last().flight.v > 150, 15000); await pj.evaluate(() => window.geoVR.send({ thr: [0, 0] }));
+  // the right trigger: throttle up (it stays where it is left), and the jet speeds up
+  const v1 = f.v; await pj.evaluate(() => window.geoVR.send({ thr: [0, 1] })); await until(() => window.geoVR.last().flight.thr >= 100, 15000); await pj.evaluate(() => window.geoVR.send({ thr: [0, 0] }));
+  await until((v) => window.geoVR.last().flight.v > v + 10, 15000, v1);
   await until(() => window.geoVR.last().flight.km > 0.1, 15000); /* (waits for the state, not a set time: a slow machine draws few pictures, each at most 0.1 s of flight) */ f = await fl();
-  ok(f.v > 150 && f.km > 0.1, 'the right trigger speeds you up and you fly forward (' + f.v + ' m/s, ' + f.km + ' km)');
+  ok(f.thr === 100 && f.v > v1 && f.km > 0.1, 'the right trigger opens the throttle, which stays open, and you speed up and fly forward (' + v1 + ' to ' + f.v + ' m/s, ' + f.km + ' km)');
   // the left stick: a bank, the view leaning into it
   await pj.evaluate(() => window.geoVR.send({ walk: { x: 1, y: 0 } })); await until(() => Math.abs(window.geoVR.last().flight.lean) >= 5, 5000); f = await fl();
   ok(f.lean >= 5 && f.lean <= 10, 'the left stick banks you and the view leans a little into the turn, at most 10 degrees (' + f.lean + ')');
   // a dive at speed: lifted over the ground, never into it
-  await pj.evaluate(() => window.geoVR.send({ walk: { x: 0, y: -1 } })); await pj.waitForTimeout(3000); f = await fl();
-  ok(f.above >= 2 && f.lifted > 0, 'a long dive never takes you into the ground (' + f.above + ' m above it, lifted ' + f.lifted + ' m)');
+  await pj.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 1 } })); await until(() => window.geoVR.last().flight.lifted > 0, 20000); f = await fl();
+  ok(f.above >= 2 && f.lifted > 0 && f.warned['PULL UP'] >= 1, 'a long dive warns PULL UP and never takes you into the ground (' + f.above + ' m above it, lifted ' + f.lifted + ' m, ' + JSON.stringify(f.warned) + ')');
   // B lands you where you are
   await pj.evaluate(() => window.geoVR.send({ cmd: 'table', by: 'pad' })); await until(() => !window.geoVR.last().flight.on); await pj.waitForTimeout(800);
   const s = await pj.evaluate(() => window.geoVR.last()), rep = await pj.evaluate(() => window.geoVR.report());
