@@ -262,9 +262,9 @@ server.listen(0, async () => {
     const cmpJ = await pa.evaluate(() => { const n = Object.keys(window.__files).find((k) => k.endsWith('.json')); return n ? JSON.parse(atob(window.__files[n])).compare : null; });
     ok(cmpJ && cmpJ.ok === false && /too few points/.test(cmpJ.why || ''), 'Scan and compare: the 8-point box is too small to compare, and its .json says why (' + JSON.stringify(cmpJ) + ')');
     await pa.evaluate((sum) => window.geoVR.send({ compareTest: { summary: sum, pieces: [{ id: 'box', col: new Float32Array(24).fill(0.3) }] } }), cr);
-    await pa.waitForFunction(() => { const q = window.geoVR.last().scan; return q.colours === 'change' && q.compareShown >= 1; }, null, { timeout: 4000 }).catch(() => {});
-    s = await pa.evaluate(() => window.geoVR.last());
-    ok(s.scan.colours === 'change' && s.scan.compareShown >= 1, 'Scan and compare: a compared scan on the table is coloured by what changed, with its card (' + s.scan.colours + ', card ' + s.scan.compareShown + ')');
+    await pa.waitForFunction(() => { const q = window.geoVR.last().scan, c = window.geoVR.stats.cmp; return q.colours === 'change' && c && c.shown >= 1; }, null, { timeout: 4000 }).catch(() => {});
+    s = await pa.evaluate(() => window.geoVR.last()); const cShown = await pa.evaluate(() => (window.geoVR.stats.cmp || {}).shown || 0);
+    ok(s.scan.colours === 'change' && cShown >= 1, 'Scan and compare: a compared scan on the table is coloured by what changed, with its card (' + s.scan.colours + ', card ' + cShown + ')');
     await pa.evaluate(() => window.geoVR.send({ cmd: 'compare', by: 'pad' })); await pa.waitForFunction(() => window.geoVR.last().scan.colours === 'cam', null, { timeout: 3000 }).catch(() => {});
     ok((await pa.evaluate(() => window.geoVR.last())).scan.colours === 'cam', 'Scan and compare: Tools, Compare again goes back to the camera\'s colours');
     /* (waited for: the view reports once a second, so its last report can come from just after the scan was put on the table, before the head has moved from there) */
