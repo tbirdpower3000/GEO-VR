@@ -474,7 +474,7 @@ function coarseAt(x, z) { const fx = (x / size + 0.5) * (M - 1), fz = (z / size 
 let lodTris = 0;
 function lodStep(force, fresh) { /* (0.10.10: fresh = only the patches that changed are rewritten, not every one) */
   if (!terrain || !tLod) return; if (!force && ++lodTick % 8) return;
-  const full = !lodOn || mode !== 'stand', minL = lodOn && mode === 'table' && heat >= 2 ? 1 : 0, ex = spot.x, ez = spot.z, cs = size / (M - 1), C = tLod.C, edge = cs * 1.01;
+  const full = !lodOn || mode !== 'stand', minL = lodOn && (mode === 'table' || fl.on) && heat >= 2 ? 1 : 0, /* (0.11.12: flying on a hot phone too: the ground is far below, every 2nd point is plenty) */ ex = spot.x, ez = spot.z, ey = fl.on ? Math.max(0, fl.y - (hAt(fl.x, fl.z) || 0)) : 0, /* (0.11.12: flying, the height counts too) */ cs = size / (M - 1), C = tLod.C, edge = cs * 1.01;
   const box = (ci, cj) => [-size / 2 + ci * C * cs, -size / 2 + cj * C * cs, -size / 2 + (ci + 1) * C * cs, -size / 2 + (cj + 1) * C * cs];
   const touches = (ci, cj) => { const [a, b, c, d] = box(ci, cj); return patches.some((p) => a < p.x0 + p.size && c > p.x0 && b < p.z0 + p.size && d > p.z0); };
   const under = (ci, cj) => { const [a, b, c, d] = box(ci, cj); return patches.some((p) => a > p.x0 + edge && c < p.x0 + p.size - edge && b > p.z0 + edge && d < p.z0 + p.size - edge); };
@@ -487,8 +487,8 @@ function lodStep(force, fresh) { /* (0.10.10: fresh = only the patches that chan
   const coarseCut = ub ? (i, j) => { const x = -size / 2 + i * cs, z = -size / 2 + j * cs, h = cs / 2; if (un.inside(x, z)) return true;
     return x - h < ub.x1 && x + h > ub.x0 && z - h < ub.z1 && z + h > ub.z0 && patched(x - h, z - h, x + h, z + h); } : null;
   let t = 0;
-  if (tLod.update({ ex, ez, x0: -size / 2, z0: -size / 2, cell: cs, maxL: 1, full, minL, keep: (ci, cj) => touches(ci, cj) || coarseHit(ci, cj), hide: under }) || force) tLod.apply(terrain.geometry, tBaseY, coarseCut); t += tLod.tris;
-  for (const p of patches) { const pc = p.size / (PM - 1); if (p.lod.update({ ex, ez, x0: p.x0, z0: p.z0, cell: pc, maxL: 2, full, minL, keep: hits(p.x0, p.z0, pc) }) || (force && (!fresh || p.dirty))) { p.lod.apply(p.mesh.geometry, p.baseY, cut(p.x0, p.z0, pc)); p.dirty = false; } t += p.lod.tris; }
+  if (tLod.update({ ex, ez, ey, x0: -size / 2, z0: -size / 2, cell: cs, maxL: 1, full, minL, keep: (ci, cj) => touches(ci, cj) || coarseHit(ci, cj), hide: under }) || force) tLod.apply(terrain.geometry, tBaseY, coarseCut); t += tLod.tris;
+  for (const p of patches) { const pc = p.size / (PM - 1); if (p.lod.update({ ex, ez, ey, x0: p.x0, z0: p.z0, cell: pc, maxL: 2, full, minL, keep: hits(p.x0, p.z0, pc) }) || (force && (!fresh || p.dirty))) { p.lod.apply(p.mesh.geometry, p.baseY, cut(p.x0, p.z0, pc)); p.dirty = false; } t += p.lod.tris; }
   lodTris = t; }
 // (0.9.9) under the ground: a hole where the ring is (standing: ahead of you if the ring is on nothing, and never
 // round your own feet), its walls showing the rock column for that spot, depths, and the quakes in it
