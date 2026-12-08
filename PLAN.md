@@ -324,3 +324,12 @@ Decided along the way:
   and a slight bump on the near patch; finer gravity and geoid (EGM2008 or WGM2012), prepared on the PC. Measured by:
   pictures a second and the worst gap while zooming in on the phone, and how long the close-up tiles take to come.
   Not yet tried on the phone.
+- 0.10.6, a more detailed atlas, step 2: past NASA's finest picture (zoom 8, about 610 m a pixel; from about 45 times
+  on) the globe goes on to zoom 12 with the AWS elevation tiles the terrain uses (src/globe.js): the zoom-8 colour
+  stretched over each finer tile, hill shading from the north-west worked out from the heights (no trig per pixel; the
+  sea left as NASA drew it), and the tile lifted by the ground's true height (sea flat; at 800 times a 4 km mountain
+  stands about 20 cm). Coarser layers kept: 4 below the finest, not all the way to 4. Sources entry globe-shading (C8).
+  Checked on the PC's run of step 1: NASA's tiles line up (Greenland, 113 of 113 tiles, 75 pictures a second), but
+  coasts look blocky at 174 times; this step is for that. Measured by: the worst gap while zooming in on the phone (the
+  shading runs in the view's thread; its cost a tile is not measured yet), and whether the shading reads.
+  Not yet tried on the phone.
