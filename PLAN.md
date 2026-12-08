@@ -284,3 +284,15 @@ Decided along the way:
   run with it off, the time to the first piece, and whether buildings stand on the ground. Unverified: the real Cesium
   and Google services (the cloud cannot reach them), Google's logo rule (only its name is shown as text), memory on the
   phone (the loader is held to about 160 MB), WebGPU on a real graphics chip.
+- 0.10.0, the Earth globe (the owner asked, 7 Dec 2026: "can we add in the earth model to work with the already existing
+  code", "can we load mt st helens from the atlas in this version" and "can we add the data from it too"): the Earth
+  from his Planetary Modeling Atlas (planetary-atlas-v15mk2, earth.json) stands on the pedestal as a globe 80 cm across
+  (src/globe.js; assets/earth/ made by scripts/earth-pack.py). Opened by Earth at your feet, Earth in the controller's
+  Tools ring (LB), the voice ("Earth"), or Earth on the start page. The sticks spin and tip it, the triggers make it bigger,
+  X steps through the atlas's maps (colour, clouds, night lights, relief, gravity, geoid); the ring names the place
+  under it (GEO-VR's own places, launch sites, 189 impact craters, features) with the height, gravity or geoid there.
+  A pick inside a GEO-VR place opens it (Mount St. Helens opens GEO-VR's St. Helens); anywhere else it builds the
+  place from the nine elevation tiles round the spot, as Where I am does, with every map layer. The report says how
+  often it was opened and picked, never where. Measured by: on the phone, pictures a second and the worst gap while
+  spinning the globe and on opening it (its pictures are made then, in the dark), and whether the ring lands where
+  you aim. Not yet tried on the phone. Not offline: the globe's files (about 3 MB) are not in the saved copy.

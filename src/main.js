@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.9.8';
+const VERSION = '0.10.0';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -51,6 +51,7 @@ let SITES = {};
 fetch('demo/sites/sites.json').then((r) => r.json()).then((s) => { SITES = s; const sel = $('site'); let last = ''; try { last = localStorage.getItem('geoSite') || ''; } catch (e) {}
   for (const [k, v] of Object.entries(s)) { const o = document.createElement('option'); o.value = k; o.textContent = v.name; if (k === last) o.selected = true; sel.appendChild(o); }
   { const o = document.createElement('option'); o.value = 'here'; o.textContent = 'Where I am (uses the GPS)'; if (last === 'here') o.selected = true; sel.appendChild(o); }
+  { const o = document.createElement('option'); o.value = 'earth'; o.textContent = 'Earth, the whole globe'; if (last === 'earth') o.selected = true; sel.appendChild(o); } /* (0.10.0: the globe from the Planetary Modeling Atlas; pick a spot on it) */
   drawStart(); /* (the view's thread starts with the page: the terrain is built and drawn once before Start) */ })
   .catch((e) => { $('msg').textContent = 'The list of places could not load: ' + e.message; });
 
@@ -267,12 +268,13 @@ function drawStart() {
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
     if (m.first && stats.firstMs == null && startAt) stats.firstMs = Math.max(0, m.first - startAt);
-    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
+    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.globe = s.globe; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.scan) scanCmd(m.scan);
     if (m.dip) onDip(m.dip);
     if (m.saveLook) { LOOK = m.saveLook; try { localStorage.setItem('geoLook', m.saveLook); } catch (e) {} }
     if (m.quakeLook) window.__quakeLook = m.quakeLook;
+    if (m.globeLook) window.__globeLook = m.globeLook; /* (0.10.0, for the checks) */
     if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
     if (m.peakArea) { const a = m.peakArea; peaksFor(a).then((r) => { peakInfo = r; if (worker) worker.postMessage({ peaks: { key: a.key, list: r.list } }); }); } /* (0.9.0: peak names, src/peaks.js) */
     if (m.handSeen) handSeenAt = performance.now();
@@ -283,7 +285,7 @@ function drawStart() {
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.addEventListener('message', (e) => { const m = e.data; if (m && m.mem) { stats.mem = m.mem; stats.memTop = Math.max(stats.memTop || 0, m.mem.map + m.mem.shapes + m.mem.scan + m.mem.eyes); } }); /* (0.8.18) the Memory figures */
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
-  siteSent = $('site').value === 'here' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
+  siteSent = $('site').value === 'here' || $('site').value === 'earth' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
   setTimeout(notesToView, 0);
   worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO, detail: Q.get('detail'), lod: Q.get('lod'), skirt: Q.get('skirt'), autoDetail: Q.get('autodetail') !== '0', gputime: Q.get('gputime') === '1', eyes: Q.get('eyes'), layers: { ...LAYERS } }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: ctlOut() }); worker.postMessage({ layers: { ...LAYERS } });
   scanStartW(); /* (in the iPhone app: the LiDAR scan's thread) */
@@ -500,6 +502,7 @@ function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0
   if (has('turn left')) return ['turnLeft']; if (has('turn right')) return ['turnRight'];
   if (has('reset view', 'reset map', 'reset table')) return ['reset']; if (has('more detail', 'build detail', 'add detail')) return ['detail']; if (has('what rock', 'which rock', 'name the rock')) return ['rock'];
   if (has('where am i', 'where i am')) return ['here'];
+  if (has('earth', 'the globe', 'show globe', 'whole world')) return ['earth']; if (has('next map', 'change map')) return ['layer'];
   if (has('show table', 'back to table', 'back to the table', 'the table')) return ['table'];
   if (has('go here', 'go there', 'pick this', 'pick that')) return ['go'];
   return null; }
@@ -586,6 +589,9 @@ function heatCut() { const h = stats.heat && stats.heat.s; if (!h || !(h[1] + h[
 const missLine = (w) => { const p = w ? [w.sky && w.sky + ' at the sky', w.edge && w.edge + ' past the edge of the map', w.face && w.face + ' with no face to measure'].filter(Boolean) : []; return p.length ? ' (' + p.join(', ') + ')' : ''; };
 const layMs = (t) => (t && t.ms ? '; the slowest load took ' + (t.ms / 1000).toFixed(1) + ' s' : '');
 const TROUBLE = /\b(serious|critical) \d+ s|Low Power Mode on|last failure|last fallback|last trouble|did not (come|run|answer|load)|failed|no readings \(|not available/;
+// (0.10.0) the Earth globe: how often it was opened and picked on; never where (the spots stay on the phone)
+function globeLine(g) { if (!g || !g.opened) return null;
+  return 'Earth globe: opened ' + g.opened + (g.opened === 1 ? ' time' : ' times') + '; ' + g.picks + ' spots picked (' + g.places + ' opened a GEO-VR place, ' + g.spots + ' built a new one); maps changed ' + g.layers + ' times, ended on ' + (g.layer || '?') + (g.grids ? '' : '; the height, gravity and geoid numbers did not load'); }
 function reportText() {
   const secs = Math.max(1, stats.seconds), L = stats.lens, fps = stats.pictures / secs, late = Math.round((100 * stats.late) / Math.max(1, stats.pictures)), gap = Math.round(stats.worst);
   const hands = useHands();
@@ -605,6 +611,7 @@ function reportText() {
   const layers = [
     'Place: ' + (stats.site || '?') + '; terrain built in ' + Math.round(stats.buildMs || 0) + ' ms; ended ' + (stats.mode || '?'),
     notesLine(notesRun),
+    globeLine(stats.globe),
     'Picks: ' + (stats.picks || 0) + ', of which ' + (stats.moves || 0) + ' moved you and ' + (stats.missed || 0) + ' found nothing under the ring' + missLine(stats.missWhy),
     weatherLine(wx),
     'Detail on demand: ' + (stats.detail && stats.detail.built ? stats.detail.built + ' patches built' + (stats.detail.autoBuilt ? ', ' + stats.detail.autoBuilt + ' of them by themselves on arrival' : '') + ' (' + stats.detail.src['3DEP'] + ' from USGS lidar map, ' + stats.detail.src.tiles + ' from standard tiles), the last in ' + (stats.detail.ms / 1000).toFixed(1) + ' s' + (stats.detail.lidarMs ? '; USGS lidar map sharpened one in ' + (stats.detail.lidarMs / 1000).toFixed(1) + ' s' : '') + (stats.detail.why ? '; last fallback: ' + stats.detail.why : '') : 'none built') + (stats.detail && stats.detail.err ? '; last failure: ' + stats.detail.err : ''),

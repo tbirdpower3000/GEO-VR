@@ -183,6 +183,9 @@ real services or on a phone.
 - Elevation: Terrain Tiles on AWS (Mapzen, USGS, SRTM and others), https://registry.opendata.aws/terrain-tiles/
 - Geology: Macrostrat (CC BY 4.0) and the maps it draws on, https://macrostrat.org
 - Aerial photos: USDA, USGS The National Map (public domain), https://www.usgs.gov/programs/national-geospatial-program/national-map
+- The Earth globe: the Planetary Modeling Atlas's Earth (github.com/tbirdpower3000/planetary-atlas-v15mk2): NASA Blue Marble
+  and Celestia pictures, ETOPO1 relief, EIGEN-6C4 gravity and geoid, the Earth Impact Database; every source is listed in
+  `assets/earth/SOURCES.md`
 - Buildings and city 3D (optional, your own key): Cesium OSM Buildings (OpenStreetMap contributors, ODbL, via Cesium ion), or
   Google Photorealistic 3D Tiles (Google and its data providers, shown as the service gives them)
 
