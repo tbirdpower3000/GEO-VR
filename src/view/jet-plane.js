@@ -60,7 +60,7 @@ function exhaust() {
   const outer = new THREE.Mesh(new THREE.ConeGeometry(nozzle.r * 0.95, 1, 18, 1, true), add(0xff8a3a)); outer.rotation.x = -Math.PI / 2; outer.geometry.translate(0, -0.5, 0); /* (the cone's point away from the jet pipe) */
   const core = new THREE.Mesh(new THREE.ConeGeometry(nozzle.r * 0.6, 1, 14, 1, true), add(0x9ec8ff)); core.rotation.x = -Math.PI / 2; core.geometry.translate(0, -0.5, 0);
   flame.add(outer, core); flame.userData = { outer, core };
-  diamonds = []; for (let i = 0; i < 5; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), add(0xffd9a0)); d.scale.set(nozzle.r * 0.42, nozzle.r * 0.42, nozzle.r * 0.7); flame.add(d); diamonds.push(d); }
+  diamonds = []; for (let i = 0; i < 5; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), add(0xffe6f2)); d.scale.set(nozzle.r * 0.42, nozzle.r * 0.42, nozzle.r * 0.7); flame.add(d); diamonds.push(d); }
   plane.add(flame);
   // the smoke trail: two crossed ribbons through the last 48 places of the jet pipe, fading out behind (in the place's frame)
   const N = 48, g = new THREE.BufferGeometry(), pos = new Float32Array(N * 4 * 3), col = new Float32Array(N * 4 * 4), idx = [];

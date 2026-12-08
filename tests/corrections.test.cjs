@@ -43,12 +43,13 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
 }
 
 // ---- C3 (7 Dec 2026): no location in the repository: no real coordinates, no recordings or scans with positions.
-// (a) no recording or scan files are tracked; (b) no coordinate pair with 4 or more decimals, outside the public demo
+// (a) no recording or scan files are tracked (a made model in assets/models is not a scan: tests/aircraft.test.cjs checks it
+// holds no place, by the mesh standard); (b) no coordinate pair with 4 or more decimals, outside the public demo
 // places in demo/sites/sites.json, in any tracked text file; (c) on a pull request, none in its commit messages either.
 // A line that must hold a public place's coordinates can end with the words "location-scan: public place".
 {
   const files = (git('ls-files') || '').split('\n').filter(Boolean);
-  const rec = files.filter((f) => /\.(jsonl|gpx|kml|kmz|nmea)$/i.test(f) || /(^|\/)scan-[^/]*\.json$/i.test(f) || (/\.glb$/i.test(f) && !f.startsWith('tests/fixtures/')));
+  const rec = files.filter((f) => /\.(jsonl|gpx|kml|kmz|nmea)$/i.test(f) || /(^|\/)scan-[^/]*\.json$/i.test(f) || (/\.glb$/i.test(f) && !f.startsWith('tests/fixtures/') && !f.startsWith('assets/models/')));
   ok(rec.length === 0, 'C3 no recordings or scans are in the repository', 'tracked: ' + rec.join(', '));
   const sites = Object.values(JSON.parse(read('demo/sites/sites.json')));
   const pad = 0.5, isPublic = (lat, lon) => sites.some((s) => lat >= s.south - pad && lat <= s.north + pad && lon >= s.west - pad && lon <= s.east + pad);

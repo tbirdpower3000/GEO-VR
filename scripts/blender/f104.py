@@ -15,7 +15,14 @@
 # edges, lips and the nozzle). Finish: bare aluminium in the NASA style, as plain materials (colour, metal, roughness; no
 # image textures) times a per-corner colour (COLOR_0) that carries the panel lines, a slight tone change from panel to
 # panel, heat staining toward the tail, a darker underside, the dark anti-glare panel and the painted radome.
-# No markings of any kind. About 36,000 triangles (the limit is 40,000), to stay light on a phone.
+# No markings of any kind. Under 40,000 triangles (the limit), to stay light on a phone.
+# Second pass (8 Dec 2026): reviewed against the real aircraft and refined. The intake trunks are now part of the body's
+# own skin and run back past the wing as on the real one (the body is as wide as the intakes to the wing's trailing edge);
+# the canopy is longer and lower with a clean sill, a pointed windscreen base and four frames; the spine is slimmer; the
+# fin is moved forward with its trailing edge swept back and the tailplane overhanging it; the ventral fin is a shallow
+# keel; the wing sits on the middle of the intake fairing; more panel joints, streaks and a rougher, less mirror-like metal.
+# Still not exact: the tip tanks' fins (the real outboard fin is left off to hold the 6.7 m width; the two inboard ones
+# are from memory), and the span is the published 6.7 m measured over the tanks, so the bare wing is a little short.
 # Afterwards scripts/blender/stamp-glb.py writes the standard's asset.extras.geovr block into the file.
 import bpy, bmesh, math, sys, os, zlib, bisect
 from mathutils import Vector, Matrix
@@ -31,13 +38,13 @@ def mat(name, rgb, rough=0.45, metal=0.0):
     b.inputs['Base Color'].default_value = (*rgb, 1); b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal
     m.diffuse_color = (*rgb, 1); return m
 # the materials, in the order of the index numbers below; the per-corner colour (COLOR_0) multiplies their colour
-MATS = [mat('bare aluminium', (0.78, 0.79, 0.81), 0.24, 0.95),      # 0 METAL
+MATS = [mat('bare aluminium', (0.78, 0.79, 0.81), 0.33, 0.95),      # 0 METAL
         mat('radome paint', (0.50, 0.50, 0.475), 0.50, 0.0),         # 1 RADOME
         mat('anti-glare paint', (0.035, 0.037, 0.04), 0.75, 0.0),   # 2 ANTIGLARE
         mat('canopy glass', (0.035, 0.05, 0.055), 0.04, 0.0),       # 3 GLASS
         mat('canopy frame', (0.45, 0.46, 0.47), 0.42, 0.80),        # 4 FRAME
         mat('dark interior', (0.05, 0.05, 0.05), 0.70, 0.30),       # 5 DARK
-        mat('hot metal', (0.44, 0.42, 0.40), 0.45, 0.85)]           # 6 HOT
+        mat('hot metal', (0.33, 0.31, 0.30), 0.50, 0.85)]           # 6 HOT
 METAL, RADOME, ANTIGLARE, GLASS, FRAME, DARK, HOT = range(7)
 
 # Blender's own axes here: +Y is the nose (becomes glTF -z, north), +Z up, +X the right wing. Lengths are worked out as
@@ -69,10 +76,15 @@ def A(s): return ogive(s) if s < OG else A_AFT(s)                               
 ZC = pchip([(RT, -0.20), (2.5, -0.15), (4.0, -0.07), (5.5, -0.012), (6.6, 0.0), (16.6, 0.0)])  # the section's middle, nose drooped
 KT = pchip([(RT, 1.0), (5.0, 1.0), (7.0, 1.02), (16, 1.02)]); KB = pchip([(RT, 1.0), (5.0, 1.04), (8.0, 1.06), (13.0, 1.05), (16, 1.0)])
 PX = pchip([(RT, 2.0), (6.0, 2.0), (8.5, 2.25), (12.5, 2.15), (16, 2.0)])              # superellipse power (2 = round)
-CH = pchip([(4.48, -0.06), (4.60, 0.0), (4.80, 0.20), (5.00, 0.37), (5.30, 0.455), (5.80, 0.465), (6.20, 0.44), (6.45, 0.39), (6.90, 0.26), (7.40, 0.10), (7.85, -0.06)])
-CW = pchip([(4.48, 0.22), (4.80, 0.32), (5.10, 0.37), (5.90, 0.38), (6.40, 0.35), (6.90, 0.29), (7.85, 0.20)])
-SH = pchip([(6.3, -0.04), (7.0, 0.19), (7.8, 0.205), (9.0, 0.18), (10.5, 0.15), (11.6, 0.125), (12.6, 0.05), (13.3, -0.06)])
-SW = pchip([(6.3, 0.20), (7.5, 0.25), (10.0, 0.23), (12.5, 0.19), (13.3, 0.13)])
+CH = pchip([(4.15, -0.06), (4.25, 0.0), (4.55, 0.16), (4.85, 0.31), (5.15, 0.40), (5.60, 0.43), (6.30, 0.425), (6.90, 0.36), (7.40, 0.24), (7.90, 0.11), (8.40, -0.06)])
+CW = pchip([(4.15, 0.06), (4.31, 0.22), (4.57, 0.40), (5.00, 0.43), (6.40, 0.42), (6.95, 0.37), (7.60, 0.27), (8.40, 0.16)])
+SH = pchip([(7.6, -0.04), (8.3, 0.10), (9.0, 0.11), (10.5, 0.10), (11.6, 0.09), (12.4, 0.03), (13.0, -0.06)])
+SW = pchip([(7.6, 0.16), (9.0, 0.15), (12.0, 0.13), (13.0, 0.11)])
+# the intake fairings: a D on each side of the body (half width DL beyond the body's side, half height HL, middle at ZI),
+# from the engine face back past the wing, fading into the round rear body
+ZI = 0.05; PD = 2.5
+DL = pchip([(7.5, 0.305), (8.5, 0.30), (10.0, 0.27), (11.3, 0.19), (12.3, 0.09), (13.2, 0.0)])
+HL = pchip([(7.5, 0.40), (9.0, 0.39), (10.5, 0.36), (12.0, 0.30), (13.2, 0.22)])
 
 def r_super(c, s_, a, b, p):        # distance to a superellipse (centred on the ray's start) along the direction (c, s_)
     return 1.0 / ((abs(c) / a) ** p + (abs(s_) / b) ** p) ** (1.0 / p)
@@ -83,15 +95,25 @@ def r_offset(c, s_, zc, w, h, p):   # distance along (c, s_) from (0, 0) to a su
         if (abs(t * c) / w) ** p + (abs(t * s_ - zc) / h) ** p < 1: lo = t
         else: hi = t
     return lo
+def r_lobe(c, s_, xi, d, h, zl):   # distance along (c, s_) to the D-shaped fairing (flat side at x = xi, middle at height zl)
+    lo, hi = 0.0, 3.0
+    for _ in range(26):
+        t = (lo + hi) / 2; x = abs(t * c); z = abs(t * s_ - zl)
+        if z < h and (x <= xi or ((x - xi) / d) ** PD + (z / h) ** PD < 1): lo = t
+        else: hi = t
+    return lo
 def section(s, th):
-    """Distance from the section's middle at angle th (0 = right side, 90 deg = up), and how far the canopy stands proud."""
+    """Distance from the section's middle at angle th (0 = right side, 90 deg = up)."""
     c, sn = math.cos(th), math.sin(th); a = A(s); bt, bb = a * KT(s), a * KB(s)
-    rf = r_super(c, sn, a, bt if sn > 0 else bb, PX(s)); r = rf; margin = -1
-    if 6.3 < s < 13.3 and sn > 0:
-        h = SH(s) + 0.6 * bt; rs = r_offset(c, sn, bt + SH(s) - h, SW(s), h, 2.2); r = smax(r, rs)
-    if 4.48 < s < 7.85 and sn > 0:
-        h = CH(s) + 0.75 * bt; rc = r_offset(c, sn, bt + CH(s) - h, CW(s), h, 2.3); margin = rc - r; r = smax(r, rc, 0.03)
-    return r, margin
+    r = r_super(c, sn, a, bt if sn > 0 else bb, PX(s))
+    if 7.6 < s < 13.0 and sn > 0:
+        h = SH(s) + 0.6 * bt; r = smax(r, r_offset(c, sn, bt + SH(s) - h, SW(s), h, 2.2))
+    if 4.15 < s < 8.40 and sn > 0:
+        h = CH(s) + 0.75 * bt; r = smax(r, r_offset(c, sn, bt + CH(s) - h, CW(s), h, 2.3), 0.03)
+    if 7.5 < s < 13.2 and abs(sn) < 0.8:
+        d = DL(s) * smooth(7.5, 7.9, s)
+        if d > 0.005: r = smax(r, r_lobe(c, sn, half_width_at(s, ZI) - 0.012, d, HL(s), ZI - ZC(s)), 0.05)
+    return r
 def half_width_at(s, z):            # the plain body's half width at height z (for the intakes)
     a = A(s); zz = z - ZC(s); b = a * (KT(s) if zz > 0 else KB(s)); p = PX(s)
     return a * max(0.0, 1 - abs(zz / b) ** p) ** (1 / p)
@@ -111,13 +133,18 @@ def fan(c, ring, m, closed=True, flip=False, panel=0):
 
 # ---- fuselage: one smooth loft whose rings and columns are placed so that panel lines fall on narrow face strips ------
 W = 0.016                                       # panel line width (m)
-CIRC = [3.30, 4.45, 8.0, 9.6, 11.2, 13.0, 14.6, 15.5]   # joints all the way round
+CIRC = [3.30, 4.45, 5.9, 8.0, 9.6, 10.4, 11.2, 12.1, 13.0, 13.8, 14.6, 15.5]   # joints all the way round
 LONG = [(25, 6.9, 15.5), (-35, 3.3, 15.5), (68, 8.0, 13.0), (-65, 11.2, 15.5)]        # lines along the body (angle, from, to), mirrored
 RECTS = [('nose gear door', 4.75, 6.15, -102, -78), ('main gear doors', 8.70, 10.60, -88, -48), ('air brake', 11.75, 12.80, -24, 14),
          ('hatch', 7.15, 7.75, 30, 48), ('aft hatch', 13.20, 13.80, 38, 56), ('gun bay', 6.5, 7.6, -40, -12),
          ('avionics bay', 2.55, 3.10, -10, 40), ('fuel panel', 9.75, 10.95, 40, 62), ('engine door', 13.15, 14.45, -70, -30)]
-FRAMES = [(4.57, 4.64), (4.97, 5.04), (5.70, 5.75), (6.36, 6.43)]   # windscreen base, windscreen arch, bow, rear
-GLASS_S = (4.57, 6.43); POSTS = (80, 100); AG = (3.40, 4.57, 58, 122)
+FRAMES = [(4.57, 4.63), (5.12, 5.18), (6.38, 6.44), (6.89, 6.95)]   # windscreen base, windscreen arch, canopy rear bow, end of the rear glass
+GLASS_S = (4.57, 6.95); POSTS = (78, 102); AG = (3.40, 4.57, 58, 122)
+SILL = (54, 126); RAIL = 4          # the canopy's sill on each side (degrees round the section) and the rail's width
+def warp(s, c):                     # rings bow forward over the top ahead of the windscreen, so its base is pointed, not square
+    if abs(c - 90) >= 36 or not (3.45 < s < 5.12): return 0.0
+    w = smooth(3.45, 4.57, s) if s <= 4.57 else 1 - smooth(4.57, 5.12, s)
+    return -0.34 * w * (1 - ((c - 90) / 36) ** 2)
 def mirror_t(t): return ((180 - t + 180) % 360) - 180
 rects = []
 for (nm, s0, s1, t0, t1) in RECTS:
@@ -144,30 +171,29 @@ cols = []
 for k in range(64):
     ph = -math.pi + 2 * math.pi * k / 64; th = ph - 0.45 * math.sin(ph - math.pi / 2); cols.append(math.degrees(math.atan2(math.sin(th), math.cos(th))))
 DT = math.degrees(W / 0.72)
-ins = [(v - DT / 2, ('t', v)) for v in tline] + [(v + DT / 2, None) for v in tline] + [(AG[2], None), (AG[3], None)]
+ins = [(v - DT / 2, ('t', v)) for v in tline] + [(v + DT / 2, None) for v in tline] + [(v, None) for v in (SILL[0], SILL[0] + RAIL, SILL[1] - RAIL, SILL[1])]
 cols = [(c, None) for c in cols if all(abs(((c - v + 180) % 360) - 180) > 1.3 for v, _ in ins)] + ins
 cols = sorted(((((c + 180) % 360) - 180), tag) for c, tag in cols)
 NC = len(cols)
 
-grid, margins = [], []
+grid = []
 for (s, _) in rings:
-    zc = ZC(s); row, mrow = [], []
+    row = []
     for (c, _) in cols:
-        th = math.radians(c); r, mg = section(s, th)
-        row.append(vert(r * math.cos(th), Y(s), zc + r * math.sin(th))); mrow.append(mg)
-    grid.append(row); margins.append(mrow)
+        sv = s + warp(s, c); th = math.radians(c); r = section(sv, th)
+        row.append(vert(r * math.cos(th), Y(sv), ZC(sv) + r * math.sin(th)))
+    grid.append(row)
 CIRC_SORTED = sorted(CIRC); LONG_ANG = sorted({t for t, _, _ in LONG} | {mirror_t(t) for t, _, _ in LONG})
 for i in range(len(rings) - 1):
     s0, s1 = rings[i][0], rings[i + 1][0]; sc = (s0 + s1) / 2; rtag = rings[i][1]
     for j in range(NC):
         j1 = (j + 1) % NC; c0, c1 = cols[j][0], cols[j1][0] + (360 if j1 == 0 else 0); tc = ((((c0 + c1) / 2) + 180) % 360) - 180; ctag = cols[j][1]
         q = (grid[i][j], grid[i][j1], grid[i + 1][j1], grid[i + 1][j])
-        mg = [margins[i][j], margins[i][j1], margins[i + 1][j1], margins[i + 1][j]]
-        if GLASS_S[0] <= sc <= GLASS_S[1] and max(mg) > -0.008:
-            frame = (rtag == ('frame',)) or min(mg) < 0.014 or (ctag and ctag[1] in POSTS and sc < 4.98)
+        if GLASS_S[0] <= sc <= GLASS_S[1] and SILL[0] < tc < SILL[1]:
+            frame = (rtag == ('frame',)) or tc < SILL[0] + RAIL or tc > SILL[1] - RAIL or (ctag and ctag[1] in POSTS and sc < 5.12)
             face(q, FRAME if frame else GLASS, 'canopy'); continue
         if sc < CIRC_SORTED[0] - W / 2: face(q, RADOME, 'radome'); continue
-        if AG[0] < sc < AG[1] and AG[2] < tc < AG[3]: face(q, ANTIGLARE, 'anti-glare'); continue
+        if AG[0] < sc < AG[1] and SILL[0] + RAIL < tc < SILL[1] - RAIL: face(q, ANTIGLARE, 'anti-glare'); continue
         line = False
         if rtag and rtag[0] == 's': line = any(rg is None or ang_in(tc, rg[0], rg[1]) for rg in sline[rtag[1]])
         if ctag and ctag[0] == 't': line = line or any(a <= sc <= b for a, b in tline[ctag[1]])
@@ -199,14 +225,14 @@ def rev(cx, cz, prof, n, m, panel, lines=(), ph0=0.0, ph1=2 * math.pi, flip=Fals
     return rows
 rev(0, ZC(RT), [(0.0, 0.0), (0.015, 0.007), (0.06, 0.011), (0.40, 0.013), (0.42, 0.019), (0.95, 0.022), (1.10, 0.028), (RT + 0.02, 0.034)], 12, METAL, 'pitot')
 # wing: chord plane at the body side 0.20 m under the middle line, 10 degrees down to the tips
-WR, WT = 0.74, 3.09                 # body side, tip (the tank's middle line)
-DH = math.tan(math.radians(10)); ZW = lambda x: -0.20 - (x - WR) * DH
-LE = lambda x: 7.90 + (x - WR) * math.tan(math.radians(26.5)); TE = lambda x: 11.30 - (x - WR) * (11.30 - 10.66) / (WT - WR)
+WR, WT = 0.95, 3.11                 # body side, tip (the tank's middle line)
+DH = math.tan(math.radians(10)); ZW = lambda x: -0.10 - (x - WR) * DH
+LE = lambda x: 8.00 + (x - WR) * math.tan(math.radians(26.5)); TE = lambda x: 11.25 - (x - WR) * (11.25 - 10.62) / (WT - WR)
 TZ = ZW(WT)
-TANK = [(7.70, 0.0), (7.74, 0.035), (7.95, 0.11), (8.35, 0.195), (8.85, 0.245), (9.35, 0.26), (10.70, 0.26), (11.25, 0.225), (11.70, 0.14), (11.97, 0.05), (12.02, 0.0)]
+TANK = [(7.70, 0.0), (7.74, 0.03), (7.95, 0.10), (8.35, 0.18), (8.85, 0.225), (9.35, 0.24), (10.70, 0.24), (11.25, 0.208), (11.70, 0.13), (11.97, 0.045), (12.02, 0.0)]
 for sg in (1, -1):
-    rev(sg * WT, TZ, TANK, 36, METAL, ('tank', sg), lines=(8.90, 10.80))
-rev(0, 2.75, [(12.80, 0.0), (12.86, 0.03), (13.20, 0.10), (13.70, 0.135), (15.20, 0.135), (15.80, 0.10), (16.00, 0.05), (16.05, 0.0)], 24, METAL, 'fin top fairing', lines=(14.4,))
+    rev(sg * WT, TZ, TANK, 28, METAL, ('tank', sg), lines=(8.90, 10.80))
+rev(0, 2.70, [(13.30, 0.0), (13.36, 0.022), (13.75, 0.07), (14.25, 0.095), (15.20, 0.095), (15.70, 0.065), (15.90, 0.025), (15.94, 0.0)], 16, METAL, 'fin top fairing')
 # nozzle: the liner and the engine's tail cone deep inside, sooty
 rev(0, 0, [(15.30, 0.40), (15.60, 0.43), (16.45, 0.445)], 32, DARK, 'liner', flip=True)
 rev(0, 0, [(15.30, 0.0), (15.30001, 0.40)], 32, DARK, 'liner')
@@ -256,47 +282,48 @@ def pair_index(vals, pairs):
 US = [0, 0.006, 0.02, 0.045, 0.085, 0.145, 0.155, 0.22, 0.30, 0.39, 0.48, 0.57, 0.645, 0.695, 0.705, 0.78, 0.86, 0.93, 1.0]
 ULINES = pair_index(US, {(0.145, 0.155), (0.695, 0.705)})
 for sg in (1, -1):
-    XS = [0.45, WR, 1.05, 1.40, 1.70, 1.94, 1.96, 2.25, 2.55, 2.85, WT]; VL = pair_index(XS, {(1.94, 1.96)})
+    XS = [0.55, WR, 1.15, 1.45, 1.72, 1.99, 2.01, 2.30, 2.58, 2.85, WT]; VL = pair_index(XS, {(1.99, 2.01)})
     secs = []
     for x in XS:
         le = (sg * x, Y(LE(x)), ZW(x)); ch = TE(x) - LE(x)
         secs.append((x, le, (0, -ch, 0), (sg * DH / math.hypot(1, DH), 0, 1 / math.hypot(1, DH)), 0.034))
     def winfo(k, i, sg=sg, VL=VL):
-        zone = 0 if k < 6 else (1 if k < 13 else 2); out = 0 if XS[i] < 1.95 else 1
+        zone = 0 if k < 6 else (1 if k < 13 else 2); out = 0 if XS[i] < 2.0 else 1
         return ('wing', sg, zone, out if zone else 0), (k in ULINES and i > 0) or (i in VL and zone == 2)
     surface(secs, US, METAL, winfo)
-    # tank fin: under the tank's tail, leaning 20 degrees outboard (its exact shape and angle are not confirmed)
-    lean = math.radians(20); d = Vector((sg * math.sin(lean), 0, -math.cos(lean)))
-    r0 = Vector((sg * WT, 0, TZ)) + d * 0.20; FU = [0, 0.02, 0.08, 0.2, 0.4, 0.6, 0.8, 1.0]
-    fsecs = [(0, (r0.x, Y(11.05), r0.z), (0, -0.75, 0), (math.cos(lean), 0, sg * math.sin(lean)), 0.06),
-             (1, ((r0 + d * 0.30).x, Y(11.50), (r0 + d * 0.30).z), (0, -0.40, 0), (math.cos(lean), 0, sg * math.sin(lean)), 0.06)]
-    surface(fsecs, FU, METAL, lambda k, i, sg=sg: (('tank fin', sg), False))
+    # tank fins: two small ones on the tank's tail, on its inboard side, 45 degrees up and down (from memory, not confirmed;
+    # the real tank's outboard, level fin is left off because it would take the width past the published 6.7 m)
+    for ud in (1, -1):
+        d = Vector((-sg * math.cos(math.radians(45)), 0, ud * math.sin(math.radians(45)))); td = (-d.z, 0, d.x)
+        r0 = Vector((sg * WT, 0, TZ)) + d * 0.13; r1 = r0 + d * 0.27; FU = [0, 0.02, 0.08, 0.2, 0.4, 0.6, 0.8, 1.0]
+        fsecs = [(0, (r0.x, Y(11.10), r0.z), (0, -0.62, 0), td, 0.05), (1, (r1.x, Y(11.42), r1.z), (0, -0.32, 0), td, 0.05)]
+        surface(fsecs, FU, METAL, lambda k, i, sg=sg, ud=ud: (('tank fin', sg, ud), False))
 
-# fin: root inside the spine, leading edge swept 40 degrees, the rudder hinge line on its lower part
-FZ0, FZ1 = 0.55, 2.75; FLE0, FLE1 = 11.30, 11.30 + (FZ1 - FZ0) * math.tan(math.radians(40)); FTE0, FTE1 = 15.75, 15.55
+# fin: root inside the body, leading edge swept 43 degrees, trailing edge swept back, the rudder on its lower part
+FZ0, FZ1 = 0.50, 2.70; FLE0, FLE1 = 11.80, 11.80 + (FZ1 - FZ0) * math.tan(math.radians(43)); FTE0, FTE1 = 15.20, 15.50
 FU = [0, 0.006, 0.02, 0.05, 0.10, 0.18, 0.28, 0.40, 0.52, 0.64, 0.735, 0.745, 0.83, 0.92, 1.0]; RL = pair_index(FU, {(0.735, 0.745)})
-FZS = [FZ0, 0.9, 1.3, 1.7, 2.05, 2.29, 2.31, 2.6, FZ1]; RZ = pair_index(FZS, {(2.29, 2.31)})
+FZS = [FZ0, 0.9, 1.3, 1.65, 1.99, 2.01, 2.35, FZ1]; RZ = pair_index(FZS, {(1.99, 2.01)})
 fsecs = []
 for z in FZS:
     t = (z - FZ0) / (FZ1 - FZ0); le = FLE0 + (FLE1 - FLE0) * t; te = FTE0 + (FTE1 - FTE0) * t
     fsecs.append((z, (0, Y(le), z), (0, -(te - le), 0), (1, 0, 0), 0.045))
-surface(fsecs, FU, METAL, lambda k, i: (('fin', k >= 11 and FZS[i] < 2.3), (k in RL and FZS[i] < 2.3) or (i in RZ and k >= 11)), cap1=False)
-# the all-moving tailplane on top (one piece through the fairing)
+surface(fsecs, FU, METAL, lambda k, i: (('fin', k >= 11 and FZS[i] < 2.0), (k in RL and FZS[i] < 2.0) or (i in RZ and k >= 11)), cap1=False)
+# the all-moving tailplane on top (one piece through the fairing), its trailing edge behind the fin's
 SX = [-1.815, -1.6, -1.2, -0.8, -0.4, 0.0, 0.4, 0.8, 1.2, 1.6, 1.815]; SU = [0, 0.006, 0.02, 0.05, 0.10, 0.2, 0.32, 0.45, 0.58, 0.72, 0.86, 1.0]
 ssecs = []
 for x in SX:
-    t = abs(x) / 1.815; le = 13.25 + (14.25 - 13.25) * t; te = 15.45 + (15.15 - 15.45) * t
-    ssecs.append((x, (x, Y(le), 2.75 - 0.02 * t), (0, -(te - le), 0), (0, 0, 1), 0.04))
+    t = abs(x) / 1.815; le = 13.70 + (14.85 - 13.70) * t; te = 15.70 + (15.50 - 15.70) * t
+    ssecs.append((x, (x, Y(le), 2.70 - 0.02 * t), (0, -(te - le), 0), (0, 0, 1), 0.035))
 surface(ssecs, SU, METAL, lambda k, i: (('stabilator', SX[i] < 0), False), cap0=True)
-# ventral fin under the tail
-VZ = [-0.45, -0.70, -0.95, -1.13]; vsecs = []
+# ventral fin: a long shallow keel under the tail
+VZ = [-0.45, -0.66, -0.86, -1.00]; vsecs = []
 for z in VZ:
-    t = (z + 0.45) / (-1.13 + 0.45); le = 12.55 + 1.05 * t; te = 14.45 + 0.05 * t
-    vsecs.append((z, (0, Y(le), z), (0, -(te - le), 0), (1, 0, 0), 0.05))
+    t = (z + 0.45) / (-1.00 + 0.45); le = 12.50 + 1.10 * t; te = 14.75 - 0.10 * t
+    vsecs.append((z, (0, Y(le), z), (0, -(te - le), 0), (1, 0, 0), 0.04))
 surface(vsecs, [0, 0.01, 0.04, 0.1, 0.25, 0.45, 0.65, 0.85, 1.0], METAL, lambda k, i: ('ventral fin', False))
 
 # ---- the side intakes: a D-shaped lip and trunk, open in front, with a half-cone shock body ------------------------------
-ZI = 0.05; PD = 2.5; NPH = 22
+NPH = 22
 def dring(s, d, h, sg):
     xi = half_width_at(s, ZI) - 0.012; out = []
     for k in range(NPH + 1):
@@ -304,9 +331,9 @@ def dring(s, d, h, sg):
         ce = abs(c) ** (2 / PD); se = math.copysign(abs(sn) ** (2 / PD), sn)
         out.append(vert(sg * (xi + d * ce), Y(s), ZI + h * se))
     return out
-DUCT = [(7.65, 0.295, 0.335, 'in'), (7.10, 0.315, 0.355, 'in'), (6.80, 0.326, 0.366, 'in'), (6.745, 0.34, 0.381, 'lip'),
-        (6.80, 0.356, 0.396, 'out'), (7.20, 0.366, 0.408, 'out'), (7.80, 0.345, 0.405, 'out'), (8.50, 0.29, 0.39, 'out'),
-        (9.20, 0.20, 0.355, 'out'), (9.90, 0.10, 0.31, 'out'), (10.50, 0.015, 0.26, 'out')]
+DUCT = [(7.50, 0.24, 0.335, 'in'), (7.10, 0.255, 0.35, 'in'), (6.80, 0.265, 0.36, 'in'), (6.745, 0.28, 0.375, 'lip'),
+        (6.80, 0.295, 0.39, 'out'), (7.10, 0.308, 0.402, 'out'), (7.50, 0.313, 0.408, 'out'),
+        (7.90, DL(7.9) + 0.008, HL(7.9) + 0.008, 'out'), (8.08, DL(8.08) - 0.02, HL(8.08) - 0.02, 'out')]   # the trunk's end sinks into the body's own fairing
 for sg in (1, -1):
     rows = [dring(s, d, h, sg) for (s, d, h, _) in DUCT]
     for i in range(len(rows) - 1):
@@ -314,7 +341,7 @@ for sg in (1, -1):
         strip(rows[i], rows[i + 1], m, False, pnl, flip=sg < 0)
     face(rows[0] if sg > 0 else rows[0][::-1], DARK, 'engine face')
     # half-cone: its flat side on the body, its tip 0.47 m ahead of the lip
-    rev(0, ZI, [(6.28, 0.0), (6.32, 0.018), (6.50, 0.07), (6.745, 0.15), (6.95, 0.195), (7.25, 0.215), (7.66, 0.22)], 12, METAL, ('cone', sg),
+    rev(0, ZI, [(6.28, 0.0), (6.32, 0.018), (6.50, 0.07), (6.745, 0.15), (6.95, 0.195), (7.25, 0.215), (7.50, 0.22)], 12, METAL, ('cone', sg),
         ph0=-math.pi / 2 if sg > 0 else math.pi / 2, ph1=math.pi / 2 if sg > 0 else 3 * math.pi / 2, xs=lambda s, sg=sg: sg * (half_width_at(s, ZI) - 0.012), flip=sg < 0)
 
 # ---- make the mesh --------------------------------------------------------------------------------------------------
@@ -340,7 +367,7 @@ STAIN_BRONZE, STAIN_BLUE = (0.55, 0.43, 0.31), (0.36, 0.38, 0.48)
 cols_out = []
 for p in me.polygons:
     m = FM[p.index]; panel = FP[p.index]; line = FL[p.index]; n = p.normal
-    hp = h01(panel); tone = 0.87 + 0.15 * hp; warm = 0.012 * (h01(panel, 'w') - 0.5)
+    hp = h01(panel); tone = 0.80 + 0.20 * hp; warm = 0.012 * (h01(panel, 'w') - 0.5)
     for li in p.loop_indices:
         x, y, z = me.vertices[me.loops[li].vertex_index].co; s = L / 2 - y
         if m == GLASS: c = [1, 1, 1]
@@ -348,11 +375,11 @@ for p in me.polygons:
         elif m == ANTIGLARE: c = [0.9 + 0.12 * noise(x * 4, y * 4, z * 4, 6)] * 3
         elif m == RADOME: c = [0.97 + 0.04 * noise(x * 2, y * 2, z * 2, 7)] * 3
         else:
-            t = tone * (1 + 0.045 * (noise(x * 1.6, y * 1.6, z * 1.6, 1) - 0.5)); c = [t * (1 + warm), t, t * (1 - warm)]
+            t = tone * (1 + 0.05 * (noise(x * 1.6, y * 1.6, z * 1.6, 1) - 0.5)) * (1 - 0.07 * noise(x * 7, y * 0.6, z * 7, 2) ** 2); c = [t * (1 + warm), t, t * (1 - warm)]   # blotches, and streaks along the airflow
             if m == HOT: c = [v * (0.85 + 0.3 * hp) for v in c]
-            if line: c = [v * 0.55 for v in c]
+            if line: c = [v * 0.50 for v in c]
             if isinstance(panel, tuple) and panel[0] == 'intake' and panel[2] == 'duct':     # deeper in the duct, darker
-                c = [v * (1 - 0.85 * smooth(6.8, 7.5, s)) for v in c]
+                c = [v * (1 - 0.85 * smooth(6.8, 7.4, s)) for v in c]
             f = (0.35 * smooth(12.0, 13.0, s) + 0.65 * smooth(13.0, 15.95, s)) if m == METAL else (0.8 if m == HOT else 0)
             if f > 0:
                 b = noise(x * 2.2, y * 2.2, z * 2.2, 3); st = [STAIN_BRONZE[q] * (1 - b) + STAIN_BLUE[q] * b for q in range(3)]
@@ -371,6 +398,7 @@ vs = [v.co for v in plane.data.vertices]; lo = Vector([min(v[i] for v in vs) for
 mid = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z)); plane.data.transform(Matrix.Translation(-mid)); plane.data.update()
 size = hi - lo
 tris = sum(len(p.vertices) - 2 for p in plane.data.polygons)
+print('rings %d, columns %d' % (len(rings), NC))
 print('F-104 size (m): across %.2f, long %.2f, tall %.2f; faces %d, triangles %d' % (size.x, size.y, size.z, len(plane.data.polygons), tris))
 
 def stamp(path, size):
@@ -426,3 +454,6 @@ if PICS:
     shot('f104-side.png', (26, 0.5, 1.8))
     shot('f104-top.png', (0.01, 0, 34), (0, 0, 0))
     shot('f104-rear-quarter.png', (-10, -17, 6))
+    shot('f104-nose.png', (5.5, 9.5, 2.6), (0, 3.2, 1.0))
+    shot('f104-low-rear.png', (-5.5, -15, 0.4), (0, -3, 1.2))
+    shot('f104-front.png', (0.01, 24, 1.6), (0, 0, 1.0))

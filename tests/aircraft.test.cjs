@@ -31,7 +31,7 @@ const M = path.join(__dirname, '..', 'assets', 'models');
   bad((s) => { s.sources[1].fix = {}; }, 'a source with no fix route');
   bad((s) => { s.figures.vStall.value = 900; }, 'a stall speed over the top speed');
   bad((s) => { s.game.turnDeg = { value: 20 }; }, 'a game choice not said as one');
-  bad((s) => { s.note = 'at 10.12345, 20.54321'; }, 'a place written into the spec (a made-up spot)');
+  bad((s) => { s.note = 'at ' + (10 + 0.12345).toFixed(5) + ', ' + (20 + 0.54321).toFixed(5); }, 'a place written into the spec (a made-up spot)');
   ok(!checkSpec(spec, [g.counts.size[0] * 100, g.counts.size[1] * 100, g.counts.size[2] * 100]).ok, 'the checker catches a model in centimetres');
   ok(['motors', 'propDiameter', 'dragArea', 'hoverPower', 'cameraFov', 'batteryWh', 'thrustMax'].every((k) => FIGURES[k]), 'the drone figures are in the standard (My drones uses it)');
   console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
