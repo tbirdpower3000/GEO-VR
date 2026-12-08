@@ -9,10 +9,10 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
 import { AGES, pointUrl, coastUrl, unitsUrl, parsePoint, coastRings, latWords, deepAt, SEA_UP } from '../deeptime.js';
 import { hint } from './hud.js';
+import { C as KC, cardMesh } from '../hud-kit.js'; /* (0.11.0: the one look for every card) */
 import { fwd } from './panels.js';
 import { V } from './state.js';
 
-const F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
 const unitsCache = new Map(), pointCache = new Map(), coastCache = new Map();
 let veil = null, under = 0, step = -1, at = null, ll = null, site = '', card = null, sea = null, until = 0, ask = 0;
 let now = null; /* ({ age, deep, then, coast, errs }) what the card shows */
@@ -48,39 +48,35 @@ function drawMap(g, x, y, w, h) {
   const X = (lon) => x + ((lon + 180) / 360) * w, Y = (lat) => y + ((90 - lat) / 180) * h;
   if (now.coast && now.coast.length) { g.fillStyle = '#8a7258'; g.strokeStyle = 'rgba(240,235,228,0.35)'; g.lineWidth = 1;
     for (const r of now.coast) { g.beginPath(); r.forEach(([lo, la], i) => { const px = X(lo), py = Y(la); if (i && Math.abs(lo - r[i - 1][0]) > 180) g.moveTo(px, py); else if (i) g.lineTo(px, py); else g.moveTo(px, py); }); g.closePath(); g.fill(); g.stroke(); } }
-  else { g.fillStyle = '#b8afa4'; g.font = F(500, 22); g.textAlign = 'center'; g.fillText(now.errs.coast ? 'Coastlines: ' + now.errs.coast : 'Asking for that time\'s coastlines...', x + w / 2, y + h / 2, w - 20); g.textAlign = 'left'; }
+  else { g.fillStyle = KC.t2; g.font = '500 22px system-ui, -apple-system, sans-serif'; g.textAlign = 'center'; g.fillText(now.errs.coast ? 'Coastlines: ' + now.errs.coast : 'Asking for that time\'s coastlines...', x + w / 2, y + h / 2, w - 20); g.textAlign = 'left'; }
   g.strokeStyle = 'rgba(240,235,228,0.25)'; g.beginPath(); g.moveTo(x, Y(0)); g.lineTo(x + w, Y(0)); g.stroke();
   if (ll) { g.strokeStyle = 'rgba(240,235,228,0.8)'; g.lineWidth = 2; g.beginPath(); g.arc(X(ll.lon), Y(ll.lat), 7, 0, Math.PI * 2); g.stroke(); }
-  if (now.then) { g.fillStyle = '#c9854a'; g.beginPath(); g.arc(X(now.then.lon), Y(now.then.lat), 9, 0, Math.PI * 2); g.fill(); g.lineWidth = 3; g.strokeStyle = '#14110e'; g.stroke(); }
+  if (now.then) { g.fillStyle = KC.accent; g.beginPath(); g.arc(X(now.then.lon), Y(now.then.lat), 9, 0, Math.PI * 2); g.fill(); g.lineWidth = 3; g.strokeStyle = '#14110e'; g.stroke(); }
   g.restore(); g.lineWidth = 2; g.strokeStyle = 'rgba(240,235,228,0.3)'; g.beginPath(); g.roundRect(x, y, w, h, 18); g.stroke(); }
 
 function cardDraw() {
   if (!V.scene || !now) return; cardClear();
-  const W = 1024, H = 660, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), d = now.deep, a = now.age;
-  const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.96)'); fill.addColorStop(1, 'rgba(28,24,20,0.96)');
-  g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 40); g.fillStyle = fill; g.fill(); g.lineWidth = 2.5; g.strokeStyle = 'rgba(201,133,74,0.7)'; g.beginPath(); g.roundRect(5, 5, W - 10, H - 10, 38); g.stroke();
-  g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 46); g.fillText(a.title, 48, 64, 640);
-  g.fillStyle = '#b8afa4'; g.font = F(500, 26); g.textAlign = 'right'; g.fillText('B: close', W - 48, 66); g.textAlign = 'left';
-  g.fillStyle = '#d9d1c7'; g.font = F(500, 28); g.fillText(a.when, 48, 112, W - 96);
-  const L = 520; /* (the words on the left, the map of then on the right) */
-  g.fillStyle = d ? (d.state === 'sea' || d.state === 'mixed' ? '#8fc3d1' : '#c9854a') : '#b8afa4'; g.font = F(700, 42);
-  g.fillText(d ? 'This spot: ' + d.say.charAt(0).toLowerCase() + d.say.slice(1) : now.errs.units ? 'Rock record: ' + now.errs.units : 'Asking the rock record...', 48, 172, W - 96);
-  let y = 236; /* (the big line spans the card; under it, words on the left and the map of then on the right) */ const line = (t, col, px = 26, w = 500) => { if (!t) return; g.fillStyle = col; g.font = F(500, px); const words = String(t).split(' '); let s = '';
-    for (const wd of words) { const tr = s ? s + ' ' + wd : wd; if (g.measureText(tr).width > L - 48 && s) { g.fillText(s, 48, y, L - 48); y += px + 10; s = wd; } else s = tr; } if (s) { g.fillText(s, 48, y, L - 48); y += px + 14; } };
-  if (d && d.rock) line('Rock from then: ' + d.rock, '#ffffff', 28, 600);
-  if (d && d.why) line(d.why, '#d9d1c7');
-  const then = now.then; line(then ? 'Where it was: ' + latWords(then.lat) + (then.from === 'column' ? ' (the rock column\'s middle, Macrostrat)' : '') + '. Today: ' + latWords(ll.lat).split(',')[0] + '.' : now.errs.point ? 'Where it was: ' + now.errs.point : now.age ? 'Where it was: asking...' : '', '#d9d1c7');
-  drawMap(g, L + 20, 220, W - L - 68, (W - L - 68) / 2);
-  g.fillStyle = '#b8afa4'; g.font = F(500, 22); g.textAlign = 'left';
-  g.fillText('Dot: the spot then. Ring: today.', L + 20, 220 + (W - L - 68) / 2 + 26, W - L - 68);
-  if (d && (d.state === 'sea' || d.state === 'mixed')) g.fillText('The sea is drawn over today\'s ground: a sketch, not the ground of then.', 48, H - 92, W - 96);
-  g.fillText('Rock record: Macrostrat (CC BY 4.0). Plates and coasts: GPlates, PALEOMAP (Scotese).', 48, H - 58, W - 96);
-  g.fillStyle = '#c9854a'; g.fillText(step < AGES.length - 1 ? 'Deep time again (LB): further back' : 'Deep time again (LB): back to today', 48, H - 26, W - 96);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  card = new THREE.Mesh(new THREE.PlaneGeometry(1.0, H / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, opacity: card ? 1 : 0 })); card.renderOrder = 23; card.userData.a = 0;
+  // (0.11.0's kit, src/hud-kit.js: the one console look) the big line across, the words left, the map of then right
+  const W = 1024, M = 20, H = 640, d = now.deep, a = now.age, then = now.then;
+  card = cardMesh(THREE, 1.0, W, H, (k) => { const g = k.g, x = M + k.sp(5), inner = W - 2 * M - k.sp(10), L = 500;
+    k.panel(M, M, W - 2 * M, H - 2 * M, {});
+    let y = k.header(x, M + k.sp(3.5), inner, { kicker: 'Deep time \u00b7 ' + a.when, title: a.title });
+    k.text('display', d ? 'This spot: ' + d.say.charAt(0).toLowerCase() + d.say.slice(1) : now.errs.units ? 'Rock record: ' + now.errs.units : 'Asking the rock record...', x, y + k.lineH('display') / 2, d ? KC.accentHi : KC.t2, { max: inner });
+    y += k.lineH('display') + k.sp(2); const top = y;
+    const para = (role, t, col) => { if (!t) return; for (const r of k.wrap(role, t, L - k.sp(2), 4)) { k.text(role, r, x, y + k.lineH(role) / 2, col); y += k.lineH(role); } y += k.sp(1); };
+    if (d && d.rock) para('label', 'Rock from then: ' + d.rock, KC.white);
+    if (d && d.why) para('body', d.why, KC.t2);
+    para('body', then ? 'Where it was: ' + latWords(then.lat) + (then.from === 'column' ? ' (the rock column\'s middle, Macrostrat)' : '') + '. Today: ' + latWords(ll.lat).split(',')[0] + '.' : now.errs.point ? 'Where it was: ' + now.errs.point : 'Where it was: asking...', KC.t1);
+    if (d && (d.state === 'sea' || d.state === 'mixed')) para('caption', 'The sea is drawn over today\'s ground: a sketch, not the ground of then.', KC.t2);
+    const mx = x + L, mw = inner - L, mh = mw / 2; drawMap(g, mx, top, mw, mh);
+    k.text('caption', 'Dot: the spot then. Ring: today.', mx, top + mh + k.sp(2), KC.t2, { max: mw });
+    const by = H - M - k.sp(13); k.rule(x, by, inner);
+    k.source('Rock record: Macrostrat (CC BY 4.0). Plates and coasts: GPlates, PALEOMAP (Scotese).', x, by + k.sp(3), inner);
+    k.prompts([['LB', step < AGES.length - 1 ? 'Further back' : 'Today'], ['B', 'Close']], x + inner, by + k.sp(8), 'right', k.sp(4)); }, 1024);
+  card.renderOrder = 23; card.userData.a = now.shownA || 0; card.material.opacity = 0;
   fwd.set(0, 0, -1).applyQuaternion(V.head); const yaw = Math.atan2(-fwd.x, -fwd.z), pitch = Math.max(-30, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / V.D - 6)) * V.D, o = V.cam ? V.cam.position : new THREE.Vector3();
   if (now.pos) card.position.copy(now.pos); else { card.position.set(o.x - Math.sin(yaw) * Math.cos(pitch) * 1.3, o.y + Math.sin(pitch) * 1.3, o.z - Math.cos(yaw) * Math.cos(pitch) * 1.3); now.pos = card.position.clone(); }
-  card.lookAt(o); card.userData.a = now.shownA || 0; V.scene.add(card); }
+  card.lookAt(o); V.scene.add(card); }
 
 // one use of the tool: the next step back, or back to today after the oldest
 function deepTool() {
