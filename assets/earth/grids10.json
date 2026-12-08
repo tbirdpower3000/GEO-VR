@@ -1,0 +1,30 @@
+{
+ "rows": 1081,
+ "cols": 2161,
+ "step": 0.16666666666666666,
+ "stepNote": "1/6 degree (10 arc-minutes); rows from 90 N to 90 S, each row from 180 W east to 180 E, both ends included; little-endian Int16",
+ "source": "EIGEN-6C4 (Foerste et al. 2014, GFZ, https://doi.org/10.5880/icgem.2015.1) via the ICGEM Calculation Service, as gridded by Fatiando a Terra (release v1)",
+ "licence": "CC BY 4.0",
+ "grids": [
+  {
+   "file": "gravity10.bin",
+   "what": "gravity disturbance at 10 km above the WGS84 ellipsoid: EIGEN-6C4 gravity minus WGS84 normal gravity (Boule v0.5.0)",
+   "unit": "mGal",
+   "scale": 0.1,
+   "from": "earth-gravity-10arcmin.nc (variable gravity)",
+   "doi": "https://doi.org/10.5281/zenodo.5882207",
+   "min": -317.6,
+   "max": 451.4
+  },
+  {
+   "file": "geoid10.bin",
+   "what": "geoid height above the WGS84 ellipsoid",
+   "unit": "m",
+   "scale": 0.01,
+   "from": "earth-geoid-10arcmin.nc (variable geoid)",
+   "doi": "https://doi.org/10.5281/zenodo.5882205",
+   "min": -106.5,
+   "max": 86.0
+  }
+ ]
+}

@@ -57,7 +57,7 @@ module.exports = async ({ b, port, ok, errs, path, failsNow, testsDir }) => {
   // (LiDAR step 3) the LiDAR's ground (made up: flat, 2.2 m below the eye) lined up with the map, once a second
   await pa.waitForFunction(() => { const g = window.geoVR.last().ground; return g && g.runs >= 3 && Math.abs(g.dy) > 0.2; }, null, { timeout: 9000 }).catch(() => {});
   s = await pa.evaluate(() => window.geoVR.last()); const gr = s.ground || {};
-  /* (0.10.8: raised, and not past the 2.2 m the LiDAR sees. Not under 1.3 m: where the pinch stands you depends on when the made-up hand pinches, and the map's slope there sets where the fits settle, from about 1.1 m to 2.3 m) */
+  /* (0.10.10: raised, and not past the 2.2 m the LiDAR sees. Not under 1.3 m: where the pinch stands you depends on when the made-up hand pinches, and the map's slope there sets where the fits settle, from about 1.1 m to 2.3 m) */
   ok(gr.loaded && gr.runs >= 3 && gr.height >= 1 && gr.dy > 0.2 && gr.dy < 2.3, 'Ground: the LiDAR ground is lined up with the map, raising the eyes toward the 2.2 m it sees (' + (s.ground ? gr.runs + ' fits, ' + gr.height + ' with a height, eyes ' + gr.dy.toFixed(2) + ' m, ' + gr.ms.toFixed(1) + ' ms, held ' + gr.held : 'none') + ')');
   await pa.evaluate(() => window.geoVR.send({ scanStart: true }));
   await pa.waitForFunction(() => window.geoVR.last().mode === 'a scanned model on the table', null, { timeout: 8000 }).catch(() => {});
