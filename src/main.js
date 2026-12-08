@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.10.0';
+const VERSION = '0.10.1';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -244,7 +244,7 @@ let siteSent = '';
 // (step 2) the GPS and the compass
 let gpsDenied = false, gpsWatch = null, gpsErr = '', lastGeo = null, gpsFixes = 0, compass = { n: 0, s: 0, c: 0, acc: -1, sent: 0 };
 const GEO_FAKE = Q.get('geo'); /* (for the checks: ?geo=lat,lon,alt) */
-function gotGeo(p) { const c = p.coords; gpsFixes++; lastGeo = { lat: c.latitude, lon: c.longitude, acc: c.accuracy, alt: c.altitude, altAcc: c.altitudeAccuracy, speed: c.speed, t: p.timestamp };
+function gotGeo(p) { const c = p.coords; gpsFixes++; window.geoSpot = { lat: c.latitude, lon: c.longitude }; /* (0.10.1: in memory only, for the OpenStreetMap edit link in Settings, Data sources) */ lastGeo = { lat: c.latitude, lon: c.longitude, acc: c.accuracy, alt: c.altitude, altAcc: c.altitudeAccuracy, speed: c.speed, t: p.timestamp };
   try { magDecl = declination(c.latitude, c.longitude, c.altitude || 0); } catch (e) {} if (worker) worker.postMessage({ geo: lastGeo }); streamPut('geo', lastGeo); if (running && wx && wx.by !== 'gps' && !wxBusy) wxRefresh(); }
 // (after the review, 7 Dec 2026) Safari's compass heading is measured from magnetic north (WebKit passes Core
 // Location's magneticHeading on), so the magnetic difference where you are (the World Magnetic Model, src/wmm.js,

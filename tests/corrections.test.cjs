@@ -109,5 +109,38 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(owner[3] === 'here' && !map.some((p) => p.act === 'note') && tools.some((t) => t.id === 'note'), 'C7 field notes are in the Tools ring, not on a button; Y is Where I am', 'Y: ' + owner[3]);
 }
 
+// ---- C8 (8 Dec 2026): "When adding data to any interactive tool, include a disclaimer that says where the data came
+// from and how accurate it is, and add an edit link so the user can correct it against the primary source." Every map
+// layer (src/layers.js), every Map layers switch in Settings and every data readout has an entry in src/sources.js with
+// where it is from, its licence, its accuracy and a correction route (a link, or a plain "no public edit route"); the
+// headset reaches it from the Tools ring and the phone from Settings, Data sources. (Whether each link answers is
+// scripts/check-sources.cjs, run by GitHub's checks: this one needs no network.)
+{
+  let SOURCES = [], LAYERS = {}, TOOLS = [];
+  try { SOURCES = new Function(read('src/sources.js').replace(/export (const|function) /g, '$1 ') + '; return SOURCES;')(); } catch (e) { ok(false, 'C8 src/sources.js can be read', e.message); }
+  try { LAYERS = new Function(read('src/layers.js').replace(/export (const|function) /g, '$1 ') + '; return LAYERS;')(); } catch (e) { ok(false, 'C8 src/layers.js can be read', e.message); }
+  try { TOOLS = new Function(read('src/padmap.js').replace(/export const /g, 'const ') + '; return TOOLS;')(); } catch (e) {}
+  const html = read('index.html'), byLayer = (k) => SOURCES.filter((s) => s.layer === k), byId = (k) => SOURCES.find((s) => s.id === k);
+  // the layers: those draped on the ground, and every switch under Map layers in Settings (quakes, buildings and city 3D)
+  const switches = { layImagery: 'imagery', layGeology: 'geology', lQuakes: 'quakes', layCity: 'city' }, want = new Set(Object.keys(LAYERS));
+  for (const [id, k] of Object.entries(switches)) if (html.includes('id="' + id + '"')) want.add(k);
+  const box = (/<div class="glassrow list" id="layerBox">([\s\S]*?)<\/div>/.exec(html) || [])[1] || '', unknown = [...box.matchAll(/<input[^>]*id="([^"]+)"/g)].map((m) => m[1]).filter((id) => !switches[id]);
+  ok(unknown.length === 0, 'C8 every Map layers switch is known to this check', 'add these to the check and to src/sources.js: ' + unknown.join(', '));
+  const missing = [...want].filter((k) => !byLayer(k).length);
+  ok(missing.length === 0, `C8 every map layer has a source entry (${want.size} layers)`, 'no entry for: ' + missing.join(', '));
+  const READOUTS = ['terrain', 'detail', 'column', 'weather', 'peaks', 'north', 'notes', 'scans'], noRead = READOUTS.filter((k) => !byId(k));
+  ok(noRead.length === 0, `C8 every data readout has a source entry (${READOUTS.length})`, 'no entry for: ' + noRead.join(', '));
+  const bad = [];
+  for (const s of SOURCES) { const f = s.fix || {}, u = typeof f.url === 'function' ? f.url(1, 2) : f.url;
+    for (const k of ['name', 'shows', 'from', 'licence', 'accuracy', 'short']) if (!s[k] || String(s[k]).trim().length < 3) bad.push(s.id + ' has no ' + k);
+    if (!/\d|\b(tens|hundreds|few|half|within)\b|official|as good as/i.test(s.accuracy || '')) bad.push(s.id + "'s accuracy gives no figure");
+    if (u) { if (!/^https:\/\//.test(u) || !f.label) bad.push(s.id + "'s fix link is not https or has no label"); }
+    else if (!(f.none && f.none.length > 10) && !(f.own && f.own.length > 10)) bad.push(s.id + ' has no way to correct it');
+    if (s.about && !/^https:\/\//.test(s.about)) bad.push(s.id + "'s about link is not https"); }
+  ok(SOURCES.length > 0 && bad.length === 0, `C8 each source has where from, licence, accuracy and a correction route (${SOURCES.length} sources)`, bad.join('; '));
+  ok(TOOLS.some((t) => t.id === 'sources' && t.cmd === 'sources') && /c === 'sources'/.test(read('src/draw-worker.js')), 'C8 the headset shows the sources (Tools ring: Sources)');
+  ok(/id="srcList"/.test(html) && /src="src\/sources-ui\.js"/.test(html) && /id="srcLink"/.test(html), 'C8 Settings has the Data sources list, linked from the start page');
+}
+
 console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');
 process.exit(failed ? 1 : 0);
