@@ -129,7 +129,7 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(unknown.length === 0, 'C8 every Map layers switch is known to this check', 'add these to the check and to src/sources.js: ' + unknown.join(', '));
   const missing = [...want].filter((k) => !byLayer(k).length);
   ok(missing.length === 0, `C8 every map layer has a source entry (${want.size} layers)`, 'no entry for: ' + missing.join(', '));
-  const READOUTS = ['terrain', 'detail', 'column', 'weather', 'peaks', 'north', 'notes', 'scans', 'compare'], noRead = READOUTS.filter((k) => !byId(k));
+  const READOUTS = ['terrain', 'detail', 'column', 'weather', 'peaks', 'north', 'notes', 'scans', 'compare', 'deep-rock', 'deep-plates'], noRead = READOUTS.filter((k) => !byId(k));
   // (the Earth globe, 0.10.0) every map in its pack and its named places
   let pack = null; try { pack = JSON.parse(read('assets/earth/earth.json')); } catch (e) {}
   if (pack) { const gl = (pack.layers || []).map((l) => l.id).filter((id) => !SOURCES.some((s) => s.globe && s.globe.includes(id)));

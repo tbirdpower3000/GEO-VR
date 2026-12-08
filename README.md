@@ -126,6 +126,16 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.2** adds deep time: the same spot millions of years ago. Open Tools (LB) and pick Deep time, or say "Geo,
+deep time": each use goes one step further back (66, 150, 252, 310, 400 and 500 million years ago), then back to today;
+B closes it. A card says whether the spot was under the sea or dry land then, from the rock laid down at that time
+(Macrostrat's rock column, mostly North America), names that rock, and shows where on Earth the spot was then with that
+time's coastlines (the GPlates Web Service and the PALEOMAP plate model). Where no rock of that age is left, it says so
+rather than guess. Where the spot was under the sea, the sea is drawn over today's ground, and standing under it the view
+turns to water. That sea is a sketch: today's ground is under it, not the ground of then, and its depth is a round
+figure. Only the spot rounded to about 10 km is sent to GPlates. Checked in a desktop browser with made-up answers from
+both services; the real services have not been reached from this setup, and it has not been tried on a phone.
+
 **Version 0.11.1** names the rock you are looking at. Open Tools (LB) and pick What rock, or say "Geo, what rock": a
 card under the ring gives the rock's name, its age (the geological periods and millions of years), what it is made of
 and what kind of rock that is (sedimentary, igneous, metamorphic or loose sediment), with a short description where the
