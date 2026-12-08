@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GEO-VR feature map</title>
+<meta name="claude:search" content="A feature map for the GEO-VR terrain viewer prototype. Every feature is listed by area with one agreed short name, a one-line description, its status (planned, in a pull request, on main, or tried on the phone), its version and pull request, and where to find it in the app. Filter by status or search by name. Dark slate cards with glacier-blue status marks, like a product feature matrix or capability map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* VOICE work: a shared vocabulary, scanned on a phone
+   IDEA the app's own Settings sheet turned into a legend: each feature a row with its name, state and where it lives
+   PICTURE one ruler bar per area, every feature a segment coloured by how far it has got
+   COLOUR GEO-VR's own: sandstone look: warm dark ground and cards, light ink; glacier blue = tried on phone, chalk = on main, sandstone = in a PR, grey = planned
+   TYPE Space Grotesk headings + the phone's system font
+   LAYOUT one column on a phone; from 900px the area bars sit beside the counts, feature cards in two columns */
+:root{color-scheme:dark;--bg:#14110e;--card:#1c1814;--line:#2e2720;--ink:#f0ebe4;--dim:#b8afa4;--sand:#c9854a;--glacier:#6cc4e6;--plan:#6b6157}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:70px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+a{color:var(--glacier)}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,6vw,44px)}
+h2{font-size:22px}
+h3{font-size:17px}
+.wrap{max-width:1180px;margin:0 auto;padding:20px max(16px,4vw) 48px}
+.meta{color:var(--dim);font-size:14px;margin:6px 0 0}
+.intro{max-width:68ch;margin:10px 0 18px;font-size:15px;color:var(--dim)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.over{display:grid;gap:18px;margin-bottom:18px}
+@media(min-width:900px){.over{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}}
+.counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.counts button{all:unset;cursor:pointer;display:block;padding:10px 12px;border-radius:10px;border:1px solid var(--line);min-height:44px}
+.counts button[aria-pressed=true]{border-color:var(--glacier);background:color-mix(in srgb,var(--glacier) 10%,transparent)}
+.counts button:focus-visible{outline:2px solid var(--glacier)}
+.counts b{display:block;font:700 28px/1 "Space Grotesk",sans-serif}
+.counts span{font-size:13px;color:var(--dim)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:0}
+.s-phone{background:var(--glacier)}.s-main{background:var(--ink)}.s-pr{background:var(--sand)}.s-plan{background:var(--plan)}
+.bars{display:grid;gap:9px}
+.bar{display:grid;grid-template-columns:9.5em minmax(0,1fr) 2em;gap:10px;align-items:center;font-size:14px;text-decoration:none;color:var(--ink)}
+.bar .t{display:flex;gap:2px;height:16px}
+.bar .t i{flex:1;border-radius:3px}
+.bar em{font-style:normal;color:var(--dim);text-align:right;font-variant-numeric:tabular-nums}
+.tools{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:10px 0;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tools input{flex:1 1 220px;font:16px inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
+.tools input:focus{outline:2px solid var(--glacier);border-color:transparent}
+.jump{display:flex;gap:6px;overflow-x:auto;flex:1 1 100%;padding-bottom:2px}
+.jump a{flex:none;font-size:14px;text-decoration:none;color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:7px 12px}
+.jump a:focus-visible,.jump a:hover{border-color:var(--glacier);outline:none}
+.area{margin-top:22px}
+.area>header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:10px}
+.area>header span{font-size:13px;color:var(--dim)}
+.list{display:grid;gap:10px}
+@media(min-width:900px){.list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.f{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:12px;padding:12px 14px;display:grid;gap:4px}
+.f .h{display:flex;justify-content:space-between;align-items:start;gap:10px}
+.chip{font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px;white-space:nowrap;border:1px solid var(--c);color:var(--c)}
+.f p{margin:0;font-size:15px}
+.f .w{font-size:14px;color:var(--dim)}
+.f .w b{color:var(--ink);font-weight:600}
+.f .v{font-size:13px;color:var(--dim)}
+.f .v a{white-space:nowrap}
+.none{color:var(--dim);padding:20px 0}
+.foot{margin-top:24px;font-size:14px;color:var(--dim)}
+@media(max-width:600px){.bar{grid-template-columns:7.5em minmax(0,1fr) 1.6em;font-size:13px}.card{padding:15px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>GEO-VR feature map</h1>
+<p class="meta">Main is at 0.11.14 · status as of 8 Dec 2026, 2:25 PM Eastern · phone reports cover up to 0.11.9, plus app 8 (in PR 124)</p>
+<p class="meta" id="appbuild" hidden></p>
+<p class="intro">One name for each feature, so we both mean the same thing. When you ask for a change, use the bold name. "Tried on phone" means a phone report shows it working; everything newer has only passed desktop checks.</p>
+
+<div class="over">
+<section class="card" aria-label="Count by status">
+<div class="counts" id="counts"></div>
+</section>
+<section class="card" aria-label="Status by area">
+<div class="bars" id="bars"></div>
+</section>
+</div>
+
+<div class="tools">
+<input id="q" type="search" placeholder="Search a name, place in the app or PR number" aria-label="Search features" autocomplete="off">
+<nav class="jump" id="jump" aria-label="Areas"></nav>
+</div>
+
+<div id="areas"></div>
+<p class="none" id="none" hidden>No feature matches. Clear the search or the status filter.</p>
+
+<p class="foot">Planned items come from the field geology plan and the threads; none has a date. A version number is the one it got when it reached main. Companion page: the GEO-VR tracker, for what needs you today.</p>
+</div>
+
+<script>
+{
+const S={phone:["Tried on phone","var(--glacier)"],main:["On main","var(--ink)"],pr:["In PR","var(--sand)"],plan:["Planned","var(--plan)"]};
+const ORDER=["phone","main","pr","plan"];
+const A=[
+["terrain","Terrain"],["layers","Data layers"],["controls","Controls"],["sensors","Sensors and ARKit"],["app","App and offline"],["pc","PC link"],["look","Look and UI"],["reports","Reports and tests"]];
+// [area, name, what, status, version, [PRs], where]
+const F=[
+["terrain","Table model","The place as a model about 1.4 m across on a table in front of you.","phone","0.2.0",[1],"Viewer: opens here at Start"],
+["terrain","Full size","Stand in the place at life size; a move is a quick blink, never a glide.","phone","0.2.0",[1],"Viewer: look at a spot on the table and pinch"],
+["terrain","Places","Grand Canyon, Mount St. Helens and Yosemite as picture cards with place facts.","phone","0.6.5",[1,14,23],"Start page: Places"],
+["terrain","Where I am","The ground round your GPS spot; you stand at your spot and walking moves you.","phone","0.3.0",[4],"Viewer panel: Where I am (controller Y)"],
+["terrain","True north","The compass corrected from magnetic to true north (WMM2025). Outdoor check against a landmark still to do.","main","0.6.0",[15],"Automatic with Where I am"],
+["terrain","Steady GPS","GPS wobble ignored while you stand; height above ground eased in.","main","0.6.0",[15],"Automatic with Where I am"],
+["terrain","Detail on demand","A pinch or X builds a sharper patch about 3 km across; at full size it builds by itself on arrival.","phone","0.4.0",[6],"Viewer panel: Pinch, then Builds detail (controller X)"],
+["terrain","Lidar detail","Detail patches from US lidar at about 1 m (USGS 3DEP); falls back to the older tiles.","phone","0.8.21",[18,61],"Same as Detail on demand; US only"],
+["terrain","Background building","Terrain fetched and built in its own thread, so the view never waits for it.","phone","0.4.3",[9,24],"Automatic"],
+["terrain","Standing view","At full size: aerial photos, a compass, peak names, distance rings, light by time of day.","phone","0.9.0",[62],"Viewer, at full size"],
+["terrain","Eased moves","Moves ease in and out; a place change waits in the dark with a loading card.","main","0.8.16",[67],"Automatic"],
+["terrain","Under the ground","See the rock beneath you: a hole with the rock column in its walls.","main","0.9.9",[76],"Tools ring (LB), Under the ground"],
+["terrain","Earth globe","The whole Earth as a globe from the Planetary Modeling Atlas, with its data.","phone","0.10.0",[81,86],"Earth panel at your feet, Tools ring (LB), voice (earth), or Earth on the start page; X changes the map"],
+["terrain","Globe zoom","The globe zooms to 800 times with NASA's close-up tiles, hill-shaded from elevation.","main","0.10.7",[93,95],"Earth globe"],
+["terrain","Seamless loading","Views glide in; tiles kept, retried and fetched ahead.","main","0.10.10",[91],"Automatic"],
+["terrain","Jet flight","Fly over the land like a jet; banks bleed speed, it can stall and it warns you; no freeze at take-off or landing (0.11.14).","phone","0.11.14",[98,112,116,121],"Tools ring (LB), first entry; iPhone app"],
+["terrain","Deep time","The same spot as it was millions of years ago.","main","0.11.2",[100],"Viewer"],
+["terrain","No-freeze detail","A detail patch goes in without the view freezing.","main","0.11.5",[106],"Automatic"],
+["terrain","F-104 plane","An F-104 in jet flight, first- and third-person views, exhaust, and an aircraft spec standard.","main","0.11.9",[113],"Jet flight"],
+["terrain","Ring run","A small ring course game for the plane, with reaction time measured; the report shows your reactions.","main","0.11.12",[118],"Tools ring, last entry"],
+["terrain","Apollo 11 landing","Lunar module flight and autopilot, checked against 1969 (step 1).","pr","",[115],"In review"],
+["terrain","Sextant","Star sights and a star fix, compared with the GPS.","main","0.11.10",[114],"Tools ring, Sextant"],
+["terrain","Head guessed ahead","The head is predicted 25 ms ahead by the Rust part, as in VR Portal.","phone","0.6.1",[17],"Automatic; add ?nopredict=1 to compare"],
+["layers","Weather alerts","National Weather Service alerts and the latest reading; a card when one applies, a Weather tile at your feet when calm.","phone","0.7.2",[16],"Viewer banner, top bar and report; US only"],
+["layers","Earthquakes","The last 30 days, magnitude 1.5 up: a ring at the epicentre, a dot at the focus depth.","phone","0.7.4",[21],"Settings, Map layers, Earthquakes (on at first)"],
+["layers","Geology","The rock map from Macrostrat laid on the ground; a pick names the rock and its age.","phone","0.7.5",[22],"Settings, Map layers, Geology; viewer panel Pinch, Names the rock"],
+["layers","Aerial photos","USGS aerial photos draped on the ground.","phone","0.7.6",[26,32],"Settings, Map layers, Aerial photos; US only"],
+["layers","Gravity and geoid","The atlas's gravity and geoid maps on the 3D terrain, from grids three times finer; the globe ring reads them.","main","0.10.9",[88,96,97],"Settings, Map layers"],
+["layers","Data sources","Where each piece of data comes from, how accurate it is, and how to report a fix.","main","0.10.1",[82,83],"Settings, Sources"],
+["layers","What rock","Aim the ring at the ground to see the rock's name, age and kind.","main","0.11.1",[99],"Viewer, ring on the ground"],
+["layers","Buildings in 3D","City buildings from 3D Tiles (NASA JPL's loader), optional.","main","0.9.1",[49],"Settings, Map layers"],
+["layers","Field notes","Drop a note at the ring spot with words, a voice memo and strike and dip; pins, a list and GeoJSON export.","main","0.9.4",[73,78,79],"Tools ring (LB), Field note; hold A for a voice memo"],
+["layers","Rock photogrammetry","A true-scale 3D model of a rock or outcrop from the phone's camera.","plan","",[],"Field plan phase 3"],
+["layers","Animal sense","Wildlife marked from a heat camera and 5 GHz Wi-Fi movement (a research risk).","plan","",[],"Field plan, hardware"],
+["controls","Pinch","A short pinch of thumb and finger picks what the ring is on.","phone","0.2.0",[1],"Camera, always on"],
+["controls","Hand moves","Pinch and drag turns and zooms the table; an open hand held still goes back.","main","0.7.7",[20],"Settings, Pick and move, Hand moves"],
+["controls","Rest to pick","Hold the ring on a panel for 1 second to pick it.","phone","0.5.0",[13],"Settings, Pick and move, Rest to pick"],
+["controls","Rest on ground","Hold the ring on the ground for 1.5 seconds to go there.","main","0.5.0",[13],"Settings, Pick and move (off at first)"],
+["controls","Tilt to turn","Tip your head to turn the table model.","main","0.5.0",[13],"Settings, Pick and move, Tilt to turn"],
+["controls","Voice","Go there, zoom in, zoom out, turn left, show table, more detail, where am I, or a place's name.","main","0.5.0",[13],"Settings, Pick and move, Voice"],
+["controls","Wake word","Commands run only after \"Geo\", for example \"Geo, zoom in\".","main","0.8.1",[34],"Settings, Pick and move, wake word box"],
+["controls","Game controller","Left stick walks, right stick turns, A picks, B back to the table, X detail, Y where I am, triggers zoom.","phone","0.6.0",[15,28],"Settings, Pick and move, Game controller"],
+["controls","Controller first","Choose Controller or Hands; with the controller the hand finder stays off.","phone","0.8.4",[40],"Settings, Control with"],
+["controls","Tools ring","LB opens a ring of tools: field note, LiDAR scan, look, under the ground. Y goes back to Where I am. RB and Share are unused.","main","0.9.8",[56,69,78,79],"Controller LB"],
+["controls","Pick feedback","Every pick seen (ring pulse) and felt (controller rumble, app only).","phone","0.8.12",[58],"Automatic; rumble in the iPhone app"],
+["controls","One pick per way","No pick modes: A or a pinch always picks, X builds detail; extra switches folded away.","main","0.8.15",[63],"Settings, Control with"],
+["controls","Touch","On a plain screen: a stick to walk, two fingers to zoom and turn.","phone","0.5.0",[13],"Settings, Pick and move, Touch; one picture with ?mono=1"],
+["controls","Keys","On a computer: Space picks, arrows or WASD walk, + and - zoom, Q and E turn, L changes the picture.","main","0.5.0",[13],"Any computer keyboard"],
+["sensors","Hand drawn","Your hand shown as joints and bones where the camera sees it.","main","0.2.1",[3],"Viewer, when a hand is seen"],
+["sensors","Barometer height","The phone's barometer helps the GPS with your height.","main","",[5],"iPhone app only; report line Barometer (app)"],
+["sensors","ARKit tracking","Head turn and position in metres from Apple's ARKit: lean, crouch and walk.","phone","0.7.0",[12],"Settings, iPhone app, Use ARKit"],
+["sensors","ARKit hand","Apple's hand finder reads the pinch from ARKit's camera.","main","0.7.0",[12],"Automatic with Use ARKit"],
+["sensors","LiDAR scan","The LiDAR mesh round you, coloured from the camera, put on the table as a model.","phone","0.7.0",[12],"Tools ring (LB), LiDAR scan; iPhone app"],
+["sensors","Saved scans","Each scan kept at true size as a .glb with time, GPS and a note; shrunk to within 5 mm.","main","0.7.0",[12,29],"Start page: Saved scans; Files app, GEO-VR, Scans"],
+["sensors","Strike and dip","A pinch on a scanned rock face gives its dip, dip direction and strike.","main","0.7.0",[12],"Viewer: pinch a face of a scan on the table"],
+["sensors","Ground snap","The LiDAR ground lined up with the elevation map about once a second (Rust).","phone","0.7.0",[12],"Automatic at Where I am with ARKit"],
+["sensors","Scan against the map","Scan coloured warm above the map and cool below; bumps marked rock? or plant?.","main","0.8.0",[30],"Viewer panel: Colours, Against the map"],
+["sensors","Scan a rock indoors","A LiDAR scan of a rock, or Apple's photo scan (Object Capture), into a closed, coloured model.","main","0.8.17",[66],"rock.html in the iPhone app"],
+["sensors","Heat and battery","The phone's heat, battery and low-power state passed to the page.","phone","0.8.11",[59,60],"Report, iPhone app"],
+["sensors","Scan and compare","A LiDAR scan compared with the USGS lidar map to show what changed.","main","0.10.6",[94],"Tools ring (LB), iPhone app"],
+["sensors","Native heat cuts","While hot, the app uses a smaller camera picture and turns LiDAR distances off (app 5).","main","",[90],"Automatic; needs app build 5"],
+["sensors","One mesh standard","Room and rock scans share one mesh format; a fake phone lets the PC test scans.","main","0.11.3",[101],"Saved scans; PC testing"],
+["sensors","Native headset view","A headset view drawn in Swift inside the iPhone app; app 8 adds jet flight, the plane, see-through and 120 fps; its first phone run (350 s, 62.9 fps) is in PR 124.","phone","0.11.10",[102,120,124],"iPhone app (app 8)"],
+["sensors","Native view, app 7","The native headset view with ARKit and gyro head, no flip, late pictures timed by the screen.","phone","0.11.6",[105],"iPhone app (app 7)"],
+["sensors","My drones","Add a drone's 3D model and test-fly it like the real thing.","main","0.11.13",[107],"Start page, My drones; Tools ring, Fly drone"],
+["sensors","See-through","The camera picture in both eyes: Room, Walk or Off. PR 123 moves it to the ultra-wide camera.","main","0.11.11",[111,123],"Tools ring; start page tile"],
+["sensors","Thermal camera","Heat at the surface: springs, vents, animals.","plan","",[],"Hardware idea, field plan phase 4"],
+["sensors","RTK position","Satellite position to a few centimetres, against survey points.","plan","",[],"Hardware idea, field plan phase 4"],
+["app","iPhone app","The page wrapped as an app, built on GitHub, sideloaded from Windows.","phone","0.4.3",[5],"Sideloadly; release page"],
+["app","Self-updating app","The app opens the live site when online and its own copy when not.","phone","",[11],"Automatic; report says page from the site"],
+["app","Add to Home Screen","A tip for the whole screen in Safari; each eye gets the full height.","phone","",[31],"Start page, under the status line"],
+["app","Offline packs","Save a place's terrain, photos and geology before going out; size shown first.","main","0.8.3",[36,43],"Settings, Offline"],
+["app","Lighter on the chip","Hand finder runs only as often as needed; eyes made a step smaller when pictures run late.","phone","0.8.7",[39],"Automatic; report line Graphics chip"],
+["app","Page closed notice","The report notes when iOS closes the page; scan pieces sent as bytes (app 4).","main","0.9.3",[70],"Report; in app build 4"],
+["app","Hot phone draws less","When iOS says the phone is hot, the view draws less; gaps say where their time went.","main","0.9.6",[75],"Automatic; report"],
+["app","Memory savings","Frees picture copies and tile canvases; a Memory line in the report.","main","0.8.18",[44],"Automatic"],
+["app","Far ground lighter","The standing view draws far ground with fewer triangles.","main","0.9.0",[62],"Automatic"],
+["app","Desktop Chrome start","The view starts with WebGPU in desktop Chrome instead of hanging at Starting.","main","0.8.19",[57],"Automatic"],
+["pc","Send to a computer","Pair by code; the computer shows head, position and figures live, and records and replays.","main","0.7.9",[25],"Settings, Send to a computer; Settings, About, Computer page"],
+["pc","Link re-ask","The computer asks the phone again for its details if they went missing.","main","",[37],"Automatic"],
+["pc","PC graphics boost","Better models from the PC's graphics card when connected, never required.","plan","",[],"Phase 2 of the computer link"],
+["look","Sandstone look","The app's look: warm dark surfaces, one sandstone button a screen, no amber or yellow, Space Grotesk headings. (Was slate and amber until 7 Dec.)","phone","0.6.2",[14],"Everywhere"],
+["look","Glass and blue","Glass panels, blue tiles and iPhone-style settings.","phone","0.6.5",[23],"Start page, Settings, viewer panels"],
+["look","Picture looks","Clear day, Dusk, Survey lines and Plain, with smoothed edges.","main","0.7.1",[19],"Viewer panel: Look; key L"],
+["look","Picture choice","Pick the look before you start.","main","0.8.2",[35],"Settings, Picture"],
+["look","Lens fitting","Fits the picture to the 2015 Cardboard lenses, with a size slider.","phone","0.2.0",[1],"Settings, Viewer"],
+["look","Show speed","Pictures a second shown in the viewer, for reports.","main","0.6.2",[14],"Settings, Viewer, Show speed"],
+["look","First-run steps","Three short steps for a first visit.","main","0.6.2",[14],"Settings, About, How it works"],
+["look","Start page hero","A one-line tagline and Where I am as the large first tile.","main","0.8.8",[52],"Start page"],
+["look","Calm view","Hints, weather and Listening stacked in one column that fades and follows your look.","main","0.8.9",[53],"Viewer"],
+["look","Guided start","Five steps in the viewer teach the controller in the first 30 seconds.","phone","0.8.14",[64],"Viewer, first run"],
+["look","Native polish","Full-bleed tiles, iPhone-style Settings, a stone pedestal, sandstone colours.","main","0.8.20",[54],"Start page, Settings, table"],
+["look","Console look","One console-style look for the viewer's data, with sounds and controller focus on the start page.","main","0.11.0",[92],"Viewer and start page"],
+["look","Location help","Says what went wrong when location is refused and how to turn it on.","main","0.4.2",[8,29],"Start page problem box"],
+["reports","Phone report","Figures from a run: speed, late pictures, worst gaps, picks by each way and button, hand found.","phone","0.4.1",[7,42],"Start page: Last session, Copy report"],
+["reports","Reports log","Every phone report as a row, figures only, no position.","phone","0.4.1",[7],"REPORTS.md in the repo"],
+["reports","Demo film","A short film of the viewer for showing on a screen.","main","0.4.1",[7],"scripts/demo-video.cjs"],
+["reports","Quick test","A desktop browser with a made-up head and hand runs every feature before a push.","main","",[27],"tests/quick.test.cjs"],
+["reports","Simulated wearer","A virtual person walks a site with iPhone 15 Pro sensor noise to test position and height.","main","",[2,10],"demo/ and tests/checks.test.cjs"],
+["reports","Checks on GitHub","Each change runs only the checks it can affect, wearer scenarios side by side.","main","",[33,38,68,71],"GitHub, Checks tab"],
+["reports","Clearer report","A plainer run report with new figures, heat, battery and a log line.","phone","0.8.11",[59],"Start page: Last session"],
+["reports","Head-jump fix","A sudden jump in ARKit's direction no longer throws the head guess off; eye easing counted per run.","main","0.9.5",[72],"Automatic; report"],
+["reports","Corrections as checks","Each correction you make becomes an automatic check.","main","0.8.13",[41],"CORRECTIONS.md in the repo"],
+["reports","Mac builds on main only","The iPhone app is built only for main and native changes, so builds stop queuing.","main","",[65],"GitHub Actions"],
+["reports","Location kept out","Your position never goes into a report, the bar or the repo.","main","0.7.8",[15,29],"Everywhere"],
+["reports","Terrain demo","The first browser demo of fused terrain, kept as a quick check.","main","",[],"Settings, About, Terrain demo"],
+["reports","Lighter checks","The quick check runs in three parallel jobs; pace lines report only. PR 122 runs the hand-moves pinch once.","main","",[119,122],"GitHub Actions"],
+["reports","Handoff papers","A paper for each long piece of work, so a new thread can pick it up.","main","",[117],"docs/handoffs/ in the repo"],
+["reports","Status pages","This feature map and the tracker, kept in the repo and on the site, with the latest app build read live.","main","",[],"docs/status/ in the repo; the site"]];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const R="https://github.com/tbirdpower3000/GEO-VR/pull/";
+let filt=null;
+const $=id=>document.getElementById(id);
+function counts(){
+  $('counts').innerHTML=ORDER.map(k=>`<button type="button" data-s="${k}" aria-pressed="${filt===k}"><b>${F.filter(f=>f[3]===k).length}</b><span><i class="dot s-${k}"></i>${S[k][0]}</span></button>`).join('');
+}
+function bars(){
+  $('bars').innerHTML=A.map(([id,name])=>{const fs=F.filter(f=>f[0]===id).sort((a,b)=>ORDER.indexOf(a[3])-ORDER.indexOf(b[3]));
+    return `<a class="bar" href="#${id}"><span>${esc(name)}</span><span class="t">${fs.map(f=>`<i class="s-${f[3]}" title="${esc(f[1])}"></i>`).join('')}</span><em>${fs.length}</em></a>`}).join('');
+  $('jump').innerHTML=A.map(([id,name])=>`<a href="#${id}">${esc(name)}</a>`).join('');
+}
+function list(){
+  const q=$('q').value.trim().toLowerCase().replace(/^#/,'');
+  let shown=0;
+  $('areas').innerHTML=A.map(([id,name])=>{
+    const fs=F.filter(f=>f[0]===id&&(!filt||f[3]===filt)&&(!q||[f[1],f[2],f[6],f[4],...f[5].map(String)].join(' ').toLowerCase().includes(q)));
+    if(!fs.length)return'';shown+=fs.length;
+    return `<section class="area" id="${id}"><header><h2>${esc(name)}</h2><span>${fs.length} feature${fs.length>1?'s':''}</span></header><div class="list">${fs.map(f=>{const s=S[f[3]];
+      const prs=f[5].map(n=>`<a href="${R}${n}">PR ${n}</a>`).join(', ');
+      const v=[f[4]?'Version '+esc(f[4]):'',prs].filter(Boolean).join(' · ');
+      return `<article class="f" style="--c:${s[1]}"><div class="h"><h3>${esc(f[1])}</h3><span class="chip">${s[0]}</span></div><p>${esc(f[2])}</p><div class="w"><b>Find it:</b> ${esc(f[6])}</div>${v?`<div class="v">${v}</div>`:''}</article>`}).join('')}</div></section>`}).join('');
+  $('none').hidden=shown>0;
+}
+$('counts').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;filt=filt===b.dataset.s?null:b.dataset.s;counts();list();});
+$('q').addEventListener('input',list);
+counts();bars();list();
+}
+</script>
+<script>
+/* Latest iPhone app build, read live from GitHub's iphone-app release, so it is right after every app build.
+   ASOF is when this page's own lists were last refreshed: a newer build gets a note. */
+(function(){const ASOF="2026-12-08T19:25:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
+const j=u=>fetch(A+u).then(r=>r.ok?r.json():null).catch(()=>null);
+j('releases/tags/iphone-app').then(async r=>{if(!r||!el)return;const a=(r.assets||[]).find(x=>/\.ipa$/.test(x.name));if(!a)return;
+const sha=((r.body||'').match(/main at ([0-9a-f]{7})/)||[])[1]||'';const c=sha?await j('commits/'+sha):null;
+const v=((c&&c.commit.message.match(/^(\d+\.\d+\.\d+)/))||[])[1]||'';
+const t=new Date(a.updated_at).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+el.innerHTML='Latest iPhone app build: '+t+' Eastern, from main '+(v?v+' ':'')+(sha?'('+sha+')':'')+' · <a href="'+r.html_url+'">download</a>'+(new Date(a.updated_at)>new Date(ASOF)?' · newer than this page, a refresh is on its way':'');el.hidden=false;});})();
+</script>
+</body>
+</html>

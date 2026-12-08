@@ -66,7 +66,7 @@ Everything else (the head tracking, the lens fitting, the hand finder, three.js)
 
 ## Native view: the ways in (app 9)
 
-App 9 (page 0.11.15) adds these to the native view, for features still to come (the Sextant's stars, the Moon, drones,
+App 9 (page 0.11.19) adds these to the native view, for features still to come (the Sextant's stars, the Moon, drones,
 a cockpit, reaction timing). The page side is in `src/native-view.js`; the app side in `NativeView.swift`.
 
 - **What the app can do.** `NativeView.available()` gives `{ metal, api: 9, features: [...] }`; on the page,
@@ -99,6 +99,10 @@ a cockpit, reaction timing). The page side is in `src/native-view.js`; the app s
   (`src/view/lenses.js`): each eye drawn flat with the field the lens shows (90 by 90 degrees on a 6.1-inch iPhone),
   then put on the screen through the opposite of the lens's stretch, centred on each lens. It follows the start page's
   lens switch and size. Brian, 8 Dec: "can we fix the lenses in Swift".
+- **The start page's tiles.** In app 9 the start page has "Draw with" tiles: Web page or Swift view (kept on the phone).
+  With Swift view, Start opens the picked place in the Swift view (Where I am: three height tiles round the spot; the
+  See-through tile: with the camera's picture), and the page sends each place's aerial photo for its ground
+  (`src/native-photos.js`, op `placePic`). The place's own index is told to the page and the hooks as a `place` message.
 - **The camera to the page.** `ARTracking.camera({ on, fps, width })` (on the page, `nativeCamera`): while ARKit
   runs, a `camera` event for each picture with an upright JPEG, ARKit's time, the camera's turn and place, and the
   lens. For the web See-through with ARKit on.

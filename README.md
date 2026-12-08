@@ -126,6 +126,10 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.16** eases jet flight on a hot phone: while flying with the phone hot, the ground below is drawn with
+every 2nd point (82 thousand to 33 thousand triangles in the desktop test), and high up the ground is drawn coarser
+with your height, as it looks from there. Checked in a desktop browser; not yet on a phone.
+
 **Version 0.11.14** fixes the long freezes in jet flight. The plane's lights were added to the scene as a flight began
 and hidden as it ended, and that made the graphics chip rebuild the program for everything drawn (2.6 s frozen on the
 phone). The lights now stay in the scene from the start, and the plane is made ready as the Tools ring opens. No detail patches are
@@ -140,12 +144,15 @@ D-pad down puts ARKit's camera picture behind the ground (see-through). X now re
 app 7 lacked the iPhone setting for it, so a run aimed at 120 counted nearly every picture as late, and the report now
 says so when that happens. Built on GitHub's Mac; not yet tried on a phone.
 
-**Version 0.11.15** (app number 9) is groundwork in the iPhone app, so that later features can arrive as changes to
+**Version 0.11.19** (app number 9) is groundwork in the iPhone app, so that later features can arrive as changes to
 the web page with no new app to install. The app can now say what it can do; take things to draw from the page (3D
 models with colours or pictures, points such as stars, lines, and any ground as a grid of heights, such as the Moon's);
 run small scripts from the page every picture, with the controller's exact press times for reaction timing, the
 barometer and the head; rumble the controller, tap the phone and speak short callouts; and pass ARKit's camera
-picture to the page. Nothing new shows yet apart from a line in the native view's result. Built on GitHub's Mac; not
+picture to the page. The Swift view is now fitted to the 2015 Cardboard's lenses as the page is, and see-through's
+colours are finished like a camera's. On the start page, "Draw with" tiles choose the web page or the Swift view: with
+the Swift view chosen, Start, the place tiles, Where I am and See-through open in the Swift view, with the page's
+aerial photos over the ground. Built on GitHub's Mac; not
 yet tried on a phone.
 
 **Version 0.11.9** makes jet flight fly like a real jet. Speed comes from lift, drag and thrust: a hard turn pulls up

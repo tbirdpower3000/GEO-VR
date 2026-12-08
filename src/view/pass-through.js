@@ -15,7 +15,7 @@ import { hint } from './hud.js';
 import { V } from './state.js'; /* (what this part reads from the view's thread: src/draw-worker.js fills it) */
 export const PASS_STEPS = ['room', 'walk', 'off'];
 const DIST = 20, WALK_A = 0.7; /* (metres ahead: inside the near and far of both the table and the full-size view; it is drawn with no depth, so the distance only sets how far apart the two eyes see it) */
-const pass = { on: 'off', frames: 0, shown: 0, w: 0, h: 0, steps: 0, why: '', skipped: 0 };
+const pass = { across: null, on: 'off', frames: 0, shown: 0, w: 0, h: 0, steps: 0, why: '', skipped: 0 };
 let early = null, quad = null, back = null, roomMat = null, walkMat = null, tex = null, oldBmp = null, newBmp = null, rotNow = null, aspNow = 0, acrossNow = 0;
 function make() {
   tex = new THREE.Texture(); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false;
@@ -28,7 +28,7 @@ function make() {
   back.frustumCulled = false; back.position.z = -DIST * 1.05; back.scale.setScalar(DIST * 40); back.renderOrder = -21; back.visible = false; V.cam.add(back); }
 // the picture's size and turn: its long side spans the camera's field of view across; a page held upright with the
 // view turned on it (V.rot) turns the picture with it
-function fitQuad() { const across = V.camAcross, asp = pass.w && pass.h ? pass.h / pass.w : 0.5625, r = V.rot;
+function fitQuad() { const across = pass.across || V.camAcross, asp = pass.w && pass.h ? pass.h / pass.w : 0.5625, r = V.rot;
   if (across === acrossNow && asp === aspNow && r === rotNow) return; acrossNow = across; aspNow = asp; rotNow = r;
   const long = 2 * DIST * Math.tan((across * V.D) / 2); if (asp <= 1) quad.scale.set(long, long * asp, 1); else quad.scale.set(long / asp, long, 1);
   quad.rotation.z = r * V.D; }
@@ -43,7 +43,7 @@ function passSet(want, by) { const next = PASS_STEPS.includes(want) ? want : PAS
   if (by !== 'quiet') hint('See-through: ' + { room: 'Room', walk: 'Walk', off: 'Off' }[next], next === 'room' ? 'The camera behind the place: the table floats in your room.' : next === 'walk' ? 'The camera over the terrain, so you can see where you step.' : 'The camera is off.', { kicker: 'See-through' });
   self.postMessage({ passOn: next }); }
 // the page could not open the camera (refused, no camera, or ARKit has it in the iPhone app)
-function passRefused(why) { pass.why = why; if (pass.on !== 'off') passSet('off', 'quiet'); hint('See-through is off', why, { kicker: 'See-through' }); }
+function passRefused(why) { if (pass.on !== 'off') passSet('off', 'quiet'); pass.why = why; hint('See-through is off', why, { kicker: 'See-through', tone: 'alert', ms: 12000 }); } /* (0.11.18: 12 s and the alert sound, so it is not missed) */
 // a camera picture from the page (an ImageBitmap, handed over): it replaces the one not yet drawn
 function passFrame(bmp) { pass.frames++; if (pass.on === 'off' || !tex) { bmp.close(); return; }
   if (newBmp) { newBmp.close(); pass.skipped++; } newBmp = bmp; }
@@ -53,5 +53,6 @@ function passStep() { if (early) { const [w, b] = early; early = null; passSet(w
   if (newBmp) { const b = newBmp; newBmp = null; if (b.width !== pass.w || b.height !== pass.h) { pass.w = b.width; pass.h = b.height; tex.dispose(); } tex.image = b; tex.needsUpdate = true; if (oldBmp) oldBmp.close(); oldBmp = b; pass.shown++; } /* (the one before is let go once this one is in: it has been drawn from) */
   quad.visible = !!oldBmp; if (quad.visible) fitQuad();
   if (V.looks.dome.visible) V.looks.dome.visible = false; }
-function passStats() { return { on: pass.on, frames: pass.frames, shown: pass.shown, skipped: pass.skipped, w: pass.w, h: pass.h, steps: pass.steps, why: pass.why, across: V.camAcross }; }
-export { pass, passSet, passRefused, passFrame, passStep, passStats };
+function passStats() { return { on: pass.on, frames: pass.frames, shown: pass.shown, skipped: pass.skipped, w: pass.w, h: pass.h, steps: pass.steps, why: pass.why, across: pass.across || V.camAcross }; }
+const passAcross = (deg) => { pass.across = deg || null; }; /* (the page's own camera: its field of view across; none: the hand finder's camera, V.camAcross) */
+export { passAcross, pass, passSet, passRefused, passFrame, passStep, passStats };

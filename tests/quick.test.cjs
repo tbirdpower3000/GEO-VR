@@ -42,7 +42,8 @@ server.listen(0, async () => {
   if (process.env.THREE_DIR) await p.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
   await p.addInitScript(() => { try { localStorage.setItem('geoControlWith', 'hands'); } catch (e) {} }); /* (hands chosen outright, not only through ?fakehand=1) */
   const errs = []; p.on('pageerror', (e) => errs.push(e.message)); await nws(p, 'down');
-  const t = { b, p, port, ok, pace, errs, path, fs, root, testsDir: __dirname, nws, nwsAsked, cors, window_v, failsNow: () => fails };
+  const firstPart = !SHARD || SHARD[1] === '1'; /* (parts 02 to 04 run in every third: a check that needs only one go runs in the first) */
+  const t = { b, p, port, ok, pace, firstPart, errs, path, fs, root, testsDir: __dirname, nws, nwsAsked, cors, window_v, failsNow: () => fails };
   for (const [i, f] of PARTS.entries()) { if (ONLY && !ONLY.some((o) => f.includes(o)) && !/^0[2-4]-/.test(f)) continue; if (!inShard(f, i)) continue;
     try { await require(path.join(__dirname, 'quick', f))(t); } catch (e) { ok(false, f + ' ran to its end: ' + e.message); } }
   await b.close(); server.close(); console.log((fails ? fails + ' failed' : 'all passed') + (slow ? ' (' + slow + ' pace lines slow on this machine: reported only)' : '')); process.exit(fails ? 1 : 0);

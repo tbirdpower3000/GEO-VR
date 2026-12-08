@@ -60,7 +60,7 @@ export async function nativeExtras(base = '') {
   return out;
 }
 
-// (0.11.15, app 9, Brian 8 Dec: "add as many features in the backend for the next app version so we can add a bunch of
+// (0.11.19, app 9, Brian 8 Dec: "add as many features in the backend for the next app version so we can add a bunch of
 // stuff in later") The ways in, so a later feature (the Sextant's stars, the Moon, a drone, a cockpit, reaction timing)
 // comes as a change to the page, with no new app:
 //   nativeCan()            what this app can do: { api, features: [...] } (api 0 before app 9)
@@ -116,7 +116,7 @@ function app9Line(r) {
     '\nPhotos on the ground: ' + (r.groundPics || 0) + ' of ' + ((r.photosSent || 0) + (r.photosFailed || 0)) + ' places' + (r.photosFailed ? ' (' + r.photosFailed + ' could not be fetched)' : '') + ' (USGS National Map aerial photos, public domain, about 10 m a pixel)';
 }
 
-// (0.11.15, app 9, Brian 8 Dec: "can we add in all the features from the web app to version 9. I want the tiles", and
+// (0.11.19, app 9, Brian 8 Dec: "can we add in all the features from the web app to version 9. I want the tiles", and
 // "Both, start page first") In app 9 the start page gets a "Draw with" pair of tiles: Web page or Swift view. With Swift
 // view chosen, Start (and the place tiles, Where I am and See-through) opens the picked place in the Swift view instead
 // of the page's own viewer; the page then sends each place's aerial photo to lay over its ground (src/native-photos.js).

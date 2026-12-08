@@ -421,3 +421,9 @@ Decided along the way:
   when it shows to your first stick move toward it; and each flight warning (STALL, PULL UP...) to your first stick
   or trigger move. Measured by: the report's "How fast the app answers" and "Your reactions" lines from a phone run with
   the controller and one round of Ring run. Not yet tried on the phone.
+- 0.11.17, after the owner's first Ring run on the phone (0.11.12, 8 Dec 2026: 0 of 5 rings through, a reaction of
+  1.7 s, press to picture 2000 ms, warnings answered in 0.02 s). A press is timed when the page reads it (the iPhone's
+  controller time is on another clock); a warning is timed only from a stick or trigger move begun after it; rings are
+  80 m round (was 60), drawn thicker, about 10 s ahead, with a beacon in the middle that stays about 3 degrees across.
+  Measured by: the report's "How fast the app answers" (press figure under 100 ms) and "Your reactions" (rings through,
+  reaction time) from a phone run. Not yet tried on the phone.

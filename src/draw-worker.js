@@ -31,7 +31,7 @@ import { lens, heat, lensBuild, lensRender, plainRender, eyesPace, heatS, eyes, 
 import { V } from './view/state.js';
 import { ease as kease, HEX } from './hud-kit.js'; /* (0.11.0: the one look for every card and readout, src/hud-kit.js) */
 import { ringStart, ringStep, ringStats } from './view/ring-run.js'; import { lagCount } from './lag.js'; /* (0.11.12: Ring run, the reaction game; how fast the app answers) */
-import { pass, passSet, passRefused, passFrame, passStep, passStats } from './view/pass-through.js'; /* (0.11.11: see-through, the camera in both eyes) */
+import { passAcross, pass, passSet, passRefused, passFrame, passStep, passStats } from './view/pass-through.js'; /* (0.11.11: see-through, the camera in both eyes) */
 import { flight } from './flight.js'; import { warnMake, warnStep, warnShown, warnWarm } from './view/flight-warn.js'; /* (0.11.9: flight's warnings, C11) */ /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
 import { droneCmd, droneStep, droneStats, droneOn, droneInput, droneWind } from './view/drone.js'; /* (0.11.13: Fly drone, your drone from My drones) */
 import { planeShow, planeStep, planeCmd, planeStats, planePerf, planeLights, planeWarm } from './view/jet-plane.js'; /* (F-104: the plane you fly, 3rd or 1st person, and its exhaust; Brian 8 Dec) */
@@ -480,7 +480,7 @@ function coarseAt(x, z) { const fx = (x / size + 0.5) * (M - 1), fz = (z / size 
 let lodTris = 0;
 function lodStep(force, fresh) { /* (0.10.10: fresh = only the patches that changed are rewritten, not every one) */
   if (!terrain || !tLod) return; if (!force && ++lodTick % 8) return;
-  const full = !lodOn || mode !== 'stand', minL = lodOn && mode === 'table' && heat >= 2 ? 1 : 0, ex = spot.x, ez = spot.z, cs = size / (M - 1), C = tLod.C, edge = cs * 1.01;
+  const full = !lodOn || mode !== 'stand', minL = lodOn && (mode === 'table' || fl.on) && heat >= 2 ? 1 : 0, /* (0.11.16: flying on a hot phone too: the ground is far below, every 2nd point is plenty) */ ex = spot.x, ez = spot.z, ey = fl.on ? Math.max(0, fl.y - (hAt(fl.x, fl.z) || 0)) : 0, /* (0.11.16: flying, the height counts too) */ cs = size / (M - 1), C = tLod.C, edge = cs * 1.01;
   const box = (ci, cj) => [-size / 2 + ci * C * cs, -size / 2 + cj * C * cs, -size / 2 + (ci + 1) * C * cs, -size / 2 + (cj + 1) * C * cs];
   const touches = (ci, cj) => { const [a, b, c, d] = box(ci, cj); return patches.some((p) => a < p.x0 + p.size && c > p.x0 && b < p.z0 + p.size && d > p.z0); };
   const under = (ci, cj) => { const [a, b, c, d] = box(ci, cj); return patches.some((p) => a > p.x0 + edge && c < p.x0 + p.size - edge && b > p.z0 + edge && d < p.z0 + p.size - edge); };
@@ -493,8 +493,8 @@ function lodStep(force, fresh) { /* (0.10.10: fresh = only the patches that chan
   const coarseCut = ub ? (i, j) => { const x = -size / 2 + i * cs, z = -size / 2 + j * cs, h = cs / 2; if (un.inside(x, z)) return true;
     return x - h < ub.x1 && x + h > ub.x0 && z - h < ub.z1 && z + h > ub.z0 && patched(x - h, z - h, x + h, z + h); } : null;
   let t = 0;
-  if (tLod.update({ ex, ez, x0: -size / 2, z0: -size / 2, cell: cs, maxL: 1, full, minL, keep: (ci, cj) => touches(ci, cj) || coarseHit(ci, cj), hide: under }) || force) tLod.apply(terrain.geometry, tBaseY, coarseCut); t += tLod.tris;
-  for (const p of patches) { const pc = p.size / (PM - 1); if (p.lod.update({ ex, ez, x0: p.x0, z0: p.z0, cell: pc, maxL: 2, full, minL, keep: hits(p.x0, p.z0, pc) }) || (force && (!fresh || p.dirty))) { p.lod.apply(p.mesh.geometry, p.baseY, cut(p.x0, p.z0, pc)); p.dirty = false; } t += p.lod.tris; }
+  if (tLod.update({ ex, ez, ey, x0: -size / 2, z0: -size / 2, cell: cs, maxL: 1, full, minL, keep: (ci, cj) => touches(ci, cj) || coarseHit(ci, cj), hide: under }) || force) tLod.apply(terrain.geometry, tBaseY, coarseCut); t += tLod.tris;
+  for (const p of patches) { const pc = p.size / (PM - 1); if (p.lod.update({ ex, ez, ey, x0: p.x0, z0: p.z0, cell: pc, maxL: 2, full, minL, keep: hits(p.x0, p.z0, pc) }) || (force && (!fresh || p.dirty))) { p.lod.apply(p.mesh.geometry, p.baseY, cut(p.x0, p.z0, pc)); p.dirty = false; } t += p.lod.tris; }
   lodTris = t; }
 // (0.9.9) under the ground: a hole where the ring is (standing: ahead of you if the ring is on nothing, and never
 // round your own feet), its walls showing the rock column for that spot, depths, and the quakes in it
@@ -1008,7 +1008,7 @@ async function onMsg(e) { const m = e.data;
       self.postMessage({ quakeLook: [Math.atan2(-qv.x, -qv.z) / D, Math.asin(qv.y / l) / D] }); } } /* (for the checks: which way to look to see one) */
     if (m.look) { looks.apply(m.look); if (scene) looks.setMode(looks.mode, cam.far, scene.background); }
     if (m.listen) listenCue(m.listen.on, m.listen.ms);
-    if (m.passFrame) passFrame(m.passFrame); if (m.passRefused) passRefused(m.passRefused); /* (0.11.11: the camera's pictures, and a camera that could not be had) */
+    if (m.passAcross !== undefined) passAcross(m.passAcross); if (m.passFrame) passFrame(m.passFrame); if (m.passRefused) passRefused(m.passRefused); /* (0.11.11: the camera's pictures, and a camera that could not be had) */
     if (m.cmd) command(m.cmd, m.arg, m.by);
     if (m.noteRec) { hint('Recording a voice memo', 'Let go to drop the note here.'); hintUntil = performance.now() + 30000; }
     if (m.notesHere) { noteLL = m.notesHere; if (ready) pinsMake(); }
