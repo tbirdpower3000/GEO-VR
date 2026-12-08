@@ -1,6 +1,6 @@
 # Stand and walk: the virtual wearer starts on the table at the demo site (Mount St. Helens), looks down at the
 # model, picks a spot to stand on at full size, looks round, walks a few steps, and goes back to the table.
-# (Played by node scripts/sim.cjs --tour=stand-and-walk, and by the quick check, tests/quick/33-tours.cjs.)
+# (Played by node scripts/sim.cjs --tour=stand-and-walk, and by the quick check, tests/quick/35-tours.cjs.)
 wait picture
 expect mode has table within 20
 look 0 -35 over 1
