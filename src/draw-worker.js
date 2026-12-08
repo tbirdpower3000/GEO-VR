@@ -33,7 +33,7 @@ import { ease as kease, HEX } from './hud-kit.js'; /* (0.11.0: the one look for 
 import { ringStart, ringStep, ringStats } from './view/ring-run.js'; import { lagCount } from './lag.js'; /* (0.11.12: Ring run, the reaction game; how fast the app answers) */
 import { pass, passSet, passRefused, passFrame, passStep, passStats } from './view/pass-through.js'; /* (0.11.11: see-through, the camera in both eyes) */
 import { flight } from './flight.js'; import { warnMake, warnStep, warnShown } from './view/flight-warn.js'; /* (0.11.9: flight's warnings, C11) */ /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
-import { droneCmd, droneStep, droneStats, droneOn, droneInput, droneWind } from './view/drone.js'; /* (0.11.12: Fly drone, your drone from My drones) */
+import { droneCmd, droneStep, droneStats, droneOn, droneInput, droneWind } from './view/drone.js'; /* (0.11.13: Fly drone, your drone from My drones) */
 import { planeShow, planeStep, planeCmd, planeStats, planePerf } from './view/jet-plane.js'; /* (F-104: the plane you fly, 3rd or 1st person, and its exhaust; Brian 8 Dec) */
 // What the parts in src/view/ read from this thread (and the few they set), by name: each is a getter on the live
 // value here, so a part sees what this file sees. A part that needs another name adds a line below.
@@ -795,7 +795,7 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
   if (c === 'sextant') { sxTool(arg); return; } if (c === 'sight') { sxSight(); return; } if (c === 'skyclock') { sxClock(arg); return; } /* (0.11.10: Tools, Sextant; A takes a sight while it is on) */
   if (c === 'go') return pick(by === 'voice' ? 'voice' : by || 'tap');
   if (c === 'rings') return ringStart(); /* (0.11.12: Tools ring, Ring run) */
-  if (droneCmd(c, arg)) return; /* (0.11.12: Fly drone, its views, and B to stop) */
+  if (droneCmd(c, arg)) return; /* (0.11.13: Fly drone, its views, and B to stop) */
   if (planeCmd(c)) return; /* (F-104: D-pad up while flying, behind the plane or in its seat) */
   if (c === 'jet') { if (fl.on) flyLand(); else flyStart(); return; } /* (0.10.11: Tools ring, Jet flight; again to land) */
   if (c === 'table' && sxClose()) return; /* (B closes the Sextant) */

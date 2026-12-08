@@ -1,4 +1,4 @@
-// (0.11.12) How smooth Fly drone is with a detailed drone (the spec's example 6: a 200,000-triangle drone at 60 pictures a
+// (0.11.13) How smooth Fly drone is with a detailed drone (the spec's example 6: a 200,000-triangle drone at 60 pictures a
 // second on the PC), measured in a desktop browser with a made-up head: a made-up drone of --tris triangles is kept in My
 // drones, then flown at Mount St. Helens with aerial photos on: lift off, then about 40 s of forward flight with turns,
 // climbs and sinks, switching between behind it and its own camera. Printed: pictures a second, how many came over 25 ms
