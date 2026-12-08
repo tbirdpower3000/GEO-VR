@@ -28,6 +28,7 @@ export const TOOLS = [
   { id: 'note', name: 'Field note', sub: 'hold A: voice memo', cmd: 'note', hold: 'memo' },
   { id: 'scan', name: 'LiDAR scan', sub: 'again: finish', cmd: 'scan' },
   { id: 'look', name: 'Look', sub: 'the next light', cmd: 'look' },
+  { id: 'under', name: 'Under the ground', sub: 'again: close', cmd: 'under' },
   { id: 'earth', name: 'Earth globe', sub: 'spin it, pick a spot', cmd: 'earth' }, /* (0.10.0: the atlas's Earth; again: back to the table) */
 ];
 // each button's name, for the report's count of presses

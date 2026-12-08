@@ -1,0 +1,11 @@
+{"success":{"v":2,"license":"CC-BY 4.0","note":"A made-up answer in the layout of Macrostrat's /api/v2/units, for the checks only (the cloud cannot reach macrostrat.org).","data":[
+{"unit_id":1,"unit_name":"Kaibab","strat_name_long":"Kaibab Formation","t_age":270,"b_age":273,"min_thick":90,"max_thick":120,"color":"#d9c9a3","lith":[{"name":"limestone","prop":0.7},{"name":"sandstone","prop":0.3}],"t_int_name":"Roadian","b_int_name":"Kungurian"},
+{"unit_id":2,"unit_name":"Toroweap","strat_name_long":"Toroweap Formation","t_age":273,"b_age":275,"min_thick":60,"max_thick":90,"color":"#c8b48a","lith":[{"name":"limestone","prop":0.6}],"t_int_name":"Kungurian","b_int_name":"Kungurian"},
+{"unit_id":3,"unit_name":"Coconino","strat_name_long":"Coconino Sandstone","t_age":275,"b_age":278,"min_thick":100,"max_thick":180,"color":"#ece2c6","lith":[{"name":"sandstone","prop":1}],"t_int_name":"Kungurian","b_int_name":"Kungurian"},
+{"unit_id":4,"unit_name":"Hermit","strat_name_long":"Hermit Formation","t_age":278,"b_age":285,"min_thick":100,"max_thick":250,"color":"#b5583a","lith":[{"name":"siltstone","prop":0.8}],"t_int_name":"Kungurian","b_int_name":"Artinskian"},
+{"unit_id":5,"unit_name":"Supai","strat_name_long":"Supai Group","t_age":285,"b_age":320,"min_thick":250,"max_thick":400,"color":"#a64b32","lith":[{"name":"sandstone","prop":0.5},{"name":"shale","prop":0.5}],"t_int_name":"Artinskian","b_int_name":"Bashkirian"},
+{"unit_id":6,"unit_name":"Redwall","strat_name_long":"Redwall Limestone","t_age":330,"b_age":345,"min_thick":150,"max_thick":240,"color":"#9aa4ad","lith":[{"name":"limestone","prop":1}],"t_int_name":"Visean","b_int_name":"Tournaisian"},
+{"unit_id":7,"unit_name":"Muav","strat_name_long":"Muav Limestone","t_age":500,"b_age":505,"min_thick":40,"max_thick":250,"color":"#8d8f84","lith":[{"name":"limestone","prop":0.9}],"t_int_name":"Cambrian","b_int_name":"Cambrian"},
+{"unit_id":8,"unit_name":"Bright Angel","strat_name_long":"Bright Angel Shale","t_age":505,"b_age":510,"min_thick":80,"max_thick":140,"color":"#6f8a6a","lith":[{"name":"shale","prop":1}],"t_int_name":"Cambrian","b_int_name":"Cambrian"},
+{"unit_id":9,"unit_name":"Tapeats","strat_name_long":"Tapeats Sandstone","t_age":510,"b_age":515,"min_thick":30,"max_thick":90,"color":"#b9926a","lith":[{"name":"sandstone","prop":1}],"t_int_name":"Cambrian","b_int_name":"Cambrian"}
+]}}
