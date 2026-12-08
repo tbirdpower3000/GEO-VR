@@ -294,7 +294,7 @@ server.listen(0, async () => {
     await p3.waitForFunction(() => /Website Settings/.test(document.getElementById('msg').textContent), null, { timeout: 15000 }).catch(() => {});
     ok(/Website Settings/.test(await p3.evaluate(() => document.getElementById('msg').textContent)), 'location refused: the page says how to allow it');
     const look = await p3.evaluate(() => ({ cards: document.querySelectorAll('#hero .place, #places .place').length, title: document.getElementById('problemTitle').textContent, acts: document.querySelectorAll('#problemActs button').length }));
-    ok(look.cards === 4 && look.title === 'Location is off' && look.acts >= 1, 'the start page shows a card for each place, and the refusal as a titled box with a way on (' + look.cards + ' cards, "' + look.title + '")');
+    ok(look.cards === 5 && /* (0.10.0: Earth is a card too) */ look.title === 'Location is off' && look.acts >= 1, 'the start page shows a card for each place, and the refusal as a titled box with a way on (' + look.cards + ' cards, "' + look.title + '")');
     // (0.5.0) the easier controls, on a plain screen (?mono=1) with no hand: zoom, turn, voice, rest, the stick, tilt
     const p4 = await b.newPage({ viewport: { width: 844, height: 390 } }); p4.on('pageerror', (e) => errs.push(e.message));
     if (process.env.THREE_DIR) await p4.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
@@ -350,7 +350,7 @@ server.listen(0, async () => {
     // a tile download that never answers: rest still picks panels while it waits, and it gives up after 10 s
     await p4.route(/elevation-tiles-prod\/terrarium\/15\//, () => {}); await p4.route(/3DEPElevation\/ImageServer\/exportImage/, (rt) => rt.abort()); /* (no lidar here, so the hanging standard tiles are what it waits for) */ const rest0 = s.pickedBy.rest;
     await p4.evaluate(() => { window.geoVR.send({ pinchBuilds: true }); window.geoVR.look(0, -40); }); await p4.waitForTimeout(600); await p4.evaluate(() => window.geoVR.tap()); await p4.waitForTimeout(400);
-    await p4.evaluate(() => window.geoVR.look(0, -70)); await p4.waitForTimeout(500); await p4.evaluate(() => window.geoVR.look(0, -58)); await p4.waitForTimeout(2600);
+    await p4.evaluate(() => window.geoVR.look(0, -70)); await p4.waitForTimeout(500); await p4.evaluate(() => window.geoVR.look(10, -58)); await p4.waitForTimeout(2600); /* (0.10.0: the second row holds two panels now, Earth beside the last place: the ring goes to the left one) */
     s = await p4.evaluate(() => window.geoVR.last());
     ok(s.pickedBy.rest > rest0, 'while a download hangs, resting on a panel still picks');
     await p4.evaluate(() => window.geoVR.look(0, -40)); await p4.waitForFunction(() => /No signal/.test(window.geoVR.last().detail.err), null, { timeout: 16000 }).catch(() => {});
@@ -538,6 +538,36 @@ server.listen(0, async () => {
     const rep6 = await p6.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Quakes: 3 in the place[^\n]*from the saved copy/.test(rep6), 'with no signal the saved earthquakes are shown (' + ((/Quakes: [^\n]*/.exec(rep6) || [''])[0]).slice(-60) + ')');
     ok(errs.length === 0, 'nothing threw with the earthquakes' + (errs.length ? ': ' + errs.join('; ') : ''));
+    // (0.10.0) the Earth globe, from the Planetary Modeling Atlas: Earth on the start page opens it; the ring on Mount St.
+    // Helens and a pick opens GEO-VR's own place; X changes its map; a pick elsewhere builds a place from the nine tiles
+    // round the spot (all one bundled tile here). Nothing is fetched from the atlas's own site: the pack is in assets/earth.
+    { const pg = await b.newPage({ viewport: { width: 844, height: 390 } }); pg.on('pageerror', (e) => errs.push(e.message));
+      if (process.env.THREE_DIR) await pg.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+      let etiles = 0; await pg.route(/elevation-tiles-prod\/terrarium\/12\//, (rt) => { etiles++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' } }); });
+      await pg.addInitScript(() => { try { localStorage.setItem('geoSite', 'earth'); } catch (e) {} }); await nws(pg, 'down');
+      await pg.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1');
+      await pg.waitForFunction(() => { const l = window.geoVR && window.geoVR.last(); return l && l.mode === 'looking at the Earth globe' && l.globe && l.globe.loaded; }, null, { timeout: 30000 }).catch(() => {});
+      let g = await pg.evaluate(() => window.geoVR.last());
+      ok(g.mode === 'looking at the Earth globe' && g.globe && g.globe.opened === 1, 'Earth on the start page opens the globe at Start (' + g.mode + ')');
+      const aimAt = async (lat, lon) => { await pg.evaluate(([a, o]) => { window.__globeLook = null; window.geoVR.send({ globeFace: [a, o] }); }, [lat, lon]); await pg.waitForTimeout(200);
+        await pg.evaluate(([a, o]) => window.geoVR.send({ globeLook: [a, o] }), [lat, lon]); await pg.waitForFunction(() => window.__globeLook, null, { timeout: 5000 });
+        await pg.evaluate(() => window.geoVR.look(window.__globeLook[0], window.__globeLook[1])); await pg.waitForFunction(() => window.geoVR.last().aim === 'globe', null, { timeout: 5000 }).catch(() => {}); await pg.waitForTimeout(800); }; /* (the made-up head jumps there: the guess ahead overshoots for a moment, as no real head would) */
+      await aimAt(46.2, -122.19); g = await pg.evaluate(() => window.geoVR.last());
+      ok(g.aim === 'globe' && g.globeAim && g.globeAim[2] === 'st-helens', 'the ring finds the globe when it is aimed at a spot on it, and names Mount St. Helens there');
+      await pg.evaluate(() => window.geoVR.tap());
+      await pg.waitForFunction(() => { const l = window.geoVR.last(); return /St\. Helens/.test(l.site) && l.mode === 'on the table'; }, null, { timeout: 15000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last());
+      ok(/St\. Helens/.test(g.site) && g.mode === 'on the table' && etiles === 0, 'a pick on Mount St. Helens on the globe opens GEO-VR\'s own St. Helens place, with no tiles fetched (' + g.site + ')');
+      await pg.evaluate(() => window.geoVR.send({ cmd: 'earth', by: 'pad' })); await pg.waitForFunction(() => window.geoVR.last().mode === 'looking at the Earth globe', null, { timeout: 10000 }).catch(() => {});
+      for (let q = 0; q < 3; q++) { await pg.evaluate(() => window.geoVR.send({ cmd: 'detail', by: 'pad' })); await pg.waitForTimeout(500); }
+      await pg.waitForFunction(() => { const l = window.geoVR.last(); return l.globe && l.globe.layer === 'Relief' && l.globe.grids; }, null, { timeout: 10000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last());
+      ok(g.globe && g.globe.layer === 'Relief' && g.globe.layers === 3 && g.globe.grids && (g.feet || []).includes('Globe map'), 'on the globe, X steps through the atlas\'s maps (colour, clouds, night lights, relief) and its numbers load (' + JSON.stringify(g.globe) + ')');
+      await aimAt(10, 20); await pg.evaluate(() => window.geoVR.tap());
+      await pg.waitForFunction(() => { const l = window.geoVR.last(); return /Picked on the globe/.test(l.site) && l.mode === 'on the table'; }, null, { timeout: 15000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last());
+      ok(/Picked on the globe/.test(g.site) && etiles === 9 && g.mode === 'on the table', 'a pick anywhere else on the globe builds the terrain there from nine elevation tiles (' + g.site + ', ' + etiles + ' tiles)');
+      const rg = await pg.evaluate(() => window.geoVR.report()), gl = (rg.match(/Earth globe: .*/) || [''])[0];
+      ok(/opened 2 times; 2 spots picked \(1 opened a GEO-VR place, 1 built a new one\)/.test(gl) && !/\u00b0/.test(rg) && /Place: Picked on the globe;/.test(rg), 'the report counts the globe\'s picks, and never says where (' + gl + ')');
+      await pg.close(); }
+    ok(errs.length === 0, 'nothing threw with the Earth globe' + (errs.length ? ': ' + errs.join('; ') : ''));
 
     // (0.8.3) offline map packs. Routes are on the browser context, so the service worker's own requests are caught too.
     // The tile hosts answer with made-up files (tests/fixtures); later every tile host is cut off, as with no signal.

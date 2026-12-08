@@ -26,7 +26,7 @@ fetch('demo/sites/sites.json').then((r) => r.json()).then((s) => { SITES = s; ca
 const nameOf = (k) => { const s = SITES[k], o = [...$('site').options].find((x) => x.value === k), [n, r] = ((s && s.name) || (o && o.textContent) || k).split(','); return { name: n.trim(), region: r ? r.trim() : '' }; };
 const pick = (k) => { const sel = $('site'); if (sel.value !== k) { sel.value = k; sel.dispatchEvent(new Event('change')); } clearProblem(); cards(); };
 // (0.6.5) each place is a tile as on VR Portal's home: its relief picture as the sign, its name beneath, in its own colour
-const HUE = { 'st-helens': 18, 'grand-canyon': 6, yosemite: 140, here: 198 };
+const HUE = { 'st-helens': 18, 'grand-canyon': 6, yosemite: 140, here: 198, earth: 205 };
 function cards() {
   const sel = $('site'), box = $('places'); if (!sel.options.length) return;
   const v = sel.value, keys = [...sel.options].map((o) => o.value), hero = $('hero');
@@ -40,12 +40,12 @@ function cards() {
       const t = el('span', 'ht'); t.append(txt('span', 'name', n.name), txt('span', 'state', 'The ground under your feet, from your GPS'));
       plate.innerHTML = icon('locate', 40); b.append(plate, t); hero.appendChild(b);
     } else b.append(plate, txt('span', 'name', n.name));
-    if (k !== 'here') b.setAttribute('aria-label', n.name + (k === v ? ', selected' : '') + '. Show its facts');
+    if (k !== 'here') b.setAttribute('aria-label', n.name + (k === v ? ', selected' : '') + (SITES[k] ? '. Show its facts' : ''));
     b.onclick = () => { pick(k); if (k !== 'here') detail(k); }; if (k !== 'here') box.appendChild(b);
   }
   // the chosen place in one line under the tiles
   const s = SITES[v]; let line = $('chosen'); if (!line) { line = el('p', 'fn'); line.id = 'chosen'; box.after(line); }
-  line.textContent = v === 'here' ? 'Where I am: the ground around you, from the GPS when you start.' : nameOf(v).name + (s ? ' · ' + Math.round(s.sizeM / 1000) + ' km across · ' + fmt(s.max - s.min) + ' m relief' : '');
+  line.textContent = v === 'here' ? 'Where I am: the ground around you, from the GPS when you start.' : v === 'earth' ? 'Earth: the whole globe, with the atlas\'s maps. Pick any spot on it and its terrain opens there.' : nameOf(v).name + (s ? ' · ' + Math.round(s.sizeM / 1000) + ' km across · ' + fmt(s.max - s.min) + ' m relief' : '');
 }
 new MutationObserver(cards).observe($('site'), { childList: true });
 // (while the list loads: the shapes of what is coming, with a slow shine across them)
