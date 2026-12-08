@@ -75,7 +75,10 @@ module.exports = async ({ b, port, ok, errs, path, nws }) => {
   await btn(8); await p4.waitForFunction((c) => window.geoVR.last().padCard.on !== c, card1, { timeout: 10000 }).catch(() => {}); s = await p4.evaluate(() => window.geoVR.last());
   ok(card1 !== card0 && s.padCard.on === card0, 'the View button hides and shows the button card (' + JSON.stringify([card0, card1, s.padCard]) + ')');
   if (s.padCard.on) { await btn(8); await until(() => !window.geoVR.last().padCard.on); }
-  const at4 = s.spot; await p4.evaluate(() => { window.__pad.axes = [0, -1, 0, 0]; }); await p4.waitForTimeout(700); await p4.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; }); await p4.waitForTimeout(1100);
+  const at4 = s.spot; await p4.evaluate(() => { window.__pad.axes = [0, -1, 0, 0]; }); await p4.waitForTimeout(700);
+  /* (0.11.6: held until it has walked, up to 8 s: the view moves at most 0.1 s a picture, so on GitHub's machine at under 2 pictures a second 0.7 s of stick walked only 8 m) */
+  await p4.waitForFunction((a) => { const l = window.geoVR.last(); return l && Math.hypot(l.spot.x - a.x, l.spot.z - a.z) > 10; }, at4, { timeout: 8000 }).catch(() => {});
+  await p4.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; }); await p4.waitForTimeout(1100);
   s = await p4.evaluate(() => window.geoVR.last());
   ok(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z) > 10, 'the controller\'s left stick walks you (' + Math.round(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z)) + ' m)');
   await btn(4); await btn(0); /* (0.9.8, Brian 8 Dec: LB opens the Tools ring; A uses the tool aimed at, first the field note; C6, C7) */
