@@ -1,0 +1,50 @@
+// (0.11.7) See-through: Tools, See-through puts the back camera's picture in the view (Room: behind the place; Walk: over
+// the terrain, faint terrain behind it; Off). The camera is made up here: a picture drawn on the page (green along the
+// top, red on the left, blue on the right), handed out in place of the real camera. It shows the picture reaches the view
+// the right way up and the right way round, that Walk lets the terrain show through it, that Off brings the sky back and
+// closes the camera, and the report's line; not how it looks through a viewer, nor that a phone's camera keeps up.
+// (A part of the quick check: tests/quick.test.cjs runs every file here, in order of their numbers.)
+module.exports = async ({ b, port, ok, errs, path }) => {
+  const pg = await b.newPage({ viewport: { width: 844, height: 390 } }); pg.on('pageerror', (e) => errs.push(e.message));
+  if (process.env.THREE_DIR) await pg.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
+  await pg.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.removeItem('geoPass'); } catch (e) {}
+    window.__cam = { asked: 0, open: 0 };
+    const fake = async (c) => { if (!c || !c.video) throw new Error('no audio here'); window.__cam.asked++;
+      const cv = document.createElement('canvas'); cv.width = 640; cv.height = 360; const g = cv.getContext('2d');
+      const paint = () => { g.fillStyle = '#ff0000'; g.fillRect(0, 0, 320, 360); g.fillStyle = '#0000ff'; g.fillRect(320, 0, 320, 360); g.fillStyle = '#00ff00'; g.fillRect(0, 0, 640, 90); };
+      paint(); const iv = setInterval(paint, 40); const s = cv.captureStream(30); window.__cam.open++;
+      s.getTracks().forEach((t) => { const st = t.stop.bind(t); t.stop = () => { clearInterval(iv); window.__cam.open--; st(); }; }); return s; };
+    if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = fake; else Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: fake } }); });
+  await pg.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1&ahead=0');
+  await pg.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
+  const tools = await pg.evaluate(async () => (await import('./src/padmap.js')).TOOLS.map((t) => t.id));
+  ok(tools.includes('pass') && tools[tools.length - 1] === 'jet', 'See-through is in the Tools ring (Jet flight still last) (' + tools.join(', ') + ')');
+  const passIs = async (on) => { await pg.waitForFunction((w) => { const p = window.geoVR.last().pass; return p && p.on === w && (w === 'off' || p.shown > 3); }, on, { timeout: 10000 }).catch(() => {}); return (await pg.evaluate(() => window.geoVR.last().pass)) || {}; };
+  // the colour at a spot of the screen (the view is one picture here, ?mono=1)
+  const px = async (x, y) => { const buf = await pg.screenshot({ clip: { x, y, width: 1, height: 1 } }); return await pg.evaluate(async (b64) => { const im = new Image(); im.src = 'data:image/png;base64,' + b64; await im.decode(); const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)]; }, buf.toString('base64')); };
+  const near = (c, want) => c.every((v, i) => Math.abs(v - want[i]) < 40);
+  // Room, looking up over the table: the camera's picture straight ahead, the right way up and round
+  await pg.evaluate(() => window.geoVR.look(0, 32)); await pg.evaluate(() => window.geoVR.send({ cmd: 'pass', arg: 'room', by: 'pad' }));
+  let p = await passIs('room'); await pg.evaluate(() => window.geoVR.send({ hudDemo: 'off' })); await pg.waitForTimeout(700);
+  ok(p.on === 'room' && p.shown > 3 && p.w === 960 && p.h === 540, 'Room: the camera opened and its pictures reach the view, 960 x 540 (' + JSON.stringify(p) + ')');
+  const top = await px(422, 125), left = await px(340, 250), right = await px(505, 250), out = await px(60, 200);
+  ok(near(top, [0, 255, 0]) && near(left, [255, 0, 0]) && near(right, [0, 0, 255]), 'Room: the picture is the right way up and round: green top, red left, blue right (' + JSON.stringify({ top, left, right }) + ')');
+  ok(out[0] + out[1] + out[2] < 60, 'Room: outside the camera\'s field of view is dark, not sky (' + out + ')');
+  await pg.screenshot({ path: path.join(process.env.SHOTS || require('os').tmpdir(), 'see-through-room.png') }).catch(() => {});
+  // Walk, looking down at the table: the camera's picture over it, the terrain faint behind
+  await pg.evaluate(() => window.geoVR.look(0, -28)); await pg.evaluate(() => window.geoVR.send({ cmd: 'pass', by: 'pad' }));
+  p = await passIs('walk'); await pg.evaluate(() => window.geoVR.send({ hudDemo: 'off' })); await pg.waitForTimeout(700);
+  const w1 = await px(250, 200); /* (left of the button card) */
+  ok(p.on === 'walk' && w1[0] > 150 && w1[0] < 245 && w1[0] > w1[1] + 60 && w1[0] > w1[2] + 60, 'Walk: the camera over the table, mostly red with the terrain showing through (' + w1 + ')');
+  await pg.screenshot({ path: path.join(process.env.SHOTS || require('os').tmpdir(), 'see-through-walk.png') }).catch(() => {});
+  // Off: the camera closed, the sky back
+  await pg.evaluate(() => window.geoVR.look(0, 32)); await pg.evaluate(() => window.geoVR.send({ cmd: 'pass', by: 'pad' }));
+  p = await passIs('off'); await pg.waitForTimeout(600); const sky = await px(422, 125), cam = await pg.evaluate(() => window.__cam);
+  ok(p.on === 'off' && !near(sky, [0, 255, 0]) && cam.open === 0, 'Off: the camera is closed and the picture gone (' + JSON.stringify({ sky, cam }) + ')');
+  const kept = await pg.evaluate(() => localStorage.getItem('geoPass'));
+  const rep = await pg.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
+  const line = (/See-through \(camera\): [^\n]*/.exec(rep) || [''])[0];
+  ok(kept === 'off' && /ended off; \d+ camera pictures sent, \d+ drawn at 960 x 540, \d+ degrees across; stepped 3 times/.test(line), 'the step is kept for the next Start, and the report has a See-through line (' + line + ')');
+  ok(errs.length === 0, 'nothing threw in see-through' + (errs.length ? ': ' + errs.join('; ') : ''));
+  await pg.close();
+};
