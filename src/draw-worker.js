@@ -29,7 +29,7 @@ import { handMoves, moves2, handTurn } from './view/hand-moves.js';
 import { lens, heat, lensBuild, lensRender, plainRender, eyesPace, heatS, eyes, heatSet } from './view/lenses.js';
 import { V } from './view/state.js';
 import { ease as kease, HEX } from './hud-kit.js'; /* (0.11.0: the one look for every card and readout, src/hud-kit.js) */
-import { pass, passSet, passRefused, passFrame, passStep, passStats } from './view/pass-through.js'; /* (0.11.7: see-through, the camera in both eyes) */
+import { pass, passSet, passRefused, passFrame, passStep, passStats } from './view/pass-through.js'; /* (0.11.8: see-through, the camera in both eyes) */
 import { flight } from './flight.js'; /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
 // What the parts in src/view/ read from this thread (and the few they set), by name: each is a getter on the live
 // value here, so a part sees what this file sees. A part that needs another name adds a line below.
@@ -98,7 +98,7 @@ Object.defineProperties(V, {
   openGlobe: { get: () => openGlobe },
   padShown: { get: () => padShown, set: (v) => { padShown = v; } },
   padWant: { get: () => padWant, set: (v) => { padWant = v; } },
-  passOn: { get: () => pass.on !== 'off' }, /* (0.11.7: See-through is Room or Walk; read by the Sextant) */
+  passOn: { get: () => pass.on !== 'off' }, /* (0.11.8: See-through is Room or Walk; read by the Sextant) */
   patches: { get: () => patches },
   pendingModel: { get: () => pendingModel, set: (v) => { pendingModel = v; } },
   picAspect: { get: () => picAspect },
@@ -242,7 +242,7 @@ async function loadSite(k, keep) {
   const myPlace = placeN; drapedSig = layerSig(); const fr = siteFrame(k, s), r = await tileJob({ tiles, n: k === 'here' || k === 'spot' ? 3 : 1, M, sizeM: s.sizeM, what: 'The terrain', drape: drapeOf(fr, fr ? fr.z + 1 : 0) }); note('placing the new place'); const tPl = performance.now(); drapeCount(r, true);
   const N = r.N, img = r.img, lo = r.lo, hi = r.hi;
   if (keep) { if (siteKey !== k || myPlace !== placeN) return; } /* (the person went elsewhere while it was made: this picture is for the old place) */
-  else { if (un && un.on) un.close(); placeN++; glidesEnd(); eyeOff0 = eyeOff = 0; siteKey = k; site = s; size = s.sizeM; gpsF = null; gpsAt = null; base = lo; looks.U.base.value = lo; loHi = { lo, hi }; clearPatches(); Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); }
+  else { flyEnd(); if (un && un.on) un.close(); placeN++; glidesEnd(); eyeOff0 = eyeOff = 0; siteKey = k; site = s; size = s.sizeM; gpsF = null; gpsAt = null; base = lo; looks.U.base.value = lo; loHi = { lo, hi }; clearPatches(); Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); }
   frame = fr; heights = keep ? heights : r.grid; /* (the grid's heights, in metres above the lowest point) */
   if (noteLL.length) pinsMake();
   // the mesh: made once, its heights and colours replaced for each place
@@ -538,7 +538,7 @@ const UP = new THREE.Vector3(0, 1, 0), wp = new THREE.Vector3();
 // on the spot under the ring; tv.cx, tv.cz is the place's spot at the table's middle
 const tv = { yaw: 0, zoom: 1, cx: 0, cz: 0 }, TABLE_AT = new THREE.Vector3(0, -0.62, -1.15);
 function setMode(m, x, z) {
-  if (fl.on && (m !== 'stand' || x !== fl.x || z !== fl.z)) flyEnd(); /* (any other move lands you first) */
+  if (fl.on && m !== 'stand') flyEnd(); /* (any other view lands you first; a jump to another spot lands you through flyJump) */
   const was = mode; if (m !== mode) rebase();
   mode = m; world.rotation.y = northYaw + (m === 'table' ? tv.yaw : 0); world.visible = m === 'table' || m === 'stand'; scanG.visible = m === 'scan' || m === 'model'; if (globe) globe.show(m === 'globe'); pinsScale(); /* (field notes' pins, sized for the table or for standing) */
   if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * tableEx(), s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; /* (0.6.5: the fog is never taken away, only pushed out of reach: taking it away and back made every move between the table and full size rebuild the terrain's graphics-chip program, a 455 ms stall on the phone) */ scene.background.set(0x221c17); }
@@ -561,7 +561,7 @@ function standY(g) { if (!(following && siteKey === 'here') && !groundAny) lidar
   gpsAbove = geo.alt - (g + base); const err = Math.max(3, geo.altAcc || 99);
   if (!liftOn && gpsAbove > err + 2) liftOn = true; else if (liftOn && gpsAbove < err) liftOn = false;
   liftTarget = liftOn ? gpsAbove : 0; return g + lift + lidarDy; }
-function standHere() { if (!here || !geo) return; const p = hereXZ(geo.lat, geo.lon); following = true; snapOff.x = snapOff.z = 0; gpsF = null; gpsFilter(); gpsAt = gpsF ? { x: gpsF.x, z: gpsF.z } : p; setMode('stand', gpsAt.x, gpsAt.z); standY(hAt(gpsAt.x, gpsAt.z)); lift = liftTarget; setMode('stand', gpsAt.x, gpsAt.z); makePanels(); }
+function standHere() { if (!here || !geo) return; flyEnd(); const p = hereXZ(geo.lat, geo.lon); following = true; snapOff.x = snapOff.z = 0; gpsF = null; gpsFilter(); gpsAt = gpsF ? { x: gpsF.x, z: gpsF.z } : p; setMode('stand', gpsAt.x, gpsAt.z); standY(hAt(gpsAt.x, gpsAt.z)); lift = liftTarget; setMode('stand', gpsAt.x, gpsAt.z); makePanels(); }
 // (LiDAR step 3, the iPhone app) The LiDAR's ground lined up with the map. About once a second, standing at Where I
 // am, the page sends the LiDAR's points round you (out to about 5 m, as offsets from your eye); wasm/ground_snap.wasm
 // (rust/ground-snap, the terrain demo's snap in Rust, run in the scan's thread) slides and turns them a little until they sit best on the map's
@@ -705,7 +705,7 @@ function pick(by) {
   moves++;
   if (mode === 'table') { warmDetail(x, z, true); } /* (0.10.10: fetched while the view blinks) */
   if (mode === 'table') blink(() => { following = false; setMode('stand', x, z); makePanels(); hint(site.name.split(',')[0], 'Pinch on the ground to walk there. Look at your feet for the table.'); rockAt(x, z, true); });
-  else blink(() => { if (following) { following = false; makePanels(); } rebase(); setMode('stand', x, z); rockAt(x, z, true); });
+  else blink(() => { flyEnd(); if (following) { following = false; makePanels(); } rebase(); setMode('stand', x, z); rockAt(x, z, true); });
 }
 
 let scanMat = null, scanErr = '', pendingModel = null; /* (set here and read in src/view/scan.js) */
@@ -791,7 +791,7 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
   if (c === 'table' && cmpClose()) { pulse('back'); return; } /* (and the Compare card) */
   if (c === 'table' && deepClose()) { pulse('back'); hint('Back to today', 'Deep time closed.'); return; } /* (and deep time) */
   if (c === 'deeptime') { if (arg === 'off') { if (deepClose()) pulse('back'); } else deepTool(); return; } /* (0.11.2: Tools, Deep time; again: further back) */
-  if (c === 'pass') { passSet(arg, by); return; } /* (0.11.7: Tools, See-through: room, walk, off) */
+  if (c === 'pass') { passSet(arg, by); return; } /* (0.11.8: Tools, See-through: room, walk, off) */
   if (c === 'compare') { compareTool(); return; } /* (0.10.6: Tools, Compare) */
   if (c === 'table') { pulse('back'); if (mode !== 'table') blink(() => { setMode('table'); makePanels(); }); return; }
   if (c === 'reset') { Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); if (mode === 'table') setMode('table'); return; }
@@ -850,7 +850,7 @@ let city = null, cityWant = null;
 // where the head is, from ARKit (see arBase above)
 function arFollow() {
   if (!arOn) return; arOff.subVectors(arPos, arBase);
-  if (mode === 'stand') { if (Math.abs(arOff.x) + Math.abs(arOff.z) > 1e-4) { const c = Math.cos(-northYaw), sn = Math.sin(-northYaw); spot.x += c * arOff.x + sn * arOff.z; spot.z += -sn * arOff.x + c * arOff.z; arBase.x = arPos.x; arBase.z = arPos.z; setMode('stand', spot.x, spot.z); }
+  if (mode === 'stand') { if (Math.abs(arOff.x) + Math.abs(arOff.z) > 1e-4) { const c = Math.cos(-northYaw), sn = Math.sin(-northYaw); spot.x += c * arOff.x + sn * arOff.z; spot.z += -sn * arOff.x + c * arOff.z; arBase.x = arPos.x; arBase.z = arPos.z; if (fl.on) { fl.x = spot.x; fl.z = spot.z; } /* (0.11.7: flying, the head's own steps move the jet; before, they landed it at once in the iPhone app) */ setMode('stand', spot.x, spot.z); }
     cam.position.set(0, arPos.y - arBase.y, 0); }
   else cam.position.copy(arOff);
 }
@@ -977,13 +977,13 @@ async function onMsg(e) { const m = e.data;
     if (m.layers) { quakesOn = m.layers.quakes !== false; if (quakeGroup) quakeGroup.visible = quakesOn; if (!quakesOn) aimedQuake = null; }
     if (m.quakes) quakesSet(m.quakes);
     if (m.peaks && m.peaks.key === siteKey && frame && standing && m.peaks.list && m.peaks.list.length) standing.setPeaks(m.peaks.list, (lat, lon) => { const t = mercator(lat, lon, frame.z); return { x: ((t.x - frame.x0) / 3 - 0.5) * frame.size, z: ((t.y - frame.y0) / 3 - 0.5) * frame.size }; }); /* (0.9.0: named peaks, src/peaks.js on the page) */
-    if (m.standAt && ready) { blink(() => { setMode('stand', m.standAt[0], m.standAt[1]); makePanels(); }); } /* (for the checks: stand at a spot of the place) */
+    if (m.standAt && ready) { blink(() => { flyEnd(); setMode('stand', m.standAt[0], m.standAt[1]); makePanels(); }); } /* (for the checks: stand at a spot of the place) */
     if (m.city3d) { if (city) city.set(m.city3d); else cityWant = { ...(cityWant || {}), ...m.city3d }; }
     if (m.quakeLook != null) { const q = quakes[m.quakeLook]; if (q) { world.updateMatrixWorld(true); qv.set(q.x, m.quakeAt === 'focus' ? q.fy : q.gy, q.z).applyMatrix4(world.matrixWorld).sub(rayO.setFromMatrixPosition(cam.matrixWorld)); const l = qv.length();
       self.postMessage({ quakeLook: [Math.atan2(-qv.x, -qv.z) / D, Math.asin(qv.y / l) / D] }); } } /* (for the checks: which way to look to see one) */
     if (m.look) { looks.apply(m.look); if (scene) looks.setMode(looks.mode, cam.far, scene.background); }
     if (m.listen) listenCue(m.listen.on, m.listen.ms);
-    if (m.passFrame) passFrame(m.passFrame); if (m.passRefused) passRefused(m.passRefused); /* (0.11.7: the camera's pictures, and a camera that could not be had) */
+    if (m.passFrame) passFrame(m.passFrame); if (m.passRefused) passRefused(m.passRefused); /* (0.11.8: the camera's pictures, and a camera that could not be had) */
     if (m.cmd) command(m.cmd, m.arg, m.by);
     if (m.noteRec) { hint('Recording a voice memo', 'Let go to drop the note here.'); hintUntil = performance.now() + 30000; }
     if (m.notesHere) { noteLL = m.notesHere; if (ready) pinsMake(); }

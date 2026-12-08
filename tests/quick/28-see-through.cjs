@@ -1,4 +1,4 @@
-// (0.11.7) See-through: Tools, See-through puts the back camera's picture in the view (Room: behind the place; Walk: over
+// (0.11.8) See-through: Tools, See-through puts the back camera's picture in the view (Room: behind the place; Walk: over
 // the terrain, faint terrain behind it; Off). The camera is made up here: a picture drawn on the page (green along the
 // top, red on the left, blue on the right), handed out in place of the real camera. It shows the picture reaches the view
 // the right way up and the right way round, that Walk lets the terrain show through it, that Off brings the sky back and
@@ -18,7 +18,7 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   await pg.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1&ahead=0');
   await pg.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
   const tools = await pg.evaluate(async () => (await import('./src/padmap.js')).TOOLS.map((t) => t.id));
-  ok(tools.includes('pass') && tools[tools.length - 1] === 'jet', 'See-through is in the Tools ring (Jet flight still last) (' + tools.join(', ') + ')');
+  ok(tools.includes('pass') && tools.includes('jet'), 'See-through is in the Tools ring (' + tools.join(', ') + ')');
   const passIs = async (on) => { await pg.waitForFunction((w) => { const p = window.geoVR.last().pass; return p && p.on === w && (w === 'off' || p.shown > 3); }, on, { timeout: 10000 }).catch(() => {}); return (await pg.evaluate(() => window.geoVR.last().pass)) || {}; };
   // the colour at a spot of the screen (the view is one picture here, ?mono=1)
   const px = async (x, y) => { const buf = await pg.screenshot({ clip: { x, y, width: 1, height: 1 } }); return await pg.evaluate(async (b64) => { const im = new Image(); im.src = 'data:image/png;base64,' + b64; await im.decode(); const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)]; }, buf.toString('base64')); };

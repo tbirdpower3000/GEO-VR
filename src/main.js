@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.11.7';
+const VERSION = '0.11.8';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -301,7 +301,7 @@ function drawStart() {
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.addEventListener('message', (e) => { const m = e.data; if (m && m.frameLog) window.__frameLog = m.frameLog; if (m && m.mem) { stats.mem = m.mem; stats.memTop = Math.max(stats.memTop || 0, m.mem.map + m.mem.shapes + m.mem.scan + m.mem.eyes); } }); /* (0.8.18) the Memory figures */
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
-  passWire(worker, { arMode: () => arMode, video: () => video }); /* (0.11.7: See-through opens and closes the camera) */
+  passWire(worker, { arMode: () => arMode, video: () => video }); /* (0.11.8: See-through opens and closes the camera) */
   siteSent = $('site').value === 'here' || $('site').value === 'earth' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
   setTimeout(notesToView, 0);
   worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO, detail: Q.get('detail'), lod: Q.get('lod'), skirt: Q.get('skirt'), autoDetail: Q.get('autodetail') !== '0', ahead: Q.get('ahead') !== '0', gputime: Q.get('gputime') === '1', eyes: Q.get('eyes'), layers: { ...LAYERS } }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: ctlOut() }); worker.postMessage({ layers: { ...LAYERS } });
@@ -521,7 +521,8 @@ function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0
   if (has('turn left')) return ['turnLeft']; if (has('turn right')) return ['turnRight'];
   if (has('reset view', 'reset map', 'reset table')) return ['reset']; if (has('more detail', 'build detail', 'add detail')) return ['detail']; if (has('rocks off', 'rock card off', 'hide the rock', 'what rock off')) return ['rock', 'off']; if (has('what rock', 'which rock', 'name the rock')) return ['rock', 'on'];
   if (has('where am i', 'where i am')) return ['here'];
-  if (has('see through off', 'camera off', 'pass through off')) return ['pass', 'off']; if (has('see through', 'pass through', 'camera on', 'show the room')) return ['pass']; /* (0.11.7) */
+  if (has('see through off', 'camera off', 'pass through off')) return ['pass', 'off']; if (has('see through', 'pass through', 'camera on', 'show the room')) return ['pass']; /* (0.11.8) */
+  if (has('take off', 'jet flight', 'start flying', 'fly mode')) return ['jet']; /* (0.11.7: "Geo, take off"; again to land) */
   if (has('underground', 'under the ground', 'look under', 'cut away')) return ['under'];
   if (has('back to today', 'deep time off')) return ['deeptime', 'off']; if (has('deep time', 'long ago', 'million years', 'go back in time')) return ['deeptime']; /* (0.11.2) */
   if (has('gravity map', 'show gravity', 'gravity on')) return ['atlas', 'gravity']; if (has('geoid map', 'show geoid', 'geoid on')) return ['atlas', 'geoid']; if (has('gravity off', 'geoid off', 'atlas off')) return ['atlas', 'off'];
@@ -582,7 +583,7 @@ import { cityUI } from './city-ui.js';
 const swCount = { pack: 0, net: 0 }; if (offlineOk()) new BroadcastChannel('geo-tile-count').onmessage = (e) => { if (e.data in swCount) swCount[e.data]++; };
 const swNow = () => Promise.resolve(swCount);
 if (offlineOk() && !inAppUI && Q.get('nosw') !== '1') { const reg = () => navigator.serviceWorker.register('sw.js?v=' + VERSION).catch(() => {}); if (document.readyState === 'complete') reg(); else addEventListener('load', reg); }
-import { passWire, passAtStart, passStop, passLine } from './pass-cam.js'; /* (0.11.7: see-through, the camera in both eyes) */
+import { passWire, passAtStart, passStop, passLine } from './pass-cam.js'; /* (0.11.8: see-through, the camera in both eyes) */
 import { streamPut, streamLine, streamOnNote } from './stream.js'; /* (0.7.9: send to a computer, optional) */
 streamOnNote((text) => { if (running) $('live').textContent = 'From the computer: ' + text; });
 function stop() {
