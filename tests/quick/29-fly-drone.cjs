@@ -42,7 +42,7 @@ module.exports = async ({ b, port, ok, errs, path, nws }) => {
   await pj.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 1 } })); await pj.waitForTimeout(2500); await pj.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 0 } }));
   await pj.waitForTimeout(800); const a1 = (await dr()).above; await pj.waitForTimeout(2000); d = await dr();
   ok(a1 > 4 && Math.abs(d.above - a1) < 0.5 && d.takeoffs === 1, 'the left stick lifts it off, and let go it holds its height (' + a1 + ' m, then ' + d.above + ' m)');
-  await pj.evaluate(() => window.geoVR.send({ stick2: [0, 1] })); await pj.waitForTimeout(2500); await pj.evaluate(() => window.geoVR.send({ stick2: [0, 0] })); d = await dr();
+  await pj.evaluate(() => window.geoVR.send({ stick2: [0, 1] })); await until(() => window.geoVR.last().drone.flown > 15, 15000); await pj.evaluate(() => window.geoVR.send({ stick2: [0, 0] })); d = await dr(); /* (until it has gone 15 m: a slow test machine draws fewer pictures a second) */
   ok(d.flown > 15 && d.top > 8, 'the right stick flies it forward (' + d.flown + ' m, top ' + d.top + ' m/s)');
   await pj.evaluate(() => window.geoVR.send({ cmd: 'droneCam', arg: 'fpv', by: 'pad' })); await until(() => window.geoVR.last().drone.cam === 'fpv', 3000); d = await dr();
   ok(d.cam === 'fpv' && d.views.fpv === 1, 'D-pad up shows its own camera');
