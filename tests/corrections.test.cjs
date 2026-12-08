@@ -129,6 +129,10 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   const missing = [...want].filter((k) => !byLayer(k).length);
   ok(missing.length === 0, `C8 every map layer has a source entry (${want.size} layers)`, 'no entry for: ' + missing.join(', '));
   const READOUTS = ['terrain', 'detail', 'column', 'weather', 'peaks', 'north', 'notes', 'scans', 'compare'], noRead = READOUTS.filter((k) => !byId(k));
+  // (the Earth globe, 0.10.0) every map in its pack and its named places
+  let pack = null; try { pack = JSON.parse(read('assets/earth/earth.json')); } catch (e) {}
+  if (pack) { const gl = (pack.layers || []).map((l) => l.id).filter((id) => !SOURCES.some((s) => s.globe && s.globe.includes(id)));
+    ok(gl.length === 0 && SOURCES.some((s) => s.globe && s.globe.includes('*')), `C8 every globe map and its named places have a source entry (${(pack.layers || []).length} maps)`, 'no entry for: ' + gl.join(', ')); }
   ok(noRead.length === 0, `C8 every data readout has a source entry (${READOUTS.length})`, 'no entry for: ' + noRead.join(', '));
   const bad = [];
   for (const s of SOURCES) { const f = s.fix || {}, u = typeof f.url === 'function' ? f.url(1, 2) : f.url;

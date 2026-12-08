@@ -17,7 +17,7 @@ import { makeGuide, GUIDE_STEPS } from './guide.js'; /* (the guided first 30 s) 
 import { makeGridLod } from './lod.js';
 import { makeStanding } from './standing.js';
 import { makeUnder, parseColumn } from './under.js';
-import { compareWords, COLOURS as CMP_COL, GRID as CMP_GRID } from './compare.js'; /* (0.10.2: scan and compare) */
+import { compareWords, COLOURS as CMP_COL, GRID as CMP_GRID } from './compare.js'; /* (0.10.3: scan and compare) */
 import { makeGlobe } from './globe.js'; /* (0.10.0: the Earth globe, from the Planetary Modeling Atlas) */
 let standing = null, un = null, unAsk = 0, lastDip = null; /* (0.9.9: under the ground, src/under.js; lastDip: this run's last strike and dip) */ /* (0.9.0: the compass band, peak names and ring labels, src/standing.js) */
 
@@ -708,7 +708,7 @@ let srcMesh = null, srcUntil = 0, srcShown = 0;
 function srcToggle() {
   if (srcUntil > performance.now()) { srcUntil = 0; pulse('back'); return; }
   const cs = city ? city.stats() : null;
-  const list = sourcesInUse({ ...layerOn, city: !!(cs && cs.on) }, { city: cs && cs.source, standing: mode === 'stand', under: !!(un && un.on), detail: patches.length > 0, weather: !!wxQuiet || wxShown > 0, notes: noteLL.length > 0, scans: scanMeshes.size > 0 || mode === 'model', compare: mode === 'model' && scanCompared() });
+  const list = sourcesInUse({ ...layerOn, city: !!(cs && cs.on) }, { city: cs && cs.source, standing: mode === 'stand', under: !!(un && un.on), detail: patches.length > 0, weather: !!wxQuiet || wxShown > 0, notes: noteLL.length > 0, scans: scanMeshes.size > 0 || mode === 'model', compare: mode === 'model' && scanCompared(), globe: mode === 'globe' && globe && globe.layerNow() ? globe.layerNow().id : '' });
   if (srcMesh) { scene.remove(srcMesh); srcMesh.material.map.dispose(); srcMesh.material.dispose(); srcMesh.geometry.dispose(); }
   const rows = list.slice(0, 8), W = 1024, H = 150 + rows.length * 104 + 70, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
   const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.96)'); fill.addColorStop(1, 'rgba(28,24,20,0.96)');
@@ -739,7 +739,7 @@ function toolsDraw() {
   g.beginPath(); g.arc(R, R, R - 6, 0, Math.PI * 2); g.fillStyle = 'rgba(28,24,20,0.92)'; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,0.28)'; g.stroke();
   g.textAlign = 'center'; g.textBaseline = 'middle';
   it.forEach(([name], k) => { const an = -Math.PI / 2 + (k * 2 * Math.PI) / n, x = R + Math.cos(an) * 196, y = R + Math.sin(an) * 196, on = k === toolsNow.sel;
-    const cr = n > 6 ? 84 : 92, tw = cr * 1.85; /* (0.10.2: seven tools still fit round the ring without touching) */
+    const cr = n > 6 ? 84 : 92, tw = cr * 1.85; /* (0.10.3: seven tools still fit round the ring without touching) */
     g.beginPath(); g.arc(x, y, cr, 0, Math.PI * 2); g.fillStyle = on ? '#c9854a' : 'rgba(64,54,44,0.95)'; g.fill(); g.fillStyle = on ? '#14110e' : '#f0ebe4'; g.font = F(700, n > 6 ? 28 : 30);
     const w = name.split(' '); if (w.length > 1 && g.measureText(name).width > tw - 10) { g.fillText(w.slice(0, -1).join(' '), x, y - 17, tw); g.fillText(w[w.length - 1], x, y + 17, tw); } else g.fillText(name, x, y, tw); });
   const cur = it[toolsNow.sel] || ['', '']; g.fillStyle = '#ffffff'; g.font = F(600, 30); g.fillText('Tools', R, R - 22); g.fillStyle = '#d9d1c7'; g.font = F(500, 24); g.fillText(cur[1] || 'A: use', R, R + 16, 200); g.fillText('B: close', R, R + 48);
@@ -899,7 +899,7 @@ function mapRefSend() {
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) grid[j * G + i] = hAt(gx0 + i * cell, gz0 + j * cell);
   snapPort.postMessage({ mapRef: { grid, G, cell, gx0, gz0, north: northYaw, ox: arPos.x, oy: arPos.y, oz: arPos.z, sx: spot.x, sz: spot.z, eyeY: hAt(spot.x, spot.z) + lift + lidarDy + EYE_H + cam.position.y, lidar: lidarAsk() } }, [grid.buffer]);
 }
-// (0.10.2, scan and compare) the USGS lidar heights of a 40 m square round you, a height every 0.5 m, asked for by the
+// (0.10.3, scan and compare) the USGS lidar heights of a 40 m square round you, a height every 0.5 m, asked for by the
 // scan's thread as the scan begins (src/compare.js lines the scan up on them when it ends). The square is given in the
 // place's own metres and, for the service, in Web Mercator metres; the spot's latitude and longitude go only to the USGS
 // lidar index (when it was flown), never into the report or a file.
@@ -925,7 +925,7 @@ function bumpMarks(list) {
 }
 function mapColourHint() { hint(scanCol === 'map' ? 'Against the map' : 'The camera\'s colours', scanCol === 'map' ? 'Warm: above the map. Cool: below. Grey: on it. ' + bumpN.rock + ' rock? (blue) and ' + bumpN.plant + ' plant? (green) marked: guesses from shape and colour.' : 'As the camera saw it.'); }
 
-// ---------- (0.10.2) scan and compare: what changed since the USGS lidar map (src/compare.js, in the scan's thread) ----------
+// ---------- (0.10.3) scan and compare: what changed since the USGS lidar map (src/compare.js, in the scan's thread) ----------
 // Brian, 8 Dec 2026: "Scan and compare: your LiDAR scan of the ground sits on top of the USGS lidar map, and whatever
 // changed (a rockfall, erosion, a new cut) is coloured in". When a scan begun standing on the terrain ends, the scan's
 // thread lines it up on the USGS lidar heights round you and sends each piece's change colours and a summary. On the
@@ -1069,7 +1069,7 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
   if (c === 'turnLeft' || c === 'turnRight') { if (mode === 'table') gTot.tableMoved++; tv.yaw += (c === 'turnLeft' ? 1 : -1) * 30 * D; if (mode === 'table') setMode('table'); return; }
   if (c === 'table' && srcUntil > performance.now()) { srcUntil = 0; pulse('back'); return; } /* (B closes the Sources card first) */
   if (c === 'table' && cmpUntil > performance.now()) { cmpUntil = 0; pulse('back'); return; } /* (and the Compare card) */
-  if (c === 'compare') { compareTool(); return; } /* (0.10.2: Tools, Compare) */
+  if (c === 'compare') { compareTool(); return; } /* (0.10.3: Tools, Compare) */
   if (c === 'table') { pulse('back'); if (mode !== 'table') blink(() => { setMode('table'); makePanels(); }); return; }
   if (c === 'reset') { Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); if (mode === 'table') setMode('table'); return; }
   if (c === 'detail') { if (aimed) { pulse('panel'); hint('Building detail', 'Fetching the elevation round that spot...'); buildPatch(aimed.x, aimed.z); } return; }

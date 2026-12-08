@@ -10,7 +10,7 @@ import { readTiff } from './tiff.js';
 let toDraw = null; const live = new Map();
 // (step 5) the map round where the scan began (from the view's thread; null when the scan did not start standing on it)
 let mapRef = null, sample = [], med = 0, lastYaw = 0;
-// (0.10.2, scan and compare) the USGS lidar heights round where the scan began, and when that lidar was flown. Fetched
+// (0.10.3, scan and compare) the USGS lidar heights round where the scan began, and when that lidar was flown. Fetched
 // as the scan begins, so they are in by the time it ends. lidar: { ref, why } once settled; lidarP while coming.
 let lidar = null, lidarP = null;
 async function lidarFetch(L, ref) {
@@ -51,7 +51,7 @@ function stats() { const s = { pieces: live.size, points: 0, tris: 0, coloured: 
 async function finish(geo) {
   let mesh = rawMesh(); if (!mesh) { self.postMessage({ file: null }); return; }
   let vs = null;
-  // (0.10.2) scan and compare: lined up on the USGS lidar map, each point's change (src/compare.js); kept in place of the
+  // (0.10.3) scan and compare: lined up on the USGS lidar map, each point's change (src/compare.js); kept in place of the
   // height above the coarse map, so the saved file holds the change
   let cmp = null;
   if (lidarP && !lidar) await Promise.race([lidarP, new Promise((ok) => setTimeout(ok, 8000))]);
@@ -104,7 +104,7 @@ self.onmessage = (e) => { const m = e.data;
     if (m.read) { const r = m.read; reads = reads.then(() => onRead(r)).catch((er) => self.postMessage({ error: (er && er.message) || String(er) })).then(() => self.postMessage({ readDone: true })); }
     if (m.ground) { const p = depthPoints(m.ground, m.ground.yaw || 0); if (toDraw) toDraw.postMessage({ groundPts: p }, [p.buffer]); }
     if (m.model) { const g = fromGlb(m.model.glb), v = forView('saved', g.pos, g.col, g.idx, 0); let features = null; let compare = null; if (g.dif) { v.col2 = diffColours(g.dif, 0); features = bumps(g.pos, g.col, g.dif, 0);
-      const cs = g.extras && g.extras.compare; if (cs && cs.ok) { v.col3 = changeColours(g.dif, g.col, cs.lod); compare = cs; } } /* (0.10.2: a scan compared with the USGS lidar map keeps its change) */
+      const cs = g.extras && g.extras.compare; if (cs && cs.ok) { v.col3 = changeColours(g.dif, g.col, cs.lod); compare = cs; } } /* (0.10.3: a scan compared with the USGS lidar map keeps its change) */
       send({ scanPieces: [v], model: m.model.name, north: 0, features, compare: compare || (g.extras && g.extras.compare) || null }, [v]); }
   } catch (er) { self.postMessage({ error: (er && er.message) || String(er) }); }
 };

@@ -111,6 +111,9 @@ jobs:
           node-version: 22
       - name: Brian's corrections (CORRECTIONS.md)
         run: node tests/corrections.test.cjs
+      # the code map (docs/CODEMAP.md) names every file in src/ (under a second)
+      - name: The code map names every file
+        run: node tests/codemap.test.cjs
       # (C8) every Fix and About link in Settings, Data sources still answers; a site that is down should not stop a
       # merge, so this only reports (read its lines in the log)
       - name: Data source links answer (report only)

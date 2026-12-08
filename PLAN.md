@@ -296,7 +296,7 @@ Decided along the way:
   often it was opened and picked, never where. Measured by: on the phone, pictures a second and the worst gap while
   spinning the globe and on opening it (its pictures are made then, in the dark), and whether the ring lands where
   you aim. Not yet tried on the phone. Not offline: the globe's files (about 3 MB) are not in the saved copy.
-- 0.10.2, scan and compare (the owner picked it, 8 Dec 2026: "your LiDAR scan of the ground sits on top of the USGS lidar
+- 0.10.3, scan and compare (the owner picked it, 8 Dec 2026: "your LiDAR scan of the ground sits on top of the USGS lidar
   map, and whatever changed (a rockfall, erosion, a new cut) is coloured in"): a scan begun standing at your spot asks
   the USGS 3DEP service for the lidar heights of a 40 m square round you (81 by 81, 0.5 m apart), and the USGS lidar
   index for when and how well it was flown. When the scan ends, src/compare.js (in the scan's thread) lines it up on
