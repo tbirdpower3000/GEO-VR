@@ -4,7 +4,7 @@
 // Xbox pad, both made up. It shows only the page's side: nothing here was tried on a phone.
 //   node scripts/sim.cjs --tour=stand-and-walk              a window you can watch, then a table of the steps
 //   node scripts/sim.cjs --tour=stand-and-walk --headless   the same with no window (exits 1 when a step fails)
-// The quick check plays stand-and-walk and jet-flight too (tests/quick/35-tours.cjs).
+// The quick check plays stand-and-walk, jet-flight and flight-clashes too (tests/quick/35-tours.cjs).
 //
 // THE MOVES (# starts a note; numbers are degrees, metres and seconds)
 //   wait 2                       wait two seconds

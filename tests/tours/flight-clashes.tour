@@ -1,6 +1,6 @@
-# Flight clashes (found on Brian's PC, 8 Dec): while flying, A must not pick the ground and D-pad down must not jump to
-# another place. Both are open findings the jet thread is fixing; this tour shows whether they are fixed. It is not in
-# the quick check until both are fixed. (node scripts/sim.cjs --tour=flight-clashes --headless)
+# Flight clashes (found on Brian's PC, 8 Dec; fixed in 0.11.20, C6): while flying, A must not pick the ground, and
+# D-pad down, X and Y must not jump to another place or build detail. Before 0.11.20 this tour failed: A picked the
+# ground and landed you, and D-pad down jumped to the Grand Canyon. (Played by the quick check, tests/quick/35-tours.cjs.)
 wait picture
 expect mode has table within 20
 tool jet
@@ -16,9 +16,12 @@ expect flight.on is false within 10
 tool jet
 expect flight.on is true within 10
 mark
-press Down                       # D-pad down while flying
+press Down                       # D-pad down, X and Y while flying
+press X
+press Y
 wait 6                           # (a jump to another place takes a few seconds to load)
 expect siteKey same              # still the same place
-expect flight.on is true
+expect detail.built same         # no detail built
+expect flight.on is true         # still flying
 press B
 expect flight.on is false within 10
