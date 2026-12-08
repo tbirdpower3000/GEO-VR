@@ -147,10 +147,11 @@ let scanTimer = 0, scanBusy = false;
 let groundTimer = 0, groundBusy = false; const GROUND_ANY = Q.get('groundany') === '1'; /* (for the checks: any place's map stands in for Where I am) */
 function groundStart() { clearInterval(groundTimer); groundTimer = 0; if (!arMode || !ar.avail || !ar.avail.lidar) return;
   groundTimer = setInterval(async () => { const s = lastStats; if (groundBusy || !scanW || ar.scan.on || !s || s.mode !== 'standing at full size' || (!GROUND_ANY && (!s.gps || !s.gps.following || !s.gps.where))) return;
-    groundBusy = true; try { const r = await arDepth(); scanW.postMessage({ ground: { ...r, yaw: yaw0 || 0 } }); } catch (e) { ar.groundErr = (e && e.message) || String(e); } groundBusy = false; }, 1000); }
+    /* (app 5) while the phone is hot the app switches the LiDAR's distances off and says so: the ground waits for it to cool */
+    groundBusy = true; try { const r = await arDepth(); scanW.postMessage({ ground: { ...r, yaw: yaw0 || 0 } }); } catch (e) { const t = (e && e.message) || String(e); if (/while the phone is hot/.test(t)) ar.groundHot = (ar.groundHot || 0) + 1; else ar.groundErr = t; } groundBusy = false; }, 1000); }
 function groundLine(g) {
   return 'Ground (app): the LiDAR lined up with the map ' + g.runs + ' times (' + g.ms.toFixed(1) + ' ms each)' + (g.loaded ? '' : ', the fitting part did not load') + '; height from it ' + g.height + ', sideways too ' + g.side + ', held (far off the map: a roof or a bridge) ' + g.held + (g.few ? ', too few points ' + g.few : '') +
-    '; eyes now ' + (g.dy >= 0 ? '+' : '') + g.dy.toFixed(2) + ' m from the 1.6 m guess' + (g.side ? ', moved ' + g.off.toFixed(1) + ' m from the GPS spot' : '') + (ar.groundErr ? '; last failure: ' + ar.groundErr : ''); }
+    '; eyes now ' + (g.dy >= 0 ? '+' : '') + g.dy.toFixed(2) + ' m from the 1.6 m guess' + (g.side ? ', moved ' + g.off.toFixed(1) + ' m from the GPS spot' : '') + (ar.groundHot ? '; paused ' + ar.groundHot + ' s while the phone was hot (the LiDAR off to cool it)' : '') + (ar.groundErr ? '; last failure: ' + ar.groundErr : ''); }
 let scanAgain = [], scanReads = 0; /* (app 4: pieces whose block of bytes did not come, asked for again; reads the scan's thread has not finished) */
 async function scanPass(final) {
   if (scanBusy && !final) return;
@@ -321,7 +322,7 @@ async function start() { soundWake(); /* (0.11.0: iOS lets a page make sound onl
   try {
     arMode = false;
     if (ar.avail && ar.avail.supported && $('arOn').checked) { $('msg').textContent = 'Starting ARKit...';
-      try { await arStart(onArPose, onArHand, undefined, useHands()); arMode = true; $('msg').textContent = ''; ar.groundErr = ''; } catch (e) { $('msg').textContent = 'ARKit did not start (' + ((e && e.message) || e) + '): using the motion sensor and the web camera.'; } }
+      try { await arStart(onArPose, onArHand, undefined, useHands()); arMode = true; $('msg').textContent = ''; ar.groundErr = ''; ar.groundHot = 0; } catch (e) { $('msg').textContent = 'ARKit did not start (' + ((e && e.message) || e) + '): using the motion sensor and the web camera.'; } }
     if (!arMode && !AUTO && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') throw new Error('The view follows your head with the motion sensor. Press Start again and choose Allow. If the question does not come up, close GEO-VR (or the Safari tab) and open it again.'); }
     if (!arMode && !FAKE_HAND && useHands() && navigator.mediaDevices && handW && !/^not running/.test(handStats.delegate)) {
       try { video = document.createElement('video'); video.playsInline = true; video.muted = true;
@@ -575,7 +576,7 @@ import { cityUI } from './city-ui.js';
 // for opening with no signal: not in the iPhone app (it carries its own copy of the page), and not with ?nosw=1 (the checks).
 const swCount = { pack: 0, net: 0 }; if (offlineOk()) new BroadcastChannel('geo-tile-count').onmessage = (e) => { if (e.data in swCount) swCount[e.data]++; };
 const swNow = () => Promise.resolve(swCount);
-if (offlineOk() && !inAppUI && Q.get('nosw') !== '1') { const reg = () => navigator.serviceWorker.register('sw.js').catch(() => {}); if (document.readyState === 'complete') reg(); else addEventListener('load', reg); }
+if (offlineOk() && !inAppUI && Q.get('nosw') !== '1') { const reg = () => navigator.serviceWorker.register('sw.js?v=' + VERSION).catch(() => {}); if (document.readyState === 'complete') reg(); else addEventListener('load', reg); }
 import { streamPut, streamLine, streamOnNote } from './stream.js'; /* (0.7.9: send to a computer, optional) */
 streamOnNote((text) => { if (running) $('live').textContent = 'From the computer: ' + text; });
 function stop() {
