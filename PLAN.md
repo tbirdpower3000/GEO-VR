@@ -296,3 +296,12 @@ Decided along the way:
   often it was opened and picked, never where. Measured by: on the phone, pictures a second and the worst gap while
   spinning the globe and on opening it (its pictures are made then, in the dark), and whether the ring lands where
   you aim. Not yet tried on the phone. Not offline: the globe's files (about 3 MB) are not in the saved copy.
+- 0.10.3, the atlas's gravity and geoid on the ground (the owner, 8 Dec, chose "drape the atlas's gravity and relief
+  maps over the 3D terrain"): two Map layers, Gravity (atlas) and Geoid (atlas), drawn in the tile thread from the Earth
+  globe's own numbers (assets/earth/grids.bin; nothing fetched or saved) as a colour wash (blue below, warm brown above,
+  no yellow) with a contour line every 5 mGal or half metre. In the viewer: Tools (LB), Gravity map steps gravity,
+  geoid, off; the voice says "gravity map", "geoid map", "gravity off". Turned on, a card says the range across the
+  place ("+12 to +48 mGal across this place") and that one value every half degree (about 55 km) shows only the broad
+  trend. The atlas's relief is not draped: the place's own terrain is far finer (10 to 30 m). Both have Sources entries
+  (C8). Measured by: the drape time in the report's layer line, and whether the trend reads on the phone. Not yet
+  tried on the phone.

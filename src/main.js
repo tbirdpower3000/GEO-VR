@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.10.1';
+const VERSION = '0.10.3';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -13,8 +13,18 @@ $('ver2').textContent = VERSION; /* (in Settings > About, as on an iPhone) */
 // (0.7.5) map layers (Settings > Map layers), kept as one object under geoLayers, such as {"geology":true}. Keys this page
 // does not own (another layer added by another change) are kept as they are. The view thread is told at start and on each change.
 const LAYERS = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} v = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; return { ...v, quakes: v.quakes !== false, imagery: v.imagery != null ? !!v.imagery : Q.get('photos') !== '0' }; })(); /* (earthquakes on unless switched off; (0.9.0) aerial photos too, where they are available (US only): the standing view is a bare slope without them. ?photos=0 starts without them unless they were switched on, for the checks) */
-const LAYER_IDS = { imagery: 'layImagery', geology: 'layGeology' };
+const LAYER_IDS = { imagery: 'layImagery', geology: 'layGeology', gravity: 'layGravity', geoid: 'layGeoid' };
 function layerLines() { const n = $('layerNote'); if (!n) return; if (!n.dataset.was) n.dataset.was = n.textContent; const cr = Object.keys(LAYER_IDS).filter((k) => LAYERS[k]).map((k) => layerDefs[k].credit); n.textContent = n.dataset.was + (cr.length ? ' ' + cr.join('. ') + '.' : ''); } /* (the credits of the layers that are on, under the switches) */
+// (0.10.3) the atlas's gravity and geoid on the ground, from the Tools ring or the voice: off, gravity, geoid, off again
+// (one at a time from here; both can be on from Settings). want: 'gravity' | 'geoid' | 'off', or nothing to step on.
+let atlasSteps = 0;
+// the report's line: which of the two is on, how far its numbers go across the place (a value, never where), and how often the Tools ring or voice stepped it
+function atlasLine() { const a = stats.atlas || {}, one = (k, L) => { const x = a[k] || {}; if (!x.on) return null; const s = x.span; return L + ' on' + (s ? ', ' + (Math.round(s.lo * 10) / 10) + ' to ' + (Math.round(s.hi * 10) / 10) + ' ' + s.unit + ' across the place' : x.got ? '' : ', not drawn yet'); };
+  const on = [one('gravity', 'gravity'), one('geoid', 'geoid')].filter(Boolean); return 'Atlas maps on the ground: ' + (on.length ? on.join('; ') : 'off') + (atlasSteps ? '; stepped ' + atlasSteps + ' times from Tools or the voice' : ''); }
+function atlasCycle(want) { const now = LAYERS.gravity ? 'gravity' : LAYERS.geoid ? 'geoid' : 'off', next = want || { off: 'gravity', gravity: 'geoid', geoid: 'off' }[now]; atlasSteps++;
+  for (const k of ['gravity', 'geoid']) { LAYERS[k] = k === next; $(LAYER_IDS[k]).checked = LAYERS[k]; }
+  let all = {}; try { all = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} all.gravity = LAYERS.gravity; all.geoid = LAYERS.geoid; try { localStorage.setItem('geoLayers', JSON.stringify(all)); } catch (e) {}
+  layerLines(); if (worker) worker.postMessage({ layers: { ...LAYERS } }); }
 for (const [k, id] of Object.entries(LAYER_IDS)) { $(id).checked = !!LAYERS[k]; $(id).onchange = () => { LAYERS[k] = $(id).checked; let all = {}; try { all = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} all[k] = LAYERS[k]; try { localStorage.setItem('geoLayers', JSON.stringify(all)); } catch (e) {} layerLines(); if (worker) worker.postMessage({ layers: { ...LAYERS } }); }; }
 
 // (0.5.0) the easier ways to pick and move, each switched on or off on the start page and kept for next time
@@ -268,7 +278,7 @@ function drawStart() {
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
     if (m.first && stats.firstMs == null && startAt) stats.firstMs = Math.max(0, m.first - startAt);
-    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.globe = s.globe; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; stats.under = s.under; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
+    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.globe = s.globe; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.atlas = s.atlas; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; stats.under = s.under; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.scan) scanCmd(m.scan);
     if (m.dip) onDip(m.dip);
@@ -453,7 +463,7 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
     const st = Math.abs(rx) > 0.6 ? Math.sign(rx) : 0, stepBy = press(15) || press(13) || (st > 0 && tools.stick <= 0) ? 1 : press(14) || press(12) || (st < 0 && tools.stick >= 0) ? -1 : 0; tools.stick = st;
     if (stepBy) { tools.sel = (tools.sel + stepBy + TOOLS.length) % TOOLS.length; toolsShow(); }
     if (press(0)) { padHit(0); const t = TOOLS[tools.sel]; tools.last = tools.sel; tools.used[t.id] = (tools.used[t.id] || 0) + 1; toolsClose();
-      if (t.id === 'note') noteButton(true, 0); else worker.postMessage({ cmd: t.cmd, by: 'pad' }); }
+      if (t.id === 'note') noteButton(true, 0); else if (t.id === 'atlas') atlasCycle(); else worker.postMessage({ cmd: t.cmd, by: 'pad' }); }
     else if ((i = anyPress(press, 'back')) != null || (i = anyPress(press, 'tools')) != null) { padHit(i); toolsClose(); }
     if ((i = anyPress(press, 'stop')) != null) { padHit(i); toolsClose(); padWas = []; stop(); return; }
     padWas = bt.map((b, k) => down(k)); return; }
@@ -503,6 +513,7 @@ function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0
   if (has('reset view', 'reset map', 'reset table')) return ['reset']; if (has('more detail', 'build detail', 'add detail')) return ['detail']; if (has('what rock', 'which rock', 'name the rock')) return ['rock'];
   if (has('where am i', 'where i am')) return ['here'];
   if (has('underground', 'under the ground', 'look under', 'cut away')) return ['under'];
+  if (has('gravity map', 'show gravity', 'gravity on')) return ['atlas', 'gravity']; if (has('geoid map', 'show geoid', 'geoid on')) return ['atlas', 'geoid']; if (has('gravity off', 'geoid off', 'atlas off')) return ['atlas', 'off'];
   if (has('earth', 'the globe', 'show globe', 'whole world')) return ['earth']; if (has('next map', 'change map')) return ['layer'];
   if (has('show table', 'back to table', 'back to the table', 'the table')) return ['table'];
   if (has('go here', 'go there', 'pick this', 'pick that')) return ['go'];
@@ -512,7 +523,7 @@ function voiceHeard(text, final = true) { const w = wakeIn(text), live = perform
   heard = text.trim(); const said = w ? w.after : live ? plain(heard) : null;
   if (said == null) { $('live').textContent = 'Heard talk, no "' + CTL.wake + '" first'; return; }
   const c = said ? voiceCommand(said) : null;
-  if (c) { if (worker) worker.postMessage({ cmd: c[0], arg: c[1], by: 'voice' }); if (!w || !w.always) listen(false); }
+  if (c) { if (c[0] === 'atlas') atlasCycle(c[1]); else if (worker) worker.postMessage({ cmd: c[0], arg: c[1], by: 'voice' }); if (!w || !w.always) listen(false); }
   else if (w && !w.always) listen(true); /* (the wake word alone, or with words that are not a command: still listening) */
   $('live').textContent = c ? 'Heard "' + heard + '": ' + c[0] : w && !w.always ? 'Listening for a command' : 'Heard "' + heard + '" (not a command)'; }
 
@@ -618,6 +629,7 @@ function reportText() {
     'Detail on demand: ' + (stats.detail && stats.detail.built ? stats.detail.built + ' patches built' + (stats.detail.autoBuilt ? ', ' + stats.detail.autoBuilt + ' of them by themselves on arrival' : '') + ' (' + stats.detail.src['3DEP'] + ' from USGS lidar map, ' + stats.detail.src.tiles + ' from standard tiles), the last in ' + (stats.detail.ms / 1000).toFixed(1) + ' s' + (stats.detail.lidarMs ? '; USGS lidar map sharpened one in ' + (stats.detail.lidarMs / 1000).toFixed(1) + ' s' : '') + (stats.detail.why ? '; last fallback: ' + stats.detail.why : '') : 'none built') + (stats.detail && stats.detail.err ? '; last failure: ' + stats.detail.err : ''),
     quakesLine(LAYERS.quakes, quakeLast, stats.quakes && stats.quakes.picked),
     'Geology: ' + (stats.geology && stats.geology.on ? 'on, ' + stats.geology.tiles.got + ' of ' + stats.geology.tiles.asked + ' map tiles drawn; ' + stats.geology.picks + ' rocks named' + layMs(stats.geology.tiles) + (stats.geology.lastErr ? '; last failure: ' + stats.geology.lastErr : '') : 'off'),
+    atlasLine(),
     'Photos: ' + (stats.imagery && stats.imagery.on ? 'on, ' + stats.imagery.tiles.got + ' of ' + stats.imagery.tiles.asked + ' photo tiles drawn' + (stats.imagery.tiles.failed ? ' (' + stats.imagery.tiles.failed + ' did not come)' : '') + layMs(stats.imagery.tiles) : 'off'),
     'Standing view: ' + (stats.standing ? 'compass band and distance rings; ' + (stats.standing.named ? stats.standing.named + ' peak names' : stats.standing.peaks ? stats.standing.peaks + ' high points labelled by height' : 'no peaks labelled (no named peak on the map here, and no hill rising ' + (stats.standing.rise || 120) + ' m above the ground round it)') + (peakInfo ? ' (' + { bundled: 'bundled with the app', osm: 'from OpenStreetMap', saved: 'a saved copy', none: 'no names' }[peakInfo.from] + (peakInfo.err ? ': ' + peakInfo.err : '') + ')' : '') + ', ' + stats.standing.shown + ' in sight at the end' : 'not drawn yet'),
     'Under the ground: ' + (stats.under && stats.under.opens ? 'opened ' + stats.under.opens + ' time' + (stats.under.opens > 1 ? 's' : '') + (stats.under.on ? '; open now, ' + (stats.under.sizeM / 1000).toFixed(1) + ' km across, ' + (stats.under.depthM / 1000).toFixed(1) + ' km below sea level, ' + (stats.under.layers ? stats.under.layers + ' rock layers from Macrostrat' + (stats.under.topFromMap ? ' (the top one from its map)' : '') : 'no rock column' + (stats.under.err ? ' (' + stats.under.err + ')' : '')) + ', ' + stats.under.quakesIn + ' quakes inside' + (stats.under.leaned ? ', layers leaned by your measured dip' : '') : '; closed at the end') : 'not opened (say "Geo, underground")'),

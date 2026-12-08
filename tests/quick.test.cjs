@@ -571,6 +571,9 @@ server.listen(0, async () => {
       await aimAt(10, 20); await pg.evaluate(() => window.geoVR.tap());
       await pg.waitForFunction(() => { const l = window.geoVR.last(); return /Picked on the globe/.test(l.site) && l.mode === 'on the table'; }, null, { timeout: 15000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last());
       ok(/Picked on the globe/.test(g.site) && etiles === 9 && g.mode === 'on the table', 'a pick anywhere else on the globe builds the terrain there from nine elevation tiles (' + g.site + ', ' + etiles + ' tiles)');
+      await pg.evaluate(() => window.geoVR.send({ layers: { gravity: true } })); await pg.waitForFunction(() => { const l = window.geoVR.last(); return l.atlas && l.atlas.gravity.got > 0 && l.atlas.gravity.span; }, null, { timeout: 15000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last()); /* (0.10.3, Brian 8 Dec: drape the atlas's gravity on the terrain) */
+      ok(g.atlas && g.atlas.gravity.got > 0 && g.atlas.gravity.span && Number.isFinite(g.atlas.gravity.span.lo) && g.atlas.gravity.span.unit === 'mGal', 'the atlas\'s gravity is laid on the ground from the globe\'s own numbers, with its range across the place (' + JSON.stringify(g.atlas && g.atlas.gravity) + ')');
+      await pg.evaluate(() => window.geoVR.send({ layers: {} }));
       const rg = await pg.evaluate(() => window.geoVR.report()), gl = (rg.match(/Earth globe: .*/) || [''])[0];
       ok(/opened 2 times; 2 spots picked \(1 opened a GEO-VR place, 1 built a new one\)/.test(gl) && !/\u00b0/.test(rg) && /Place: Picked on the globe;/.test(rg), 'the report counts the globe\'s picks, and never says where (' + gl + ')');
       await pg.close(); }

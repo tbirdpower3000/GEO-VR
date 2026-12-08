@@ -10,7 +10,18 @@ export const LAYERS = {
   // maxZ 14 is a guess that has not been checked against Macrostrat's own tiles; it is only a setting
   geology: { name: 'Geology', url: (z, x, y) => 'https://tiles.macrostrat.org/carto/' + z + '/' + x + '/' + y + '.png', maxZ: 14, mode: 'over', alpha: 0.6,
     credit: 'Geology: Macrostrat (CC BY 4.0) and the maps it draws on' },
+  // (0.10.3) the Planetary Modeling Atlas's gravity and geoid, the same numbers as the Earth globe's (assets/earth/grids.bin):
+  // not fetched, but drawn in the tile thread from that file (an 'atlas:' address). One value every half degree, about
+  // 55 km apart, so over a place only the broad trend shows: a colour wash (laid on by multiplying, so where the value is near nothing the relief shows as it is) and a contour line every step. span: the
+  // value that takes the strongest colour; step: the contour spacing. local: nothing to fetch or save for offline use.
+  gravity: { name: 'Gravity (atlas)', url: (z, x, y) => 'atlas:fa/' + z + '/' + x + '/' + y, maxZ: 11, mode: 'multiply', alpha: 0.85, local: true, grid: 'fa', unit: 'mGal', span: 60, step: 5,
+    credit: 'Gravity: EIGEN-6C4 free-air anomaly (GFZ Potsdam, CC BY 4.0), via Fatiando a Terra and the Planetary Modeling Atlas; one value every half degree' },
+  geoid: { name: 'Geoid (atlas)', url: (z, x, y) => 'atlas:geo/' + z + '/' + x + '/' + y, maxZ: 11, mode: 'multiply', alpha: 0.85, local: true, grid: 'geo', unit: 'm', span: 60, step: 0.5,
+    credit: 'Geoid: EIGEN-6C4 geoid height (GFZ Potsdam, CC BY 4.0), via Fatiando a Terra and the Planetary Modeling Atlas; one value every half degree' },
 };
+// a frame's edges in degrees [west, south, east, north] (frame: { z, x0, y0, n })
+export function frameBounds(fr) { const k = 2 ** fr.z, lon = (x) => (x / k) * 360 - 180, lat = (y) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / k))) * 180) / Math.PI;
+  return [lon(fr.x0), lat(fr.y0 + fr.n), lon(fr.x0 + fr.n), lat(fr.y0)]; }
 // The tiles one layer needs for a place. frame: { z, x0, y0, n } is the place's corner tile at zoom z and n tiles across.
 // zWant: the zoom wanted (one finer than the place, so the map is a little sharper than the relief). It is held to the
 // layer's own finest zoom and lowered until at most 64 tiles are needed. When the zoom is coarser than the place, one
@@ -27,6 +38,6 @@ export function drapePlan(L, frame, zWant) {
 }
 // the drape a job carries, for every layer that is on: [{ tiles, S, mode, alpha }]
 export function drapeFor(on, frame, zWant) {
-  const out = []; for (const [id, L] of Object.entries(LAYERS)) if (on[id]) { const p = drapePlan(L, frame, zWant); out.push({ id, tiles: p.tiles, S: p.S, mode: L.mode, alpha: L.alpha, shade: L.shade || 0 }); }
+  const out = []; for (const [id, L] of Object.entries(LAYERS)) if (on[id]) { const p = drapePlan(L, frame, zWant); out.push({ id, tiles: p.tiles, S: p.S, mode: L.mode, alpha: L.alpha, shade: L.shade || 0, ...(L.local ? { grid: L.grid, span: L.span, step: L.step, bounds: frameBounds(frame) } : {}) }); }
   return out;
 }
