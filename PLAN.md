@@ -377,6 +377,16 @@ Decided along the way:
   and the place round you when the places at your feet show. scripts/load-bench.cjs measures a patch and its sharpening.
   Measured by: on the phone, the worst gaps while detail builds and sharpens (the 0.10.0 run had 124 to 134 ms), the
   Photos line's tiles that did not come, and whether any patch pops or goes dark. Not yet tried on the phone.
+- 0.10.11, jet flight (the owner, 8 Dec 2026: feel like a fighter jet or a spaceship from the future when moving; then "it
+  doesn't need a cockpit or sound effects just the movement of the camera", CORRECTIONS.md C10): Tools ring (LB), Jet
+  flight lifts you about 120 m over the ground at 70 m/s, nose the way you look. Right trigger faster (to 400 m/s), left
+  trigger slower, both let go and the speed holds; left stick left and right banks and turns (up to 40 degrees a second,
+  the view leaning at most 10 degrees into the turn), up and down climbs and dives. You are lifted over the ground ahead
+  (looked at 1.5 s ahead, at least 25 m up), and at the place's edge the nose is turned home. B, or the tool again,
+  lands you where you are. Close-up detail is not built while flying fast or high. Only the camera moves: nothing is
+  drawn round you and nothing is played. scripts/fly-bench.cjs measures a flat-out flight on a computer.
+  Measured by: on the phone, the run report's pictures a second, late share and worst gaps during a flight (the Jet
+  flight line gives the top speed and distance), and whether it feels smooth or sickening. Not yet tried on the phone.
 - 0.10.12, what rock (the owner, 8 Dec 2026, from the list of what Rockd and other field apps do: "1 and 2", 1 being
   "look at a spot to see what rock it is"): Tools, What rock (or "what rock" said) puts a card under the ring with the
   rock's name, age, make-up and kind, from Macrostrat's /geologic_units/map (the finest map's unit when several answer)
