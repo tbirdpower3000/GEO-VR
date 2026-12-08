@@ -468,7 +468,7 @@ server.listen(0, async () => {
       await pa.evaluate(() => window.geoVR.look(0, -2)); await pa.waitForTimeout(600);
       await pa.evaluate(() => window.geoVR.send({ cmd: 'under', by: 'pad' })); await pa.waitForTimeout(1300); s = await pa.evaluate(() => window.geoVR.last());
       ok(s.under && !s.under.on && Math.abs(s.lod.tris - trisBefore) < 3000, 'pressed again, the ground closes');
-      // (0.9.10, C8) the Tools ring's Sources card: where the data comes from, how accurate, how to fix it; B closes it
+      // (0.10.1, C8) the Tools ring's Sources card: where the data comes from, how accurate, how to fix it; B closes it
       await pa.evaluate(() => window.geoVR.send({ cmd: 'sources', by: 'pad' })); await pa.waitForTimeout(1500); s = await pa.evaluate(() => window.geoVR.last());
       ok(s.sources && s.sources.on && s.sources.shown === 1, 'Tools, Sources shows where the data comes from (' + JSON.stringify(s.sources) + ')');
       if (process.env.SHOT_DIR) await pa.screenshot({ path: path.join(process.env.SHOT_DIR, 'sources-card.png') });

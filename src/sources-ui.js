@@ -1,4 +1,4 @@
-// (0.9.10) Settings, Data sources: every source GEO-VR shows, from src/sources.js, with its licence, an honest accuracy
+// (0.10.1) Settings, Data sources: every source GEO-VR shows, from src/sources.js, with its licence, an honest accuracy
 // and the best way to correct it at the source (Brian, 8 Dec: CORRECTIONS.md C8). An OpenStreetMap edit link opens at
 // the place chosen on the start page; for Where I am, at the phone's last GPS fix, which main.js keeps in memory only
 // (window.geoSpot). Nothing here is saved or sent: the spot goes only into the link the person chooses to open.

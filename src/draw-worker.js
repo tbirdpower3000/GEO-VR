@@ -458,7 +458,7 @@ function showQuake(q) { quakePicks++; const d = new Date(q.t);
   let more = ''; const wk = q.oaf && (q.oaf.find((w) => /week/.test(w.label)) || q.oaf[0]);
   if (wk) { const pc = (m) => { const b = wk.bins.find((x) => x.mag === m); return b ? 'magnitude ' + m + ' or more ' + (b.p < 0.01 ? 'under 1%' : Math.round(b.p * 100) + '%') : null; };
     more = '. Aftershocks in the next ' + (wk.label || 'week') + ' (USGS forecast): ' + [pc(3), pc(5)].filter(Boolean).join(', '); }
-  hint('Magnitude ' + q.mag.toFixed(1) + ' earthquake', qAgo(q.t) + ' (' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '), ' + (q.depth < 1 ? 'less than 1' : Math.round(q.depth)) + ' km deep' + more + '. USGS: spot within about 1 to 5 km'); } /* (0.9.10, C8: where it is from and how sure; LB, Sources for more) */
+  hint('Magnitude ' + q.mag.toFixed(1) + ' earthquake', qAgo(q.t) + ' (' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '), ' + (q.depth < 1 ? 'less than 1' : Math.round(q.depth)) + ' km deep' + more + '. USGS: spot within about 1 to 5 km'); } /* (0.10.1, C8: where it is from and how sure; LB, Sources for more) */
 
 // ---------- what you look at ----------
 // The ring in the middle of the view; where its line meets the ground, a marker. The line is followed through the
@@ -697,7 +697,7 @@ function padCardStep(now, dt = 0) {
   if (padMesh.visible) { fwd.set(0, 0, -1).applyQuaternion(head); let dy = Math.atan2(-fwd.x, -fwd.z) - padYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (Math.abs(dy) > 25 * D) padGlide = true; else if (Math.abs(dy) < 2 * D) padGlide = false;
     if (padGlide) { padYaw += dy * 0.08; padCardPlace(padYaw); } /* (turned away, it glides after you, never jumps) */ padMesh.lookAt(cam ? cam.position : UP.clone().setY(0)); } } /* (it faces the eye, level, so its words stay square on) */
 
-// ---------- (0.9.10) Sources: where the data in view comes from, how accurate it is, and where to correct it ----------
+// ---------- (0.10.1) Sources: where the data in view comes from, how accurate it is, and where to correct it ----------
 // Brian, 8 Dec: "include a disclaimer that says where the data came from and how accurate it is, and add an edit link".
 // Opened from the Tools ring (LB, then Sources); B or Sources again closes it, and it fades after 40 s. Links cannot be
 // opened in the viewer, so it names each correction route and points to Settings, Data sources, on the phone, where

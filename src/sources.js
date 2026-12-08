@@ -1,4 +1,4 @@
-// (0.9.10) Where every piece of data in GEO-VR comes from, how accurate it is, and where to correct it.
+// (0.10.1) Where every piece of data in GEO-VR comes from, how accurate it is, and where to correct it.
 // Brian, 8 Dec 2026: "When adding data to any interactive tool, include a disclaimer that says where the data came from
 // and how accurate it is, and add an edit link so the user can correct it against the primary source." (CORRECTIONS.md
 // C8; tests/corrections.test.cjs checks that every layer and readout has an entry here with all of these filled in.)
