@@ -296,3 +296,14 @@ Decided along the way:
   often it was opened and picked, never where. Measured by: on the phone, pictures a second and the worst gap while
   spinning the globe and on opening it (its pictures are made then, in the dark), and whether the ring lands where
   you aim. Not yet tried on the phone. Not offline: the globe's files (about 3 MB) are not in the saved copy.
+- 0.10.3, seamless loading (the owner asked, 8 Dec 2026: "I want the views to load in seemlessly"): new ground glides in
+  over 0.7 s (picture cross-faded, heights eased from what was shown, src/looks.js terrainMaterial with shape) for a
+  detail patch, the late USGS lidar map and a layer switch; your eye height eases with the ground. Found on the way, in a
+  desktop browser: the late lidar map turned the patch black (its picture was set as .map, which a node material does not
+  read, and the shown picture was let go) and the next far-ground step put the standard heights back. Work spread over
+  pictures (picture upload, then program, then shown; only changed patches rewritten); the new place's picture uploaded
+  in the dark. Tile thread: tiles kept for the run (32 MB), a second try for tiles with no answer, "not offered here"
+  remembered, a picture with missing tiles redone up to twice; detail fetched ahead where the ring rests on the table
+  and the place round you when the places at your feet show. scripts/load-bench.cjs measures a patch and its sharpening.
+  Measured by: on the phone, the worst gaps while detail builds and sharpens (the 0.10.0 run had 124 to 134 ms), the
+  Photos line's tiles that did not come, and whether any patch pops or goes dark. Not yet tried on the phone.

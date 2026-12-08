@@ -76,7 +76,7 @@ export function makeLooks(THREE) {
     const air = mix(U.haze, vec3(1.0, 0.93, 0.8), glow.mul(0.45));
     return mix(c, air, mix(lin, ex, U.hazeKind).mul(U.hazeOn));
   })();
-  // (0.10.2, seamless loading) every piece of ground can glide from what was shown to what is new: its picture is
+  // (0.10.3, seamless loading) every piece of ground can glide from what was shown to what is new: its picture is
   // cross-faded from an earlier one (u.from, read at u.uvA: scale x, y, then offset x, y, so a detail patch can start
   // from the place's own picture under it) and, with shape on, each point eases from its height before (the 'fromY'
   // attribute) to its new one, as u.grow goes from 0 to 1. At 1 it draws exactly as before. A picture or a height is

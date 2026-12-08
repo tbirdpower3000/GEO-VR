@@ -11,7 +11,7 @@ import { readTiff } from './tiff.js';
 // comes from a saved pack or from the network is announced on the channel 'geo-tile-count', for the report's Offline line.
 const counter = typeof BroadcastChannel === 'function' ? new BroadcastChannel('geo-tile-count') : null;
 let packs = null; const saved = () => packs || (packs = (self.caches ? caches.open('geo-tiles') : Promise.reject(new Error('no cache'))).catch(() => null));
-// (0.10.2, seamless loading) tiles already fetched this run are kept here (up to 32 MB, the least used let go first), so
+// (0.10.3, seamless loading) tiles already fetched this run are kept here (up to 32 MB, the least used let go first), so
 // a picture redone (a layer switched, the USGS lidar map coming in after the standard detail, a tile filled in later) or a
 // place fetched ahead of time (warm, below) needs no second trip. A tile the service says it does not have (404, 400:
 // outside the aerial photos' US area, say) is remembered and not asked for again this run.
@@ -38,10 +38,10 @@ async function fetchTile(url) { const t0 = performance.now();
   for (let k = 0; ; k++) { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), k ? 8000 : 10000);
     try { const b = await getBlob(url, ac.signal); clearTimeout(tm); return b; }
     catch (e) { clearTimeout(tm); if (k || e.kind === 'none' || performance.now() - t0 > 10000 || (self.navigator && navigator.onLine === false)) throw e; await new Promise((ok) => setTimeout(ok, 600)); } } }
-// (0.10.2) {warm: [address, ...]}: fetched ahead, four at a time, into this run's memory (a place you are likely to go to)
-async function warm(urls) { const q = urls.filter((u) => !mem.has(u) && !none.has(u)); let i = 0;
+// (0.10.3) {warm: [address, ...]}: fetched ahead, four at a time, into this run's memory (a place you are likely to go to)
+async function warm(urls) { if (self.navigator && navigator.onLine === false) return; const q = urls.filter((u) => !mem.has(u) && !none.has(u)); let i = 0;
   await Promise.all([0, 1, 2, 3].map(async () => { while (i < q.length) { const u = q[i++]; await (/format=tiff/.test(u) ? lidarBlob(u) : fetchTile(u)).catch(() => {}); } })); }
-self.onmessage = async (e) => { if (e.data && e.data.warm) { warm(e.data.warm); return; } const { id, job } = e.data;
+self.onmessage = async (e) => { if (e.data && e.data.warm) { warm(e.data.warm); return; } if (e.data && e.data.forget) { mem.clear(); none.clear(); memBytes = 0; return; } /* (forget: for the checks, a service that changes its answer) */ const { id, job } = e.data;
   try { const r = await build(job); self.postMessage({ id, ...r }, [r.grid.buffer, r.img.buffer]); }
   catch (er) { self.postMessage({ id, error: (er && er.message) || String(er) }); } };
 
@@ -102,7 +102,7 @@ async function drape(layers, relief, N, shade) {
   g.imageSmoothingQuality = 'high'; g.drawImage(rc, 0, 0, S, S);
   let sc = null; if (shade) { sc = new OffscreenCanvas(N, N); const gi = new Uint8ClampedArray(N * N * 4); for (let q = 0; q < N * N; q++) { gi[q * 4] = gi[q * 4 + 1] = gi[q * 4 + 2] = shade[q]; gi[q * 4 + 3] = 255; } sc.getContext('2d').putImageData(new ImageData(gi, N, N), 0, 0); }
   const stats = { asked: 0, got: 0, failed: 0, ms: 0, err: '', by: {}, again: 0 }; /* (again: tiles that may come on a later try) */
-  for (const L of layers) { const k = S / L.S, by = stats.by[L.id] = { asked: 0, got: 0, failed: 0, ms: 0, none: 0 }, lt = performance.now(); /* (0.8.21: each layer's time, for the report; 0.10.2: none = tiles the service does not have) */
+  for (const L of layers) { const k = S / L.S, by = stats.by[L.id] = { asked: 0, got: 0, failed: 0, ms: 0, none: 0 }, lt = performance.now(); /* (0.8.21: each layer's time, for the report; 0.10.3: none = tiles the service does not have) */
     const got = await Promise.all(L.tiles.map(async ([url, dx, dy, dw, dh]) => { stats.asked++; by.asked++;
       try { return [await createImageBitmap(await fetchTile(url)), dx, dy, dw, dh]; }
       catch (e) { stats.failed++; by.failed++; if (e && e.kind === 'none') by.none++; else stats.again++; if (!stats.err) stats.err = e && e.kind === 'slow' ? 'a map tile did not come in 10 s' : 'a map tile ' + ((e && e.message) || 'failed'); return null; } }));
