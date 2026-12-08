@@ -167,6 +167,23 @@ final class NativeGpuClock {
 // When each picture actually reached the screen (the drawable's presented time), counted on the thread that hears it.
 // A gap over 1.5 pictures' time is a late picture; a picture never shown (presented time 0) is a dropped one. This is
 // the screen's own clock, so it does not wobble the way the start of each drawing does.
+// The motion sensors' recent readings (100 a second), kept with their times so ARKit's older picture-based answer can be
+// matched to the gyro reading taken at the same moment.
+final class NativeMotionRing {
+    struct Sample { let t: Double; let q: simd_quatf; let w: simd_float3 }
+    private let lock = NSLock(); private var buf: [Sample] = []
+    func add(_ m: CMDeviceMotion) {
+        let a = m.attitude.quaternion, r = m.rotationRate
+        let s = Sample(t: m.timestamp, q: simd_quatf(ix: Float(a.x), iy: Float(a.y), iz: Float(a.z), r: Float(a.w)), w: simd_float3(Float(r.x), Float(r.y), Float(r.z)))
+        lock.lock(); buf.append(s); if buf.count > 64 { buf.removeFirst(buf.count - 64) }; lock.unlock()
+    }
+    var latest: Sample? { lock.lock(); defer { lock.unlock() }; return buf.last }
+    func near(_ t: Double) -> Sample? {
+        lock.lock(); defer { lock.unlock() }
+        return buf.min(by: { abs($0.t - t) < abs($1.t - t) })
+    }
+}
+
 final class NativeShownClock {
     private let lock = NSLock(); private var last: Double = 0
     private(set) var shown = 0, late = 0, dropped = 0, worst: Double = 0
@@ -205,7 +222,13 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
     private var orientation: UIInterfaceOrientation = .landscapeRight, orientationLocked = false
     // (app 7) the head from ARKit, as the page's view does: turn and position in metres, the camera picture unused
     private let ar = ARSession()
-    private var useAR = ARWorldTrackingConfiguration.isSupported, arRunning = false
+    // (app 7) head modes, D-pad up cycles: 0 ARKit for place + gyro for turn, read at the last moment and guessed 25 ms
+    // ahead; 1 ARKit alone; 2 the motion sensors alone (no camera)
+    private var headMode = ARWorldTrackingConfiguration.isSupported ? 0 : 2, arRunning = false
+    private var useAR: Bool { headMode != 2 }
+    private let ring = NativeMotionRing(), motionQ = OperationQueue()
+    private var arToMotion: simd_float3x3? = nil, modeSecs = [0, 0, 0], fusedFrames = 0, leadSum: Double = 0
+    private let leadAhead = 0.025
     private var arOrigin = simd_float3.zero, headPos = simd_float3.zero, lastPos: simd_float3?
     private var arLastTs: TimeInterval = 0, arFrames = 0, arNormal = 0, arOther = 0, arSecs = 0, motionSecs = 0, moved: Float = 0, headSwitches = 0
 
@@ -263,7 +286,8 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         b0 = dev.batteryLevel; b1 = b0
         if motion.isDeviceMotionAvailable {
             motion.deviceMotionUpdateInterval = 1.0 / 100
-            motion.startDeviceMotionUpdates(using: .xArbitraryZVertical)
+            let r = ring
+            motion.startDeviceMotionUpdates(using: .xArbitraryZVertical, to: motionQ) { m, _ in if let m = m { r.add(m) } }
         }
         if useAR { startAR() }
         load(placeIdx)
@@ -402,10 +426,15 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
     // metres from where it was when the view last faced forward (ARKit only; zero with the motion sensors alone)
     private func headBasis() -> simd_float3x3 {
         var raw: simd_float3x3? = nil, pos = simd_float3.zero
+        // the eyes' axes in the phone's own axes (x across the screen held upright, y up it, z out of it)
+        let eyes: simd_float3x3 = orientation == .landscapeLeft
+            ? simd_float3x3(columns: (simd_float3(0, 1, 0), simd_float3(-1, 0, 0), simd_float3(0, 0, 1)))
+            : simd_float3x3(columns: (simd_float3(0, -1, 0), simd_float3(1, 0, 0), simd_float3(0, 0, 1)))
         if useAR, let f = ar.currentFrame {
             let cam = f.camera
+            var fresh = false
             if f.timestamp != arLastTs {
-                arLastTs = f.timestamp; arFrames += 1
+                arLastTs = f.timestamp; arFrames += 1; fresh = true
                 if case .normal = cam.trackingState { arNormal += 1 } else { arOther += 1 }
             }
             if case .notAvailable = cam.trackingState {} else {
@@ -416,20 +445,32 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 // the same as the eyes there; turned half round for landscape left
                 raw = orientation == .landscapeLeft ? simd_float3x3(columns: (-cx, -cy, cz)) : simd_float3x3(columns: (cx, cy, cz))
                 pos = simd_float3(m.columns.3.x, m.columns.3.y, m.columns.3.z)
+                // (mode 0) ARKit's answer is about a camera picture old; the gyro's newest reading is fresher. Each new
+                // ARKit picture ties the gyro's frame to ARKit's world (the phone's turn in ARKit's world, times the
+                // gyro's reading at that same moment, turned back), and every drawing then takes the gyro's newest
+                // reading through that tie, guessed ahead by its turning speed to when the picture will show.
+                if headMode == 0 {
+                    if fresh || arToMotion == nil, let then = ring.near(f.timestamp), abs(then.t - f.timestamp) < 0.05 {
+                        arToMotion = (raw! * eyes.transpose) * simd_float3x3(then.q).transpose
+                    }
+                    if let tie = arToMotion, let now = ring.latest {
+                        let lead = min(0.06, max(0, CACurrentMediaTime() - now.t + leadAhead))
+                        let speed = simd_length(now.w)
+                        var dev = simd_float3x3(now.q)
+                        if speed > 1e-4 { dev = dev * simd_float3x3(simd_quatf(angle: speed * Float(lead), axis: now.w / speed)) }
+                        raw = tie * dev * eyes
+                        fusedFrames += 1; leadSum += lead
+                    }
+                }
                 if let lp = lastPos { moved += simd_length(pos - lp) }
                 lastPos = pos
             }
         }
         if raw == nil {
-            guard let a = motion.deviceMotion?.attitude.quaternion else { return matrix_identity_float3x3 }
-            let q = simd_quatf(ix: Float(a.x), iy: Float(a.y), iz: Float(a.z), r: Float(a.w))
-            let dev = simd_float3x3(q) // the phone's axes in CoreMotion's frame (z up)
+            guard let now = ring.latest else { return matrix_identity_float3x3 }
+            let dev = simd_float3x3(now.q) // the phone's axes in CoreMotion's frame (z up)
             // CoreMotion (x, y, z up) to the view's world (x, y up, z = -y)
             let toWorld = simd_float3x3(columns: (simd_float3(1, 0, 0), simd_float3(0, 0, -1), simd_float3(0, 1, 0)))
-            // the eyes' axes in the phone's own axes (x across the screen held upright, y up it, z out of it)
-            let eyes: simd_float3x3 = orientation == .landscapeLeft
-                ? simd_float3x3(columns: (simd_float3(0, 1, 0), simd_float3(-1, 0, 0), simd_float3(0, 0, 1)))
-                : simd_float3x3(columns: (simd_float3(0, -1, 0), simd_float3(1, 0, 0), simd_float3(0, 0, 1)))
             raw = toWorld * dev * eyes
         }
         var b = raw!
@@ -494,8 +535,8 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         if pressed("x", g.buttonX.isPressed) { target = target == 60 ? 120 : 60; mtk.preferredFramesPerSecond = target }
         if pressed("y", g.buttonY.isPressed) { sharp = sharp == 1 ? 2.0 / 3.0 : 1; sizeDrawable() }
         if pressed("ls", g.leftThumbstickButton?.isPressed ?? false) { needCentre = true; recentres += 1 }
-        if pressed("du", g.dpad.up.isPressed), ARWorldTrackingConfiguration.isSupported { // (app 7) ARKit or the motion sensors alone
-            useAR.toggle(); headSwitches += 1; needCentre = true
+        if pressed("du", g.dpad.up.isPressed), ARWorldTrackingConfiguration.isSupported { // (app 7) the three head modes in turn
+            headMode = (headMode + 1) % 3; headSwitches += 1; needCentre = true; arToMotion = nil
             if useAR { startAR() } else { ar.pause(); arRunning = false }
         }
         let left = pressed("dl", g.dpad.left.isPressed), right = pressed("dr", g.dpad.right.isPressed)
@@ -593,6 +634,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         if now - openedAt > 3 { lowestSec = min(lowestSec, lastSecFps) } // (the first seconds load the place)
         secFrames = 0; secStart = now
         if useAR { arSecs += 1 } else { motionSecs += 1 }
+        modeSecs[headMode] += 1
         let t = Self.thermal()
         heat[t, default: 0] += 1
         if !heatWas.isEmpty, heatWas != t { heatChanges += 1 }
@@ -601,8 +643,8 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         lowPower = lowPower || ProcessInfo.processInfo.isLowPowerModeEnabled
         let chip = gpu.ms
         let name = terrain != nil ? places[placeIdx].name : "Loading " + places[loadingIdx >= 0 ? loadingIdx : placeIdx].name
-        let help = now - openedAt < 8 ? "\nA stand · B back · D-pad place · up: ARKit/motion · Menu close" : ""
-        setLabels(String(format: "Native · %.0f of %ld a second · chip %.1f ms · heat %@ · %@\n%@%@", lastSecFps, target, chip, t, useAR ? "ARKit" : "motion", name, help))
+        let help = now - openedAt < 8 ? "\nA stand · B back · D-pad place · up: head mode · Menu close" : ""
+        setLabels(String(format: "Native · %.0f of %ld a second · chip %.1f ms · heat %@ · %@\n%@%@", lastSecFps, target, chip, t, ["ARKit+gyro", "ARKit", "motion"][headMode], name, help))
     }
 
     private func result() -> [String: Any] {
@@ -617,6 +659,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 "loads": loads, "errors": errs, "stands": stands, "placeSteps": placeSteps, "recentres": recentres,
                 "controller": padName, "motion": motion.isDeviceMotionAvailable,
                 "arSecs": arSecs, "motionSecs": motionSecs, "arFrames": arFrames, "arNormal": arNormal, "arOther": arOther,
-                "arMoved": Double(moved), "headSwitches": headSwitches]
+                "arMoved": Double(moved), "headSwitches": headSwitches, "modeSecs": modeSecs, "fusedFrames": fusedFrames,
+                "leadMs": fusedFrames > 0 ? leadSum / Double(fusedFrames) * 1000 : 0]
     }
 }
