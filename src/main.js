@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.11.4';
+const VERSION = '0.11.5';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -601,7 +601,7 @@ function memLine(m) { if (!m) return 'Memory: not known';
 function report() { return noPos(reportText()); }
 // (0.8.7) the graphics chip's share: draws and triangles a picture, its time where measured (?gputime=1); each eye's size only when it was eased (the Lens line has it otherwise)
 function chipLine() { const c = stats.chip || [], m = (k) => med(c.map((x) => x[k]).filter((v) => v != null)), L = stats.lens, timed = c.some((x) => x.gpuMs != null), eased = stats.eyes && (stats.eyes.steps || stats.eyes.eased || stats.eyes.scale < 1);
-  return 'Graphics chip: ' + (c.length ? m('draws') + ' draws and ' + Math.round(m('tris') / 1000) + ' thousand triangles a picture' : 'no figures') + (timed ? '; ' + m('gpuMs').toFixed(2) + ' ms of chip time a picture (middle value)' : Q.get('gputime') === '1' ? '; chip time not offered by this browser' : '') + (stats.lod && stats.lod.full ? '; ground at the end ' + Math.round(stats.lod.tris / 1000) + ' of ' + Math.round(stats.lod.full / 1000) + ' thousand triangles' + (stats.lod.on ? '' : ' (?lod=0: every point drawn)') : '') + (L && L.ew && eased ? '; each eye ' + L.ew + 'x' + L.eh + ', eased to ' + Math.round(stats.eyes.low * 100) + '% across ' + (stats.eyes.eased ? 'for ' + stats.eyes.eased + ' s of this run ' : 'just now ') + (stats.eyes.from < 1 ? '(kept from the run before, when pictures came late then)' : 'when pictures came late') + (stats.eyes.scale < 1 ? ' (still eased at the end)' : '') : '') + heatCut(); }
+  return 'Graphics chip: ' + (c.length ? m('draws') + ' draws and ' + Math.round(m('tris') / 1000) + ' thousand triangles a picture' + (m('draws') === 0 ? ' (' + (m('n') ? 'counted over ' + m('n') + ' pictures a second' : 'no picture was counted') + ')' : '') : 'no figures') + (timed ? '; ' + m('gpuMs').toFixed(2) + ' ms of chip time a picture (middle value)' : Q.get('gputime') === '1' ? '; chip time not offered by this browser' : '') + (stats.lod && stats.lod.full ? '; ground at the end ' + Math.round(stats.lod.tris / 1000) + ' of ' + Math.round(stats.lod.full / 1000) + ' thousand triangles' + (stats.lod.on ? '' : ' (?lod=0: every point drawn)') : '') + (L && L.ew && eased ? '; each eye ' + L.ew + 'x' + L.eh + ', eased to ' + Math.round(stats.eyes.low * 100) + '% across ' + (stats.eyes.eased ? 'for ' + stats.eyes.eased + ' s of this run ' : 'just now ') + (stats.eyes.from < 1 ? '(kept from the run before, when pictures came late then)' : 'when pictures came late') + (stats.eyes.scale < 1 ? ' (still eased at the end)' : '') : '') + heatCut(); }
 // (0.9.6) what was left undrawn while the phone was hot (src/draw-worker.js, heatSet)
 function heatCut() { const h = stats.heat && stats.heat.s; if (!h || !(h[1] + h[2] + h[3])) return '';
   return '; less drawn while the phone was hot: ' + [h[1] && 'fair ' + h[1] + ' s (edges not smoothed)', h[2] && 'serious ' + h[2] + ' s (and eyes at 85% across, the table\'s ground at a quarter of its triangles)', h[3] && 'critical ' + h[3] + ' s (and eyes at 70% across)'].filter(Boolean).join(', '); }
