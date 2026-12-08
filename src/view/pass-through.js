@@ -43,7 +43,7 @@ function passSet(want, by) { const next = PASS_STEPS.includes(want) ? want : PAS
   if (by !== 'quiet') hint('See-through: ' + { room: 'Room', walk: 'Walk', off: 'Off' }[next], next === 'room' ? 'The camera behind the place: the table floats in your room.' : next === 'walk' ? 'The camera over the terrain, so you can see where you step.' : 'The camera is off.', { kicker: 'See-through' });
   self.postMessage({ passOn: next }); }
 // the page could not open the camera (refused, no camera, or ARKit has it in the iPhone app)
-function passRefused(why) { pass.why = why; if (pass.on !== 'off') passSet('off', 'quiet'); hint('See-through is off', why, { kicker: 'See-through' }); }
+function passRefused(why) { if (pass.on !== 'off') passSet('off', 'quiet'); pass.why = why; hint('See-through is off', why, { kicker: 'See-through', tone: 'alert', ms: 12000 }); } /* (0.11.13: 12 s and the alert sound, so it is not missed) */
 // a camera picture from the page (an ImageBitmap, handed over): it replaces the one not yet drawn
 function passFrame(bmp) { pass.frames++; if (pass.on === 'off' || !tex) { bmp.close(); return; }
   if (newBmp) { newBmp.close(); pass.skipped++; } newBmp = bmp; }
