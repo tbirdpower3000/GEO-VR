@@ -70,7 +70,7 @@ function exhaust() {
   trail.userData = { N, pts: [], t: 0 };
 }
 
-// (0.11.11) the plane's lights are in the scene from the start and never taken out or hidden: in three.js every object's
+// (0.11.12) the plane's lights are in the scene from the start and never taken out or hidden: in three.js every object's
 // graphics-chip program is keyed on the scene's lights, so adding or hiding a light remade the program of everything
 // drawn, in the middle of a picture (Brian's 0.11.9 run on the phone: 2.6 s frozen as a flight began, 1.4 s and 0.75 s
 // as detail was placed). Nothing else in the place is lit, so lights that stay put change nothing else.
@@ -81,7 +81,7 @@ function rigMake() {
 }
 // once, as the scene is built (before the first picture's programs are made)
 export function planeLights(world) { world.add(rigMake()); }
-// (0.11.11) the plane fetched and its programs made before Start, as it will be drawn, so the first flight does not pay
+// (0.11.12) the plane fetched and its programs made before Start, as it will be drawn, so the first flight does not pay
 // for them: compile(obj) is the view's compileAsDrawn
 export function planeWarm(compile) { return planeLoad().then(() => (plane ? Promise.all([compile(plane), compile(trail)]) : null)).catch(() => {}); }
 export const planeView = () => view;

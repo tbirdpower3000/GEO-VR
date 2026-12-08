@@ -169,7 +169,7 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   // (updated 8 Dec, Brian: "can we add a model in for the plane", "1st and 3rd person view", "add the jet exhaust"): the plane is
   // drawn by src/view/jet-plane.js only; it adds the plane, its lights, flame and trail, and nothing else: no card, no cockpit, no sound
   const jp = read('src/view/jet-plane.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
-  ok(jp.length > 0 && !/hud\.js|hint\(|sfx|Audio|sound|cockpit|Canvas|Sprite|scene\.add/i.test(jp) && (jp.match(/world\.add\([^)]*\)/g) || []).every((a) => /^world\.add\((plane, trail\)|rig\)|rigMake\(\))$/.test(a)) /* (0.11.11: the lights, rig, are added once at the start, apart) */, 'C10 jet flight\'s plane draws only the plane, its exhaust and trail: no card, cockpit or sound');
+  ok(jp.length > 0 && !/hud\.js|hint\(|sfx|Audio|sound|cockpit|Canvas|Sprite|scene\.add/i.test(jp) && (jp.match(/world\.add\([^)]*\)/g) || []).every((a) => /^world\.add\((plane, trail\)|rig\)|rigMake\(\))$/.test(a)) /* (0.11.12: the lights, rig, are added once at the start, apart) */, 'C10 jet flight\'s plane draws only the plane, its exhaust and trail: no card, cockpit or sound');
 }
 
 // ---- C11 (8 Dec 2026): "I want it to bleed in turns, stall and have cockpit warnings". Jet flight has lift and drag
