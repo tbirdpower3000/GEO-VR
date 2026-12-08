@@ -61,7 +61,7 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   const p2s = await p2.evaluate(() => ({ msg: document.getElementById('msg').textContent, pass: window.geoVR && window.geoVR.last() && window.geoVR.last().pass, panel: document.getElementById('panel').hidden }));
   ok(p2s.panel && p2s.pass && p2s.pass.on === 'walk' && p2s.pass.shown > 3, 'the start page\'s See-through tile starts the viewer with the camera in front, Walk (' + JSON.stringify(p2s) + ')');
   await p2.evaluate(() => window.geoVR.stop()); await p2.close();
-  // (0.11.12) where the phone has an ultra-wide back camera, See-through uses it: the room fills the eye at true size
+  // (0.11.15) where the phone has an ultra-wide back camera, See-through uses it: the room fills the eye at true size
   const p3 = await b.newPage({ viewport: { width: 844, height: 390 } }); p3.on('pageerror', (e) => errs.push(e.message));
   if (process.env.THREE_DIR) await p3.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
   await p3.addInitScript(() => { window.__ultra = true; }); await p3.addInitScript(fakeCam);
