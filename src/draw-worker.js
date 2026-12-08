@@ -273,7 +273,7 @@ async function loadSite(k, keep) {
 // graphics chip a picture or two ahead (nextFrame), then glides in over GLIDE_MS (its picture cross-faded, its heights
 // eased, src/looks.js), and where you stand your eyes ease with the ground under them rather than jump.
 const GLIDE_MS = 700; let glides = [], glideCount = 0, placeN = 0, eyeOff = 0, eyeOff0 = 0, eyeT0 = 0, refills = 0; const frameWaits = [];
-function nextFrame() { return new Promise((ok) => { frameWaits.push(ok); setTimeout(ok, 150); }); } /* (after the next picture; 150 ms at most, so a stopped view never holds it) */
+function nextFrame() { if (picGap > 100) return Promise.resolve(); return new Promise((ok) => { frameWaits.push(ok); setTimeout(ok, 150); }); } /* (after the next picture; 150 ms at most, so a stopped view never holds it. When pictures already come over 100 ms apart, spreading the work only makes it late: then it is done at once) */
 function texLike(img, N) { const t = new THREE.DataTexture(img, N, N, THREE.RGBAFormat); for (const k2 of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy']) t[k2] = terrainTex[k2]; t.needsUpdate = true; return t; }
 function glideStart(m, done) { glideEnd(m); m.userData.grow.value = 0; glides.push({ m, t0: performance.now(), done }); glideCount++; }
 function glideEnd(m) { const i = glides.findIndex((g) => g.m === m); if (i < 0) return; const g = glides[i]; glides.splice(i, 1); m.userData.grow.value = 1; if (g.done) g.done(); }
@@ -401,7 +401,7 @@ async function buildPatch(x, z, quiet) {
     // (0.10.10) spread over pictures: the picture to the graphics chip in one, its program in the next, the patch shown after
     const gone = () => myPlace !== placeN || !frame; const drop = () => { geo2.dispose(); tex.dispose(); matFree(mesh.material); };
     await nextFrame(); if (gone()) { drop(); building = false; return; } tPd = performance.now(); gpuOnly(tex); busy('sending a detail picture to the graphics chip', performance.now() - tPd);
-    tPd = performance.now(); const cp = compileAsDrawn(mesh, world); busy('getting a detail patch ready to draw', performance.now() - tPd); try { await cp; } catch (e) {} /* (its program and shape made before it is shown, not in the middle of a picture) */
+    tPd = performance.now(); const cp = compileAsDrawn(mesh, world); busy('getting a detail patch ready to draw', performance.now() - tPd); if (picGap <= 100) try { await cp; } catch (e) {} /* (its program and shape made before it is shown, not in the middle of a picture) */
     await nextFrame(); if (gone()) { drop(); building = false; return; }
     tPd = performance.now(); const wasH = mode === 'stand' ? hAt(spot.x, spot.z) : NaN; world.add(mesh);
     const pp = { mesh, tex, x0: pxs, z0: pzs, size: psize, h: ph, job: pjob, fr: pfr, sig, baseY: new Float32Array(ph), lod: makeGridLod(PM, 32), dirty: true }; patches.push(pp); if (patches.length > 3) { const o = patches.shift(); world.remove(o.mesh); o.mesh.geometry.dispose(); o.tex.dispose(); matFree(o.mesh.material); }
@@ -824,13 +824,13 @@ function chipCount() { callsSum += renderer.info.render.drawCalls; trisSum += re
   renderer.resolveTimestampsAsync('render').then((ms) => { if (ms > 0) { gpuMsSum += ms; gpuFrames += n; } }).catch(() => {}).finally(() => { gpuBusy = false; }); }
 function chipStats() { const f = Math.max(1, chipFrames), o = { draws: Math.round(callsSum / f), tris: Math.round(trisSum / f), gpuMs: gpuFrames ? gpuMsSum / gpuFrames : null, timed: gpuTime && !!(renderer.backend && renderer.backend.trackTimestamp) };
   callsSum = trisSum = chipFrames = 0; gpuMsSum = 0; gpuFrames = 0; return o; }
-let prevNow = 0, frameDt = 0, worstWhy = '', last = 0, pictures = 0, late = 0, worst = 0, drawMs = [], sinceReport = 0, pinch = false, wasPinch = false, handSeen = 0;
+let prevNow = 0, picGap = 0, frameDt = 0, worstWhy = '', last = 0, pictures = 0, late = 0, worst = 0, drawMs = [], sinceReport = 0, pinch = false, wasPinch = false, handSeen = 0;
 function draw(now) {
   if (!going) return; raf(draw);
   if (!last) self.postMessage({ first: performance.timeOrigin + performance.now() }); /* (0.8.21: the first picture of a run, for the report's time from Start) */
   if (last) { const gap = now - last; pictures++; if (gap > 25) late++; if (gap > worst) { worst = gap; worstWhy = gap > 100 ? (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started') : ''; }
     if (gap > 100 && performance.now() - runT0 > 2000) { gaps.push({ ms: Math.round(gap), at: Math.round((performance.now() - runT0) / 1000), why: worstWhy || (now - lastEvent.t < gap + 400 ? lastEvent.what : 'nothing the view had started'), end: Date.now(), page: null, own: Math.round(blk.sum), top: blk.top > 10 ? blk.what + ', ' + Math.round(blk.top) + ' ms' : '' }); gaps.sort((a, b) => b.ms - a.ms); gaps.length = Math.min(gaps.length, 3); } } fGap = last ? now - last : 0; fTop = blk.top > 2 ? blk.what + ' ' + Math.round(blk.top) + ' ms' : ''; last = now; blk.sum = blk.top = 0; blk.what = '';
-  const t0 = performance.now(); frameDt = prevNow ? Math.min(0.1, (now - prevNow) / 1000) : 0; settle(last ? frameDt : 0); prevNow = now;
+  const t0 = performance.now(); frameDt = prevNow ? Math.min(0.1, (now - prevNow) / 1000) : 0; picGap = prevNow ? now - prevNow : 0; settle(last ? frameDt : 0); prevNow = now;
   cam.quaternion.copy(headNow()); arFollow(); if (mode === 'scan') scanG.position.copy(arBase).negate(); cam.updateMatrixWorld();
   // what the ring is on
   rayO.setFromMatrixPosition(cam.matrixWorld); rayD.set(0, 0, -1).applyQuaternion(cam.quaternion);

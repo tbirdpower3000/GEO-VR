@@ -55,7 +55,7 @@ module.exports = async ({ b, port, ok, errs, path, nws }) => {
   ok(s.picks >= 1 && s.pulses >= s.picks, 'every pick shows a pulse of the ring (' + s.pulses + ' pulses for ' + s.picks + ' picks)');
   // a tile download that never answers: rest still picks panels while it waits, and it gives up after 10 s
   await p4.route(/elevation-tiles-prod\/terrarium\/15\//, () => {}); await p4.route(/3DEPElevation\/ImageServer\/exportImage/, (rt) => rt.abort()); /* (no lidar here, so the hanging standard tiles are what it waits for) */ const rest0 = s.pickedBy.rest;
-  await p4.evaluate(() => { window.geoVR.send({ pinchBuilds: true }); window.geoVR.look(0, -40); }); await p4.waitForTimeout(600); await p4.evaluate(() => window.geoVR.tap()); await p4.waitForTimeout(400);
+  await p4.evaluate(() => { window.geoVR.send({ forgetTiles: true }); /* (0.10.10: tiles kept from earlier, or fetched ahead while the ring rested, would build it without asking) */ window.geoVR.send({ pinchBuilds: true }); window.geoVR.look(0, -40); }); await p4.waitForTimeout(600); await p4.evaluate(() => window.geoVR.tap()); await p4.waitForTimeout(400);
   await p4.evaluate(() => window.geoVR.look(0, -70)); await p4.waitForTimeout(500); await p4.evaluate(() => window.geoVR.look(10, -58)); await p4.waitForTimeout(2600); /* (0.10.0: the second row holds two panels now, Earth beside the last place: the ring goes to the left one) */
   s = await p4.evaluate(() => window.geoVR.last());
   ok(s.pickedBy.rest > rest0, 'while a download hangs, resting on a panel still picks');
