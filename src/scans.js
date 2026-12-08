@@ -5,6 +5,7 @@
 // app's own folder, which the Files app shows (On My iPhone, GEO-VR, Scans); nothing is sent anywhere. The native part
 // is ScanFilesPlugin in app/ios/App/App/CapacitorView.swift.
 import { inApp } from './barometer.js';
+import { stdHeader, geoPose } from './mesh-std.js'; /* (0.11.3: every .glb follows the GEO-VR mesh standard, docs/MESHES.md) */
 const cap = typeof window !== 'undefined' ? window.Capacitor : null;
 const call = (m, o) => cap.nativePromise('ScanFiles', m, o || {});
 
@@ -45,12 +46,14 @@ export async function decimate(m, errM = 0.005) {
 }
 
 // ---------- glTF binary ----------
+// (0.11.3) a .glb never holds the place, whatever a caller passes: the GPS position stays in the .json beside it
+const noPlace = (x) => { const { gps, geopose, ...keep } = x || {}; return keep; };
 export function toGlb(m, extras) {
   const n = m.pos.length / 3, pad = (x) => (x + 3) & ~3;
   const pb = m.pos.byteLength, cb = m.col.byteLength, ib = m.idx.byteLength, db = m.dif ? m.dif.byteLength : 0, bin = new Uint8Array(pad(pb) + pad(cb) + pad(ib) + pad(db));
   bin.set(new Uint8Array(m.pos.buffer, m.pos.byteOffset, pb), 0); bin.set(new Uint8Array(m.col.buffer, m.col.byteOffset, cb), pad(pb)); bin.set(new Uint8Array(m.idx.buffer, m.idx.byteOffset, ib), pad(pb) + pad(cb)); if (db) bin.set(new Uint8Array(m.dif.buffer, m.dif.byteOffset, db), pad(pb) + pad(cb) + pad(ib));
   const lo = [0, 1, 2].map((k) => { let v = Infinity; for (let i = 0; i < n; i++) v = Math.min(v, m.pos[i * 3 + k]); return v; }), hi = [0, 1, 2].map((k) => { let v = -Infinity; for (let i = 0; i < n; i++) v = Math.max(v, m.pos[i * 3 + k]); return v; });
-  const json = { asset: { version: '2.0', generator: 'GEO-VR', extras }, extensionsUsed: ['KHR_materials_unlit'], scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name: 'scan' }],
+  const json = { asset: { version: '2.0', generator: 'GEO-VR', extras: { ...noPlace(extras), geovr: stdHeader((extras && extras.kind) || 'scan', extras && extras.time) } }, extensionsUsed: ['KHR_materials_unlit'], scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name: 'scan' }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0, COLOR_0: 1 }, indices: 2, material: 0 }] }],
     materials: [{ pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 1 }, doubleSided: true, extensions: { KHR_materials_unlit: {} } }],
     buffers: [{ byteLength: bin.byteLength }],
@@ -87,7 +90,7 @@ export const scansHere = () => inApp;
 export function scanInfo(m, geo, note) {
   const now = new Date(), g = geo;
   return { name: 'scan-' + stamp(now), time: now.toISOString(), points: m.pos.length / 3, triangles: m.idx.length / 3, ...(m.before ? { simplified: { from: m.before, toWithinMm: 5 } } : {}), size: m.size.map((v) => Math.round(v * 100) / 100), units: 'metres; y up; -z toward true north',
-    gps: g ? { lat: g.lat, lon: g.lon, acc: g.acc, alt: g.alt, altAcc: g.altAcc } : null, note: note || '' };
+    gps: g ? { lat: g.lat, lon: g.lon, acc: g.acc, alt: g.alt, altAcc: g.altAcc } : null, geopose: geoPose(g), note: note || '' }; /* (geopose: the same place as an OGC GeoPose, for other tools; on the phone only) */
 }
 // saves a finished scan (made into a .glb by src/scan-worker.js) and its .json
 export async function saveScan(info, glb) {

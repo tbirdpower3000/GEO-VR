@@ -50,6 +50,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | Field notes | `src/notes.js` | `src/main.js` section "field notes", `src/view/note-pins.js` |
 | LiDAR scan in the viewer | `src/arkit.js`, `src/scan-worker.js`, `src/scans.js`, `src/vsmap.js`, `src/dip.js` | `src/view/scan.js` |
 | Scan and compare (a scan against the USGS lidar, what changed) | `src/compare.js`, `src/view/compare-card.js` | `src/scan-worker.js` (lidarFetch, finish), `src/view/scan.js` (lidarAsk) |
+| How every saved 3D scan is written (the mesh standard: .glb, metres, frame, source, no place) | `src/mesh-std.js`, `docs/MESHES.md` | `src/scans.js` (toGlb, scanInfo), `tests/mesh.test.cjs`, `scripts/check-mesh.cjs` |
 | Scan a rock (rock.html) | `src/rock.js`, `src/rock-fuse.js`, `src/rock-worker.js`, `src/rock-fake.js` | |
 | Jet flight | `src/flight.js` | draw-worker section "jet flight", `src/padmap.js` (TOOLS), `src/main.js` (padRead: the triggers) |
 | Hand moves | `src/gestures.js` | `src/view/hand-moves.js`, `src/view/hand.js` |
@@ -114,6 +115,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/lod.js` | 5 | Far ground drawn with fewer triangles |
 | `src/looks.js` | 13 | How the terrain, sky and air are drawn |
 | `src/main.js` | 88 | The page's thread (see above) |
+| `src/mesh-std.js` | 6 | The mesh standard: the block every saved .glb carries, the place as an OGC GeoPose (beside it only), the file checker |
 | `src/notes.js` | 5 | Field notes and voice memos, kept on the phone |
 | `src/packs.js` | 9 | Offline map packs |
 | `src/pad-nav.js` | 6 | The start page and Settings with the controller: focus frame, A, B, prompt strip |
@@ -160,7 +162,7 @@ Until those are split (see the plan in the pull request that added this map), to
 - `tests/quick.test.cjs`: the quick check's runner (about 15 s on a fast machine); its checks are in `tests/quick/`, one
   file a feature, run in number order (`ONLY=geology,quakes` runs just those, after the first three). `tests/corrections.test.cjs`: Brian's corrections (CORRECTIONS.md).
   `tests/walk.test.cjs`, `tests/checks.test.cjs`: the simulated wearer. `tests/tiff.test.cjs`: the TIFF reader.
-  `tests/codemap.test.cjs`: this map names every file in `src/`.
+  `tests/codemap.test.cjs`: this map names every file in `src/`. `tests/mesh.test.cjs`: the mesh standard (no browser).
 - `scripts/`: one-off tools (report rows, demo film, icons, perf bench, source link check, vendor builds).
 - `app/`: the iPhone app (Capacitor). `app/copy-web.cjs` copies `src/` whole, so new files there reach the app.
 - `demo/`: the first terrain demo and the bundled places. `assets/`: pictures, fonts, the Earth pack.
