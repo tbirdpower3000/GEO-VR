@@ -125,6 +125,10 @@ jobs:
       # the Moon globe pack (assets/moon/): files, sizes, Apollo 11's place, a Sources entry for every layer (under a second)
       - name: The Moon pack
         run: node tests/moon-pack.test.cjs
+      # the aircraft spec standard (docs/AIRCRAFT.md): every figure has its unit, source and accuracy; the F-104's model
+      # and spec agree on its size (under a second)
+      - name: The aircraft standard
+        run: node tests/aircraft.test.cjs
       # (C8) every Fix and About link in Settings, Data sources still answers; a site that is down should not stop a
       # merge, so this only reports (read its lines in the log)
       - name: Data source links answer (report only)
