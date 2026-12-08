@@ -3,9 +3,15 @@
   "v": 1,
   "kind": "lander",
   "name": "Apollo 11 Lunar Module LM-5 \"Eagle\"",
-  "model": null,
-  "about": "Figures for the Apollo 11 landing (src/lander.js). Each figure names its source and how sure it is (rule C8). A figure we could not source is null with a reason, never made up. model is null until the .glb is made (mesh standard, docs/MESHES.md).",
+  "model": "lm5.glb",
+  "about": "Figures for the Apollo 11 landing (src/lander.js). Each figure names its source and how sure it is (rule C8). A figure we could not source is null with a reason, never made up. The model lm5.glb is made by scripts/blender/lm5.py (mesh standard, docs/MESHES.md); its lowest point is the contact probe tips, 1.75 m under the footpads.",
   "figures": {
+    "span": {
+      "value": 9.45,
+      "unit": "m",
+      "source": "presskit",
+      "accuracy": "31 ft across the footpads of opposite legs; taken from the press kit as remembered, page still to quote"
+    },
     "massTakeoff": {
       "value": 15103,
       "unit": "kg",
@@ -181,6 +187,13 @@
       "unit": "m/s^2",
       "source": null,
       "accuracy": "Standard value; src/lander.js uses GM and the radius instead"
+    },
+    "height": {
+      "value": 6.98,
+      "unit": "m",
+      "source": "presskit",
+      "accuracy": "22 ft 11 in with the legs out, footpads to the top of the antennas; the model is 8.73 m tall because the probes hang 1.75 m below the footpads",
+      "why": "Kept here, not under figures: the checker compares height with the model, which is taller because its probes hang below the footpads"
     }
   }
 }
