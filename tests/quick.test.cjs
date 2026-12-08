@@ -25,7 +25,7 @@ async function nws(pg, mode) { await pg.route(/api\.weather\.gov\//, (rt) => { c
   rt.fulfill({ contentType: 'application/geo+json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) }); }); }
 let fails = 0; const ok = (c, what) => { console.log((c ? 'ok   ' : 'FAIL ') + what); if (!c) fails++; };
 server.listen(0, async () => {
-  await handMoveChecks();
+  await handMoveChecks(); await heatAndGuideChecks();
   const port = server.address().port, b = await chromium.launch(), p = await b.newPage({ viewport: { width: 844, height: 390 } });
   if (process.env.THREE_DIR) await p.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
   await p.addInitScript(() => { try { localStorage.setItem('geoControlWith', 'hands'); } catch (e) {} }); /* (hands chosen outright, not only through ?fakehand=1) */
@@ -55,7 +55,7 @@ server.listen(0, async () => {
     // zoom-15 tiles must not be asked for); then, with 3DEP refused, from nine standard tiles (all one bundled tile)
     let dtiles = 0, lidar = 0, lidarUp = true, lidarUrl = '';
     await p.route(/elevation-tiles-prod\/terrarium\/15\//, (rt) => { dtiles++; rt.fulfill({ path: path.join(__dirname, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' } }); });
-    await p.route(/elevation\.nationalmap\.gov\/arcgis\/rest\/services\/3DEPElevation\/ImageServer\/exportImage/, (rt) => { lidar++; lidarUrl = rt.request().url(); const give = () => rt.fulfill({ path: path.join(__dirname, 'fixtures', '3dep-lzw.tif'), contentType: 'image/tiff', headers: { 'Access-Control-Allow-Origin': '*' } }); if (lidarUp === 'slow') setTimeout(() => give().catch(() => {}), 3500); else if (lidarUp) give(); else rt.abort(); }); /* (0.8.11: LZW-packed, as the service really sends it) */
+    await p.route(/elevation\.nationalmap\.gov\/arcgis\/rest\/services\/3DEPElevation\/ImageServer\/exportImage/, (rt) => { lidar++; lidarUrl = rt.request().url(); const give = () => rt.fulfill({ path: path.join(__dirname, 'fixtures', '3dep-lzw.tif'), contentType: 'image/tiff', headers: { 'Access-Control-Allow-Origin': '*' } }); if (lidarUp === 'slow') setTimeout(() => give().catch(() => {}), 6000); else if (lidarUp) give(); else rt.abort(); }); /* (0.8.11: LZW-packed, as the service really sends it) */
     await p.evaluate(() => { window.geoVR.send({ pinchBuilds: true }); window.geoVR.look(0, -40); }); await p.waitForTimeout(900);
     await p.evaluate(() => window.geoVR.tap()); await p.waitForFunction(() => window.geoVR.last().detail.built >= 1 || window.geoVR.last().detail.err, null, { timeout: 15000 });
     s = await p.evaluate(() => window.geoVR.last());
@@ -65,13 +65,15 @@ server.listen(0, async () => {
     await p.evaluate(() => window.geoVR.tap()); await p.waitForFunction(() => window.geoVR.last().detail.src.tiles >= 1 || window.geoVR.last().detail.err, null, { timeout: 15000 }); await p.waitForTimeout(1500); /* (the made-up hand may pinch more than once) */
     s = await p.evaluate(() => window.geoVR.last());
     ok(dtiles > 0 && dtiles % 9 === 0 && s.detail.src.tiles >= 1 && s.detail.last === 'tiles' && s.detail.why && !s.detail.err, 'with 3DEP refused, nine zoom-15 tiles build the patch instead (' + dtiles + ' tiles; ' + s.detail.why + ')');
-    // (0.8.21) slow USGS lidar map (3.5 s): the standard detail shows first (well before the map comes), then the map sharpens that
+    // (0.8.21) slow USGS lidar map (6 s): the standard detail shows first (well before the map comes), then the map sharpens that
+    // (the page waits 1.5 s for the map, then builds from tiles: about 2 s more on GitHub's machines, so the map is held back 6 s and
+    // the standard detail must come within 5 s; with 3.5 s and 3.5 s it failed on GitHub at 3518 to 3724 ms)
     // patch (the made-up hand may pinch twice, so the latest patch can be a second standard one still waiting)
     lidarUp = 'slow'; const was = s.detail; await p.evaluate(() => window.geoVR.look(0, -42)); await p.waitForTimeout(900);
     await p.evaluate(() => window.geoVR.tap()); await p.waitForFunction((n) => window.geoVR.last().detail.built > n, was.built, { timeout: 15000 }).catch(() => {});
     const early = await p.evaluate(() => window.geoVR.last().detail);
     await p.waitForFunction(() => window.geoVR.last().detail.lidarMs > 0, null, { timeout: 15000 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
-    ok(early.built > was.built && early.ms < 3500 && early.last === 'tiles' && s.detail.lidarMs > 3000 && s.detail.src['3DEP'] > was.src['3DEP'] && !s.detail.err, 'a slow USGS lidar map: standard detail shows first (' + Math.round(early.ms) + ' ms), then the map sharpens it (' + Math.round(s.detail.lidarMs) + ' ms)');
+    ok(early.built > was.built && early.ms < 5000 && early.last === 'tiles' && s.detail.lidarMs > 5500 && s.detail.src['3DEP'] > was.src['3DEP'] && !s.detail.err, 'a slow USGS lidar map: standard detail shows first (' + Math.round(early.ms) + ' ms), then the map sharpens it (' + Math.round(s.detail.lidarMs) + ' ms)');
     lidarUp = true;
     // (0.9.0) the far ground with fewer triangles: standing among two detail patches, the ground drawn is well under every point of it
     ok(s.mode === 'standing at full size' && s.lod && s.lod.on && s.lod.tris > 20000 && s.lod.tris < s.lod.full * 0.8, 'standing, the far ground is drawn with fewer triangles (' + (s.lod && Math.round(s.lod.tris / 1000)) + ' of ' + (s.lod && Math.round(s.lod.full / 1000)) + ' thousand)');
@@ -89,11 +91,29 @@ server.listen(0, async () => {
     await p.evaluate(() => window.geoVR.send({ eyesFeed: [[60, 10], [60, 10]] }));
     await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.eyes && l.eyes.scale < 1 && l.lens.ew < e0; }, ew0, { timeout: 10000 }).catch(() => {}); let ey = await p.evaluate(() => window.geoVR.last());
     const repEased = (await p.evaluate(() => window.geoVR.report())).match(/Graphics chip: .*/) || [''];
-    ok(/eased to 85% across (just now|for \d+ s) when pictures came late \(still eased at the end\)/.test(repEased[0]), 'a report made just after the eyes are made smaller says so (' + repEased[0] + ')');
+    ok(/eased to 85% across (just now|for \d+ s of this run) when pictures came late \(still eased at the end\)/.test(repEased[0]), 'a report made just after the eyes are made smaller says so (' + repEased[0] + ')');
     const ewLow = ey.lens.ew; ok(ey.eyes.scale === 0.85 && ewLow < ew0 && Math.abs(ewLow / ew0 - 0.85) < 0.02, 'with pictures late two seconds running, each eye\'s picture is made smaller (' + ew0 + ' to ' + ewLow + ' across)');
+    // (0.9.5) a new run that starts with the smaller size kept from the run before says so, and counts only its own seconds
+    await p.evaluate(() => window.geoVR.send({ go: true })); await p.waitForFunction(() => { const l = window.geoVR.last(); return l.eyes && l.eyes.from < 1; }, null, { timeout: 10000 }).catch(() => {});
+    const repKept = (await p.evaluate(() => window.geoVR.report())).match(/Graphics chip: .*/) || [''];
+    ok(/eased to 85% across (just now|for \d+ s of this run) \(kept from the run before, when pictures came late then\)/.test(repKept[0]), 'a run that starts with the eyes still smaller says it kept them from the run before (' + repKept[0] + ')');
     await p.evaluate(() => window.geoVR.send({ eyesFeed: Array.from({ length: 20 }, () => [60, 0]) }));
     await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.eyes && l.eyes.scale === 1 && l.lens.ew === e0; }, ew0, { timeout: 10000 }).catch(() => {}); ey = await p.evaluate(() => window.geoVR.last());
     ok(ey.eyes.scale === 1 && ey.lens.ew === ew0, 'after 20 s with none late, the eyes get their size back (' + ey.lens.ew + ' across)');
+    // (0.9.6) a hot phone (iOS's thermal state, from the app) draws less: serious holds the eyes at 85% across at most;
+    // nominal gives them back
+    await p.evaluate(() => window.geoVR.send({ heat: 'serious' }));
+    await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.heat && l.heat.now === 2 && l.lens.ew < e0; }, ew0, { timeout: 8000 }).catch(() => {}); ey = await p.evaluate(() => window.geoVR.last());
+    ok(ey.heat && ey.heat.now === 2 && Math.abs(ey.lens.ew / ew0 - 0.85) < 0.02 && ey.eyes.scale === 1, 'a phone grown hot ("serious") has each eye\'s picture at 85% across, without counting it as late pictures (' + ew0 + ' to ' + ey.lens.ew + ')');
+    const repHot = (await p.evaluate(() => window.geoVR.report())).match(/Graphics chip: .*/) || [''];
+    ok(/less drawn while the phone was hot: .*serious \d+ s/.test(repHot[0]), 'the report says what was left undrawn while the phone was hot (' + repHot[0] + ')');
+    await p.evaluate(() => window.geoVR.send({ heat: 'nominal' }));
+    await p.waitForFunction((e0) => { const l = window.geoVR.last(); return l.heat && l.heat.now === 0 && l.lens.ew === e0; }, ew0, { timeout: 8000 }).catch(() => {}); ey = await p.evaluate(() => window.geoVR.last());
+    ok(ey.heat.now === 0 && ey.lens.ew === ew0, 'cooled again ("nominal"), the eyes get their size back (' + ey.lens.ew + ' across)');
+    // (0.9.5) a jump in the head's direction (90 degrees in 16 ms) is not guessed ahead across: the guess starts again
+    await p.evaluate(() => { const t = performance.timeOrigin + performance.now() + 5000, q = (a) => [0, Math.sin(a / 2), 0, Math.cos(a / 2)]; window.geoVR.send({ head: q(0), t }); window.geoVR.send({ head: q(Math.PI / 2), t: t + 16 }); });
+    await p.waitForFunction(() => { const l = window.geoVR.last(); return l.predict && l.predict.jumps > 0; }, null, { timeout: 5000 }).catch(() => {});
+    ok(await p.evaluate(() => window.geoVR.last().predict.jumps > 0), 'a jump in the head\'s direction faster than a head turns is not guessed across (' + JSON.stringify(await p.evaluate(() => window.geoVR.last().predict)) + ')');
     await p.evaluate(() => window.geoVR.look(0, -70)); await p.waitForTimeout(800);
     ok(errs.length === 0, 'nothing threw' + (errs.length ? ': ' + errs.join('; ') : ''));
     const rep = await p.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
@@ -352,12 +372,9 @@ server.listen(0, async () => {
     const at4 = s.spot; await p4.evaluate(() => { window.__pad.axes = [0, -1, 0, 0]; }); await p4.waitForTimeout(700); await p4.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; }); await p4.waitForTimeout(1100);
     s = await p4.evaluate(() => window.geoVR.last());
     ok(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z) > 10, 'the controller\'s left stick walks you (' + Math.round(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z)) + ' m)');
-    // (0.10.0, Brian 7 Dec: "y and lt") a quick pull of the left trigger opens Under the ground, and closes it again
-    await btn(6); await p4.waitForTimeout(800); const ltOpen = await p4.evaluate(() => window.geoVR.last().under); await btn(6); await p4.waitForTimeout(800); const ltShut = await p4.evaluate(() => window.geoVR.last().under);
-    ok(ltOpen && ltOpen.on && ltShut && !ltShut.on && ltShut.opens === 1, 'a tap of the left trigger opens the ground, and a second closes it (' + JSON.stringify([ltOpen && ltOpen.on, ltShut && ltShut.on]) + ')');
-    await btn(4); await btn(5); /* (Brian, 7 Dec: the left bumper scans; the right one, freed then, now drops a field note) */
+    await btn(4); await btn(3); /* (Brian, 7 Dec: the left bumper scans; Y drops a field note, as his right bumper does not work: C6) */
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
-    ok(/LB 1/.test(rep4) && /RB 1/.test(rep4) && /LT 2/.test(rep4) && /Field notes: [01] dropped/.test(rep4), 'the left bumper is the LiDAR scan button, and the right one drops a field note (' + (/controller on \([^)]*\)/.exec(rep4) || ['none'])[0] + ')');
+    ok(/LB 1/.test(rep4) && /Y 1/.test(rep4) && !/RB \d/.test(rep4) && /Field notes: [01] dropped/.test(rep4), 'the left bumper is the LiDAR scan button, and Y drops a field note (' + (/controller on \([^)]*\)/.exec(rep4) || ['none'])[0] + ')');
     ok(/Control with: the controller \(the hand finder and hand moves off\); button card shown \d+ times, \d+ rumbles/.test(rep4) && !/^Hand moves: /m.test(rep4) && !/^Hand: /m.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');
     // choosing Hands on the start page starts the hand finder; choosing the controller again ends it, and it is kept
     await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 30000); /* (the finder says it has started once its model has loaded: 5 s was too short on GitHub's machines) */ const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
@@ -794,7 +811,7 @@ server.listen(0, async () => {
     ok(/\nGuide: 5 of 5/.test(rep), 'the report has the Guide line');
     await pg.close();
   } catch (e) { ok(false, 'the guide check ran to its end: ' + e.message); }
-  // (field notes, src/notes.js) the right bumper's note at the ring spot, a spoken "note ...", the last strike and dip
+  // (field notes, src/notes.js) Y's note at the ring spot, a spoken "note ...", the last strike and dip
   // carried with it, the list on the start page, the GeoJSON export, and a report line with counts only, no position
   try {
     const pn = await b.newPage({ viewport: { width: 844, height: 390 }, acceptDownloads: true }); pn.on('pageerror', (e) => errs.push(e.message));
@@ -809,7 +826,7 @@ server.listen(0, async () => {
     await pn.waitForFunction(() => JSON.parse(localStorage.getItem('geoNotes') || '[]').length >= 2, null, { timeout: 8000 }).catch(() => {});
     const nn = await pn.evaluate(() => JSON.parse(localStorage.getItem('geoNotes') || '[]'));
     ok(nn.length === 2 && nn.every((n) => typeof n.lat === 'number' && typeof n.lon === 'number' && typeof n.elev === 'number') && nn[0].text === 'the layers dip west here' && nn[1].dip && /Strike 30/.test(nn[1].dip.words),
-      'field notes: the right bumper and a spoken "note ..." each keep a note at the ring spot, with the words and the last strike and dip (' + nn.length + ' notes)');
+      'field notes: Y and a spoken "note ..." each keep a note at the ring spot, with the words and the last strike and dip (' + nn.length + ' notes)');
     const rep = await pn.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; }), fl = (rep.match(/Field notes:.*/) || [''])[0];
     ok(/^Field notes: 2 dropped this run; 2 kept on the phone$/.test(fl) && !/\d+\.\d{4,}/.test(fl), 'the report counts the notes and gives no position (' + fl + ')');
     const cards = await pn.evaluate(() => ({ shown: !document.getElementById('notes').hidden, n: document.querySelectorAll('#noteList .fnote').length, tag: document.querySelector('#noteList .fnTags span') ? document.querySelector('#noteList .fnote:last-child .fnTags span').textContent : '' }));
@@ -821,6 +838,20 @@ server.listen(0, async () => {
   } catch (e) { ok(false, 'the field notes check ran to its end: ' + e.message); }
   await b.close(); server.close(); console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 });
+
+// (0.9.6) in Node: a second guide in one visit counts only its own steps (Brian's 0.9.2 report: "8 of 5 steps done"), and
+// the ground's thinning on a hot phone (minL) draws every 2nd point even where every point would be drawn
+async function heatAndGuideChecks() {
+  const { makeGuide, GUIDE_STEPS } = await import(require('url').pathToFileURL(path.join(root, 'src', 'guide.js')).href);
+  const g = makeGuide(); let t = 0; const s = { turned: 0, mode: 'table', walked: 0, tableMoved: 0 };
+  for (let run = 0; run < 2; run++) { g.begin(t, s); for (let k = 0; k < 20 && g.active; k++) { t += 21000; g.tick(t, s); } }
+  ok(g.out.done + g.out.timedOut <= GUIDE_STEPS.length, 'the guide shown twice in one visit counts only the second showing\'s steps (' + g.line() + ')');
+  const { makeGridLod } = await import(require('url').pathToFileURL(path.join(root, 'src', 'lod.js')).href);
+  const M = 65, geo = { index: { array: new Uint32Array((M - 1) * (M - 1) * 6) }, attributes: { position: { array: new Float32Array(M * M * 3) } }, setDrawRange() {} }, base = new Float32Array(M * M);
+  const lod = makeGridLod(M, 32), o = { ex: 0, ez: 0, x0: 0, z0: 0, cell: 1, maxL: 1, full: true };
+  lod.update(o); const all = lod.apply(geo, base); lod.update({ ...o, minL: 1 }); const hot = lod.apply(geo, base); lod.update({ ...o, minL: 1, keep: (i, j) => i === 0 && j === 0 }); const kept = lod.apply(geo, base);
+  ok(all === (M - 1) * (M - 1) * 2 && hot === all / 4 && kept === all / 4 + (all / 4) * 3 / 4, 'on a hot phone the table\'s ground is drawn with every 2nd point, a quarter of the triangles, but a chunk kept whole stays whole (' + all + ', ' + hot + ', ' + kept + ')');
+}
 
 // (0.7.7) the hand moves on their own, in Node: made-up hands in the view's frame (x right, y up, hand size 0.1)
 async function handMoveChecks() {

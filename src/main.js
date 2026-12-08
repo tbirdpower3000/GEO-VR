@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.9.4';
+const VERSION = '0.9.7';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -176,15 +176,17 @@ function scanStartW() {
     if (m.file) saveScan(m.file.info, m.file.glb).then((i) => { scanName = i.name; if (worker) worker.postMessage({ scanSaved: i.name }); }).catch((er) => worker && worker.postMessage({ scanSaveErr: (er && er.message) || String(er) })); };
 }
 // ---------- field notes (src/notes.js): dropped in the viewer, kept on this phone, listed on the start page ----------
+import { PAD_NAMES, padButtons } from './padmap.js';
 import { listNotes, addNote, updateNote, removeNote, pinsOf, memoOk, memoStart, memoStop, memoBusy, memoPut, memoGet, exportNotes, notesLine } from './notes.js';
 const notesRun = { dropped: 0, memos: 0, memoErr: '' }; let rbDown = 0, rbRec = false, memoWait = null;
 function notesToView() { if (worker) worker.postMessage({ notesHere: pinsOf(listNotes()) }); }
-// the right bumper: a short press drops a note; held past 0.4 s it records a voice memo until let go, then drops it
+// Y: a short press drops a note; held past 0.4 s it records a voice memo until let go, then drops it
+let noteKey = null; /* (the button that started the note: Share or Y) */
 function noteButton(isDown, pressed) {
-  if (pressed) { rbDown = performance.now(); padHit(5); }
+  if (pressed != null && !rbDown) { rbDown = performance.now(); noteKey = pressed; padHit(pressed); }
   if (isDown && rbDown && !rbRec && performance.now() - rbDown > 400) { rbRec = true;
     if (!memoOk()) { notesRun.memoErr = 'this browser cannot record'; } else memoStart().then((ok) => { if (!ok) notesRun.memoErr = 'the microphone was not allowed'; else if (worker) worker.postMessage({ noteRec: true }); }); }
-  if (!isDown && rbDown) { rbDown = 0; if (rbRec) { rbRec = false; memoWait = memoStop(); } else memoWait = null; worker.postMessage({ cmd: 'note', by: 'pad' }); } }
+  if (!isDown && rbDown) { rbDown = 0; noteKey = null; if (rbRec) { rbRec = false; memoWait = memoStop(); } else memoWait = null; worker.postMessage({ cmd: 'note', by: 'pad' }); } }
 async function noteKeep(f) {
   const dips = (ar.scan && ar.scan.dips) || [], d = dips[dips.length - 1], recent = d && Date.now() - Date.parse(d.time) < 120000;
   const n = addNote({ place: f.place, lat: f.lat, lon: f.lon, elev: f.elev, text: f.text || '', standing: !!f.standing, dip: recent ? { words: d.words, rough: !!d.rough } : null, scan: f.onScan ? scanName || 'the scan on the table' : '' });
@@ -265,7 +267,7 @@ function drawStart() {
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
     if (m.first && stats.firstMs == null && startAt) stats.firstMs = Math.max(0, m.first - startAt);
-    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.lod = s.lod; stats.standing = s.standing; stats.under = s.under; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
+    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; stats.under = s.under; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.scan) scanCmd(m.scan);
     if (m.dip) onDip(m.dip);
@@ -274,7 +276,7 @@ function drawStart() {
     if (m.quakeArea) { quakeArea = m.quakeArea; quakesAsk(); }
     if (m.peakArea) { const a = m.peakArea; peaksFor(a).then((r) => { peakInfo = r; if (worker) worker.postMessage({ peaks: { key: a.key, list: r.list } }); }); } /* (0.9.0: peak names, src/peaks.js) */
     if (m.handSeen) handSeenAt = performance.now();
-    if (m.feel) rumble(m.feel, m.by); /* (0.8.4: a pick made with the controller, felt in it; 0.8.12: in the app, any pick) */
+    if (m.feel) rumble(m.feel, m.by, m.guideAt != null ? 'guide' : 'pick'); /* (0.8.4: a pick made with the controller, felt in it; 0.8.12: in the app, any pick) */
     if (m.guideAt != null) guideAt = m.guideAt;
     if (m.fieldNote) noteKeep(m.fieldNote);
     if (m.guide) { guideLine = m.guide; if (m.guideDone) { try { localStorage.setItem('geoGuide', 'done'); } catch (e) {} } } /* (the guided first 30 s, src/guide.js: shown once) */
@@ -321,10 +323,11 @@ async function start() {
   } catch (e) { $('msg').textContent = (e && e.message) || String(e); return; }
   for (const k of Object.keys(stats)) delete stats[k]; Object.assign(stats, { seconds: 0, pictures: 0, late: 0, worst: 0, drawMs: [] });
   Object.assign(handStats, { looks: 0, found: 0, ms: [], pinches: 0 }); handSeenAt = performance.now() - 2000; handLastLook = 0;
-  baroStart(); devStart(); /* (in the iPhone app only) */ swNow();
+  try { padPresses = padRumbles = padCards = 0; padBtn = {}; guideLine = 'Guide: not shown'; guideAt = -1; feltBy = { controller: 0, phone: 0 }; rumbleWhy = {}; } catch (e) {} /* (0.9.6: this run's own, as the view's counts; a Start made while the page is still being read finds them not yet made, and fresh anyway) */
+  dev.onHeat = (t) => { if (worker) worker.postMessage({ heat: t }); }; /* (0.9.6: a hot phone draws less) */ baroStart(); devStart(); /* (in the iPhone app only) */ swNow();
   $('panel').hidden = true; $('bar').hidden = false; $('out').hidden = true; running = true; startedAt = performance.now(); recenter(); groundStart();
   if (!worker) drawStart(); if (lastGeo) worker.postMessage({ geo: lastGeo }); if ($('site').value !== siteSent) { siteSent = $('site').value; worker.postMessage({ site: siteSent }); }
-  worker.postMessage({ go: true, size: fit() }); worker.postMessage({ ctl: ctlOut() }); if (GROUND_ANY) worker.postMessage({ groundAny: true });
+  worker.postMessage({ go: true, size: fit() }); worker.postMessage({ ctl: ctlOut() }); if (Q.get('heat')) worker.postMessage({ heat: Q.get('heat') }); /* (0.9.6: ?heat=serious tries the cuts for heat on any browser) */ if (GROUND_ANY) worker.postMessage({ groundAny: true });
   clearInterval(quakeIv); quakeIv = setInterval(quakesAsk, 10 * 60 * 1000); quakesAsk();
   if (viewName) { const n = viewName; viewName = null; scanName = n; readScan(n).then((glb) => scanW.postMessage({ model: { glb, name: n } }, [glb.buffer])).catch((e) => worker.postMessage({ scanErr: 'could not read ' + n + ': ' + e.message })); }
   if (CTL.voice) voiceStart(); if (CTL.pad) padStart(); if (!useHands()) { if (guideWanted()) { guideLine = 'Guide: started'; worker.postMessage({ guide: 'start' }); } else { padCards++; worker.postMessage({ padCard: 'show' }); } } tickStart(); streamPut('run', { on: true, site: $('site').value, mono: MONO, arkit: arMode }); $('stick').hidden = !(MONO && CTL.touch);
@@ -392,8 +395,9 @@ $('view').addEventListener('pointercancel', touchEnd);
 // (0.6.0) a game controller (an Xbox one, paired with the phone over Bluetooth, shows up as a standard gamepad in
 // Safari and in the app): read here each picture, while running. Left stick walks (or slides the table model); right
 // stick turns the table model, or looks round where there is no motion sensor; A picks (the same as a pinch); B goes
-// back to the table; X builds detail where the ring is; Y goes to Where I am; the left bumper starts a LiDAR scan and
-// finishes it (iPhone app; Brian, 7 Dec: the left bumper, which was free; the right one is free now); the triggers zoom; the D-pad's up and
+// back to the table; X builds detail where the ring is; Share (or Y) drops a field note (held: a voice memo); a press of
+// the left stick goes to Where I am (src/padmap.js has the whole map); the left bumper starts a LiDAR scan and finishes it (iPhone app). Nothing needs the right
+// bumper (Brian, 7 Dec: his does not work; C6); the triggers zoom; the D-pad's up and
 // down step through the places and its left and right turn the model; Menu stops and shows the start page.
 // (0.8.4) The View button (the small one left of the Xbox button) shows or hides a card of what each button does; it
 // shows by itself for 12 s at Start with the controller chosen. Picks are felt where the browser can rumble the
@@ -402,10 +406,12 @@ $('view').addEventListener('pointercancel', touchEnd);
 // (the guided first 30 s) the first run with the controller teaches it by doing, in place of the button card; ?guide=1
 // asks for it again, and so does "How it works" on the start page (it forgets geoGuide)
 let guideLine = 'Guide: not shown', guideAt = -1;
+const rumbleSplit = () => { const n = { pick: 'picks', B: 'B (back to the table)', guide: 'guide steps' }, p = Object.keys(n).filter((k) => rumbleWhy[k]).map((k) => rumbleWhy[k] + ' ' + n[k]); return p.length ? ' (' + p.join(', ') + ')' : ''; };
 const guideWanted = () => { if (Q.get('guide') === '1') return true; if (Q.get('guide') === '0' || Q.get('auto') === '1') return false; try { return localStorage.getItem('geoGuide') !== 'done'; } catch (e) { return false; } };
 let padOn = false, padRaf = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0, padRumbles = 0, padCan = null, padCards = 0, padBtn = {};
 // (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
-const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 8: 'View', 9: 'Menu', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+// (0.9.5) the buttons and what each does are in src/padmap.js, one place for this, the button card and the C6 check
+const PB = (act) => padButtons(act), anyPress = (press, act) => PB(act).find((i) => press(i));
 function padHit(i) { padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padBtn[n] = (padBtn[n] || 0) + 1; }
 // (0.8.12) Safari on the iPhone has no rumble for a controller (navigator.getGamepads gives no vibrationActuator there;
 // the owner's 0.8.7 report: "this browser cannot rumble the controller"). The iPhone app's native part (number 3 on)
@@ -413,18 +419,20 @@ function padHit(i) { padPresses++; const n = PAD_NAMES[i] || 'button ' + i; padB
 // controller cannot rumble, or the pick came from the viewer's button, it is felt as a tap of the phone. Where neither
 // can be had, the ring's pulse in the view (drawn by the view itself) is the only sign, and it is there for every pick.
 const RUMBLE = { panel: [0.0, 0.5, 45], move: [0.55, 0.35, 90], miss: [0.0, 0.18, 30], back: [0.0, 0.35, 35] };
-let feltBy = { controller: 0, phone: 0 }, nativeFeel = appNative >= 3;
-function rumble(kind, by = 'pad') { const f = RUMBLE[kind]; if (!f) return;
+// (0.9.6) each rumble's reason is counted for the report: Brian's 0.9.2 report had 34 rumbles for 25 picks felt in the phone
+// (they were 15 picks with A, 9 presses of B and 10 guide steps, as meant, but the report could not say so)
+let feltBy = { controller: 0, phone: 0 }, nativeFeel = appNative >= 3, rumbleWhy = {};
+const rumbled = (why) => { padRumbles++; feltBy.controller++; rumbleWhy[why] = (rumbleWhy[why] || 0) + 1; };
+function rumble(kind, by = 'pad', why = 'pick') { const f = RUMBLE[kind]; if (!f) return;
   const g = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean)[0] : null, v = g && g.vibrationActuator;
   if (by === 'pad' && v && v.playEffect) { padCan = true;
-    try { const r = v.playEffect('dual-rumble', { startDelay: 0, duration: f[2], strongMagnitude: f[0], weakMagnitude: f[1] }); padRumbles++; feltBy.controller++; if (r && r.catch) r.catch(() => {}); } catch (e) {} return; }
+    try { const r = v.playEffect('dual-rumble', { startDelay: 0, duration: f[2], strongMagnitude: f[0], weakMagnitude: f[1] }); rumbled(why); if (r && r.catch) r.catch(() => {}); } catch (e) {} return; }
   if (nativeFeel && window.Capacitor) { /* (the app: the controller if it was the controller's pick and it can, else the phone) */
-    window.Capacitor.nativePromise('PadHaptics', 'play', { kind, pad: by === 'pad' }).then((r) => { const w = r && r.by; if (w === 'controller') { padCan = true; padRumbles++; feltBy.controller++; } else if (w === 'phone') { if (by === 'pad' && padCan == null) padCan = false; feltBy.phone++; } })
+    window.Capacitor.nativePromise('PadHaptics', 'play', { kind, pad: by === 'pad' }).then((r) => { const w = r && r.by; if (w === 'controller') { padCan = true; rumbled(why); } else if (w === 'phone') { if (by === 'pad' && padCan == null) padCan = false; feltBy.phone++; } })
       .catch(() => { nativeFeel = false; }); return; }
   if (by === 'pad') padCan = false; }
 const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v) * PAD_DEAD) / (1 - PAD_DEAD));
-let ltT0 = 0;
-function padStart() { padOn = true; padWas = []; ltT0 = 0; cancelAnimationFrame(padRaf); padRaf = requestAnimationFrame(padRead); }
+function padStart() { padOn = true; padWas = []; cancelAnimationFrame(padRaf); padRaf = requestAnimationFrame(padRead); }
 function padStop() { padOn = false; cancelAnimationFrame(padRaf); }
 function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationFrame(padRead);
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller';
@@ -432,21 +440,18 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
   const lx = dz(ax[0] || 0), ly = -dz(ax[1] || 0), rx = dz(ax[2] || 0), ry = dz(ax[3] || 0);
   if (Math.abs(lx - padWalk[0]) > 0.02 || Math.abs(ly - padWalk[1]) > 0.02) { padWalk = [lx, ly]; worker.postMessage({ walk: { x: lx, y: ly } }); }
   if (rx || ry) { if (dragLook) { lookYP.yaw += rx * 2.5; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 2)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 1.5 * D }); }
-  // (0.10.0, Brian 7 Dec: "y and lt") a quick pull of the left trigger opens or closes Under the ground; held past
-  // 0.3 s it zooms out as before, so a tap never moves the table
-  const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0, ltHeld = ltT0 && t - ltT0 > 300, ltz = ltHeld ? lt : 0;
-  if (rt > 0.1 || ltz > 0.1) worker.postMessage({ zoomBy: 1 + (rt - ltz) * 0.025 });
-  if (lt > 0.5 && !ltT0) ltT0 = t || 1; else if (lt < 0.2 && ltT0) { if (!ltHeld) { padHit(6); worker.postMessage({ cmd: 'under', by: 'pad' }); } ltT0 = 0; }
-  if (press(0)) { padHit(0); worker.postMessage({ tap: true, by: 'pad' }); }
-  if (press(1)) { padHit(1); worker.postMessage({ cmd: 'table', by: 'pad' }); rumble('back'); }
-  if (press(8)) { padHit(8); padCards++; worker.postMessage({ padCard: 'toggle' }); }
-  if (press(2)) { padHit(2); worker.postMessage({ cmd: 'detail', by: 'pad' }); }
-  if (press(3)) { padHit(3); worker.postMessage({ cmd: 'here', by: 'pad' }); }
-  if (press(4)) { padHit(4); worker.postMessage({ cmd: 'scan', by: 'pad' }); } /* (the left bumper: a LiDAR scan starts, and the next press finishes it) */
-  noteButton(down(5), press(5)); /* (the right bumper: a field note; held, with a voice memo) */
+  const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (rt > 0.1 || lt > 0.1) worker.postMessage({ zoomBy: 1 + (rt - lt) * 0.025 });
+  let i;
+  if ((i = anyPress(press, 'pick')) != null) { padHit(i); worker.postMessage({ tap: true, by: 'pad' }); }
+  if ((i = anyPress(press, 'back')) != null) { padHit(i); worker.postMessage({ cmd: 'table', by: 'pad' }); rumble('back', 'pad', 'B'); }
+  if ((i = anyPress(press, 'card')) != null) { padHit(i); padCards++; worker.postMessage({ padCard: 'toggle' }); }
+  if ((i = anyPress(press, 'detail')) != null) { padHit(i); worker.postMessage({ cmd: 'detail', by: 'pad' }); }
+  if ((i = anyPress(press, 'here')) != null) { padHit(i); worker.postMessage({ cmd: 'here', by: 'pad' }); } /* (Where I am: a press of the left stick; also a panel in the menu) */
+  if ((i = anyPress(press, 'scan')) != null) { padHit(i); worker.postMessage({ cmd: 'scan', by: 'pad' }); } /* (the left bumper: a LiDAR scan starts, and the next press finishes it) */
+  { const nb = PB('note'), held = nb.find((k) => down(k)), hit = nb.find((k) => press(k)); noteButton(held != null || (noteKey != null && down(noteKey)), hit); } /* (Share, or Y where Share cannot be read: a field note; held, with a voice memo. Never the right bumper: Brian's does not work, 7 Dec, C6) */
   if (press(14)) { padHit(14); worker.postMessage({ cmd: 'turnLeft', by: 'pad' }); } if (press(15)) { padHit(15); worker.postMessage({ cmd: 'turnRight', by: 'pad' }); }
-  if (press(12) || press(13)) { padHit(press(13) ? 13 : 12); const ks = Object.keys(SITES), i = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((i < 0 ? 0 : i) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k, by: 'pad' }); }
-  if (press(9)) { padHit(9); padWas = []; stop(); return; }
+  if (press(12) || press(13)) { padHit(press(13) ? 13 : 12); const ks = Object.keys(SITES), j = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((j < 0 ? 0 : j) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k, by: 'pad' }); }
+  if ((i = anyPress(press, 'stop')) != null) { padHit(i); padWas = []; stop(); return; }
   padWas = bt.map((b, i) => down(i)); }
 
 // the voice (Safari and Chrome have a speech recogniser built in; the phone asks once for the microphone). What it
@@ -518,7 +523,7 @@ async function wxRefresh() {
   finally { wxBusy = false; } }
 
 // the barometer, read in the iPhone app only (src/barometer.js); on the site these do nothing
-import { inApp, appLabel, appNative, baroStart, baroStop, baroLine, devStart, devStop, devLines } from './barometer.js';
+import { inApp, appLabel, appNative, baroStart, baroStop, baroLine, dev, devStart, devStop, devLines } from './barometer.js';
 // (0.7.5) opened from the Home Screen (the manifest asks for the whole screen) or in Safari, whose bars take some of it
 // (Brian's 0.6.5 report: 852x329, so each eye was 985 pixels tall, not 1186). In Safari on an iPhone, a tip says how.
 const HOME = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
@@ -560,8 +565,11 @@ function memLine(m) { if (!m) return 'Memory: not known';
   return 'Memory (worked out from sizes): map pictures ' + m.map + ' MB (' + m.patches + (m.patches === 1 ? ' detail patch' : ' detail patches') + '), shapes ' + m.shapes + ' MB, LiDAR scan ' + m.scan + ' MB, eye pictures ' + m.eyes + ' MB; ' + m.pictures + ' pictures and ' + m.geometries + ' shapes held; the most at once ' + Math.round(stats.memTop || 0) + ' MB' + js; }
 function report() { return noPos(reportText()); }
 // (0.8.7) the graphics chip's share: draws and triangles a picture, its time where measured (?gputime=1); each eye's size only when it was eased (the Lens line has it otherwise)
-function chipLine() { const c = stats.chip || [], m = (k) => med(c.map((x) => x[k]).filter((v) => v != null)), L = stats.lens, timed = c.some((x) => x.gpuMs != null), eased = stats.eyes && (stats.eyes.steps || stats.eyes.scale < 1);
-  return 'Graphics chip: ' + (c.length ? m('draws') + ' draws and ' + Math.round(m('tris') / 1000) + ' thousand triangles a picture' : 'no figures') + (timed ? '; ' + m('gpuMs').toFixed(2) + ' ms of chip time a picture (middle value)' : Q.get('gputime') === '1' ? '; chip time not offered by this browser' : '') + (stats.lod && stats.lod.full ? '; ground at the end ' + Math.round(stats.lod.tris / 1000) + ' of ' + Math.round(stats.lod.full / 1000) + ' thousand triangles' + (stats.lod.on ? '' : ' (?lod=0: every point drawn)') : '') + (L && L.ew && eased ? '; each eye ' + L.ew + 'x' + L.eh + ', eased to ' + Math.round(stats.eyes.low * 100) + '% across ' + (stats.eyes.eased ? 'for ' + stats.eyes.eased + ' s ' : 'just now ') + 'when pictures came late' + (stats.eyes.scale < 1 ? ' (still eased at the end)' : '') : ''); }
+function chipLine() { const c = stats.chip || [], m = (k) => med(c.map((x) => x[k]).filter((v) => v != null)), L = stats.lens, timed = c.some((x) => x.gpuMs != null), eased = stats.eyes && (stats.eyes.steps || stats.eyes.eased || stats.eyes.scale < 1);
+  return 'Graphics chip: ' + (c.length ? m('draws') + ' draws and ' + Math.round(m('tris') / 1000) + ' thousand triangles a picture' : 'no figures') + (timed ? '; ' + m('gpuMs').toFixed(2) + ' ms of chip time a picture (middle value)' : Q.get('gputime') === '1' ? '; chip time not offered by this browser' : '') + (stats.lod && stats.lod.full ? '; ground at the end ' + Math.round(stats.lod.tris / 1000) + ' of ' + Math.round(stats.lod.full / 1000) + ' thousand triangles' + (stats.lod.on ? '' : ' (?lod=0: every point drawn)') : '') + (L && L.ew && eased ? '; each eye ' + L.ew + 'x' + L.eh + ', eased to ' + Math.round(stats.eyes.low * 100) + '% across ' + (stats.eyes.eased ? 'for ' + stats.eyes.eased + ' s of this run ' : 'just now ') + (stats.eyes.from < 1 ? '(kept from the run before, when pictures came late then)' : 'when pictures came late') + (stats.eyes.scale < 1 ? ' (still eased at the end)' : '') : '') + heatCut(); }
+// (0.9.6) what was left undrawn while the phone was hot (src/draw-worker.js, heatSet)
+function heatCut() { const h = stats.heat && stats.heat.s; if (!h || !(h[1] + h[2] + h[3])) return '';
+  return '; less drawn while the phone was hot: ' + [h[1] && 'fair ' + h[1] + ' s (edges not smoothed)', h[2] && 'serious ' + h[2] + ' s (and eyes at 85% across, the table\'s ground at a quarter of its triangles)', h[3] && 'critical ' + h[3] + ' s (and eyes at 70% across)'].filter(Boolean).join(', '); }
 // (0.8.11) the report in parts: a short summary first, then the lines grouped under headings, then one line for the log.
 // A line for something that was off and did nothing is left out (the layers' are gathered into one "Off:" line).
 const missLine = (w) => { const p = w ? [w.sky && w.sky + ' at the sky', w.edge && w.edge + ' past the edge of the map', w.face && w.face + ' with no face to measure'].filter(Boolean) : []; return p.length ? ' (' + p.join(', ') + ')' : ''; };
@@ -575,11 +583,11 @@ function reportText() {
     'Pictures a second: ' + fps.toFixed(1) + '; late (more than 25 ms after the one before): ' + late + '%; worst gap after the first 2 s: ' + gap + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value; ' + (stats.drawMs.length ? Math.max(...stats.drawMs) : 0).toFixed(1) + ' in the slowest second)' + (stats.firstMs != null ? '; the first picture came ' + (stats.firstMs / 1000).toFixed(1) + ' s after Start' : ''),
     chipLine(),
     memLine(stats.mem),
-    'Worst gaps: ' + (stats.gaps && stats.gaps.length ? stats.gaps.map((g) => g.ms + ' ms at ' + g.at + ' s, while ' + g.why + (g.page == null ? '' : g.page ? ', the page stopped too (the phone)' : ', the page kept going (the view)')).join('; ') : 'none over 100 ms'),
+    'Worst gaps: ' + (stats.gaps && stats.gaps.length ? stats.gaps.map((g) => g.ms + ' ms at ' + g.at + ' s, while ' + g.why + (g.page == null ? '' : g.page ? ', the page stopped too (the phone)' : ', the page kept going (the view)') + (g.own != null ? ', of which the view\'s own work ' + g.own + ' ms' + (g.top ? ', most in ' + g.top : '') + (g.own < g.ms / 2 ? ', the rest waiting on the graphics chip or iOS' : '') : '')).join('; ') : 'none over 100 ms'),
   ];
   const view = [
     'Lens: ' + (L && L.fov ? 'fitted to the 2015 Cardboard, picture size ' + L.size + '%; each eye ' + L.ew + 'x' + L.eh + ' pixels' + (Math.round(L.fov.outer + L.fov.inner) === 90 && Math.round(L.fov.up + L.fov.down) === 90 ? '' : ', seeing ' + Math.round(L.fov.outer + L.fov.inner) + ' degrees across and ' + Math.round(L.fov.up + L.fov.down) + ' up and down') : 'not fitted (switched off)'),
-    'Head: ' + (arMode ? 'ARKit (the camera and the motion sensors), with position' : AUTO ? 'the checks\' made-up head' : sensor ? 'the motion sensor' : 'dragged on the screen') + '; ' + (!stats.predict ? 'not guessed ahead' : !stats.predict.on ? 'not guessed ahead (switched off)' : !stats.predict.loaded ? 'not guessed ahead (the Rust part did not load)' : 'guessed ' + stats.predict.lead + ' ms ahead by the Rust part in ' + Math.round(100 * stats.predict.share) + '% of pictures' + (stats.turnMax ? ', turning at up to ' + stats.turnMax + ' degrees a second' : '')),
+    'Head: ' + (arMode ? 'ARKit (the camera and the motion sensors), with position' : AUTO ? 'the checks\' made-up head' : sensor ? 'the motion sensor' : 'dragged on the screen') + '; ' + (!stats.predict ? 'not guessed ahead' : !stats.predict.on ? 'not guessed ahead (switched off)' : !stats.predict.loaded ? 'not guessed ahead (the Rust part did not load)' : 'guessed ' + stats.predict.lead + ' ms ahead by the Rust part in ' + Math.round(100 * stats.predict.share) + '% of pictures' + (stats.turnMax ? ', turning at up to ' + stats.turnMax + ' degrees a second' : '') + (stats.predict.jumps ? '; ' + stats.predict.jumps + ' jumps in its direction (faster than a head turns) not guessed across' : '')),
     'Look: ' + LOOK + (LOOK === 'plain' ? ', no smoothing of edges' : ', edges smoothed'),
     'Screen: ' + innerWidth + 'x' + innerHeight + ' at ' + (devicePixelRatio || 1) + 'x' + (rot ? ', turned ' + rot + ' degrees' : '') + (inApp ? '' : HOME ? '; opened from the Home Screen' : barsTook() > 8 ? '; Safari\'s bars took ' + barsTook() + ' points of the screen\'s height' : ''),
   ];
@@ -592,15 +600,15 @@ function reportText() {
     quakesLine(LAYERS.quakes, quakeLast, stats.quakes && stats.quakes.picked),
     'Geology: ' + (stats.geology && stats.geology.on ? 'on, ' + stats.geology.tiles.got + ' of ' + stats.geology.tiles.asked + ' map tiles drawn; ' + stats.geology.picks + ' rocks named' + layMs(stats.geology.tiles) + (stats.geology.lastErr ? '; last failure: ' + stats.geology.lastErr : '') : 'off'),
     'Photos: ' + (stats.imagery && stats.imagery.on ? 'on, ' + stats.imagery.tiles.got + ' of ' + stats.imagery.tiles.asked + ' photo tiles drawn' + (stats.imagery.tiles.failed ? ' (' + stats.imagery.tiles.failed + ' did not come)' : '') + layMs(stats.imagery.tiles) : 'off'),
-    'Standing view: ' + (stats.standing ? 'compass band and distance rings; ' + (stats.standing.named ? stats.standing.named + ' peak names' : stats.standing.peaks + ' high points labelled by height') + (peakInfo ? ' (' + { bundled: 'bundled with the app', osm: 'from OpenStreetMap', saved: 'a saved copy', none: 'no names' }[peakInfo.from] + (peakInfo.err ? ': ' + peakInfo.err : '') + ')' : '') + ', ' + stats.standing.shown + ' in sight at the end' : 'not drawn yet'),
-    'Under the ground: ' + (stats.under && stats.under.opens ? 'opened ' + stats.under.opens + ' time' + (stats.under.opens > 1 ? 's' : '') + (stats.under.on ? '; open now, ' + (stats.under.sizeM / 1000).toFixed(1) + ' km across, ' + (stats.under.depthM / 1000).toFixed(1) + ' km below sea level, ' + (stats.under.layers ? stats.under.layers + ' rock layers from Macrostrat' + (stats.under.topFromMap ? ' (the top one from its map)' : '') : 'no rock column' + (stats.under.err ? ' (' + stats.under.err + ')' : '')) + ', ' + stats.under.quakesIn + ' quakes inside' + (stats.under.leaned ? ', layers leaned by your measured dip' : '') : '; closed at the end') : 'not opened (tap the left trigger, or say "Geo, underground")'),
+    'Standing view: ' + (stats.standing ? 'compass band and distance rings; ' + (stats.standing.named ? stats.standing.named + ' peak names' : stats.standing.peaks ? stats.standing.peaks + ' high points labelled by height' : 'no peaks labelled (no named peak on the map here, and no hill rising ' + (stats.standing.rise || 120) + ' m above the ground round it)') + (peakInfo ? ' (' + { bundled: 'bundled with the app', osm: 'from OpenStreetMap', saved: 'a saved copy', none: 'no names' }[peakInfo.from] + (peakInfo.err ? ': ' + peakInfo.err : '') + ')' : '') + ', ' + stats.standing.shown + ' in sight at the end' : 'not drawn yet'),
+    'Under the ground: ' + (stats.under && stats.under.opens ? 'opened ' + stats.under.opens + ' time' + (stats.under.opens > 1 ? 's' : '') + (stats.under.on ? '; open now, ' + (stats.under.sizeM / 1000).toFixed(1) + ' km across, ' + (stats.under.depthM / 1000).toFixed(1) + ' km below sea level, ' + (stats.under.layers ? stats.under.layers + ' rock layers from Macrostrat' + (stats.under.topFromMap ? ' (the top one from its map)' : '') : 'no rock column' + (stats.under.err ? ' (' + stats.under.err + ')' : '')) + ', ' + stats.under.quakesIn + ' quakes inside' + (stats.under.leaned ? ', layers leaned by your measured dip' : '') : '; closed at the end') : 'not opened (say "Geo, underground")'),
     'Buildings and city 3D: ' + city.line(stats),
     offlineLine(offlineOk() ? swCount : null),
   ];
   const off = layers.filter((l) => /^[^:]+: off$/.test(l)).map((l) => l.split(':')[0].toLowerCase().replace('3d', '3D'));
   const pad = padSeen ? padSeen.replace(/\(.*?\)/g, '').replace(/\s*Extended Gamepad.*$/i, '').trim().slice(0, 40) : '';
   const controls = [
-    'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' : 'this browser cannot rumble the controller') + (feltBy.phone ? ', ' + feltBy.phone + ' picks felt in the phone' : '') + (stats.pulses ? ', ' + stats.pulses + ' picks shown by the ring' : '')),
+    'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' + rumbleSplit() : 'this browser cannot rumble the controller') + (feltBy.phone ? ', ' + feltBy.phone + ' picks felt in the phone' : '') + (stats.pulses ? ', ' + stats.pulses + ' picks shown by the ring' : '')),
     guideLine,
     'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') + (CTL.wake ? ' (wake word "' + CTL.wake + '", heard ' + wakes + ' times)' : ' (no wake word)') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + pad + ', ' + padPresses + ' presses' + (padPresses ? ': ' + Object.entries(padBtn).map(([k, n]) => k + ' ' + n).join(', ') : '') + ')' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => ({ tap: 'touch (the viewer\'s button)', key: 'Space key', pad: 'controller A' }[k] || k) + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
     hands ? 'Hand moves: ' + (CTL.hand ? 'on; ' + (stats.handMoves ? stats.handMoves.taps + ' pinches picked, ' + stats.handMoves.drags + ' drags (turned ' + stats.handMoves.turned + ' degrees, zoomed ' + stats.handMoves.zoomed.toFixed(1) + 'x), ' + stats.handMoves.palms + ' open-hand backs, ' + stats.handMoves.saves + ' pinches kept through a lost hand' : 'none yet') : 'off (a pinch picks as the fingers close)') : null,

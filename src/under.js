@@ -1,4 +1,4 @@
-// (0.10.0) Under the ground: "see into the ground you are standing on". A tap of the left trigger (or "Geo, underground") cuts a
+// (0.10.0) Under the ground: "see into the ground you are standing on". Saying "Geo, underground" cuts a
 // square hole in the ground where the ring is and shows its walls going down: the rock layers under that spot, the
 // depth below sea level, and the earthquakes inside it as dots at their true depth (the quake layer draws those; the
 // hole lets you see them where they are). Again closes it.
