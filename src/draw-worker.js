@@ -480,7 +480,7 @@ function coarseAt(x, z) { const fx = (x / size + 0.5) * (M - 1), fz = (z / size 
 let lodTris = 0;
 function lodStep(force, fresh) { /* (0.10.10: fresh = only the patches that changed are rewritten, not every one) */
   if (!terrain || !tLod) return; if (!force && ++lodTick % 8) return;
-  const full = !lodOn || mode !== 'stand', minL = lodOn && (mode === 'table' || fl.on) && heat >= 2 ? 1 : 0, /* (0.11.15: flying on a hot phone too: the ground is far below, every 2nd point is plenty) */ ex = spot.x, ez = spot.z, ey = fl.on ? Math.max(0, fl.y - (hAt(fl.x, fl.z) || 0)) : 0, /* (0.11.15: flying, the height counts too) */ cs = size / (M - 1), C = tLod.C, edge = cs * 1.01;
+  const full = !lodOn || mode !== 'stand', minL = lodOn && (mode === 'table' || fl.on) && heat >= 2 ? 1 : 0, /* (0.11.16: flying on a hot phone too: the ground is far below, every 2nd point is plenty) */ ex = spot.x, ez = spot.z, ey = fl.on ? Math.max(0, fl.y - (hAt(fl.x, fl.z) || 0)) : 0, /* (0.11.16: flying, the height counts too) */ cs = size / (M - 1), C = tLod.C, edge = cs * 1.01;
   const box = (ci, cj) => [-size / 2 + ci * C * cs, -size / 2 + cj * C * cs, -size / 2 + (ci + 1) * C * cs, -size / 2 + (cj + 1) * C * cs];
   const touches = (ci, cj) => { const [a, b, c, d] = box(ci, cj); return patches.some((p) => a < p.x0 + p.size && c > p.x0 && b < p.z0 + p.size && d > p.z0); };
   const under = (ci, cj) => { const [a, b, c, d] = box(ci, cj); return patches.some((p) => a > p.x0 + edge && c < p.x0 + p.size - edge && b > p.z0 + edge && d < p.z0 + p.size - edge); };
