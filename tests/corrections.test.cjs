@@ -91,19 +91,22 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(back.length === 0, `C5 the version never goes down along main's history (${shas.length} changes looked at)`, back.join('; '));
 }
 
-// ---- C6 (7 Dec 2026): "my rb doesn't work lets do y and lt", "have the field notes be the upload button", "make sure we
-// map the button out". Every controller button's action is in src/padmap.js: no button may have two actions, and none
-// may use the right bumper (RB, the standard gamepad's button 5). src/main.js reads no press of it, and the button card
-// is drawn from the map (so it cannot drift from what the buttons do).
+// ---- C6 (7 Dec 2026): "my rb doesn't work lets do y and lt", "make sure we map the button out"; then (8 Dec) "maybe
+// add a menu for the different functions so we can avoid conflicts". Every controller button's action is in
+// src/padmap.js: no button may have two actions, and none may use the right bumper (RB, the standard gamepad's button
+// 5). src/main.js reads no press of it, and the button card is drawn from the map.
+// ---- C7 (8 Dec 2026): "lets not have field notes mapped to y". Field notes are a tool in the Tools ring, never a
+// button of their own, and Y is Where I am.
 {
   const src = read('src/padmap.js'), m = read('src/main.js'), d = read('src/draw-worker.js');
-  let map = []; try { map = new Function(src.replace(/export const /g, 'const ') + '; return PAD_MAP;')(); } catch (e) { ok(false, 'C6 src/padmap.js can be read', e.message); }
+  let map = [], tools = []; try { [map, tools] = new Function(src.replace(/export const /g, 'const ') + '; return [PAD_MAP, typeof TOOLS === "undefined" ? [] : TOOLS];')(); } catch (e) { ok(false, 'C6 src/padmap.js can be read', e.message); }
   const owner = {}, twice = [];
   for (const p of map) for (const b of p.buttons || []) { if (owner[b]) twice.push(`button ${b}: ${owner[b]} and ${p.act}`); owner[b] = p.act; }
   ok(map.length > 0 && twice.length === 0, 'C6 no controller button has two actions (' + map.length + ' actions)', twice.join('; '));
   ok(!owner[5], 'C6 nothing is on the right bumper (button 5)', 'button 5: ' + owner[5]);
   ok(!/\b(press|down)\(\s*5\s*\)/.test(m), 'C6 src/main.js reads no press of the right bumper', 'found press(5) or down(5)');
   ok(/from '\.\/padmap\.js'/.test(d) && /PAD_MAP\.slice/.test(d) && !/\[\s*'RB'\s*,/.test(d), 'C6 the button card is drawn from src/padmap.js, with no right bumper row');
+  ok(owner[3] === 'here' && !map.some((p) => p.act === 'note') && tools.some((t) => t.id === 'note'), 'C7 field notes are in the Tools ring, not on a button; Y is Where I am', 'Y: ' + owner[3]);
 }
 
 console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');
