@@ -173,3 +173,16 @@ Until those are split (see the plan in the pull request that added this map), to
 - `demo/`: the first terrain demo and the bundled places. `assets/`: pictures, fonts, the Earth pack.
 - `rust/ground-snap` builds `wasm/ground_snap.wasm`. `wasm/portal_core.wasm` is VR Portal's own: change it there first.
 - `PLAN.md` the plan, `REPORTS.md` phone reports (figures only), `CORRECTIONS.md` Brian's corrections, `docs/` notes.
+
+## Handoff papers (docs/handoffs/)
+
+One page per piece of work, written by the thread that did it: what was built, the pull requests and versions, the
+files, Brian's rules, how it was measured, and what is still open. Read the one for your area before starting; a thread
+that finishes a long piece of work adds one here.
+
+| Paper | Covers |
+|---|---|
+| [merging.md](handoffs/merging.md) | Merging pull requests in order: versions, conflicts, checks, app builds |
+| [jet-flight.md](handoffs/jet-flight.md) | Jet flight (0.10.11, 0.11.7, 0.11.9): the model, controls, C10 and C11 |
+| [native-swift-view.md](handoffs/native-swift-view.md) | The native Swift headset view trial (app 6 and 7), the Mac build rule; on hold |
+| [seamless-loading.md](handoffs/seamless-loading.md) | Seamless loading (0.10.10, 0.11.5): glide-in, tile memory, fetch ahead, no-freeze patches |
