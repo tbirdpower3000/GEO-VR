@@ -5,3 +5,4 @@
 !tests/fixtures/city3d/*.glb
 scan-*.json
 node_modules/
+test-output/

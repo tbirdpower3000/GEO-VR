@@ -145,6 +145,14 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(TOOLS.some((t) => t.id === 'sources' && t.cmd === 'sources') && /c === 'sources'/.test(read('src/draw-worker.js')), 'C8 the headset shows the sources (Tools ring: Sources)');
   ok(/id="srcList"/.test(html) && /src="src\/sources-ui\.js"/.test(html) && /id="srcLink"/.test(html), 'C8 Settings has the Data sources list, linked from the start page');
 }
+// ---- C9 (8 Dec 2026): "the zoom and movement seem to be messed up". The sticks and triggers go by the time between
+// pictures, never a fixed step per picture (a 120 or 144 Hz screen turned and zoomed twice as fast); zoomed in on the
+// table, the model is cut at the table's edges and its heights stop growing, so it never reaches round you.
+{
+  const m = read('src/main.js'), d = read('src/draw-worker.js');
+  ok(/zoomBy: Math\.pow\(2, \(rt - lt\) \* [\d.]+ \* dt\)/.test(m) && /turnBy: -rx \* \d+ \* D \* dt/.test(m) && !/zoomBy: 1 \+ \(rt - lt\)/.test(m), 'C9 the triggers and the right stick go by time, not by picture');
+  ok(/new THREE\.ClippingGroup\(\)[^\n]*tableClip\.add\(world\)/.test(d) && /Math\.min\(tv\.zoom, 2\)/.test(d), 'C9 the table model is cut at the table\'s edges, and its heights stop growing past twice');
+}
 
 console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');
 process.exit(failed ? 1 : 0);
