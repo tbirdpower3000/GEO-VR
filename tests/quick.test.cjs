@@ -598,7 +598,7 @@ server.listen(0, async () => {
     ok(ctl, 'the service worker registers and controls the page');
     ok((/const VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')) || [])[1] === (/const VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8')) || [])[2 - 1], 'sw.js and src/main.js name the same version (the shell cache is named by it)');
     const hasShell = await p7.evaluate(async () => { const k = await caches.keys(), c = await caches.open(k.find((x) => /^geo-shell-/.test(x))); return (await c.keys()).length; });
-    const coreMiss = fs.readdirSync(path.join(root, 'src')).filter((f) => f.endsWith('.js') && !fs.readFileSync(path.join(root, 'sw.js'), 'utf8').includes("'src/" + f + "'"));
+    const coreMiss = fs.readdirSync(path.join(root, 'src'), { recursive: true }).map((f) => f.split(path.sep).join('/')).filter((f) => f.endsWith('.js') && !fs.readFileSync(path.join(root, 'sw.js'), 'utf8').includes("'src/" + f + "'"));
     ok(coreMiss.length === 0, 'the service worker keeps every file in src/ for offline' + (coreMiss.length ? ' (missing ' + coreMiss.join(', ') + ')' : ''));
     ok(hasShell >= 10, 'the page\'s own files are kept for offline (' + hasShell + ' files)');
     const plan = await p7.evaluate(async () => { const m = await import('/src/packs.js'); const pl = { key: 'st-helens', tiles: '12/656-658/1453-1455' }, a = m.planPack(pl, { layers: ['imagery', 'geology'], detailKm: 1 }), n = m.planPack(pl, { layers: [], detailKm: 0 }), g = m.planPack(pl, { layers: ['geology'], detailKm: 0 });
