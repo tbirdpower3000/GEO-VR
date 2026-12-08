@@ -1,6 +1,6 @@
 // My drones, step 1 (src/drone-file.js), checked with no browser in under a second: a drone's 3D file is told apart from
 // files that are not 3D models, too big or empty; its units are guessed so a drone comes out a likely size; and the up
-// side of an .obj or .stl is its thinnest. (The page itself, with a real file, is tests/quick/28-drones.cjs.)
+// side of an .obj or .stl is its thinnest. (The page itself, with a real file, is tests/quick/31-drones.cjs.)
 //   node tests/drones.test.cjs
 const path = require('path'), { pathToFileURL } = require('url');
 let fails = 0; const ok = (c, what) => { console.log((c ? 'ok   ' : 'FAIL ') + what); if (!c) fails++; };
@@ -34,7 +34,7 @@ const bytes = (s) => new TextEncoder().encode(s);
   ok(spanOf([0.3, 0.1, 0.35]) === 0.35, 'the width across the arms is the larger flat side');
   ok(factsLine({ size: [0.35, 0.09, 0.35], tris: 48000 }) === '35 cm across, 9.0 cm tall, 48,000 triangles', 'the facts line reads plainly: ' + factsLine({ size: [0.35, 0.09, 0.35], tris: 48000 }));
   ok(/simplified/.test(factsLine({ size: [1, 0.2, 1], tris: 600000 })), 'over 500,000 triangles it says it will be simplified');
-  // (0.11.11, 0.11.11) flying it (src/drone.js), with the typical mini drone's figures unless said: it sits until the left
+  // (0.11.12, 0.11.12) flying it (src/drone.js), with the typical mini drone's figures unless said: it sits until the left
   // stick lifts it, climbs, holds its height when let go, flies the way its nose points no faster than its top speed, and
   // its weight, the wind, the battery and the ground do what they would
   const { droneFly, specOf, TEMPLATES } = await src('drone.js'), flat = () => 0, hill = (x, z) => Math.max(0, -z - 20) * 0.5; /* (a 1 in 2 slope rising north of 20 m) */

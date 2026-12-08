@@ -27,7 +27,7 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   const fa = a.facts || {};
   ok(a.mode === 'ready' && a.ms < 2000 && Math.abs(fa.span - 0.35) / 0.35 < 0.02 && fa.sure && fa.up === 1 && fa.tris === 36 && a.frames > 3,
     'My drones: a 35 cm .glb quadcopter shows turning in ' + a.ms + ' ms at ' + ((fa.span || 0) * 100).toFixed(1) + ' cm across, from the file\'s own metres (' + fa.tris + ' triangles)');
-  // (0.11.11) how it flies: typical mini drone figures to start, another kind picked, a too-weak motor figure told plainly
+  // (0.11.12) how it flies: typical mini drone figures to start, another kind picked, a too-weak motor figure told plainly
   const sp0 = await pg.evaluate(() => ({ g: document.getElementById('sp-massTakeoff').value, note: document.getElementById('specNote').textContent }));
   await pg.selectOption('#tmpl', 'fpv5'); const sp1 = await pg.evaluate(() => document.getElementById('sp-massTakeoff').value);
   await pg.fill('#sp-thrustMax', '100'); await pg.dispatchEvent('#sp-thrustMax', 'change');

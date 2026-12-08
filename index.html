@@ -377,6 +377,12 @@
   #hero .state { margin: 0; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--soft); }
   #hero .vt .tick { right: 14px; top: 14px; }
   #hero .ghostHero { height: 128px; border-radius: 28px; }
+  /* (0.11.11, Brian 8 Dec: "a tile for going into pass through mode") See-through: one wide tile under Where I am, smaller than it, that starts the viewer with the camera in front (Walk) */
+  #passTile .vt { width: 100%; aspect-ratio: auto; min-height: 80px; flex-direction: row; justify-content: flex-start; text-align: left; gap: 14px; padding: 12px 18px; border-radius: 24px; font: inherit; border: 0; cursor: pointer; }
+  #passTile .plate { --s: 52px; border-radius: 28%; }
+  #passTile .ht { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  #passTile .name { font-size: 19px; line-height: 23px; letter-spacing: -0.2px; }
+  #passTile .state { margin: 0; font-size: 14px; line-height: 19px; font-weight: 500; color: var(--soft); }
   #places { grid-template-columns: repeat(3, 1fr); gap: 10px; }
   #places .vt { aspect-ratio: 1 / 1.14; gap: 10px; padding: 12px 6px 10px; border-radius: 22px; }
   #places .vt::after { left: 16px; right: 16px; }
@@ -431,6 +437,7 @@
   <div class="wrap">
     <h1 id="tagline" class="tagline">See into the ground you are standing on</h1>
     <div id="hero"></div>
+    <div id="passTile"></div>
     <div class="label" id="whereTo">Or visit</div>
     <div id="places" class="tiles" role="group" aria-labelledby="whereTo"></div>
     <select id="site" hidden aria-hidden="true"></select>

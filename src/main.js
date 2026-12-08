@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.11.11';
+const VERSION = '0.11.12';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -282,7 +282,7 @@ function drawStart() {
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
     if (m.first && stats.firstMs == null && startAt) stats.firstMs = Math.max(0, m.first - startAt);
-    if (m.droneOn != null) { droneOn = m.droneOn; padStick2 = [0, 0]; if (droneOn) worker.postMessage({ droneWind: droneWindNow() }); } /* (0.11.11: Fly drone started or stopped) */
+    if (m.droneOn != null) { droneOn = m.droneOn; padStick2 = [0, 0]; if (droneOn) worker.postMessage({ droneWind: droneWindNow() }); } /* (0.11.12: Fly drone started or stopped) */
     if (m.cmpStats) stats.cmp = m.cmpStats; /* (0.10.6: scan and compare, for the report) */
     if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.loading = s.loading; stats.gps = s.gps; stats.site = s.site; stats.globe = s.globe; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.rockLens = s.rockLens; stats.imagery = s.imagery; stats.atlas = s.atlas; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; stats.under = s.under; stats.deep = s.deep; stats.sextant = s.sextant; stats.flight = s.flight; stats.drone = s.drone; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
@@ -303,6 +303,7 @@ function drawStart() {
     if (m.saveSite) { try { localStorage.setItem('geoSite', m.saveSite); } catch (e) {} } };
   worker.addEventListener('message', (e) => { const m = e.data; if (m && m.frameLog) window.__frameLog = m.frameLog; if (m && m.mem) { stats.mem = m.mem; stats.memTop = Math.max(stats.memTop || 0, m.mem.map + m.mem.shapes + m.mem.scan + m.mem.eyes); } }); /* (0.8.18) the Memory figures */
   worker.onerror = (e) => { $('msg').textContent = 'The view stopped: ' + (e.message || 'an error'); };
+  passWire(worker, { arMode: () => arMode, video: () => video }); /* (0.11.11: See-through opens and closes the camera) */
   siteSent = $('site').value === 'here' || $('site').value === 'earth' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
   setTimeout(notesToView, 0);
   worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO, detail: Q.get('detail'), lod: Q.get('lod'), skirt: Q.get('skirt'), autoDetail: Q.get('autodetail') !== '0', ahead: Q.get('ahead') !== '0', gputime: Q.get('gputime') === '1', eyes: Q.get('eyes'), layers: { ...LAYERS } }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: ctlOut() }); worker.postMessage({ layers: { ...LAYERS } });
@@ -347,7 +348,7 @@ async function start() { soundWake(); /* (0.11.0: iOS lets a page make sound onl
   dev.onHeat = (t) => { if (worker) worker.postMessage({ heat: t }); }; /* (0.9.6: a hot phone draws less) */ baroStart(); devStart(); /* (in the iPhone app only) */ swNow();
   $('panel').hidden = true; $('bar').hidden = false; $('out').hidden = true; running = true; startedAt = performance.now(); recenter(); groundStart();
   if (!worker) drawStart(); if (lastGeo) worker.postMessage({ geo: lastGeo }); if ($('site').value !== siteSent) { siteSent = $('site').value; worker.postMessage({ site: siteSent }); }
-  worker.postMessage({ go: true, size: fit() }); worker.postMessage({ ctl: ctlOut() }); if (Q.get('heat')) worker.postMessage({ heat: Q.get('heat') }); /* (0.9.6: ?heat=serious tries the cuts for heat on any browser) */ if (GROUND_ANY) worker.postMessage({ groundAny: true });
+  worker.postMessage({ go: true, size: fit() }); passAtStart(worker, Q.get('pass')); worker.postMessage({ ctl: ctlOut() }); if (Q.get('heat')) worker.postMessage({ heat: Q.get('heat') }); /* (0.9.6: ?heat=serious tries the cuts for heat on any browser) */ if (GROUND_ANY) worker.postMessage({ groundAny: true });
   clearInterval(quakeIv); quakeIv = setInterval(quakesAsk, 10 * 60 * 1000); quakesAsk();
   if (viewName) { const n = viewName; viewName = null; scanName = n; readScan(n).then((glb) => scanW.postMessage({ model: { glb, name: n } }, [glb.buffer])).catch((e) => worker.postMessage({ scanErr: 'could not read ' + n + ': ' + e.message })); }
   if (CTL.voice) voiceStart(); if (CTL.pad) padStart(); if (!useHands()) { if (guideWanted()) { guideLine = 'Guide: started'; worker.postMessage({ guide: 'start' }); } else { padCards++; worker.postMessage({ padCard: 'show' }); } } tickStart(); streamPut('run', { on: true, site: $('site').value, mono: MONO, arkit: arMode }); $('stick').hidden = !(MONO && CTL.touch);
@@ -451,7 +452,7 @@ function rumble(kind, by = 'pad', why = 'pick') { const f = RUMBLE[kind]; if (!f
     window.Capacitor.nativePromise('PadHaptics', 'play', { kind: kind === 'tick' ? 'miss' : kind, pad: by === 'pad' }).then((r) => { const w = r && r.by; if (w === 'controller') { padCan = true; rumbled(why); } else if (w === 'phone') { if (by === 'pad' && padCan == null) padCan = false; feltBy.phone++; } })
       .catch(() => { nativeFeel = false; }); return; }
   if (by === 'pad') padCan = false; }
-// (0.11.11) the run report's Fly drone line: what the drone did this run (each flight is also kept with the drone itself)
+// (0.11.12) the run report's Fly drone line: what the drone did this run (each flight is also kept with the drone itself)
 function droneLine(s) {
   if (!s || !s.starts) return 'Fly drone: not used (Tools ring, Fly drone)';
   const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's'), wind = s.windBy === 'weather' ? s.wind + ' km/h from the weather service' : s.windBy === 'none' ? 'calm (no weather reading)' : 'test wind ' + s.windBy + ' (' + s.wind + ' km/h)';
@@ -459,7 +460,7 @@ function droneLine(s) {
     + s.flown + ' m flown, top ' + s.top + ' m/s (' + Math.round(s.top * 3.6) + ' km/h), highest ' + s.high + ' m, ' + s.air + ' s in the air, battery down to ' + s.minBat + ' %; '
     + pl(s.takeoffs, 'takeoff') + ', ' + pl(s.landings, 'landing') + ', ' + pl(s.crashes, 'crash').replace('crashs', 'crashes') + '; wind: ' + wind + (s.tooHeavy ? '; too heavy to lift off' : '') + (s.err ? '; error: ' + s.err : '') + (s.on ? '; flying now' : '');
 }
-// (0.11.11) the wind a flying drone meets: the weather's latest reading (National Weather Service station, US only), or a
+// (0.11.12) the wind a flying drone meets: the weather's latest reading (National Weather Service station, US only), or a
 // test wind picked in My drones (localStorage 'geoDroneWind': live, calm, breeze, strong). m/s; from: radians from north.
 function droneWindNow() {
   let pick = 'live'; try { pick = localStorage.getItem('geoDroneWind') || 'live'; } catch (e) {}
@@ -469,7 +470,7 @@ function droneWindNow() {
   if (!o || o.windKmh == null) return { speed: 0, gust: 0, from: 0, by: 'none' };
   return { speed: o.windKmh / 3.6, gust: (o.gustKmh || 0) / 3.6, from: (o.windDir || 0) * D, by: 'weather', time: o.time || null };
 }
-let padThr = [0, 0], droneOn = false, padStick2 = [0, 0]; /* (0.11.11: while a drone flies, the right stick and the D-pad are its) */ const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v) * PAD_DEAD) / (1 - PAD_DEAD));
+let padThr = [0, 0], droneOn = false, padStick2 = [0, 0]; /* (0.11.12: while a drone flies, the right stick and the D-pad are its) */ const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v) * PAD_DEAD) / (1 - PAD_DEAD));
 // (0.9.8) the Tools ring: its state on the page, drawn by the view ({ tools })
 const tools = { open: false, sel: 0, last: 0, opened: 0, stick: 0, used: {} };
 function toolsShow() { if (worker) worker.postMessage({ tools: { open: tools.open, sel: tools.sel, items: TOOLS.map((t) => [t.name, t.sub]) } }); }
@@ -502,7 +503,7 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
   if ((i = anyPress(press, 'card')) != null) { padHit(i); padCards++; worker.postMessage({ padCard: 'toggle' }); sfx('open'); }
   if ((i = anyPress(press, 'detail')) != null) { padHit(i); worker.postMessage({ cmd: 'detail', by: 'pad' }); }
   if ((i = anyPress(press, 'here')) != null) { padHit(i); worker.postMessage({ cmd: 'here', by: 'pad' }); } /* (Y: Where I am, as before) */
-  if (droneOn && (press(12) || press(13))) { padHit(press(12) ? 12 : 13); worker.postMessage({ cmd: 'droneCam', arg: press(12) ? 'fpv' : 'watch', by: 'pad' }); padWas = bt.map((b, k) => down(k)); return; } /* (0.11.11: D-pad up, its camera; down, watch it) */
+  if (droneOn && (press(12) || press(13))) { padHit(press(12) ? 12 : 13); worker.postMessage({ cmd: 'droneCam', arg: press(12) ? 'fpv' : 'watch', by: 'pad' }); padWas = bt.map((b, k) => down(k)); return; } /* (0.11.12: D-pad up, its camera; down, watch it) */
   if (press(12) && lastStats && lastStats.flight && lastStats.flight.on) { padHit(12); worker.postMessage({ cmd: 'jetView', by: 'pad' }); padWas = bt.map((b, k) => down(k)); return; } /* (F-104, Brian 8 Dec: D-pad up while flying, behind the plane or in its seat) */
   if (press(14)) { padHit(14); worker.postMessage({ cmd: 'turnLeft', by: 'pad' }); } if (press(15)) { padHit(15); worker.postMessage({ cmd: 'turnRight', by: 'pad' }); }
   if (press(12) || press(13)) { padHit(press(13) ? 13 : 12); const ks = Object.keys(SITES), j = ks.indexOf(lastStats && lastStats.siteKey), k = ks[((j < 0 ? 0 : j) + (press(13) ? 1 : ks.length - 1)) % ks.length]; worker.postMessage({ cmd: 'site', arg: k, by: 'pad' }); }
@@ -543,6 +544,7 @@ function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0
   if (has('turn left')) return ['turnLeft']; if (has('turn right')) return ['turnRight'];
   if (has('reset view', 'reset map', 'reset table')) return ['reset']; if (has('more detail', 'build detail', 'add detail')) return ['detail']; if (has('rocks off', 'rock card off', 'hide the rock', 'what rock off')) return ['rock', 'off']; if (has('what rock', 'which rock', 'name the rock')) return ['rock', 'on']; if (has('take a sight', 'take sight', 'mark the star', 'mark it')) return ['sight']; if (has('sextant off', 'close the sextant')) return ['sextant', 'off']; if (has('sextant', 'star sight', 'star fix')) return ['sextant', 'on']; /* (0.11.10: the Sextant) */
   if (has('where am i', 'where i am')) return ['here'];
+  if (has('see through off', 'camera off', 'pass through off')) return ['pass', 'off']; if (has('see through', 'pass through', 'camera on', 'show the room')) return ['pass']; /* (0.11.11) */
   if (has('take off', 'jet flight', 'start flying', 'fly mode')) return ['jet']; /* (0.11.7: "Geo, take off"; again to land) */
   if (has('underground', 'under the ground', 'look under', 'cut away')) return ['under'];
   if (has('back to today', 'deep time off')) return ['deeptime', 'off']; if (has('deep time', 'long ago', 'million years', 'go back in time')) return ['deeptime']; /* (0.11.2) */
@@ -604,11 +606,12 @@ import { cityUI } from './city-ui.js';
 const swCount = { pack: 0, net: 0 }; if (offlineOk()) new BroadcastChannel('geo-tile-count').onmessage = (e) => { if (e.data in swCount) swCount[e.data]++; };
 const swNow = () => Promise.resolve(swCount);
 if (offlineOk() && !inAppUI && Q.get('nosw') !== '1') { const reg = () => navigator.serviceWorker.register('sw.js?v=' + VERSION).catch(() => {}); if (document.readyState === 'complete') reg(); else addEventListener('load', reg); }
+import { passWire, passAtStart, passStop, passLine } from './pass-cam.js'; /* (0.11.11: see-through, the camera in both eyes) */
 import { streamPut, streamLine, streamOnNote } from './stream.js'; /* (0.7.9: send to a computer, optional) */
 streamOnNote((text) => { if (running) $('live').textContent = 'From the computer: ' + text; });
 function stop() {
   running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn);
-  if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video = null;
+  if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video = null; passStop();
   clearInterval(groundTimer); groundTimer = 0;
   if (arMode) { clearInterval(scanTimer); scanTimer = 0; if (ar.scan.on) arScanStop(); arStop(); }
   if (worker) worker.postMessage({ stop: true }); baroStop(); devStop(); if (gpsWatch != null && navigator.geolocation) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } /* (the GPS off between runs: battery and heat) */ padStop(); clearInterval(tickIv); clearInterval(quakeIv); voiceStop(); $('stick').hidden = true; keysDown.clear();
@@ -675,7 +678,8 @@ function reportText() {
     'Under the ground: ' + (stats.under && stats.under.opens ? 'opened ' + stats.under.opens + ' time' + (stats.under.opens > 1 ? 's' : '') + (stats.under.on ? '; open now, ' + (stats.under.sizeM / 1000).toFixed(1) + ' km across, ' + (stats.under.depthM / 1000).toFixed(1) + ' km below sea level, ' + (stats.under.layers ? stats.under.layers + ' rock layers from Macrostrat' + (stats.under.topFromMap ? ' (the top one from its map)' : '') : 'no rock column' + (stats.under.err ? ' (' + stats.under.err + ')' : '')) + ', ' + stats.under.quakesIn + ' quakes inside' + (stats.under.leaned ? ', layers leaned by your measured dip' : '') : '; closed at the end') : 'not opened (Tools ring: LB, then Under the ground; or say "Geo, underground")'),
     'Deep time: ' + (stats.deep && stats.deep.steps ? stats.deep.steps + ' step' + (stats.deep.steps > 1 ? 's' : '') + ' back, furthest ' + stats.deep.furthest + ' million years; the rock record said sea ' + stats.deep.sea + ', land ' + stats.deep.land + ', no rock of that age ' + stats.deep.gap + ', no column ' + stats.deep.none + '; placed on the old globe ' + stats.deep.placed + ' times, coastlines ' + stats.deep.coasts + (stats.deep.errs.length ? '; failed: ' + stats.deep.errs.join(', ') : '') + (stats.deep.on ? '; open at the end (' + stats.deep.ma + ' million years' + (stats.deep.seaDrawn ? ', sea drawn' : '') + ')' : '') : 'not used (Tools ring: LB, then Deep time; or say "Geo, deep time")'), /* (0.11.2: counts only, never the spot) */
     'Jet flight: ' + (stats.flight && stats.flight.starts ? stats.flight.starts + ' flight' + (stats.flight.starts > 1 ? 's' : '') + ', top speed ' + stats.flight.top + ' m/s (' + Math.round(stats.flight.top * 3.6) + ' km/h), ' + stats.flight.km + ' km flown, lifted over the ground ' + stats.flight.lifted + ' m, turned back at the map\'s edge ' + stats.flight.edgeTurns + ' times' + '; ' + (stats.flight.stalls || 0) + ' stalls, ' + (stats.flight.bled || 0) + ' m/s bled in turns; warnings ' + (Object.entries(stats.flight.warned || {}).map(([k, n]) => k + ' ' + n).join(', ') || 'none') + (stats.flight.on ? '; flying now' : '') : 'not used (Tools ring, Jet flight)'), /* (0.10.11) */
-    droneLine(stats.drone), /* (0.11.11) */
+    droneLine(stats.drone), /* (0.11.12) */
+    passLine(),
     'Buildings and city 3D: ' + city.line(stats),
     offlineLine(offlineOk() ? swCount : null),
   ];
