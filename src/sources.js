@@ -97,6 +97,25 @@ export const SOURCES = [
     accuracy: 'Shapes to within about 1 to 2 cm close up, worse past about 5 m; placed on the map by GPS (5 to 10 m).',
     fix: { own: 'Scan again, or delete it under Saved scans.' },
     about: '' },
+  // (0.10.2) the Earth globe (src/globe.js): the Planetary Modeling Atlas's Earth pack, redrawn by scripts/earth-pack.py
+  { id: 'globe-maps', short: 'About 20 km a pixel; pictures, not a map', name: 'Globe pictures (colour, clouds, night lights)', shows: 'the Earth globe: Colour, Clouds and Night lights (X changes the map)',
+    from: 'Celestia Content\'s Earth pictures (made from NASA Blue Marble Next Generation, the Mappamondo map and Natural Earth II), by way of the Planetary Modeling Atlas',
+    licence: 'Credit: Celestia Project, NASA Earth Observatory. The licence of the Celestia pictures has not been checked yet: see their repository before sharing them further',
+    accuracy: 'About 20 km a pixel at the equator (2048 across). The colour is a cloud-free picture put together from many days; the clouds are one moment, not today\'s weather; the night lights are made brighter so they show in the viewer.',
+    fix: { url: 'https://github.com/CelestiaProject/CelestiaContent/issues', label: 'Report a wrong picture to the Celestia Project (its issue list)' },
+    about: 'https://github.com/CelestiaProject/CelestiaContent' },
+  { id: 'globe-data', short: 'Every half degree (~55 km): big shapes only', name: 'Globe relief, gravity and geoid', shows: 'the Earth globe: Relief, Gravity and Geoid, and the height or value under the ring',
+    from: 'ETOPO1 heights (NOAA) and the EIGEN-6C4 gravity field and geoid (GFZ Potsdam), from Fatiando a Terra\'s 10-minute grids, by way of the Planetary Modeling Atlas',
+    licence: 'ETOPO1: public domain (NOAA); EIGEN-6C4: CC BY 4.0 (Förste et al. 2014); grids: Fatiando a Terra (CC BY 4.0)',
+    accuracy: 'One value every half degree, about 55 km apart at the equator: each is an average of a wide square, so peaks and trenches read far lower than they are (at Mount St. Helens the grid says about 900 m, not 2,549 m). Gravity is good to a few mGal and the geoid to a few tens of centimetres at that spacing.',
+    fix: { url: 'https://github.com/fatiando-data/earth-topography-10arcmin/issues', label: 'Report it to Fatiando a Terra (the grids\' issue list); the heights come from NOAA\'s ETOPO' },
+    about: 'https://www.ncei.noaa.gov/products/etopo-global-relief-model' },
+  { id: 'globe-places', short: 'Places within ~1 km; the list may miss some', name: 'Globe places (craters, launch sites)', shows: 'the Earth globe: the dots, and the name under the ring',
+    from: 'The Planetary Modeling Atlas\'s list: impact craters from Wikipedia\'s list of impact structures (after the Earth Impact Database), launch sites and named features',
+    licence: 'Crater list: Wikipedia, CC BY-SA 4.0; Earth Impact Database, PASSC, University of New Brunswick',
+    accuracy: 'Each place is rounded to 0.01 degree, about 1 km. Crater centres and ages are as the list gives them; new or disputed craters may be missing.',
+    fix: { url: 'https://en.wikipedia.org/wiki/List_of_impact_structures_on_Earth', label: 'Correct a crater on Wikipedia\'s list (anyone can edit it)' },
+    about: 'https://en.wikipedia.org/wiki/Earth_Impact_Database' },
 ];
 // the sources in use now. on: the layers switched on ({ imagery, geology, quakes, city }), city: 'osm' | 'google' |
 // 'google-ion' | 'scans', plus what the view is showing ({ standing, under, notes, scans }).
@@ -107,6 +126,7 @@ export function sourcesInUse(on = {}, now = {}) {
     if (s.id === 'google3d') return !!on.city && (now.city === 'google' || now.city === 'google-ion');
     if (s.layer) return !!on[s.layer];
     if (s.id === 'column') return !!now.under; if (s.id === 'peaks') return !!now.standing; if (s.id === 'detail') return !!now.detail;
+    if (/^globe-/.test(s.id)) return !!now.globe;
     if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'scans') return !!now.scans;
     return false; });
 }
