@@ -299,7 +299,7 @@ function clearPatches() { for (const p of patches) { world.remove(p.mesh); p.mes
 // put together from its parts each time), which was the hitch as a patch was placed. Four are made before Start (warm).
 const matPool = []; let matBlank = null, matMade = 0;
 function matGet(tex) { const m = matPool.pop() || (matMade++, looks.terrainMaterial(tex, true)); looks.setTexture(m, tex); m.userData.from.value = tex; m.userData.uvA.value.set(1, 1, 0, 0); m.userData.grow.value = 1; return m; }
-function matFree(m) { glides = glides.filter((g) => g.m !== m); if (!matBlank) matBlank = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat);
+function matFree(m) { glides = glides.filter((g) => g.m !== m); if (!matBlank) matBlank = texLike(new Uint8Array(16), 2); /* (made like every ground picture, colour space and smaller copies alike: one made otherwise changed the material's program, and the first patch after paid for a new one, 107 ms on the PC) */
   looks.setTexture(m, matBlank); m.userData.from.value = matBlank; if (matPool.length < 4) matPool.push(m); else m.dispose(); }
 // (0.8.18, memory) a patch's picture is sent to the graphics chip at once, and the page's own copy of it (up to 9 MB a
 // patch with photos on) is let go: three.js reads it again only if the picture is marked changed, and a patch's picture

@@ -59,7 +59,7 @@ server.listen(0, async () => {
   await p.evaluate(() => { window.__frameLog = null; window.geoVR.send({ frameLog: 1 }); }); await p.waitForFunction(() => window.__frameLog, null, { timeout: 5000 });
   const log = await p.evaluate(() => window.__frameLog);
   const bad = log.filter((f) => f[1] > 25 || f[2] > 12), gaps = log.map((f) => f[1]).sort((a, c) => c - a);
-  console.log('GEO-VR ' + (s.v || '') + ' ' + (s.backend || '') + ' ' + LABEL + ': ' + log.length + ' pictures in ' + ((log[log.length - 1][0] - log[0][0]) / 1000).toFixed(1) + ' s');
+  console.log('GEO-VR ' + (await p.evaluate(() => window.geoVR.version)) + ' ' + (s.backend || '') + ' ' + LABEL + ': ' + log.length + ' pictures in ' + ((log[log.length - 1][0] - log[0][0]) / 1000).toFixed(1) + ' s');
   console.log('patch shown ' + tBuilt + ' ms after the pinch, sharpened ' + tSharp + ' ms after; lidar asked ' + lidar + ' times; detail ' + JSON.stringify(s.detail && { built: s.detail.built, src: s.detail.src, err: s.detail.err }));
   console.log('photo tiles: asked ' + photo.asked + ' (' + asked.size + ' different), refused at first ' + photo.failed + '; the view counted ' + JSON.stringify(s.imagery && s.imagery.tiles));
   console.log('worst gaps (ms): ' + gaps.slice(0, 5).join(', ') + '; pictures over 25 ms: ' + log.filter((f) => f[1] > 25).length + '; median gap ' + gaps[gaps.length >> 1]);
