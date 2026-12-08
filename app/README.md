@@ -66,7 +66,7 @@ Everything else (the head tracking, the lens fitting, the hand finder, three.js)
 
 ## Native view: the ways in (app 9)
 
-App 9 (page 0.11.12) adds these to the native view, for features still to come (the Sextant's stars, the Moon, drones,
+App 9 (page 0.11.15) adds these to the native view, for features still to come (the Sextant's stars, the Moon, drones,
 a cockpit, reaction timing). The page side is in `src/native-view.js`; the app side in `NativeView.swift`.
 
 - **What the app can do.** `NativeView.available()` gives `{ metal, api: 9, features: [...] }`; on the page,

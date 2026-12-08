@@ -60,7 +60,7 @@ export async function nativeExtras(base = '') {
   return out;
 }
 
-// (0.11.12, app 9, Brian 8 Dec: "add as many features in the backend for the next app version so we can add a bunch of
+// (0.11.15, app 9, Brian 8 Dec: "add as many features in the backend for the next app version so we can add a bunch of
 // stuff in later") The ways in, so a later feature (the Sextant's stars, the Moon, a drone, a cockpit, reaction timing)
 // comes as a change to the page, with no new app:
 //   nativeCan()            what this app can do: { api, features: [...] } (api 0 before app 9)
