@@ -33,6 +33,7 @@ export const TOOLS = [
   { id: 'look', name: 'Look', sub: 'the next light', cmd: 'look' },
   { id: 'under', name: 'Under the ground', sub: 'again: close', cmd: 'under' },
   { id: 'deeptime', name: 'Deep time', sub: 'again: further back', cmd: 'deeptime' }, /* (0.11.2, Brian 8 Dec: the same spot millions of years ago, sea or land) */
+  { id: 'sextant', name: 'Sextant', sub: 'star sights vs GPS', cmd: 'sextant' }, /* (0.11.10, Brian 8 Dec: "add a sextant ... so we can compare star sightings to gps"; A: sight, B or again: close) */
   { id: 'earth', name: 'Earth globe', sub: 'spin it, pick a spot', cmd: 'earth' }, /* (0.10.0: the atlas's Earth; again: back to the table) */
   { id: 'atlas', name: 'Gravity map', sub: 'gravity, geoid, off', cmd: 'atlas' }, /* (0.10.4: the atlas's gravity and geoid laid on the ground; the page steps it, src/main.js atlasCycle) */
   { id: 'sources', name: 'Sources', sub: 'where the data is from', cmd: 'sources' }, /* (0.10.1, Brian 8 Dec: say where data comes from and how accurate it is; C8) */
