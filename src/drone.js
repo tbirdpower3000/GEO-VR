@@ -1,4 +1,4 @@
-// (0.11.10) Fly drone: how a drone flies over the place, from its own figures: its weight, what its motors can push, its
+// (0.11.11) Fly drone: how a drone flies over the place, from its own figures: its weight, what its motors can push, its
 // battery and the wind. Flown with a controller in the usual drone layout ("mode 2").
 // Brian, 8 Dec 2026: "build a way to import 3-d model drones and have the ability to test them in the engine"; he chose
 // "fly like the real thing". Plain sums with no three.js, so the checks run them in Node.

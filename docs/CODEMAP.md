@@ -47,7 +47,8 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | How the terrain and sky look | `src/looks.js` | |
 | The Earth globe | `src/globe.js` | draw-worker section "the Earth globe" |
 | Buildings and city 3D | `src/city3d.js`, `src/city-ui.js` | `src/vendor/3d-tiles.js` (made by a script, do not edit) |
-| Data sources, accuracy and edit links (rule C8) | `src/sources.js`, `src/sources-ui.js` | `src/view/sources-card.js` |
+| Data sources, accuracy and edit links (rule C8) | `src/sources.js`, `src/sources-ui.js` | `src/view/sextant.js` | 16 | The Sextant in the view: the drawn sky, the ring's sight (A), the card with the star fix against the GPS |
+| `src/view/sources-card.js` |
 | Field notes | `src/notes.js` | `src/main.js` section "field notes", `src/view/note-pins.js` |
 | LiDAR scan in the viewer | `src/arkit.js`, `src/scan-worker.js`, `src/scans.js`, `src/vsmap.js`, `src/dip.js` | `src/view/scan.js` |
 | Scan and compare (a scan against the USGS lidar, what changed) | `src/compare.js`, `src/view/compare-card.js` | `src/scan-worker.js` (lidarFetch, finish), `src/view/scan.js` (lidarAsk) |
@@ -55,6 +56,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | Scan a rock (rock.html) | `src/rock.js`, `src/rock-fuse.js`, `src/rock-worker.js`, `src/rock-fake.js` | |
 | My drones (add a drone's 3D model, true size, how it flies (its figures), the test wind; keeping it bakes the mesh the view flies) | `src/drone-page.js`, `src/drone-file.js`, `src/drones.js`, `drones.html` | `tests/drones.test.cjs`, `tests/quick/28-drones.cjs` |
 | Fly drone (Tools ring: your drone over the place; chase, its camera, watch; wind from `src/main.js` droneWindNow, battery and crash words) | `src/view/drone.js`, `src/drone.js` | `src/padmap.js` (TOOLS), `src/main.js` (padRead: right stick and D-pad while it flies), draw-worker (controls, command), `tests/quick/29-fly-drone.cjs` |
+| The Sextant (star sights, a star fix against the GPS) | `src/sky.js`, `src/view/sextant.js`, `assets/sky/` (VR Portal Sky viewer's stars and constellation lines) | `src/padmap.js` (TOOLS), draw-worker (command 'sextant', pick), `src/main.js` (sextantLine), `src/sources.js` (sky) |
 | Jet flight | `src/flight.js` (the flight model and its warnings) | draw-worker section "jet flight", `src/view/flight-warn.js`, `src/padmap.js` (TOOLS), `src/main.js` (padRead: the triggers) |
 | Jet flight's plane (the F-104), 3rd and 1st person, its exhaust | `src/view/jet-plane.js` | `assets/models/f104.glb` (made by `scripts/blender/f104.py`), draw-worker "jet flight" (planeStep), `src/main.js` (D-pad up: jetView) |
 | How a plane or drone flies, as figures with sources (the aircraft standard) | `src/aircraft-std.js`, `docs/AIRCRAFT.md` | `assets/models/f104.json`, `tests/aircraft.test.cjs`, `scripts/check-aircraft.cjs` |
@@ -141,6 +143,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/rock.js` | 18 | Scan a rock's page (rock.html) |
 | `src/scan-worker.js` | 11 | The LiDAR scan's pieces, made ready to draw, in their own thread |
 | `src/scans.js` | 12 | Saved LiDAR scans, kept on the phone |
+| `src/sky.js` | 12 | The Sextant's sums: the navigational stars, the Sun, sight reduction, the star fix (no view needed) |
 | `src/sound.js` | 3 | Sound cues (tick, pick, back, open, alert), made on the spot; Settings > Sounds |
 | `src/sources-ui.js` | 2 | Settings, Data sources |
 | `src/sources.js` | 13 | Where each piece of data comes from, its accuracy, where to correct it |
@@ -170,6 +173,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/view/state.js` | 0.4 | `V`: the view's own values, as the parts read them |
 | `src/view/tools-ring.js` | 3 | The Tools ring drawn in the headset |
 | `src/vendor/3d-tiles.js` | 200 | Made by `scripts/vendor-3d-tiles.cjs`. Do not edit or read it |
+| `src/vendor/astronomy.js` | 117 | Astronomy Engine 2.1.19 (MIT), the Sky viewer's copy, made a module by `scripts/vendor-astronomy.cjs`. Do not edit or read it |
 
 ## Elsewhere
 
