@@ -7,6 +7,8 @@ import GameController
 import ImageIO
 import simd
 import JavaScriptCore
+import CoreHaptics
+import AVFoundation
 import CoreVideo
 import Capacitor
 
@@ -36,17 +38,46 @@ import Capacitor
 //     right stick in flight switches first person (no plane) and third person (the plane ahead of you).
 //   - See-through (D-pad down): ARKit's camera picture behind the ground, in both eyes, so the room shows round the
 //     table and the sky is the real one when standing. ARKit must be on (it is switched on if it was off).
+//
+// (app 9, Brian 8 Dec: "can we add as many features in the backend for the next app version so we can add a bunch of
+// stuff in later") Groundwork, so later features come as changes to the page with no new app:
+//   - available() says what this app can do (api 9 and a list of features), so the page can tell.
+//   - Scenes from the page (NativeScene): meshes (colours or a picture), points (stars), lines, in the ground's metres,
+//     on the table or fixed to the head; added, moved, shown, hidden and removed when the view opens (scene: [ops]),
+//     while it is open (NativeView.scene({ ops })), or by a hook each picture. The ops are listed at NativeScene.apply.
+//   - The ground from the page: any square height grid, with a picture over it if wanted (the Moon, the sea floor).
+//   - Hooks: small scripts from the page (hooks: [text]) run every picture in JavaScriptCore, as jet flight does.
+//     Each calls nativeHook({ step(dt, s, emit) { ... }, message(data) { ... } }); s has the time, the mode, the head,
+//     the eyes' place, the flight, the controller (sticks, triggers, buttons down and each press with its exact time,
+//     for reaction timing), the barometer's height change and the frame rate; what step returns (or emits) are ops.
+//   - Out: rumble (the controller's own motors), a tap on the phone, speech (spoken callouts; never sound effects,
+//     CORRECTIONS.md C10), text under the picture, and messages to the page (its "message" listener).
 
 @objc(NativeViewPlugin)
 public class NativeViewPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "NativeViewPlugin"
     public let jsName = "NativeView"
     public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "available", returnType: CAPPluginReturnPromise),
-                                                   CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise)]
+                                                   CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
+                                                   CAPPluginMethod(name: "scene", returnType: CAPPluginReturnPromise)]
     private var showing = false
+    private weak var current: NativeViewController?
+    static let api = 9
+    static let features = ["terrain", "arkit", "fps120", "flight", "model", "seeThrough", "scene", "ground", "hooks", "live",
+                           "pressTimes", "rumble", "haptics", "speech", "altimeter", "texture", "points", "lines", "headSpace"]
 
     @objc func available(_ call: CAPPluginCall) {
-        call.resolve(["metal": MTLCreateSystemDefaultDevice() != nil])
+        call.resolve(["metal": MTLCreateSystemDefaultDevice() != nil, "api": Self.api, "features": Self.features])
+    }
+
+    // (app 9) changes to the scene while the view is open: { ops: [...] }
+    @objc func scene(_ call: CAPPluginCall) {
+        let ops = call.options["ops"] as? [[String: Any]] ?? []
+        DispatchQueue.main.async {
+            guard let vc = self.current else { call.resolve(["open": false]); return }
+            for op in ops { vc.applyOp(op, from: "page") }
+            call.resolve(["open": true, "applied": ops.count])
+        }
     }
 
     // places: names, tiles ("z/x0-x1/y0-y1"), sizes (metres across); start: which one first
@@ -66,13 +97,20 @@ public class NativeViewPlugin: CAPPlugin, CAPBridgedPlugin {
         extra.modelName = call.getString("modelName") ?? ""
         let b64: (String) -> Data? = { k in call.getString(k).flatMap { Data(base64Encoded: $0) } }
         extra.modelPos = b64("modelPos"); extra.modelNrm = b64("modelNrm"); extra.modelCol = b64("modelCol"); extra.modelIdx = b64("modelIdx")
+        // (app 9) the first scene ops and the hooks' scripts
+        extra.startSee = call.getBool("seeThrough", false)
+        extra.lens = call.getBool("lens", true); extra.lensSize = Float(call.getDouble("lensSize", 100))
+        extra.sceneOps = call.options["scene"] as? [[String: Any]] ?? []
+        extra.hooks = call.options["hooks"] as? [String] ?? []
         DispatchQueue.main.async {
             guard !places.isEmpty else { call.reject("No places to show."); return }
             guard !self.showing else { call.reject("The native view is already open."); return }
             guard let device = MTLCreateSystemDefaultDevice() else { call.reject("This phone has no Metal graphics chip."); return }
             guard let host = self.bridge?.viewController else { call.reject("No screen to show the native view on."); return }
             let vc = NativeViewController(device: device, places: places, start: start, extra: extra)
-            vc.onClose = { [weak self] result in self?.showing = false; call.resolve(result) }
+            vc.onClose = { [weak self] result in self?.showing = false; self?.current = nil; call.resolve(result) }
+            vc.onMessage = { [weak self] data in self?.notifyListeners("message", data: data) }
+            self.current = vc
             vc.modalPresentationStyle = .fullScreen
             self.showing = true
             host.present(vc, animated: true)
@@ -95,6 +133,176 @@ struct NativePlace {
 struct NativeExtras {
     var flightJs = "", perf: [String: Double] = [:], modelName = ""
     var modelPos: Data?, modelNrm: Data?, modelCol: Data?, modelIdx: Data?
+    var sceneOps: [[String: Any]] = [], hooks: [String] = []
+    var startSee = false // (app 9) opened from the start page's See-through tile: the camera's picture from the first moment
+    var lens = true, lensSize: Float = 100 // (app 9) the 2015 Cardboard's lenses, as the page's own (src/view/lenses.js)
+}
+
+// (app 9, Brian 8 Dec: "can we fix the lenses in Swift") The page's lens fitting (src/view/lenses.js), the same figures
+// and sums: Google's viewer profile for the 2015 Cardboard (lenses 63.9 mm apart, 39.3 mm from the screen, centres 35 mm
+// above the edge the phone rests on, stretch 1 + k1 r^2 + k2 r^4). Each eye is drawn flat, with the field of view the
+// lens really shows (wider towards the nose and the outside edge as the screen allows, up to 45 degrees), into a picture
+// of its own; that is then put on the screen through the opposite of the lens's stretch, centred on the lens.
+struct NativeLens {
+    static let lensSep: Float = 63.9, toScreen: Float = 39.3, baseline: Float = 35, k1: Float = 0.33582564, k2: Float = 0.55348791, maxDeg: Float = 45
+    static let ptPerMm: Float = 460 / 3 / 25.4, bezelMm: Float = 2.8, eyeCap: Float = 2200
+    var outer: Float = 1, inner: Float = 1, up: Float = 1, down: Float = 1, ew = 64, eh = 64
+    var size = simd_float2(1, 1), centre = [simd_float2(0.5, 0.5), simd_float2(0.5, 0.5)], cap: Float = 1
+    static func stretch(_ r: Float) -> Float { r * (1 + k1 * r * r + k2 * r * r * r * r) }
+    // w, h: the whole screen in points (landscape); pr: pixels a point; pct: the picture's size (the page's lens size)
+    init(w: Float, h: Float, pr: Float, pct: Float) {
+        let mm = Self.ptPerMm * (pct / 100), wmm = w / mm, hmm = h / mm, d = Self.toScreen
+        let top = tan(Self.maxDeg * .pi / 180); cap = top
+        let see = { (dist: Float) -> Float in min(top, NativeLens.stretch(max(0, dist) / d)) }
+        let below = min(hmm * 0.7, max(hmm * 0.3, Self.baseline - Self.bezelMm))
+        outer = see((wmm - Self.lensSep) / 2); inner = see(Self.lensSep / 2); down = see(below); up = see(hmm - below)
+        let perTan = d * mm * pr, k = min(1, Self.eyeCap / ((outer + inner) * perTan), Self.eyeCap / ((up + down) * perTan))
+        ew = max(64, Int(((outer + inner) * perTan * k).rounded())); eh = max(64, Int(((up + down) * perTan * k).rounded()))
+        size = simd_float2(wmm / d, hmm / d)
+        centre = [simd_float2(0.5 - Self.lensSep / 2 / wmm, below / hmm), simd_float2(0.5 + Self.lensSep / 2 / wmm, below / hmm)]
+    }
+    // the eye's tangents: left, right, down, up (eye 0 is the left: its outer side is on the left)
+    func tans(_ eye: Int) -> simd_float4 { eye == 0 ? simd_float4(outer, inner, down, up) : simd_float4(inner, outer, down, up) }
+    // an off-centre view for that eye (Metal's depth, 0 to 1)
+    func proj(_ eye: Int, _ near: Float, _ far: Float) -> simd_float4x4 {
+        let t = tans(eye), l = -t.x, r = t.y, b = -t.z, u = t.w, z = far / (near - far)
+        return simd_float4x4(columns: (simd_float4(2 / (r - l), 0, 0, 0), simd_float4(0, 2 / (u - b), 0, 0),
+                                       simd_float4((r + l) / (r - l), (u + b) / (u - b), z, -1), simd_float4(0, 0, z * near, 0)))
+    }
+    var fovDeg: (across: Float, upDown: Float) { ((atan(outer) + atan(inner)) * 180 / .pi, (atan(up) + atan(down)) * 180 / .pi) }
+}
+
+// what the lens pass hands the chip for one eye (the same layout as the Metal struct LU)
+struct NativeLensUniforms {
+    var screen: simd_float4 // x, y: the screen in pixels; z: this eye's place in the eyes' picture (0 or 0.5); w: unused
+    var sizeC: simd_float4  // x, y: the screen in lens units; z, w: the lens centre, 0-1 across and up
+    var tans: simd_float4   // left, right, down, up
+    var k: simd_float4      // k1, k2, the edge, unused
+}
+
+// (app 9) one thing the page put in the scene. Four float4 a point: place, normal, colour, picture place (u, v).
+final class NativeObj {
+    let vbuf: MTLBuffer, ibuf: MTLBuffer?, count: Int, kind: Int // kind: 0 triangles, 1 points, 2 lines
+    var tex: MTLTexture?, m = matrix_identity_float4x4, show = true, space = 0, size: Float = 3, unlit = false, face = false
+    init(vbuf: MTLBuffer, ibuf: MTLBuffer?, count: Int, kind: Int) { self.vbuf = vbuf; self.ibuf = ibuf; self.count = count; self.kind = kind }
+}
+
+// what each scene object hands the chip (the same layout as the Metal struct OU)
+struct NativeObjUniforms {
+    var mvp: simd_float4x4
+    var normal: simd_float4x4
+    var sun: simd_float4
+    var fogColour: simd_float4
+    var fogRange: simd_float4
+    var flags: simd_float4 // x: has a picture, y: point size in pixels, z: unlit
+}
+
+enum NativeSceneMaker {
+    static func data(_ v: Any?) -> Data? { (v as? String).flatMap { Data(base64Encoded: $0) } }
+    static func floats(_ v: Any?) -> [Float]? {
+        if let d = data(v) { return d.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) } }
+        if let a = v as? [NSNumber] { return a.map { $0.floatValue } }
+        return nil
+    }
+    static func matrix(_ v: Any?) -> simd_float4x4? {
+        guard let a = v as? [NSNumber], a.count == 16 else { return nil }
+        let f = a.map { $0.floatValue } // column by column, as three.js's Matrix4.elements
+        return simd_float4x4(columns: (simd_float4(f[0], f[1], f[2], f[3]), simd_float4(f[4], f[5], f[6], f[7]),
+                                       simd_float4(f[8], f[9], f[10], f[11]), simd_float4(f[12], f[13], f[14], f[15])))
+    }
+    static func texture(_ device: MTLDevice, _ v: Any?) -> MTLTexture? {
+        guard let d = data(v) else { return nil }
+        return try? MTKTextureLoader(device: device).newTexture(data: d, options: [.SRGB: false, .generateMipmaps: true, .textureUsage: MTLTextureUsage.shaderRead.rawValue])
+    }
+    // op: kind ("mesh", "points", "lines"), pos (x y z), nrm, col (0-255 RGBA bytes) or rgb ([r, g, b] 0-1), uv (u v),
+    // idx (uint32), tex (a PNG or JPEG), space ("world", "table", "head"), m (16 numbers), size, unlit, show
+    static func build(_ device: MTLDevice, _ op: [String: Any]) -> NativeObj? {
+        guard let pos = floats(op["pos"]), pos.count >= 3 else { return nil }
+        let n = pos.count / 3
+        let kind = (op["kind"] as? String) == "points" ? 1 : (op["kind"] as? String) == "lines" ? 2 : 0
+        let idx: [UInt32]? = data(op["idx"]).map { d in d.withUnsafeBytes { Array($0.bindMemory(to: UInt32.self)) } } ?? (op["idx"] as? [NSNumber])?.map { $0.uint32Value }
+        if let i = idx, !i.allSatisfy({ Int($0) < n }) { return nil }
+        let col: [UInt8]? = data(op["col"]).map { [UInt8]($0) }
+        let rgb = (op["rgb"] as? [NSNumber])?.map { $0.floatValue } ?? [0.85, 0.85, 0.85]
+        let uv = floats(op["uv"])
+        var nrm = floats(op["nrm"]) ?? []
+        if nrm.count != pos.count {
+            var acc = [simd_float3](repeating: simd_float3(0, 0, 0), count: n)
+            if kind == 0 {
+                let P = { (i: Int) in simd_float3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]) }
+                let tri = idx ?? (0..<UInt32(n)).map { $0 }
+                for t in stride(from: 0, to: tri.count - 2, by: 3) {
+                    let a = Int(tri[t]), b = Int(tri[t + 1]), c = Int(tri[t + 2])
+                    let f = simd_cross(P(b) - P(a), P(c) - P(a)); acc[a] += f; acc[b] += f; acc[c] += f
+                }
+            }
+            nrm = acc.flatMap { v -> [Float] in let u = simd_length(v) > 0 ? simd_normalize(v) : simd_float3(0, 1, 0); return [u.x, u.y, u.z] }
+        }
+        var verts = [simd_float4](repeating: simd_float4(0, 0, 0, 0), count: n * 4)
+        for i in 0..<n {
+            verts[i * 4] = simd_float4(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], 1)
+            verts[i * 4 + 1] = simd_float4(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2], 0)
+            if let c = col, c.count >= n * 4 { verts[i * 4 + 2] = simd_float4(Float(c[i * 4]) / 255, Float(c[i * 4 + 1]) / 255, Float(c[i * 4 + 2]) / 255, Float(c[i * 4 + 3]) / 255) }
+            else { verts[i * 4 + 2] = simd_float4(rgb.count > 0 ? rgb[0] : 0.85, rgb.count > 1 ? rgb[1] : 0.85, rgb.count > 2 ? rgb[2] : 0.85, 1) }
+            if let u = uv, u.count >= n * 2 { verts[i * 4 + 3] = simd_float4(u[i * 2], u[i * 2 + 1], 0, 0) }
+        }
+        guard let vb = device.makeBuffer(bytes: verts, length: verts.count * MemoryLayout<simd_float4>.stride, options: .storageModeShared) else { return nil }
+        var ib: MTLBuffer? = nil
+        if let i = idx, !i.isEmpty { ib = device.makeBuffer(bytes: i, length: i.count * MemoryLayout<UInt32>.stride, options: .storageModeShared) }
+        let o = NativeObj(vbuf: vb, ibuf: ib, count: idx?.count ?? n, kind: kind)
+        o.tex = texture(device, op["tex"])
+        style(o, op)
+        return o
+    }
+    static func style(_ o: NativeObj, _ op: [String: Any]) {
+        if let m = matrix(op["m"]) { o.m = m }
+        if let v = op["show"] as? Bool { o.show = v }
+        if let v = op["space"] as? String { o.space = v == "table" ? 1 : v == "head" ? 2 : 0 }
+        if let v = op["size"] as? NSNumber { o.size = v.floatValue }
+        if let v = op["unlit"] as? Bool { o.unlit = v }
+        if let v = op["face"] as? Bool { o.face = v } // (always turned to the eyes: labels and cards)
+    }
+}
+
+// (app 9) the hooks: the page's small scripts, run every picture
+final class NativeHooks {
+    private let ctx: JSContext
+    private(set) var err = "", count = 0
+    init?(_ scripts: [String]) {
+        guard !scripts.isEmpty, let c = JSContext() else { return nil }
+        ctx = c
+        c.exceptionHandler = { [weak self] _, e in self?.err = e?.toString() ?? "an error" }
+        c.evaluateScript("""
+        var __hooks = []; function nativeHook(h) { if (h && typeof h === 'object') __hooks.push(h); }
+        function __run(dt, s) { const out = []; const emit = (o) => { if (o) out.push(o); };
+          for (const h of __hooks) { try { const r = h.step ? h.step(dt, s, emit) : null; if (Array.isArray(r)) for (const o of r) emit(o); else if (r && r.op) emit(r); }
+            catch (e) { out.push({ op: 'error', text: String(e && e.message || e) }); } }
+          return out; }
+        function __tell(d) { for (const h of __hooks) { try { if (h.message) h.message(d); } catch (e) {} } }
+        """)
+        for js in scripts {
+            let plain = js.replacingOccurrences(of: "export function ", with: "function ").replacingOccurrences(of: "export const ", with: "const ")
+                .replacingOccurrences(of: "export default ", with: "")
+            c.evaluateScript("(function () {\n" + plain + "\n})();") // (each in its own scope: two scripts can use the same names)
+        }
+        count = Int(c.evaluateScript("__hooks.length")?.toInt32() ?? 0)
+    }
+    func run(_ dt: Double, _ state: [String: Any]) -> [[String: Any]] {
+        guard count > 0, let js = try? JSONSerialization.data(withJSONObject: state), let st = String(data: js, encoding: .utf8) else { return [] }
+        return ctx.evaluateScript("__run(\(dt), \(st))")?.toArray() as? [[String: Any]] ?? []
+    }
+    // (app 9) nativeGround(x, z): the ground's height in metres at a spot (NaN off the ground), for the hooks
+    func setGround(_ t: NativeTerrain?) {
+        let ground: @convention(block) (Double, Double) -> Double = { x, z in
+            guard let t = t, abs(Float(x)) <= t.size / 2, abs(Float(z)) <= t.size / 2 else { return .nan }
+            return Double(t.ground(Float(x), Float(z)))
+        }
+        ctx.setObject(unsafeBitCast(ground, to: AnyObject.self), forKeyedSubscript: "nativeGround" as NSString)
+    }
+    func tell(_ data: Any) {
+        guard let js = try? JSONSerialization.data(withJSONObject: ["d": data]), let st = String(data: js, encoding: .utf8) else { return }
+        ctx.evaluateScript("__tell((\(st)).d)")
+    }
 }
 
 struct NativeModel { let vbuf: MTLBuffer, ibuf: MTLBuffer, count: Int, tris: Int, length: Float }
@@ -230,11 +438,19 @@ enum NativeTerrainMaker {
         let W = cols * 256, H = rows * 256
         var all = [Float](repeating: 0, count: W * H)
         for (i, j, h) in tiles { for y in 0..<256 { for x in 0..<256 { all[(j * 256 + y) * W + i * 256 + x] = h[y * 256 + x] } } }
-        var hs = [Float](repeating: 0, count: n * n), low = Float.greatestFiniteMagnitude, high = -Float.greatestFiniteMagnitude
+        var hs = [Float](repeating: 0, count: n * n)
         for j in 0..<n { for i in 0..<n {
             let x = min(W - 1, i * W / (n - 1)), y = min(H - 1, j * H / (n - 1))
-            let v = all[y * W + x]; hs[j * n + i] = v; low = min(low, v); high = max(high, v)
+            hs[j * n + i] = all[y * W + x]
         } }
+        return grid(device, hs, size: size, n: n)
+    }
+
+    // (app 9) a square grid of heights in metres, row by row from the north-west corner (the page's own ground)
+    static func grid(_ device: MTLDevice, _ hs: [Float], size: Float, n: Int) -> NativeTerrain? {
+        guard n >= 2, hs.count >= n * n else { return nil }
+        var low = Float.greatestFiniteMagnitude, high = -Float.greatestFiniteMagnitude
+        for v in hs.prefix(n * n) { low = min(low, v); high = max(high, v) }
         let span = max(1, high - low), step = size / Float(n - 1)
         var verts = [simd_float4](repeating: .zero, count: n * n * 2)
         for j in 0..<n { for i in 0..<n {
@@ -347,6 +563,16 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
     private var flights = 0, flySecs = 0, thirdSecs = 0, topSpeed: Float = 0, flownKm: Float = 0, stallsAll = 0, warnCounts: [String: Int] = [:], warnWas = ""
     private var model: NativeModel?, modelPipe: MTLRenderPipelineState?, camPipe: MTLRenderPipelineState?, camDepth: MTLDepthStencilState?
     private var seeThrough = false, seeSecs = 0, camCache: CVMetalTextureCache?, flightErr = ""
+    // (app 9) the page's scene, hooks and the rest
+    var onMessage: (([String: Any]) -> Void)?
+    private var objs: [String: NativeObj] = [:], objPipe: MTLRenderPipelineState?, ptsPipe: MTLRenderPipelineState?, blank: MTLTexture?
+    private var hooks: NativeHooks?, hookErrs = 0, hookLastErr = "", hookCounts: [String: Int] = [:], opsDone = 0, pageOps = 0
+    private var claimed = Set<String>(), presses: [[Any]] = [], hud = "", sky: simd_float4? = nil, groundName = "", groundTex: MTLTexture?
+    private let altimeter = CMAltimeter(), speech = AVSpeechSynthesizer()
+    private var picCount = 0, placePics: [Int: MTLTexture?] = [:]
+    private var pressObs: NSObjectProtocol?, camVideoRange = false, camFormatErr = ""
+    private var lens: NativeLens?, lensKey = "", lensTex: MTLTexture?, lensDepth: MTLTexture?, lensPipe: MTLRenderPipelineState?, lensPass: MTLRenderPassDescriptor?
+    private var relAlt: Double = 0, pressure: Double = 0, padEngine: CHHapticEngine?, rumbles = 0, says = 0, taps = 0, messages = 0
 
     init(device: MTLDevice, places: [NativePlace], start: Int, extra: NativeExtras) {
         self.device = device; queue = device.makeCommandQueue(); self.places = places; placeIdx = start; self.extra = extra
@@ -402,7 +628,22 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         model = NativeModelMaker.build(device, extra)
         if extra.modelPos != nil, model == nil { errs.append("the plane's model could not be read") }
         CVMetalTextureCacheCreate(nil, nil, device, nil, &camCache)
-        load(placeIdx)
+        // (app 9) a one-point white picture, bound when an object has none
+        let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false)
+        blank = device.makeTexture(descriptor: td)
+        var white: [UInt8] = [255, 255, 255, 255]
+        blank?.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &white, bytesPerRow: 4)
+        hooks = NativeHooks(extra.hooks)
+        if let h = hooks, !h.err.isEmpty { errs.append("hooks: " + h.err) }
+        if CMAltimeter.isRelativeAltitudeAvailable() {
+            altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] d, _ in
+                if let d = d { self?.relAlt = d.relativeAltitude.doubleValue; self?.pressure = d.pressure.doubleValue }
+            }
+        }
+        watchPresses()
+        for op in extra.sceneOps { applyOp(op, from: "open") }
+        if extra.startSee { applyOp(["op": "see", "on": true], from: "open") }
+        if groundName.isEmpty { load(placeIdx) }
         setLabels("Loading " + places[placeIdx].name + "\nA stand · B back · D-pad place · X 60/120 · Menu close")
         tick = Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(everySecond), userInfo: nil, repeats: true)
     }
@@ -437,6 +678,9 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         guard onClose != nil else { return }
         tick?.invalidate(); tick = nil
         motion.stopDeviceMotionUpdates()
+        altimeter.stopRelativeAltitudeUpdates()
+        if let o = pressObs { NotificationCenter.default.removeObserver(o); pressObs = nil }
+        speech.stopSpeaking(at: .immediate)
         ar.pause(); arRunning = false
         mtk.isPaused = true
         let r = result()
@@ -474,10 +718,13 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             DispatchQueue.main.async {
                 guard let self = self, self.loadingIdx == idx else { return } // a newer place was asked for meanwhile
                 if let m = mesh {
+                    self.groundName = ""; self.groundTex = self.placePics[idx] ?? nil
                     self.terrain = m; self.placeIdx = idx; self.tv = (0, 1, 0, 0); self.stand = .zero
                     if self.flying { self.flight?.stop(); self.flying = false; self.standing = true }
-                    self.flight?.setGround(m)
+                    self.flight?.setGround(m); self.hooks?.setGround(m)
                     self.loads.append("\(p.name) \(ms) ms")
+                    // (app 9) the page is told, so it can send this place's photo (op groundPic) and anything else of it
+                    self.onMessage?(["event": "place", "index": idx, "name": p.name, "size": Double(m.size)]); self.hooks?.tell(["event": "place", "index": idx, "name": p.name])
                 } else {
                     self.errs.append("\(p.name): \(failed.isEmpty ? "the heights could not be read" : failed)")
                     self.setLabels(p.name + " could not load:\n" + (failed.isEmpty ? "the heights could not be read" : failed))
@@ -492,16 +739,19 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
     #include <metal_stdlib>
     using namespace metal;
     struct U { float4x4 mvp; float4x4 normal; float4 sun; float4 fogColour; float4 fogRange; };
-    struct O { float4 pos [[position]]; float3 n; float h; float d; };
+    struct O { float4 pos [[position]]; float3 n; float h; float d; float2 uv; };
     vertex O vmain(const device float4* v [[buffer(0)]], constant U& u [[buffer(1)]], uint id [[vertex_id]]) {
         float4 p = v[id * 2]; float4 n = v[id * 2 + 1];
-        O o; o.pos = u.mvp * float4(p.xyz, 1.0); o.n = (u.normal * float4(n.xyz, 0.0)).xyz; o.h = p.w; o.d = o.pos.w; return o;
+        O o; o.pos = u.mvp * float4(p.xyz, 1.0); o.n = (u.normal * float4(n.xyz, 0.0)).xyz; o.h = p.w; o.d = o.pos.w;
+        o.uv = float2(p.x / max(u.fogRange.z, 1.0) + 0.5, p.z / max(u.fogRange.z, 1.0) + 0.5); return o;
     }
-    fragment float4 fmain(O i [[stage_in]], constant U& u [[buffer(1)]]) {
+    fragment float4 fmain(O i [[stage_in]], constant U& u [[buffer(1)]], texture2d<float> gt [[texture(0)]]) {
         float3 c0 = float3(0.33, 0.38, 0.24), c1 = float3(0.56, 0.48, 0.34), c2 = float3(0.74, 0.60, 0.44), c3 = float3(0.95, 0.94, 0.92);
         float h = i.h;
         float3 c = h < 0.45 ? mix(c0, c1, h / 0.45) : (h < 0.85 ? mix(c1, c2, (h - 0.45) / 0.4) : mix(c2, c3, (h - 0.85) / 0.15));
+        if (u.fogRange.w > 0.5) { constexpr sampler gs(filter::linear, mip_filter::linear, address::clamp_to_edge); c = gt.sample(gs, i.uv).rgb; } // (app 9) the page's picture over its ground
         float l = max(dot(normalize(i.n), u.sun.xyz), 0.0) * 0.85 + 0.22;
+        if (u.fogRange.w > 0.5) l = mix(1.0, l, 0.35); // (a photo has its own shadows: the sun's shading a little only, as the page's photos)
         float f = clamp((i.d - u.fogRange.x) / max(u.fogRange.y - u.fogRange.x, 1.0), 0.0, 1.0);
         return float4(mix(c * l, u.fogColour.rgb, f), 1.0);
     }
@@ -516,6 +766,40 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         float f = clamp((i.d - u.fogRange.x) / max(u.fogRange.y - u.fogRange.x, 1.0), 0.0, 1.0);
         return float4(mix(i.c * l, u.fogColour.rgb, f), 1.0);
     }
+    // (app 9) the lenses: each eye's flat picture put on the screen through the opposite of the lens's stretch
+    struct LU { float4 screen; float4 sizeC; float4 tans; float4 k; };
+    struct LO { float4 pos [[position]]; };
+    vertex LO vlens(uint id [[vertex_id]]) { LO o; o.pos = float4(id == 1 ? 3.0 : -1.0, id == 2 ? 3.0 : -1.0, 0.0, 1.0); return o; }
+    fragment float4 flens(LO i [[stage_in]], constant LU& u [[buffer(0)]], texture2d<float> eyes [[texture(0)]]) {
+        constexpr sampler sm(filter::linear, address::clamp_to_edge);
+        float2 su = float2(i.pos.x / u.screen.x, 1.0 - i.pos.y / u.screen.y); // (0-1 across the whole screen, up from the bottom)
+        float2 p = (su - u.sizeC.zw) * u.sizeC.xy; float r2 = dot(p, p);
+        float2 v = p * (1.0 + r2 * u.k.x + r2 * r2 * u.k.y);
+        float2 t = float2((v.x + u.tans.x) / (u.tans.x + u.tans.y), (v.y + u.tans.z) / (u.tans.z + u.tans.w));
+        if (t.x < 0.0 || t.x > 1.0 || t.y < 0.0 || t.y > 1.0) return float4(0, 0, 0, 1);
+        float shade = 1.0 - smoothstep(u.k.z * 0.87, u.k.z, length(v));
+        return float4(eyes.sample(sm, float2(u.screen.z + t.x * 0.5, 1.0 - t.y)).rgb * shade, 1.0);
+    }
+    // (app 9) the page's scene objects: place, normal, colour and picture place a point
+    struct OU { float4x4 mvp; float4x4 normal; float4 sun; float4 fogColour; float4 fogRange; float4 flags; };
+    struct OO { float4 pos [[position]]; float3 n; float4 c; float2 uv; float d; float ps [[point_size]]; };
+    vertex OO vobj(const device float4* v [[buffer(0)]], constant OU& u [[buffer(1)]], uint id [[vertex_id]]) {
+        float4 p = v[id * 4]; float4 n = v[id * 4 + 1];
+        OO o; o.pos = u.mvp * float4(p.xyz, 1.0); o.n = (u.normal * float4(n.xyz, 0.0)).xyz; o.c = v[id * 4 + 2]; o.uv = v[id * 4 + 3].xy;
+        o.d = o.pos.w; o.ps = max(u.flags.y, 1.0); return o;
+    }
+    fragment float4 fobj(OO i [[stage_in]], constant OU& u [[buffer(1)]], texture2d<float> t [[texture(0)]]) {
+        constexpr sampler sm(filter::linear, mip_filter::linear, address::repeat);
+        float4 c = i.c; if (u.flags.x > 0.5) c *= t.sample(sm, i.uv);
+        if (c.a < 0.02) discard_fragment();
+        float l = u.flags.z > 0.5 ? 1.0 : abs(dot(normalize(i.n), u.sun.xyz)) * 0.7 + 0.3;
+        float f = u.flags.z > 0.5 ? 0.0 : clamp((i.d - u.fogRange.x) / max(u.fogRange.y - u.fogRange.x, 1.0), 0.0, 1.0);
+        return float4(mix(c.rgb * l, u.fogColour.rgb, f), 1.0);
+    }
+    fragment float4 fpts(OO i [[stage_in]], float2 pc [[point_coord]]) {
+        float r = length(pc - float2(0.5)); if (r > 0.5) discard_fragment();
+        return float4(i.c.rgb * (1.0 - smoothstep(0.3, 0.5, r) * 0.6), 1.0);
+    }
     // (app 8) see-through: ARKit's camera picture (luma and chroma planes) over the whole eye, behind everything
     struct CO { float4 pos [[position]]; float2 uv; };
     vertex CO vcam(uint id [[vertex_id]], constant float4* t [[buffer(0)]]) {
@@ -523,10 +807,18 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         float2 s = float2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5);
         CO o; o.pos = float4(p, 1.0, 1.0); o.uv = float2(t[0].x * s.x + t[0].z * s.y + t[1].x, t[0].y * s.x + t[0].w * s.y + t[1].y); return o;
     }
-    fragment float4 fcam(CO i [[stage_in]], texture2d<float> yT [[texture(0)]], texture2d<float> cT [[texture(1)]]) {
+    // (app 9, Brian 8 Dec: "the color channels were raw") ARKit hands over the camera's own picture, before the Camera
+    // app's finishing: its brightness and colour in two planes (YCbCr). k.x: 1 when the picture uses the narrower
+    // "video" range (16-235), which is stretched to full first; then BT.601 to RGB (ARKit's own sums), then a light
+    // finish like a phone camera's: a gentle S curve for contrast (k.y) and more colour (k.z).
+    fragment float4 fcam(CO i [[stage_in]], texture2d<float> yT [[texture(0)]], texture2d<float> cT [[texture(1)]], constant float4& k [[buffer(0)]]) {
         constexpr sampler sm(filter::linear, address::clamp_to_edge);
         float y = yT.sample(sm, i.uv).r; float2 c = cT.sample(sm, i.uv).rg - float2(0.5, 0.5);
-        return float4(y + 1.402 * c.y, y - 0.344136 * c.x - 0.714136 * c.y, y + 1.772 * c.x, 1.0);
+        if (k.x > 0.5) { y = (y - 16.0 / 255.0) * (255.0 / 219.0); c *= 255.0 / 224.0; }
+        float3 rgb = clamp(float3(y + 1.402 * c.y, y - 0.344136 * c.x - 0.714136 * c.y, y + 1.772 * c.x), 0.0, 1.0);
+        float3 s = rgb * rgb * (3.0 - 2.0 * rgb); rgb = mix(rgb, s, k.y);
+        float l = dot(rgb, float3(0.299, 0.587, 0.114)); rgb = clamp(mix(float3(l), rgb, k.z), 0.0, 1.0);
+        return float4(rgb, 1.0);
     }
     """
 
@@ -543,6 +835,12 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             modelPipe = try device.makeRenderPipelineState(descriptor: d)
             d.vertexFunction = lib.makeFunction(name: "vcam"); d.fragmentFunction = lib.makeFunction(name: "fcam")
             camPipe = try device.makeRenderPipelineState(descriptor: d)
+            d.vertexFunction = lib.makeFunction(name: "vobj"); d.fragmentFunction = lib.makeFunction(name: "fobj")
+            objPipe = try device.makeRenderPipelineState(descriptor: d)
+            d.fragmentFunction = lib.makeFunction(name: "fpts")
+            ptsPipe = try device.makeRenderPipelineState(descriptor: d)
+            d.vertexFunction = lib.makeFunction(name: "vlens"); d.fragmentFunction = lib.makeFunction(name: "flens")
+            lensPipe = try device.makeRenderPipelineState(descriptor: d)
         } catch { shaderErr = error.localizedDescription; errs.append("the drawing program: " + shaderErr) }
         let ds = MTLDepthStencilDescriptor(); ds.depthCompareFunction = .less; ds.isDepthWriteEnabled = true
         depthState = device.makeDepthStencilState(descriptor: ds)
@@ -643,7 +941,9 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
     // ---------- the controller ----------
 
     private func pressed(_ key: String, _ on: Bool) -> Bool {
-        let was = prev[key] ?? false; prev[key] = on; return on && !was
+        let was = prev[key] ?? false; prev[key] = on
+        if claimed.contains(key) { return false } // (app 9) a hook has this button
+        return on && !was
     }
 
     private func readPad(_ dt: Float, _ head: simd_float3x3) {
@@ -663,7 +963,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 if fl.warn != warnWas { if !fl.warn.isEmpty { warnCounts[fl.warn, default: 0] += 1 }; warnWas = fl.warn; showWarn() }
             }
             if pressed("rs", g.rightThumbstickButton?.isPressed ?? false), model != nil { thirdPerson.toggle() }
-        } else if let t = terrain {
+        } else if let t = terrain, !claimed.contains("sticks") {
             if standing {
                 let v: Float = 120 * dt // metres a second at full stick
                 let m = (f * ly + r * lx) * v
@@ -743,18 +1043,184 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
 
     // ---------- (app 8) see-through: ARKit's camera picture ----------
 
+    // (app 9) the lens fitting for this screen and sharpness, and the eyes' own picture (both eyes side by side)
+    private func lensFit() {
+        guard extra.lens else { lens = nil; return }
+        let b = mtk.bounds.size, ds = mtk.drawableSize
+        let key = "\(b.width)x\(b.height) \(ds.width)x\(ds.height) \(extra.lensSize)"
+        if key == lensKey, lens != nil { return }
+        lensKey = key
+        guard b.width > 0, b.height > 0 else { lens = nil; return }
+        let L = NativeLens(w: Float(max(b.width, b.height)), h: Float(min(b.width, b.height)), pr: Float(min(2.5, max(ds.width, ds.height) / max(b.width, b.height))), pct: extra.lensSize) // (at most 2.5 pixels a point, as the page: each eye 1186 across)
+        let cd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: L.ew * 2, height: L.eh, mipmapped: false)
+        cd.usage = [.renderTarget, .shaderRead]; cd.storageMode = .private
+        let dd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: L.ew * 2, height: L.eh, mipmapped: false)
+        dd.usage = .renderTarget; dd.storageMode = .private
+        guard let ct = device.makeTexture(descriptor: cd), let dt = device.makeTexture(descriptor: dd) else { lens = nil; return }
+        let rp = MTLRenderPassDescriptor()
+        rp.colorAttachments[0].texture = ct; rp.colorAttachments[0].loadAction = .clear; rp.colorAttachments[0].storeAction = .store
+        rp.depthAttachment.texture = dt; rp.depthAttachment.loadAction = .clear; rp.depthAttachment.storeAction = .dontCare; rp.depthAttachment.clearDepth = 1
+        lensTex = ct; lensDepth = dt; lensPass = rp; lens = L
+    }
+
     private func camTextures() -> (MTLTexture, MTLTexture, CVMetalTexture, CVMetalTexture, CGAffineTransform)? {
         guard seeThrough, let cache = camCache, let f = ar.currentFrame else { return nil }
         let pb = f.capturedImage
         guard CVPixelBufferGetPlaneCount(pb) >= 2 else { return nil }
+        let pf = CVPixelBufferGetPixelFormatType(pb) // (app 9) 8-bit two-plane only; video range or full range
+        guard pf == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || pf == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange else {
+            if camFormatErr.isEmpty { camFormatErr = "see-through: camera picture in a form this app cannot read (\(pf))"; errs.append(camFormatErr) }
+            return nil
+        }
+        camVideoRange = pf == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         var yRef: CVMetalTexture?, cRef: CVMetalTexture?
         CVMetalTextureCacheCreateTextureFromImage(nil, cache, pb, nil, .r8Unorm, CVPixelBufferGetWidthOfPlane(pb, 0), CVPixelBufferGetHeightOfPlane(pb, 0), 0, &yRef)
         CVMetalTextureCacheCreateTextureFromImage(nil, cache, pb, nil, .rg8Unorm, CVPixelBufferGetWidthOfPlane(pb, 1), CVPixelBufferGetHeightOfPlane(pb, 1), 0, &cRef)
         guard let yr = yRef, let cr = cRef, let yt = CVMetalTextureGetTexture(yr), let ct = CVMetalTextureGetTexture(cr) else { return nil }
         let ds = mtk.drawableSize
         // from the eye's own 0-1 corners into the camera picture's (ARKit's display transform, turned back)
-        let t = f.displayTransform(for: orientation, viewportSize: CGSize(width: ds.width / 2, height: ds.height)).inverted()
+        let vp = lens.map { CGSize(width: $0.ew, height: $0.eh) } ?? CGSize(width: ds.width / 2, height: ds.height)
+        let t = f.displayTransform(for: orientation, viewportSize: vp).inverted()
         return (yt, ct, yr, cr, t)
+    }
+
+    // ---------- (app 9) the page's scene, hooks and outputs ----------
+
+    // ops: add (id, and NativeSceneMaker.build's keys), set (id, m, show, space, size, unlit, tex), remove (id), clear,
+    // ground (name, n, size, heights, tex), sky (rgb, or none), hud (text), claim (buttons: a b x y lb menu ls rs du dd dl
+    // dr, and "sticks"; [] gives them back), rumble (strength 0-1, secs), tap (style: light, medium, heavy), say (text),
+    // post (data: to the page), tell (data: to the hooks), count (key: counted in the result), error (text)
+    func applyOp(_ op: [String: Any], from: String) {
+        guard let kind = op["op"] as? String else { return }
+        opsDone += 1; if from == "page" { pageOps += 1 }
+        let id = op["id"] as? String ?? ""
+        switch kind {
+        case "add":
+            if let o = NativeSceneMaker.build(device, op) { objs[id] = o } else { errs.append("scene: \(id) could not be made") }
+        case "set":
+            if let o = objs[id] { NativeSceneMaker.style(o, op); if op["tex"] != nil { o.tex = NativeSceneMaker.texture(device, op["tex"]) } }
+        case "remove": objs[id] = nil
+        case "clear": objs.removeAll()
+        case "ground":
+            let n = (op["n"] as? NSNumber)?.intValue ?? 0, size = (op["size"] as? NSNumber)?.floatValue ?? 0
+            if let hs = NativeSceneMaker.floats(op["heights"]), size > 0, let g = NativeTerrainMaker.grid(device, hs, size: size, n: n) {
+                loadingIdx = -1; terrain = g; groundName = op["name"] as? String ?? "the page's ground"; groundTex = NativeSceneMaker.texture(device, op["tex"])
+                tv = (0, 1, 0, 0); stand = .zero
+                if flying { flight?.stop(); flying = false; standing = true }
+                flight?.setGround(g); hooks?.setGround(g); loads.append(groundName + " (from the page)")
+            } else { errs.append("scene: the ground could not be made") }
+        case "placePic": // { index, tex }: the picture over one of the places' ground (the page's aerial photo), kept for when it shows
+            // made off the main thread (a big picture takes some milliseconds)
+            guard let want = (op["index"] as? NSNumber)?.intValue else { break }
+            let dev = device, v = op["tex"]
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let tx = NativeSceneMaker.texture(dev, v)
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.placePics[want] = tx; if tx != nil { self.picCount += 1 } else { self.errs.append("photo for place \(want + 1) could not be read") }
+                    if self.placeIdx == want, self.groundName.isEmpty, self.terrain != nil { self.groundTex = tx }
+                }
+            }
+        case "see": // { on }: the camera's picture behind the ground, as D-pad down
+            let on = op["on"] as? Bool ?? !seeThrough
+            if on != seeThrough { seeThrough = on
+                if seeThrough, !useAR, ARWorldTrackingConfiguration.isSupported { headMode = 0; headSwitches += 1; needCentre = true; arToMotion = nil; startAR() } }
+        case "sky":
+            if let c = op["rgb"] as? [NSNumber], c.count >= 3 { sky = simd_float4(c[0].floatValue, c[1].floatValue, c[2].floatValue, 1) } else { sky = nil }
+        case "hud": hud = op["text"] as? String ?? ""; setLabels(hud)
+        case "claim": claimed = Set((op["buttons"] as? [String]) ?? [])
+        case "rumble": rumble(Float((op["strength"] as? NSNumber)?.doubleValue ?? 0.6), (op["secs"] as? NSNumber)?.doubleValue ?? 0.15)
+        case "tap":
+            let st = op["style"] as? String
+            UIImpactFeedbackGenerator(style: st == "heavy" ? .heavy : st == "light" ? .light : .medium).impactOccurred(); taps += 1
+        case "say":
+            if let t = op["text"] as? String, !t.isEmpty { speech.speak(AVSpeechUtterance(string: t)); says += 1 }
+        case "post": if let d = op["data"] as? [String: Any] { onMessage?(d); messages += 1 }
+        case "tell": if let d = op["data"] { hooks?.tell(d) }
+        case "count": if let k = op["key"] as? String { hookCounts[k, default: 0] += 1 }
+        case "error": hookErrs += 1; hookLastErr = op["text"] as? String ?? ""
+        default: break
+        }
+    }
+
+    private func rumble(_ strength: Float, _ secs: Double) {
+        guard let c = GCController.current ?? GCController.controllers().first, let h = c.haptics else { return }
+        if padEngine == nil { padEngine = h.createEngine(withLocality: .default); try? padEngine?.start() }
+        let e = CHHapticEvent(eventType: .hapticContinuous, parameters: [CHHapticEventParameter(parameterID: .hapticIntensity, value: max(0, min(1, strength)))],
+                              relativeTime: 0, duration: max(0.02, min(2, secs)))
+        if let p = try? CHHapticPattern(events: [e], parameters: []), let pl = try? padEngine?.makePlayer(with: p) { try? pl.start(atTime: CHHapticTimeImmediate); rumbles += 1 }
+    }
+
+    // each button press with the controller's own time for it (the same clock as CACurrentMediaTime), for reaction timing
+    private func watchPresses() {
+        let hook: () -> Void = { [weak self] in
+            guard let self = self, let c = GCController.current ?? GCController.controllers().first, let g = c.extendedGamepad else { return }
+            let named: [(String, GCControllerButtonInput)] = [("a", g.buttonA), ("b", g.buttonB), ("x", g.buttonX), ("y", g.buttonY), ("lb", g.leftShoulder),
+                ("rb", g.rightShoulder), ("lt", g.leftTrigger), ("rt", g.rightTrigger), ("du", g.dpad.up), ("dd", g.dpad.down), ("dl", g.dpad.left),
+                ("dr", g.dpad.right), ("menu", g.buttonMenu)]
+            for (name, b) in named {
+                b.pressedChangedHandler = { [weak self] _, _, on in
+                    guard on, let self = self else { return }
+                    self.presses.append([name, g.lastEventTimestamp])
+                    if self.presses.count > 32 { self.presses.removeFirst(self.presses.count - 32) }
+                }
+            }
+        }
+        hook()
+        pressObs = NotificationCenter.default.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { _ in hook() }
+    }
+
+    private func hookState(_ dt: Float, _ head: simd_float3x3) -> [String: Any] {
+        var pad: [String: Any] = [:]
+        if let c = GCController.current ?? GCController.controllers().first, let g = c.extendedGamepad {
+            var down: [String] = []
+            for (n, b) in [("a", g.buttonA), ("b", g.buttonB), ("x", g.buttonX), ("y", g.buttonY), ("lb", g.leftShoulder), ("rb", g.rightShoulder),
+                           ("du", g.dpad.up), ("dd", g.dpad.down), ("dl", g.dpad.left), ("dr", g.dpad.right), ("menu", g.buttonMenu)] where b.isPressed { down.append(n) }
+            pad = ["lx": g.leftThumbstick.xAxis.value, "ly": g.leftThumbstick.yAxis.value, "rx": g.rightThumbstick.xAxis.value, "ry": g.rightThumbstick.yAxis.value,
+                   "lt": g.leftTrigger.value, "rt": g.rightTrigger.value, "down": down, "presses": presses]
+        }
+        presses = []
+        let h = head
+        var st: [String: Any] = ["t": CACurrentMediaTime() - openedAt, "now": CACurrentMediaTime(), "dt": dt, "mode": flying ? "fly" : standing ? "stand" : "table",
+                  "place": groundName.isEmpty ? places[placeIdx].name : groundName, "pad": pad, "alt": relAlt, "kPa": pressure, "fps": lastSecFps,
+                  "head": [h.columns.0.x, h.columns.0.y, h.columns.0.z, h.columns.1.x, h.columns.1.y, h.columns.1.z, h.columns.2.x, h.columns.2.y, h.columns.2.z],
+                  "headPos": [headPos.x, headPos.y, headPos.z], "table": ["yaw": tv.yaw, "zoom": tv.zoom, "cx": tv.cx, "cz": tv.cz]]
+        if let t = terrain {
+            st["ground"] = ["size": t.size, "low": t.low, "high": t.high]
+            st["stand"] = [stand.x, t.ground(stand.x, stand.z) + eyeH + stand.y, stand.z]
+        }
+        if flying { st["flight"] = ["x": fl.x, "y": fl.y, "z": fl.z, "hdg": fl.hdg, "pitch": fl.pitch, "bank": fl.bank, "v": fl.v, "warn": fl.warn] }
+        return st
+    }
+
+    private func runHooks(_ dt: Float, _ head: simd_float3x3) {
+        guard let h = hooks, h.count > 0 else { return }
+        for op in h.run(Double(dt), hookState(dt, head)) { applyOp(op, from: "hook") }
+    }
+
+    // the page's objects, in one eye: world (the ground's metres, with the ground), table (the table's own metres) or head
+    private func drawObjs(_ enc: MTLRenderCommandEncoder, proj: simd_float4x4, viewM: simd_float4x4, ground: simd_float4x4, table: simd_float4x4,
+                          sun: simd_float4, fogC: simd_float4, fog: simd_float4, eyes: simd_float3x3) {
+        guard !objs.isEmpty, let op = objPipe, let pp = ptsPipe else { return }
+        for (_, o) in objs where o.show {
+            let base = o.space == 1 ? table : o.space == 2 ? matrix_identity_float4x4 : ground
+            var full = base * o.m
+            if o.face, o.space != 2 { // turned to face the eyes, keeping its place and size
+                let sc = simd_length(simd_float3(full.columns.0.x, full.columns.0.y, full.columns.0.z))
+                full = simd_float4x4(columns: (simd_float4(eyes.columns.0 * sc, 0), simd_float4(eyes.columns.1 * sc, 0), simd_float4(eyes.columns.2 * sc, 0), full.columns.3))
+            }
+            let mv = o.space == 2 ? full : viewM * full
+            var u = NativeObjUniforms(mvp: proj * mv, normal: full.inverse.transpose, sun: sun, fogColour: fogC, fogRange: fog,
+                                      flags: simd_float4(o.tex != nil ? 1 : 0, o.size * Float(view.traitCollection.displayScale * sharp), o.unlit || o.kind != 0 ? 1 : 0, 0))
+            enc.setRenderPipelineState(o.kind == 1 ? pp : op)
+            enc.setVertexBuffer(o.vbuf, offset: 0, index: 0)
+            enc.setVertexBytes(&u, length: MemoryLayout<NativeObjUniforms>.stride, index: 1)
+            enc.setFragmentBytes(&u, length: MemoryLayout<NativeObjUniforms>.stride, index: 1)
+            enc.setFragmentTexture(o.tex ?? blank, index: 0)
+            let prim: MTLPrimitiveType = o.kind == 1 ? .point : o.kind == 2 ? .line : .triangle
+            if let ib = o.ibuf { enc.drawIndexedPrimitives(type: prim, indexCount: o.count, indexType: .uint32, indexBuffer: ib, indexBufferOffset: 0) }
+            else { enc.drawPrimitives(type: prim, vertexStart: 0, vertexCount: o.count) }
+        }
     }
 
     // ---------- each picture ----------
@@ -774,24 +1240,33 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         let c0 = CACurrentMediaTime()
         var head = headBasis()
         readPad(dt, head)
+        runHooks(dt, head)
         head = headBasis()
-        guard let pipe = pipeline, let q = queue, let rp = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
+        lensFit()
+        guard let pipe = pipeline, let q = queue, let screenRp = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
               let cb = q.makeCommandBuffer() else { return }
+        let lensed = lens != nil && lensPass != nil && lensPipe != nil
+        let rp = lensed ? lensPass! : screenRp
+        // each eye's place in the picture drawn now: its half of the screen, or its half of the eyes' own picture
+        let eyePxW = lensed ? Double(lens!.ew) : Double(view.drawableSize.width) / 2, eyePxH = lensed ? Double(lens!.eh) : Double(view.drawableSize.height)
+        let eyeVP = { (eye: Int) in MTLViewport(originX: Double(eye) * eyePxW, originY: 0, width: eyePxW, height: eyePxH, znear: 0, zfar: 1) }
         rp.colorAttachments[0].clearColor = standing || flying ? MTLClearColor(red: 0.62, green: 0.70, blue: 0.80, alpha: 1)
                                                      : MTLClearColor(red: 0x22 / 255.0, green: 0x1c / 255.0, blue: 0x17 / 255.0, alpha: 1)
         let cam = camTextures()
+        if let k = sky, standing || flying { rp.colorAttachments[0].clearColor = MTLClearColor(red: Double(k.x), green: Double(k.y), blue: Double(k.z), alpha: 1) }
+        if terrain == nil, !objs.isEmpty { rp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1) }
         if cam != nil { rp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1) }
         guard let enc = cb.makeRenderCommandEncoder(descriptor: rp) else { return }
         if let c = cam, let cp = camPipe {
             let (yt, ct, yr, cr, tf) = c
             // the camera's picture first, in each eye, with nothing written to depth: the ground and plane go over it
-            let ds = view.drawableSize, w = Double(ds.width) / 2, h = Double(ds.height)
             var m = [simd_float4(Float(tf.a), Float(tf.b), Float(tf.c), Float(tf.d)), simd_float4(Float(tf.tx), Float(tf.ty), 0, 0)]
             enc.setRenderPipelineState(cp); enc.setDepthStencilState(camDepth); enc.setCullMode(.none)
             enc.setVertexBytes(&m, length: MemoryLayout<simd_float4>.stride * 2, index: 0)
             enc.setFragmentTexture(yt, index: 0); enc.setFragmentTexture(ct, index: 1)
+            var look = simd_float4(camVideoRange ? 1 : 0, 0.35, 1.18, 0); enc.setFragmentBytes(&look, length: MemoryLayout<simd_float4>.stride, index: 0)
             for eye in 0..<2 {
-                enc.setViewport(MTLViewport(originX: Double(eye) * w, originY: 0, width: w, height: h, znear: 0, zfar: 1))
+                enc.setViewport(eyeVP(eye))
                 enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             }
             cb.addCompletedHandler { _ in _ = yr; _ = cr } // (the camera's textures held until the chip is done with them)
@@ -801,12 +1276,13 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             enc.setDepthStencilState(depthState)
             enc.setCullMode(.none)
             enc.setVertexBuffer(t.vbuf, offset: 0, index: 0)
-            let model: simd_float4x4, eyeAt: simd_float3, near: Float, far: Float, fog: simd_float4, fogC: simd_float4
+            let model: simd_float4x4, eyeAt: simd_float3, near: Float, far: Float
+            var fog: simd_float4, fogC: simd_float4
             if flying {
                 model = matrix_identity_float4x4
                 eyeAt = simd_float3(fl.x, fl.y, fl.z)
                 near = 1; far = t.size * 4
-                fog = simd_float4(t.size * 0.4, t.size * 2, 0, 0); fogC = simd_float4(0.62, 0.70, 0.80, 1)
+                fog = simd_float4(t.size * 0.4, t.size * 2, 0, 0); fogC = sky ?? simd_float4(0.62, 0.70, 0.80, 1)
             } else if standing {
                 model = matrix_identity_float4x4
                 eyeAt = simd_float3(stand.x, t.ground(stand.x, stand.z) + eyeH + stand.y, stand.z)
@@ -818,10 +1294,12 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 eyeAt = .zero; near = 0.05; far = 60
                 fog = simd_float4(1e6, 2e6, 0, 0); fogC = simd_float4(0.13, 0.11, 0.09, 1)
             }
+            if standing || flying, let k = sky { fogC = k }
+            fog.z = t.size; fog.w = groundTex != nil ? 1 : 0 // (app 9) the ground's size, for its picture's place, and whether it has one
+            enc.setFragmentTexture(groundTex ?? blank, index: 0)
+            let tableM = Self.translate(tableAt) * Self.yaw(tv.yaw)
             let normal = model.inverse.transpose
-            let ds = view.drawableSize
-            let w = Double(ds.width) / 2, h = Double(ds.height)
-            let proj = Self.perspective(fovY, Float(w / max(h, 1)), near, far)
+            let flat = Self.perspective(fovY, Float(eyePxW / max(eyePxH, 1)), near, far)
             let sun = simd_float4(simd_normalize(simd_float3(-0.4, 0.8, 0.45)), 0)
             // (app 8) in flight: the head turned with the jet's heading, leaned into its bank; in third person, behind the plane
             var eyeBasis = head, planeM: simd_float4x4? = nil
@@ -842,11 +1320,16 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 let rt = eyeBasis.transpose
                 var viewM = simd_float4x4(columns: (simd_float4(rt.columns.0, 0), simd_float4(rt.columns.1, 0), simd_float4(rt.columns.2, 0), simd_float4(0, 0, 0, 1)))
                 viewM.columns.3 = simd_float4(-(rt * at), 1)
+                let proj = lens?.proj(eye, near, far) ?? flat
                 var u = NativeUniforms(mvp: proj * viewM * model, normal: normal, sun: sun, fogColour: fogC, fogRange: fog)
-                enc.setViewport(MTLViewport(originX: Double(eye) * w, originY: 0, width: w, height: h, znear: 0, zfar: 1))
+                enc.setViewport(eyeVP(eye))
                 enc.setVertexBytes(&u, length: MemoryLayout<NativeUniforms>.stride, index: 1)
                 enc.setFragmentBytes(&u, length: MemoryLayout<NativeUniforms>.stride, index: 1)
                 enc.drawIndexedPrimitives(type: .triangle, indexCount: t.count, indexType: .uint32, indexBuffer: t.ibuf, indexBufferOffset: 0)
+                if !objs.isEmpty {
+                    drawObjs(enc, proj: proj, viewM: viewM, ground: model, table: tableM, sun: sun, fogC: fogC, fog: simd_float4(fog.x, fog.y, 0, 0), eyes: eyeBasis)
+                    enc.setRenderPipelineState(pipe); enc.setVertexBuffer(t.vbuf, offset: 0, index: 0); enc.setFragmentTexture(groundTex ?? blank, index: 0)
+                }
                 if let pm = planeM, let md = self.model, let mp = modelPipe {
                     var mu = NativeUniforms(mvp: proj * viewM * pm, normal: pm.inverse.transpose, sun: sun, fogColour: fogC, fogRange: fog)
                     enc.setRenderPipelineState(mp)
@@ -859,6 +1342,25 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             }
         }
         enc.endEncoding()
+        // (app 9) the lenses: both eyes' pictures onto the screen, each through its lens
+        if lensed, let L = lens, let lp = lensPipe, let tex = lensTex {
+            screenRp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+            screenRp.colorAttachments[0].loadAction = .clear
+            if let le = cb.makeRenderCommandEncoder(descriptor: screenRp) {
+                let ds = view.drawableSize
+                le.setRenderPipelineState(lp); le.setDepthStencilState(camDepth); le.setCullMode(.none)
+                le.setFragmentTexture(tex, index: 0)
+                for eye in 0..<2 {
+                    var lu = NativeLensUniforms(screen: simd_float4(Float(ds.width), Float(ds.height), eye == 0 ? 0 : 0.5, 0),
+                                                sizeC: simd_float4(L.size.x, L.size.y, L.centre[eye].x, L.centre[eye].y),
+                                                tans: L.tans(eye), k: simd_float4(NativeLens.k1, NativeLens.k2, L.cap, 0))
+                    le.setViewport(MTLViewport(originX: Double(eye) * Double(ds.width) / 2, originY: 0, width: Double(ds.width) / 2, height: Double(ds.height), znear: 0, zfar: 1))
+                    le.setFragmentBytes(&lu, length: MemoryLayout<NativeLensUniforms>.stride, index: 0)
+                    le.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                }
+                le.endEncoding()
+            }
+        }
         let clock = gpu
         cb.addCompletedHandler { b in
             let g = b.gpuEndTime - b.gpuStartTime
@@ -899,9 +1401,10 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         let lvl = UIDevice.current.batteryLevel; if lvl >= 0 { if b0 < 0 { b0 = lvl }; b1 = lvl }
         lowPower = lowPower || ProcessInfo.processInfo.isLowPowerModeEnabled
         let chip = gpu.ms
-        let name = terrain != nil ? places[placeIdx].name : "Loading " + places[loadingIdx >= 0 ? loadingIdx : placeIdx].name
+        let name = !groundName.isEmpty ? groundName : terrain != nil ? places[placeIdx].name : "Loading " + places[loadingIdx >= 0 ? loadingIdx : placeIdx].name
         let help = now - openedAt < 8 ? "\nA stand · B back · D-pad place · up: head mode · Menu close" : ""
         if flying { showWarn(); return }
+        if !hud.isEmpty { setLabels(hud); return }
         setLabels(String(format: "Native · %.0f of %ld a second · chip %.1f ms · heat %@ · %@\n%@%@", lastSecFps, target, chip, t, ["ARKit+gyro", "ARKit", "motion"][headMode], name, help))
     }
 
@@ -922,6 +1425,10 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 "leadMs": fusedFrames > 0 ? leadSum / Double(fusedFrames) * 1000 : 0,
                 "app": 8, "flightReady": flight != nil, "flights": flights, "flySecs": flySecs, "thirdSecs": thirdSecs, "topSpeed": Double(topSpeed),
                 "flownKm": Double(flownKm), "stalls": stallsAll, "warnings": warnCounts, "seeSecs": seeSecs,
-                "model": model != nil ? extra.modelName : "", "modelTris": model?.tris ?? 0]
+                "model": model != nil ? extra.modelName : "", "modelTris": model?.tris ?? 0,
+                "groundPics": picCount, "lens": lens != nil, "lensEye": lens.map { "\($0.ew) x \($0.eh)" } ?? "", "lensFov": lens.map { [Double($0.fovDeg.across), Double($0.fovDeg.upDown)] } ?? [],
+                "api": NativeViewPlugin.api, "hooks": hooks?.count ?? 0, "hookErrors": hookErrs, "hookLastError": hookLastErr.isEmpty ? (hooks?.err ?? "") : hookLastErr,
+                "hookCounts": hookCounts, "ops": opsDone, "pageOps": pageOps, "objects": objs.count, "ground": groundName,
+                "rumbles": rumbles, "says": says, "taps": taps, "messages": messages, "altM": relAlt]
     }
 }

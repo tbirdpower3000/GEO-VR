@@ -8,6 +8,7 @@ import CoreHaptics
 import ARKit
 import Vision
 import CoreImage
+import ImageIO
 import RealityKit
 import ModelIO
 import ImageIO
@@ -259,7 +260,8 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
         CAPPluginMethod(name: "scanRead", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "scanStop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "depth", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "photo", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "photo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "camera", returnType: CAPPluginReturnPromise)
     ]
 
     private let q = DispatchQueue(label: "geovr.arkit")
@@ -291,6 +293,8 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
     private var snaps: [Snap] = []
     private var lastSnap: TimeInterval = 0
     private lazy var ci = CIContext(options: nil)
+    // (app 9) the camera's picture sent to the page as it comes (for the web See-through with ARKit on): touched on q only
+    private var camOn = false, camEvery: TimeInterval = 1.0 / 15, camWidth = 480, camLast: TimeInterval = 0, camBusy = false, camSent = 0
 
     private struct Snap {
         let rgb: [UInt8]; let w: Int; let h: Int // the picture, made small (about 480 across)
@@ -330,7 +334,7 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
     @objc func available(_ call: CAPPluginCall) {
         // (native part 4) bytes: where the page checks that it can fetch the scan's pieces as bytes (ScanBlobs)
         call.resolve(["supported": ARWorldTrackingConfiguration.isSupported, "lidar": Self.lidar, "depth": Self.depthOK,
-                      "bytes": ScanBlobs.scheme + "://probe"])
+                      "bytes": ScanBlobs.scheme + "://probe", "camera": true, "api": 9])
     }
 
     // Starts the tracking. Answers once the first picture is in (the first time, after iOS's camera question), or
@@ -370,6 +374,7 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
     @objc func stop(_ call: CAPPluginCall) {
         q.async {
             self.session?.pause()
+            self.camOn = false
             self.scanning = false; self.dirty = []; self.removed = []
             self.packQ.async { self.snaps = [] }
             ScanBlobs.shared.clear()
@@ -404,6 +409,40 @@ public class ARTrackingPlugin: CAPPlugin, CAPBridgedPlugin, ARSessionDelegate {
         DispatchQueue.main.async { self.notifyListeners("pose", data: data) }
         if hands && !handBusy && frames % 2 == 0 { look(frame) }
         if scanning && !snapBusy && frame.timestamp - lastSnap > 0.5 { lastSnap = frame.timestamp; snap(frame) }
+        if camOn && !camBusy && frame.timestamp - camLast >= camEvery * 0.9 { camLast = frame.timestamp; sendCamera(frame) }
+    }
+
+    // (app 9) camera({ on, fps (1-30, default 15), width (default 480) }): while on, a "camera" event for each picture:
+    // jpeg (base64, upright), w, h, t (ARKit's time, the same as the "pose" event's), q and p (the camera's turn and place,
+    // as "pose" gives them), and fx, fy, cx, cy, w0, h0 (the lens, in the full camera picture's pixels, as the sensor
+    // lies: landscape, before it is turned upright). The JPEG is made off ARKit's queue; a picture is skipped while the
+    // last is still being made, so the head's turn never waits for it.
+    @objc func camera(_ call: CAPPluginCall) {
+        let on = call.getBool("on", true), fps = max(1, min(30, call.getDouble("fps", 15))), width = max(64, min(1920, call.getInt("width", 480)))
+        q.async {
+            self.camOn = on; self.camEvery = 1 / fps; self.camWidth = width; self.camBusy = false
+            call.resolve(["on": on, "running": self.session != nil, "sent": self.camSent])
+        }
+    }
+    private func sendCamera(_ frame: ARFrame) {
+        camBusy = true
+        let buf = frame.capturedImage, cam = frame.camera, width = camWidth, t = frame.timestamp
+        let K = cam.intrinsics, res = cam.imageResolution
+        let pose = simd_inverse(cam.viewMatrix(for: .portrait)), qv = simd_quatf(pose).vector, p = cam.transform.columns.3
+        let up = Self.uprightness(cam)
+        packQ.async {
+            let img = CIImage(cvPixelBuffer: buf).oriented(up)
+            let s = CGFloat(width) / img.extent.width
+            let small = img.transformed(by: CGAffineTransform(scaleX: s, y: s))
+            let jpg = self.ci.jpegRepresentation(of: small, colorSpace: CGColorSpaceCreateDeviceRGB(), options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.6])
+            self.q.async { self.camBusy = false; if jpg != nil { self.camSent += 1 } }
+            guard let j = jpg else { return }
+            let data: [String: Any] = ["jpeg": j.base64EncodedString(), "w": Int(small.extent.width), "h": Int(small.extent.height), "t": t,
+                                       "q": [Double(qv.x), Double(qv.y), Double(qv.z), Double(qv.w)], "p": [Double(p.x), Double(p.y), Double(p.z)],
+                                       "fx": Double(K.columns.0.x), "fy": Double(K.columns.1.y), "cx": Double(K.columns.2.x), "cy": Double(K.columns.2.y),
+                                       "w0": Double(res.width), "h0": Double(res.height)]
+            DispatchQueue.main.async { self.notifyListeners("camera", data: data) }
+        }
     }
 
     public func session(_ session: ARSession, didFailWithError error: Error) {
