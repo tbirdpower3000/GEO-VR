@@ -1,4 +1,4 @@
-// (0.11.11) Ring run: a small game for jet flight that times your reactions (Brian, 8 Dec: "add in code to measure
+// (0.11.12) Ring run: a small game for jet flight that times your reactions (Brian, 8 Dec: "add in code to measure
 // reaction time", then "maybe create a small game for the plane"). Tools ring, Ring run: you take off (or keep flying)
 // and rings come up one at a time over the real ground, off to one side of the nose. Each ring times you from the moment
 // it shows to your first move of the left stick toward it: that is your reaction time. Fly through it (or past it) and

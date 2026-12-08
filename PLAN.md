@@ -409,7 +409,7 @@ Decided along the way:
   rumble, no sound). The plane model and 1st/3rd person views are the F-104 work. Measured by: on the phone, whether
   turns, stalls and warnings feel right, the report's Jet flight line (stalls, speed bled, warnings) and the late share.
   Not yet tried on the phone.
-- 0.11.11, reaction time (the owner, 8 Dec 2026: "add in code to measure reaction time", "maybe create a small game for
+- 0.11.12, reaction time (the owner, 8 Dec 2026: "add in code to measure reaction time", "maybe create a small game for
   the plane"). Two measures in the run report. How fast the app answers: a controller press, and each head reading, to
   the picture drawn after it (middle and worst ms; the screen shows it a little later, which a web page cannot see).
   Your reactions: Ring run in the Tools ring, a round of ten rings over the real ground in jet flight, each timed from
