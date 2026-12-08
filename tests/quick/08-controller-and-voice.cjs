@@ -75,10 +75,10 @@ module.exports = async ({ b, port, ok, errs, path, nws }) => {
   await btn(8); await p4.waitForFunction((c) => window.geoVR.last().padCard.on !== c, card1, { timeout: 10000 }).catch(() => {}); s = await p4.evaluate(() => window.geoVR.last());
   ok(card1 !== card0 && s.padCard.on === card0, 'the View button hides and shows the button card (' + JSON.stringify([card0, card1, s.padCard]) + ')');
   if (s.padCard.on) { await btn(8); await until(() => !window.geoVR.last().padCard.on); }
-  const at4 = s.spot; await p4.evaluate(() => { window.__pad.axes = [0, -1, 0, 0]; }); await p4.waitForTimeout(700); await p4.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; }); await p4.waitForTimeout(1100);
+  const at4 = s.spot; await p4.evaluate(() => { window.__pad.axes = [0, -1, 0, 0]; }); await p4.waitForTimeout(700); await p4.waitForFunction((a) => Math.hypot(window.geoVR.last().spot.x - a.x, window.geoVR.last().spot.z - a.z) > 10, at4, { timeout: 8000 }).catch(() => {}); /* (held until it has walked, not a set time: a slow machine draws few pictures, each at most 0.1 s of walking) */ await p4.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; }); await p4.waitForTimeout(1100);
   s = await p4.evaluate(() => window.geoVR.last());
   ok(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z) > 10, 'the controller\'s left stick walks you (' + Math.round(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z)) + ' m)');
-  await btn(4); await btn(0); /* (0.9.8, Brian 8 Dec: LB opens the Tools ring; A uses the tool aimed at, first the field note; C6, C7) */
+  await btn(4); await btn(15); await btn(0); /* (0.9.8, Brian 8 Dec: LB opens the Tools ring; A uses the tool aimed at: one step right to the field note, after Jet flight (0.11.7); C6, C7) */
   const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
   ok(/LB 1/.test(rep4) && !/RB \d/.test(rep4) && /Tools opened 1 times \(Field note 1\)/.test(rep4) && /Field notes: [01] dropped/.test(rep4), 'LB opens the Tools ring, and A there drops a field note (' + ((/Tools opened[^;)]*\)?/.exec(rep4) || [''])[0]) + '; ' + (/controller on \([^)]*\)/.exec(rep4) || ['none'])[0] + ')');
   ok(/Control with: the controller \(the hand finder and hand moves off\); button card shown \d+ times, \d+ rumbles/.test(rep4) && !/^Hand moves: /m.test(rep4) && !/^Hand: /m.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');

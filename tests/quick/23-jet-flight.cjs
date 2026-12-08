@@ -27,9 +27,14 @@ module.exports = async ({ b, port, ok, errs, path, testsDir, nws, cors, root }) 
   await pj.evaluate(() => window.geoVR.look(0, -10)); await pj.evaluate(() => window.geoVR.send({ cmd: 'jet', by: 'pad' }));
   await until(() => { const l = window.geoVR.last(); return l.flight && l.flight.on && l.mode === 'standing at full size'; });
   let f = await fl(); ok(f.on && f.starts === 1 && f.above > 50, 'Jet flight in the Tools ring lifts you off over the place (' + JSON.stringify(f) + ')');
+  // (0.11.7, Brian 8 Dec: "it doesn't start, we are still stuck walking") in the iPhone app ARKit sends the head's
+  // position many times a second; each small step used to land the jet at once. Now the step moves the jet with it.
+  for (let i = 1; i <= 12; i++) { await pj.evaluate((k) => window.geoVR.send({ pos: [0.01 * k, 1.6, -0.02 * k], track: 'normal' }), i); await pj.waitForTimeout(80); }
+  await pj.waitForTimeout(600); f = await fl(); ok(f.on && f.lands === 0, 'ARKit\'s small head steps do not land the jet (' + JSON.stringify({ on: f.on, lands: f.lands }) + ')');
+  { const { TOOLS } = await import(require('url').pathToFileURL(path.join(root, 'src', 'padmap.js')).href); ok(TOOLS[0].id === 'jet', 'Jet flight is first in the Tools ring: LB then A takes off'); }
   // the right trigger: faster; let go and the speed holds
-  await pj.evaluate(() => window.geoVR.send({ thr: [0, 1] })); await pj.waitForTimeout(2500); await pj.evaluate(() => window.geoVR.send({ thr: [0, 0] }));
-  await until(() => window.geoVR.last().flight.v > 150, 4000); f = await fl();
+  await pj.evaluate(() => window.geoVR.send({ thr: [0, 1] })); await until(() => window.geoVR.last().flight.v > 150, 15000); await pj.evaluate(() => window.geoVR.send({ thr: [0, 0] }));
+  await until(() => window.geoVR.last().flight.km > 0.1, 15000); /* (waits for the state, not a set time: a slow machine draws few pictures, each at most 0.1 s of flight) */ f = await fl();
   ok(f.v > 150 && f.km > 0.1, 'the right trigger speeds you up and you fly forward (' + f.v + ' m/s, ' + f.km + ' km)');
   // the left stick: a bank, the view leaning into it
   await pj.evaluate(() => window.geoVR.send({ walk: { x: 1, y: 0 } })); await until(() => Math.abs(window.geoVR.last().flight.lean) >= 5, 5000); f = await fl();
