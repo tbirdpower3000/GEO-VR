@@ -46,6 +46,16 @@ export function makeGlobe(THREE, { scene, label, base }) {
   async function getGrids() { if (gridsAsked) return; gridsAsked = true;
     try { const r = await fetch(base + pack.grids.file); if (!r.ok) throw new Error(r.status); const b = await r.arrayBuffer(); grids = {}; const n = pack.grids.rows * pack.grids.cols;
       for (const g of pack.grids.list) grids[g.id] = { a: new Int16Array(b, g.offset, n), scale: g.scale, unit: g.unit }; } catch (e) { grids = null; } }
+  // (0.10.9) the Gravity and Geoid maps' ring values from the finer grids (assets/earth/gravity10.bin, geoid10.bin: every
+  // sixth of a degree, about 18 km; 2161 by 1081, rows from 90 N, columns 180 W to 180 E both included), the same the
+  // ground uses; asked for only when that map is shown (4.7 MB each), the half-degree value until it comes
+  const fine = {}, fineAsked = {}, FINE_FILE = { fa: 'gravity10.bin', geo: 'geoid10.bin' };
+  async function getFine(id) { if (fineAsked[id] || !FINE_FILE[id]) return; fineAsked[id] = true;
+    try { const meta = await (await fetch(base + 'grids10.json')).json(), g = meta.grids.find((m) => m.file === FINE_FILE[id]), r = await fetch(base + g.file); if (!r.ok) throw new Error(r.status);
+      fine[id] = { a: new Int16Array(await r.arrayBuffer(), 0, meta.rows * meta.cols), scale: g.scale, rows: meta.rows, cols: meta.cols }; } catch (e) { /* (the half-degree value stays) */ } }
+  function fineValue(id, lat, lon) { const g = fine[id]; if (!g) return null; const R = g.rows, C = g.cols, P = (C - 1) / 360;
+    const y = Math.max(0, Math.min(R - 1.001, (90 - lat) * P)), x = Math.max(0, Math.min(C - 1.001, ((((lon + 180) % 360) + 360) % 360) * P)), i = Math.floor(y), j = Math.floor(x), fy = y - i, fx = x - j, a = g.a;
+    return ((a[i * C + j] * (1 - fx) + a[i * C + j + 1] * fx) * (1 - fy) + (a[(i + 1) * C + j] * (1 - fx) + a[(i + 1) * C + j + 1] * fx) * fy) * g.scale; }
   // a grid's value at a spot (rows from 90 N, columns from 180 W, every half degree; the nearest four, blended)
   function value(id, lat, lon) { const g = grids && grids[id]; if (!g) return null; const R = pack.grids.rows, C = pack.grids.cols, st = 180 / (R - 1);
     const y = Math.max(0, Math.min(R - 1.001, (90 - lat) / st)), x = (((lon + 180) % 360) + 360) % 360 / st, i = Math.floor(y), j = Math.floor(x) % C, j1 = (j + 1) % C, fy = y - i, fx = x - Math.floor(x), a = g.a;
@@ -106,8 +116,8 @@ export function makeGlobe(THREE, { scene, label, base }) {
   function lines(h) {
     const L = layerNow(), where = Math.abs(h.lat).toFixed(1) + '° ' + (h.lat >= 0 ? 'N' : 'S') + ', ' + Math.abs(h.lon).toFixed(1) + '° ' + (h.lon >= 0 ? 'E' : 'W');
     const top = value('topo', h.lat, h.lon), bits = [];
-    if (L.grid === 'fa') { const g = value('fa', h.lat, h.lon); if (g != null) bits.push('Gravity ' + (g >= 0 ? '+' : '') + fmt(g) + ' mGal'); }
-    else if (L.grid === 'geo') { const g = value('geo', h.lat, h.lon); if (g != null) bits.push('Geoid ' + (g >= 0 ? '+' : '') + g.toFixed(1) + ' m'); }
+    if (L.grid === 'fa') { getFine('fa'); const f = fineValue('fa', h.lat, h.lon), g = f != null ? f : value('fa', h.lat, h.lon); if (g != null) bits.push('Gravity ' + (g >= 0 ? '+' : '') + fmt(g) + ' mGal'); }
+    else if (L.grid === 'geo') { getFine('geo'); const f = fineValue('geo', h.lat, h.lon), g = f != null ? f : value('geo', h.lat, h.lon); if (g != null) bits.push('Geoid ' + (g >= 0 ? '+' : '') + g.toFixed(1) + ' m'); }
     if (top != null) bits.push(top < 0 ? 'Sea floor ' + fmt(-top) + ' m down' : 'Height ' + fmt(top) + ' m');
     const title = h.site ? h.name : h.name ? h.name + (h.kind ? ' (' + h.kind.toLowerCase() + ')' : '') : where;
     return [title, (h.site ? 'GEO-VR place: pick to stand in it. ' : '') + bits.join(' · ')]; }
@@ -190,7 +200,7 @@ export function makeGlobe(THREE, { scene, label, base }) {
   function show(on) { group.visible = !!on; if (!on) { if (aimMark) aimMark.visible = false; if (tag) tag.visible = false; } }
   function opened() { counts.opened++; }
   function picked(h) { counts.picks++; if (h.site) counts.places++; else counts.spots++; }
-  const stats = () => ({ ...counts, tiles: { ...dcount, kept: dtiles.size }, spun: Math.round(counts.spun), layer: pack ? pack.layers[layer].label : '', loaded: !!pack, grids: !!grids, spin: Math.round(view.spin / D), tilt: Math.round(view.tilt / D), zoom: Math.round(view.zoom * 100) / 100 });
+  const stats = () => ({ ...counts, tiles: { ...dcount, kept: dtiles.size }, spun: Math.round(counts.spun), layer: pack ? pack.layers[layer].label : '', loaded: !!pack, grids: !!grids, fine: Object.keys(fine), spin: Math.round(view.spin / D), tilt: Math.round(view.tilt / D), zoom: Math.round(view.zoom * 100) / 100 });
   // for the checks: which way to look (yaw, pitch in degrees) to put the ring on a spot, with the globe as it is
   function lookAt(lat, lon, camPos) { group.updateMatrixWorld(true); const v = unit(lat, lon).multiplyScalar(R0).applyMatrix4(spinner.matrixWorld).sub(camPos), l = v.length(); return [Math.atan2(-v.x, -v.z) / D, Math.asin(v.y / l) / D]; }
   const credit = () => (pack ? 'The globe\'s maps are from the Planetary Modeling Atlas: NASA Blue Marble, Celestia, ETOPO1 relief, EIGEN-6C4 gravity and geoid, the Earth Impact Database (all credits in assets/earth/SOURCES.md)' : '');
