@@ -302,6 +302,5 @@ Decided along the way:
   growing past twice, so it no longer reaches round you; the globe zooms to six times, standing back so the spot under
   the ring stays there. tests/controls.test.cjs drives every control with a made-up controller (CHROME=1 for the
   installed Chrome).
-  The globe's three kinds of data (pictures, relief/gravity/geoid, places) are in the Sources list (C8), shown when the
-  globe is open; the Celestia pictures' licence is marked as not yet checked. On the PC (Chrome, RTX 3060, 75 Hz
+  On the PC (Chrome, RTX 3060, 75 Hz
   screen) the bot passed 30 of 30 with the fix and failed 17 of 30 on 0.10.1.

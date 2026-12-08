@@ -146,7 +146,6 @@ export function sourcesInUse(on = {}, now = {}) {
     if (s.id === 'google3d') return !!on.city && (now.city === 'google' || now.city === 'google-ion');
     if (s.layer) return !!on[s.layer];
     if (s.id === 'column') return !!now.under; if (s.id === 'peaks') return !!now.standing; if (s.id === 'detail') return !!now.detail;
-    if (/^globe-/.test(s.id)) return !!now.globe;
     if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'scans') return !!now.scans;
     return false; });
 }
