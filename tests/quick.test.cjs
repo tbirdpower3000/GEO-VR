@@ -575,6 +575,9 @@ server.listen(0, async () => {
       await pg.evaluate(() => window.geoVR.send({ zoomBy: 8 })); await pg.waitForTimeout(1300); g = await pg.evaluate(() => window.geoVR.last()); /* (Brian, 8 Dec: "the zoom and movement seem to be messed up": zoomed in, the model reached past you) */
       ok(g.tableView.zoom === 8 && g.tableView.cut && g.tableView.tall < 1, 'zoomed in eight times on the table, the model is cut at the table\'s edges and its heights stop growing (' + JSON.stringify(g.tableView) + ')');
       await pg.evaluate(() => window.geoVR.send({ zoomBy: 1 / 8 })); await pg.waitForTimeout(300);
+      await pg.evaluate(() => window.geoVR.send({ layers: { gravity: true } })); await pg.waitForFunction(() => { const l = window.geoVR.last(); return l.atlas && l.atlas.gravity.got > 0 && l.atlas.gravity.span; }, null, { timeout: 15000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last()); /* (0.10.4, Brian 8 Dec: drape the atlas's gravity on the terrain) */
+      ok(g.atlas && g.atlas.gravity.got > 0 && g.atlas.gravity.span && Number.isFinite(g.atlas.gravity.span.lo) && g.atlas.gravity.span.unit === 'mGal', 'the atlas\'s gravity is laid on the ground from the globe\'s own numbers, with its range across the place (' + JSON.stringify(g.atlas && g.atlas.gravity) + ')');
+      await pg.evaluate(() => window.geoVR.send({ layers: {} }));
       const rg = await pg.evaluate(() => window.geoVR.report()), gl = (rg.match(/Earth globe: .*/) || [''])[0];
       ok(/opened 2 times; 2 spots picked \(1 opened a GEO-VR place, 1 built a new one\)/.test(gl) && !/\u00b0/.test(rg) && /Place: Picked on the globe;/.test(rg), 'the report counts the globe\'s picks, and never says where (' + gl + ')');
       await pg.close(); }
