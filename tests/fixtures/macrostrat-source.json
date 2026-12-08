@@ -1,0 +1,4 @@
+{
+ "_note": "MADE UP for the quick check; not a real Macrostrat map source. Shaped like /api/v2/defs/sources",
+ "success": { "data": [ { "source_id": 7, "name": "Made-up test geologic map", "scale": "1:24000", "ref_year": 2001 } ] }
+}

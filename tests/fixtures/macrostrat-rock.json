@@ -1,0 +1,9 @@
+{
+ "_note": "MADE UP for the quick check's What rock part; not real Macrostrat data. Shaped like /api/v2/geologic_units/map with two map scales: the card must take the finer one",
+ "success": {
+  "data": [
+   { "name": "Test coarse unit", "scale": "small", "b_int_name": "Miocene", "t_int_name": "Pliocene", "b_age": 20, "t_age": 3, "lith": "Major:{basalt}", "color": "#888888", "source_id": 8 },
+   { "name": "Test andesite flows", "scale": "large", "b_int_name": "Miocene", "t_int_name": "Pliocene", "b_age": 20, "t_age": 3, "lith": "Major:{andesite},Minor:{basalt}", "descrip": "Made-up description: grey lava flows and breccia, thick bedded.", "color": "#B4646E", "source_id": 7 }
+  ]
+ }
+}

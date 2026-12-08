@@ -26,6 +26,7 @@ export const PAD_MAP = [
 // does something else while A is held (the field note: a voice memo).
 export const TOOLS = [
   { id: 'note', name: 'Field note', sub: 'hold A: voice memo', cmd: 'note', hold: 'memo' },
+  { id: 'rock', name: 'What rock', sub: 'aim the ring; again: off', cmd: 'rock' }, /* (0.11.1, Brian 8 Dec: look at a spot to see what rock it is) */
   { id: 'scan', name: 'LiDAR scan', sub: 'again: finish', cmd: 'scan' },
   { id: 'compare', name: 'Compare', sub: 'scan vs USGS lidar', cmd: 'compare' }, /* (0.10.6, Brian 8 Dec: what changed since the USGS lidar map, on a scan on the table) */
   { id: 'look', name: 'Look', sub: 'the next light', cmd: 'look' },

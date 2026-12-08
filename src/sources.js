@@ -37,7 +37,7 @@ export const SOURCES = [
     accuracy: 'About 1 m a pixel (finer in places); a spot is usually within about 5 m of where it really is. Taken in summer, often a few years ago, so new buildings, roads or slides may be missing.',
     fix: { url: 'https://www.usgs.gov/faqs/i-found-error-a-map-how-can-i-report-it-and-when-will-you-fix-it', label: 'Report it to USGS (tnm_help@usgs.gov)' },
     about: 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer' },
-  { id: 'geology', short: "Edges 10s to 100s of m off, by the map's scale", layer: 'geology', name: 'Geology map and rock names', shows: 'Map layers: Geology on the ground, the rock name at a spot',
+  { id: 'geology', short: "Edges 10s to 100s of m off, by the map's scale", layer: 'geology', name: 'Geology map and rock names', shows: 'Map layers: Geology on the ground, the rock name at a spot, and Tools: What rock (the card under the ring)',
     from: 'Macrostrat (University of Wisconsin-Madison), which joins hundreds of published geological maps',
     licence: 'CC BY 4.0; credit: Macrostrat and the maps it draws on',
     accuracy: 'As good as the map it came from: at 1:24,000 a boundary can be about 10 to 20 m off, at 1:500,000 or coarser, hundreds of metres or more. Rock names and ages are the map\'s own, often decades old; a unit can hold several kinds of rock.',
@@ -177,6 +177,7 @@ export function sourcesInUse(on = {}, now = {}) {
     if (s.id === 'terrain' || s.id === 'north') return true;
     if (s.id === 'buildings') return !!on.city && now.city !== 'google' && now.city !== 'google-ion' && now.city !== 'scans';
     if (s.id === 'google3d') return !!on.city && (now.city === 'google' || now.city === 'google-ion');
+    if (s.id === 'geology' && now.rock) return true; /* (0.11.1: the What rock card reads the same map, with the layer on or off) */
     if (s.layer) return !!on[s.layer];
     if (s.id === 'column') return !!now.under; if (s.id === 'peaks') return !!now.standing; if (s.id === 'detail') return !!now.detail;
     if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'compare') return !!now.compare; if (s.id === 'scans') return !!now.scans;

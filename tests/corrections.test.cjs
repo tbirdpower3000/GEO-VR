@@ -144,6 +144,7 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
     if (s.about && !/^https:\/\//.test(s.about)) bad.push(s.id + "'s about link is not https"); }
   ok(SOURCES.length > 0 && bad.length === 0, `C8 each source has where from, licence, accuracy and a correction route (${SOURCES.length} sources)`, bad.join('; '));
   ok(TOOLS.some((t) => t.id === 'sources' && t.cmd === 'sources') && /c === 'sources'/.test(view()), 'C8 the headset shows the sources (Tools ring: Sources)');
+  ok(/Macrostrat geologic map \(CC BY 4\.0\)/.test(read('src/view/rock-lens.js')) && /edgeOff/.test(read('src/view/rock-lens.js')) && /To correct it: Tools, Sources/.test(read('src/view/rock-lens.js')) && /now\.rock/.test(read('src/sources.js')), 'C8 the What rock card names its source, how far off it can be and where to correct it, and Sources lists it');
   ok(/id="srcList"/.test(html) && /src="src\/sources-ui\.js"/.test(html) && /id="srcLink"/.test(html), 'C8 Settings has the Data sources list, linked from the start page');
 }
 // ---- C9 (8 Dec 2026): "the zoom and movement seem to be messed up". The sticks and triggers go by the time between
