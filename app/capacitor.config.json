@@ -6,7 +6,7 @@
     "backgroundColor": "#14110e",
     "contentInset": "never",
     "scrollEnabled": false,
-    "appendUserAgent": "GEO-VR-app/4"
+    "appendUserAgent": "GEO-VR-app/5"
   },
   "plugins": {
     "SystemBars": {
