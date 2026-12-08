@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.10.3';
+const VERSION = '0.10.5';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -13,8 +13,18 @@ $('ver2').textContent = VERSION; /* (in Settings > About, as on an iPhone) */
 // (0.7.5) map layers (Settings > Map layers), kept as one object under geoLayers, such as {"geology":true}. Keys this page
 // does not own (another layer added by another change) are kept as they are. The view thread is told at start and on each change.
 const LAYERS = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} v = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; return { ...v, quakes: v.quakes !== false, imagery: v.imagery != null ? !!v.imagery : Q.get('photos') !== '0' }; })(); /* (earthquakes on unless switched off; (0.9.0) aerial photos too, where they are available (US only): the standing view is a bare slope without them. ?photos=0 starts without them unless they were switched on, for the checks) */
-const LAYER_IDS = { imagery: 'layImagery', geology: 'layGeology' };
+const LAYER_IDS = { imagery: 'layImagery', geology: 'layGeology', gravity: 'layGravity', geoid: 'layGeoid' };
 function layerLines() { const n = $('layerNote'); if (!n) return; if (!n.dataset.was) n.dataset.was = n.textContent; const cr = Object.keys(LAYER_IDS).filter((k) => LAYERS[k]).map((k) => layerDefs[k].credit); n.textContent = n.dataset.was + (cr.length ? ' ' + cr.join('. ') + '.' : ''); } /* (the credits of the layers that are on, under the switches) */
+// (0.10.4) the atlas's gravity and geoid on the ground, from the Tools ring or the voice: off, gravity, geoid, off again
+// (one at a time from here; both can be on from Settings). want: 'gravity' | 'geoid' | 'off', or nothing to step on.
+let atlasSteps = 0;
+// the report's line: which of the two is on, how far its numbers go across the place (a value, never where), and how often the Tools ring or voice stepped it
+function atlasLine() { const a = stats.atlas || {}, one = (k, L) => { const x = a[k] || {}; if (!x.on) return null; const s = x.span; return L + ' on' + (s ? ', ' + (Math.round(s.lo * 10) / 10) + ' to ' + (Math.round(s.hi * 10) / 10) + ' ' + s.unit + ' across the place' : x.got ? '' : ', not drawn yet'); };
+  const on = [one('gravity', 'gravity'), one('geoid', 'geoid')].filter(Boolean); return 'Atlas maps on the ground: ' + (on.length ? on.join('; ') : 'off') + (atlasSteps ? '; stepped ' + atlasSteps + ' times from Tools or the voice' : ''); }
+function atlasCycle(want) { const now = LAYERS.gravity ? 'gravity' : LAYERS.geoid ? 'geoid' : 'off', next = want || { off: 'gravity', gravity: 'geoid', geoid: 'off' }[now]; atlasSteps++;
+  for (const k of ['gravity', 'geoid']) { LAYERS[k] = k === next; $(LAYER_IDS[k]).checked = LAYERS[k]; }
+  let all = {}; try { all = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} all.gravity = LAYERS.gravity; all.geoid = LAYERS.geoid; try { localStorage.setItem('geoLayers', JSON.stringify(all)); } catch (e) {}
+  layerLines(); if (worker) worker.postMessage({ layers: { ...LAYERS } }); }
 for (const [k, id] of Object.entries(LAYER_IDS)) { $(id).checked = !!LAYERS[k]; $(id).onchange = () => { LAYERS[k] = $(id).checked; let all = {}; try { all = JSON.parse(localStorage.getItem('geoLayers') || '{}') || {}; } catch (e) {} all[k] = LAYERS[k]; try { localStorage.setItem('geoLayers', JSON.stringify(all)); } catch (e) {} layerLines(); if (worker) worker.postMessage({ layers: { ...LAYERS } }); }; }
 
 // (0.5.0) the easier ways to pick and move, each switched on or off on the start page and kept for next time
@@ -137,10 +147,11 @@ let scanTimer = 0, scanBusy = false;
 let groundTimer = 0, groundBusy = false; const GROUND_ANY = Q.get('groundany') === '1'; /* (for the checks: any place's map stands in for Where I am) */
 function groundStart() { clearInterval(groundTimer); groundTimer = 0; if (!arMode || !ar.avail || !ar.avail.lidar) return;
   groundTimer = setInterval(async () => { const s = lastStats; if (groundBusy || !scanW || ar.scan.on || !s || s.mode !== 'standing at full size' || (!GROUND_ANY && (!s.gps || !s.gps.following || !s.gps.where))) return;
-    groundBusy = true; try { const r = await arDepth(); scanW.postMessage({ ground: { ...r, yaw: yaw0 || 0 } }); } catch (e) { ar.groundErr = (e && e.message) || String(e); } groundBusy = false; }, 1000); }
+    /* (app 5) while the phone is hot the app switches the LiDAR's distances off and says so: the ground waits for it to cool */
+    groundBusy = true; try { const r = await arDepth(); scanW.postMessage({ ground: { ...r, yaw: yaw0 || 0 } }); } catch (e) { const t = (e && e.message) || String(e); if (/while the phone is hot/.test(t)) ar.groundHot = (ar.groundHot || 0) + 1; else ar.groundErr = t; } groundBusy = false; }, 1000); }
 function groundLine(g) {
   return 'Ground (app): the LiDAR lined up with the map ' + g.runs + ' times (' + g.ms.toFixed(1) + ' ms each)' + (g.loaded ? '' : ', the fitting part did not load') + '; height from it ' + g.height + ', sideways too ' + g.side + ', held (far off the map: a roof or a bridge) ' + g.held + (g.few ? ', too few points ' + g.few : '') +
-    '; eyes now ' + (g.dy >= 0 ? '+' : '') + g.dy.toFixed(2) + ' m from the 1.6 m guess' + (g.side ? ', moved ' + g.off.toFixed(1) + ' m from the GPS spot' : '') + (ar.groundErr ? '; last failure: ' + ar.groundErr : ''); }
+    '; eyes now ' + (g.dy >= 0 ? '+' : '') + g.dy.toFixed(2) + ' m from the 1.6 m guess' + (g.side ? ', moved ' + g.off.toFixed(1) + ' m from the GPS spot' : '') + (ar.groundHot ? '; paused ' + ar.groundHot + ' s while the phone was hot (the LiDAR off to cool it)' : '') + (ar.groundErr ? '; last failure: ' + ar.groundErr : ''); }
 let scanAgain = [], scanReads = 0; /* (app 4: pieces whose block of bytes did not come, asked for again; reads the scan's thread has not finished) */
 async function scanPass(final) {
   if (scanBusy && !final) return;
@@ -178,7 +189,7 @@ function scanStartW() {
 }
 // ---------- field notes (src/notes.js): dropped in the viewer, kept on this phone, listed on the start page ----------
 import { PAD_NAMES, padButtons, TOOLS } from './padmap.js';
-import { compareWords } from './compare.js'; /* (0.10.3: the report's Scan and compare line) */
+import { compareWords } from './compare.js'; /* (0.10.5: the report's Scan and compare line) */
 import { listNotes, addNote, updateNote, removeNote, pinsOf, memoOk, memoStart, memoStop, memoBusy, memoPut, memoGet, exportNotes, notesLine } from './notes.js';
 const notesRun = { dropped: 0, memos: 0, memoErr: '' }; let rbDown = 0, rbRec = false, memoWait = null;
 function notesToView() { if (worker) worker.postMessage({ notesHere: pinsOf(listNotes()) }); }
@@ -269,8 +280,8 @@ function drawStart() {
   worker.onmessage = (e) => { const m = e.data;
     if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
     if (m.first && stats.firstMs == null && startAt) stats.firstMs = Math.max(0, m.first - startAt);
-    if (m.cmpStats) stats.cmp = m.cmpStats; /* (0.10.3: scan and compare, for the report) */
-    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.globe = s.globe; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; stats.under = s.under; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
+    if (m.cmpStats) stats.cmp = m.cmpStats; /* (0.10.5: scan and compare, for the report) */
+    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.gps = s.gps; stats.site = s.site; stats.globe = s.globe; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.imagery = s.imagery; stats.atlas = s.atlas; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; stats.under = s.under; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.scan) scanCmd(m.scan);
     if (m.dip) onDip(m.dip);
@@ -310,7 +321,7 @@ async function start() {
   try {
     arMode = false;
     if (ar.avail && ar.avail.supported && $('arOn').checked) { $('msg').textContent = 'Starting ARKit...';
-      try { await arStart(onArPose, onArHand, undefined, useHands()); arMode = true; $('msg').textContent = ''; ar.groundErr = ''; } catch (e) { $('msg').textContent = 'ARKit did not start (' + ((e && e.message) || e) + '): using the motion sensor and the web camera.'; } }
+      try { await arStart(onArPose, onArHand, undefined, useHands()); arMode = true; $('msg').textContent = ''; ar.groundErr = ''; ar.groundHot = 0; } catch (e) { $('msg').textContent = 'ARKit did not start (' + ((e && e.message) || e) + '): using the motion sensor and the web camera.'; } }
     if (!arMode && !AUTO && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') throw new Error('The view follows your head with the motion sensor. Press Start again and choose Allow. If the question does not come up, close GEO-VR (or the Safari tab) and open it again.'); }
     if (!arMode && !FAKE_HAND && useHands() && navigator.mediaDevices && handW && !/^not running/.test(handStats.delegate)) {
       try { video = document.createElement('video'); video.playsInline = true; video.muted = true;
@@ -411,7 +422,7 @@ $('view').addEventListener('pointercancel', touchEnd);
 let guideLine = 'Guide: not shown', guideAt = -1;
 const rumbleSplit = () => { const n = { pick: 'picks', B: 'B (back to the table)', guide: 'guide steps' }, p = Object.keys(n).filter((k) => rumbleWhy[k]).map((k) => rumbleWhy[k] + ' ' + n[k]); return p.length ? ' (' + p.join(', ') + ')' : ''; };
 const guideWanted = () => { if (Q.get('guide') === '1') return true; if (Q.get('guide') === '0' || Q.get('auto') === '1') return false; try { return localStorage.getItem('geoGuide') !== 'done'; } catch (e) { return false; } };
-let padOn = false, padRaf = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0, padRumbles = 0, padCan = null, padCards = 0, padBtn = {};
+let padOn = false, padRaf = 0, padT = 0, padSeen = '', padWas = [], padWalk = [0, 0], padPresses = 0, padRumbles = 0, padCan = null, padCards = 0, padBtn = {};
 // (0.8.6) each button's presses, for the report: the owner's 0.8.2 report had 24 presses but only 1 pick by A, and 9 by a touch
 // (0.9.5) the buttons and what each does are in src/padmap.js, one place for this, the button card and the C6 check
 const PB = (act) => padButtons(act), anyPress = (press, act) => PB(act).find((i) => press(i));
@@ -439,15 +450,16 @@ const PAD_DEAD = 0.2, dz = (v) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v
 const tools = { open: false, sel: 0, last: 0, opened: 0, stick: 0, used: {} };
 function toolsShow() { if (worker) worker.postMessage({ tools: { open: tools.open, sel: tools.sel, items: TOOLS.map((t) => [t.name, t.sub]) } }); }
 function toolsClose() { tools.open = false; toolsShow(); }
-function padStart() { padOn = true; padWas = []; cancelAnimationFrame(padRaf); padRaf = requestAnimationFrame(padRead); }
+function padStart() { padOn = true; padWas = []; padT = 0; cancelAnimationFrame(padRaf); padRaf = requestAnimationFrame(padRead); }
 function padStop() { padOn = false; cancelAnimationFrame(padRaf); }
 function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationFrame(padRead);
+  const dt = padT ? Math.min(0.1, Math.max(0, (t - padT) / 1000)) : 1 / 60; padT = t; /* (0.10.3: sticks and triggers go by the time since the last picture, not per picture: a 120 or 144 Hz screen read them twice as often and turned and zoomed twice as fast) */
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller';
   const ax = g.axes || [], bt = g.buttons || [], down = (i) => !!(bt[i] && (bt[i].pressed || bt[i].value > 0.5)), press = (i) => down(i) && !padWas[i];
   const lx = dz(ax[0] || 0), ly = -dz(ax[1] || 0), rx = dz(ax[2] || 0), ry = dz(ax[3] || 0);
   if (Math.abs(lx - padWalk[0]) > 0.02 || Math.abs(ly - padWalk[1]) > 0.02) { padWalk = [lx, ly]; worker.postMessage({ walk: { x: lx, y: ly } }); }
-  if ((rx || ry) && !tools.open) { if (dragLook) { lookYP.yaw += rx * 2.5; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 2)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 1.5 * D }); }
-  const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (rt > 0.1 || lt > 0.1) worker.postMessage({ zoomBy: 1 + (rt - lt) * 0.025 });
+  if ((rx || ry) && !tools.open) { if (dragLook) { lookYP.yaw += rx * 120 * dt; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 90 * dt)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 60 * D * dt }); } /* (full over: 60 degrees a second) */
+  const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (rt > 0.1 || lt > 0.1) worker.postMessage({ zoomBy: Math.pow(2, (rt - lt) * 1.2 * dt) }); /* (a full pull: a bit over twice as big each second; it was 4.4 times a second at 60 Hz) */
   let i;
   if (rbDown) noteButton(noteKey != null && down(noteKey), null); /* (a note being dropped: held A records a memo) */
   // (0.9.8) the Tools ring (LB): while it is open the D-pad or the right stick aims, A uses the tool, B or LB closes it
@@ -455,7 +467,7 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
     const st = Math.abs(rx) > 0.6 ? Math.sign(rx) : 0, stepBy = press(15) || press(13) || (st > 0 && tools.stick <= 0) ? 1 : press(14) || press(12) || (st < 0 && tools.stick >= 0) ? -1 : 0; tools.stick = st;
     if (stepBy) { tools.sel = (tools.sel + stepBy + TOOLS.length) % TOOLS.length; toolsShow(); }
     if (press(0)) { padHit(0); const t = TOOLS[tools.sel]; tools.last = tools.sel; tools.used[t.id] = (tools.used[t.id] || 0) + 1; toolsClose();
-      if (t.id === 'note') noteButton(true, 0); else worker.postMessage({ cmd: t.cmd, by: 'pad' }); }
+      if (t.id === 'note') noteButton(true, 0); else if (t.id === 'atlas') atlasCycle(); else worker.postMessage({ cmd: t.cmd, by: 'pad' }); }
     else if ((i = anyPress(press, 'back')) != null || (i = anyPress(press, 'tools')) != null) { padHit(i); toolsClose(); }
     if ((i = anyPress(press, 'stop')) != null) { padHit(i); toolsClose(); padWas = []; stop(); return; }
     padWas = bt.map((b, k) => down(k)); return; }
@@ -505,6 +517,7 @@ function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0
   if (has('reset view', 'reset map', 'reset table')) return ['reset']; if (has('more detail', 'build detail', 'add detail')) return ['detail']; if (has('what rock', 'which rock', 'name the rock')) return ['rock'];
   if (has('where am i', 'where i am')) return ['here'];
   if (has('underground', 'under the ground', 'look under', 'cut away')) return ['under'];
+  if (has('gravity map', 'show gravity', 'gravity on')) return ['atlas', 'gravity']; if (has('geoid map', 'show geoid', 'geoid on')) return ['atlas', 'geoid']; if (has('gravity off', 'geoid off', 'atlas off')) return ['atlas', 'off'];
   if (has('earth', 'the globe', 'show globe', 'whole world')) return ['earth']; if (has('next map', 'change map')) return ['layer'];
   if (has('show table', 'back to table', 'back to the table', 'the table')) return ['table'];
   if (has('go here', 'go there', 'pick this', 'pick that')) return ['go'];
@@ -514,7 +527,7 @@ function voiceHeard(text, final = true) { const w = wakeIn(text), live = perform
   heard = text.trim(); const said = w ? w.after : live ? plain(heard) : null;
   if (said == null) { $('live').textContent = 'Heard talk, no "' + CTL.wake + '" first'; return; }
   const c = said ? voiceCommand(said) : null;
-  if (c) { if (worker) worker.postMessage({ cmd: c[0], arg: c[1], by: 'voice' }); if (!w || !w.always) listen(false); }
+  if (c) { if (c[0] === 'atlas') atlasCycle(c[1]); else if (worker) worker.postMessage({ cmd: c[0], arg: c[1], by: 'voice' }); if (!w || !w.always) listen(false); }
   else if (w && !w.always) listen(true); /* (the wake word alone, or with words that are not a command: still listening) */
   $('live').textContent = c ? 'Heard "' + heard + '": ' + c[0] : w && !w.always ? 'Listening for a command' : 'Heard "' + heard + '" (not a command)'; }
 
@@ -620,6 +633,7 @@ function reportText() {
     'Detail on demand: ' + (stats.detail && stats.detail.built ? stats.detail.built + ' patches built' + (stats.detail.autoBuilt ? ', ' + stats.detail.autoBuilt + ' of them by themselves on arrival' : '') + ' (' + stats.detail.src['3DEP'] + ' from USGS lidar map, ' + stats.detail.src.tiles + ' from standard tiles), the last in ' + (stats.detail.ms / 1000).toFixed(1) + ' s' + (stats.detail.lidarMs ? '; USGS lidar map sharpened one in ' + (stats.detail.lidarMs / 1000).toFixed(1) + ' s' : '') + (stats.detail.why ? '; last fallback: ' + stats.detail.why : '') : 'none built') + (stats.detail && stats.detail.err ? '; last failure: ' + stats.detail.err : ''),
     quakesLine(LAYERS.quakes, quakeLast, stats.quakes && stats.quakes.picked),
     'Geology: ' + (stats.geology && stats.geology.on ? 'on, ' + stats.geology.tiles.got + ' of ' + stats.geology.tiles.asked + ' map tiles drawn; ' + stats.geology.picks + ' rocks named' + layMs(stats.geology.tiles) + (stats.geology.lastErr ? '; last failure: ' + stats.geology.lastErr : '') : 'off'),
+    atlasLine(),
     'Photos: ' + (stats.imagery && stats.imagery.on ? 'on, ' + stats.imagery.tiles.got + ' of ' + stats.imagery.tiles.asked + ' photo tiles drawn' + (stats.imagery.tiles.failed ? ' (' + stats.imagery.tiles.failed + ' did not come)' : '') + layMs(stats.imagery.tiles) : 'off'),
     'Standing view: ' + (stats.standing ? 'compass band and distance rings; ' + (stats.standing.named ? stats.standing.named + ' peak names' : stats.standing.peaks ? stats.standing.peaks + ' high points labelled by height' : 'no peaks labelled (no named peak on the map here, and no hill rising ' + (stats.standing.rise || 120) + ' m above the ground round it)') + (peakInfo ? ' (' + { bundled: 'bundled with the app', osm: 'from OpenStreetMap', saved: 'a saved copy', none: 'no names' }[peakInfo.from] + (peakInfo.err ? ': ' + peakInfo.err : '') + ')' : '') + ', ' + stats.standing.shown + ' in sight at the end' : 'not drawn yet'),
     'Under the ground: ' + (stats.under && stats.under.opens ? 'opened ' + stats.under.opens + ' time' + (stats.under.opens > 1 ? 's' : '') + (stats.under.on ? '; open now, ' + (stats.under.sizeM / 1000).toFixed(1) + ' km across, ' + (stats.under.depthM / 1000).toFixed(1) + ' km below sea level, ' + (stats.under.layers ? stats.under.layers + ' rock layers from Macrostrat' + (stats.under.topFromMap ? ' (the top one from its map)' : '') : 'no rock column' + (stats.under.err ? ' (' + stats.under.err + ')' : '')) + ', ' + stats.under.quakesIn + ' quakes inside' + (stats.under.leaned ? ', layers leaned by your measured dip' : '') : '; closed at the end') : 'not opened (Tools ring: LB, then Under the ground; or say "Geo, underground")'),
@@ -643,7 +657,7 @@ function reportText() {
     ...arLines(),
     ...(stats.ground ? [groundLine(stats.ground)] : []),
     ...(stats.scanVs && stats.scanVs.mapped ? ['Scan against the map (app): measured; ' + stats.scanVs.rocks + ' rock? and ' + stats.scanVs.plants + ' plant? marked (guesses from shape and colour); colours ended ' + (stats.scanVs.colours === 'map' ? 'against the map' : 'from the camera')] : []),
-    ...(stats.cmp && stats.cmp.summary ? ['Scan and compare (app): ' + compareWords(stats.cmp.summary) + (stats.cmp.shown ? '; the card shown ' + stats.cmp.shown + ' times' : '') + '; colours ended ' + ({ cam: 'from the camera', map: 'against the map', change: 'as what changed' }[(stats.scanVs || {}).colours] || 'from the camera')] : []), /* (0.10.3: counts only, never where, C3) */
+    ...(stats.cmp && stats.cmp.summary ? ['Scan and compare (app): ' + compareWords(stats.cmp.summary) + (stats.cmp.shown ? '; the card shown ' + stats.cmp.shown + ' times' : '') + '; colours ended ' + ({ cam: 'from the camera', map: 'against the map', change: 'as what changed' }[(stats.scanVs || {}).colours] || 'from the camera')] : []), /* (0.10.5: counts only, never where, C3) */
     streamLine(),
   ];
   const parts = [['SPEED', speed], ['VIEW', view], ['PLACE AND MAP LAYERS', layers.filter((l) => !/^[^:]+: off$/.test(l)).concat(off.length ? ['Off: ' + off.join(', ')] : [])], ['CONTROLS', controls], ['SENSORS', sensors]]

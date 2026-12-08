@@ -140,6 +140,19 @@ export const SOURCES = [
     accuracy: 'Spots rounded to 0.01 degree (about 1 km); the notes are short summaries, not checked against each agency.',
     fix: { url: 'https://github.com/tbirdpower3000/planetary-atlas-v15mk2', label: 'Change it in the atlas (your project, earth.json)' },
     about: 'https://github.com/tbirdpower3000/planetary-atlas-v15mk2' },
+  // (0.10.4) the atlas's gravity and geoid laid on the ground (src/layers.js: gravity, geoid)
+  { id: 'atlas-gravity', layer: 'gravity', short: 'Every half degree (~55 km); a few mGal', name: 'Gravity (atlas)', shows: 'Map layers: Gravity (atlas), on the ground; Tools: Gravity map',
+    from: 'The EIGEN-6C4 gravity field (GFZ Potsdam), as Fatiando a Terra\'s grid of the free-air anomaly, by way of the Planetary Modeling Atlas (the same numbers as the Earth globe)',
+    licence: 'EIGEN-6C4: CC BY 4.0 (Förste et al. 2014); grid: Fatiando a Terra, CC BY 4.0',
+    accuracy: 'One value every half degree, about 55 km apart, smoothed between: over a place 20 to 30 km across it shows only the broad trend, not single hills. The field itself is good to a few mGal at that spacing.',
+    fix: { url: 'https://github.com/fatiando-data/earth-gravity-10arcmin/issues', label: 'Report it to Fatiando a Terra (the grid\'s issue list); the field is GFZ\'s EIGEN-6C4' },
+    about: 'https://github.com/fatiando-data/earth-gravity-10arcmin' },
+  { id: 'atlas-geoid', layer: 'geoid', short: 'Every half degree (~55 km); a few tens of cm', name: 'Geoid (atlas)', shows: 'Map layers: Geoid (atlas), on the ground; Tools: Gravity map',
+    from: 'The EIGEN-6C4 geoid (GFZ Potsdam), as Fatiando a Terra\'s grid, by way of the Planetary Modeling Atlas (the same numbers as the Earth globe)',
+    licence: 'EIGEN-6C4: CC BY 4.0 (Förste et al. 2014); grid: Fatiando a Terra, CC BY 4.0',
+    accuracy: 'One value every half degree, about 55 km apart, smoothed between; the geoid changes slowly, so this is close to the full model: within a few tens of centimetres.',
+    fix: { url: 'https://github.com/fatiando-data/earth-geoid-10arcmin/issues', label: 'Report it to Fatiando a Terra (the grid\'s issue list); the model is GFZ\'s EIGEN-6C4' },
+    about: 'https://github.com/fatiando-data/earth-geoid-10arcmin' },
 ];
 // the sources in use now. on: the layers switched on ({ imagery, geology, quakes, city }), city: 'osm' | 'google' |
 // 'google-ion' | 'scans', plus what the view is showing ({ standing, under, notes, scans, compare, globe: the globe's map id when on the globe }).

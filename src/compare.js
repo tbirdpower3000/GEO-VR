@@ -1,4 +1,4 @@
-// (0.10.3) Scan and compare: your LiDAR scan of the ground laid on the USGS lidar map, and what changed coloured in.
+// (0.10.5) Scan and compare: your LiDAR scan of the ground laid on the USGS lidar map, and what changed coloured in.
 // Brian, 8 Dec 2026, picked "Scan and compare: your LiDAR scan of the ground sits on top of the USGS lidar map, and
 // whatever changed (a rockfall, erosion, a new cut) is coloured in".
 //

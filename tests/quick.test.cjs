@@ -214,7 +214,7 @@ server.listen(0, async () => {
             return { w, h, d: b64(d), imageW: 1920, imageH: 1440, fx, fy: fx, cx, cy, transform: [1, 0, 0, 0, 0, cP, sP, 0, 0, -sP, cP, 0, q[0], q[1], q[2], 1] }; }
           throw new Error('no such method: ' + m); } };
     });
-    // (0.10.3) scan and compare: the USGS lidar heights and the lidar index, made up
+    // (0.10.5) scan and compare: the USGS lidar heights and the lidar index, made up
     let cmpUrl = '', cmpIdx = 0; const cmpCors = { 'Access-Control-Allow-Origin': '*' };
     await pa.route(/3DEPElevation\/ImageServer\/exportImage/, (rt) => { cmpUrl = rt.request().url(); rt.fulfill({ path: path.join(__dirname, 'fixtures', '3dep-lzw.tif'), contentType: 'image/tiff', headers: cmpCors }); });
     await pa.route(/index\.nationalmap\.gov\//, (rt) => { cmpIdx++; const q = /\/query\?/.test(rt.request().url());
@@ -242,7 +242,7 @@ server.listen(0, async () => {
         const h = rock ? 0.4 : bush ? 0.5 : 0.02 * Math.sin(i); pos.push(x, h, z); dif.push(h); col.push(...(bush ? [60, 140, 50, 255] : [120, 115, 110, 255])); }
       return v.bumps(new Float32Array(pos), new Uint8Array(col), new Float32Array(dif), 0).map((b) => b.kind + ' ' + b.high + ' m at ' + b.at[0].toFixed(1) + ',' + b.at[2].toFixed(1)); });
     ok(vs.length === 2 && vs.some((b) => /^plant\? 0\.5 m at [23]\.\d,[23]\.\d/.test(b)) && vs.some((b) => /^rock\? 0\.4 m at [01]\.\d,[01]\.\d/.test(b)), 'Scan against the map: a grey 40 cm boulder and a green 50 cm bush on flat ground are marked as a rock? and a plant? (' + vs.join('; ') + ')');
-    // (0.10.3) scan and compare: the lidar is asked for as the scan begins; the sums find a made-up pile, hole and bush
+    // (0.10.5) scan and compare: the lidar is asked for as the scan begins; the sums find a made-up pile, hole and bush
     ok(/size=81,81/.test(cmpUrl) && /bboxSR=3857/.test(cmpUrl) && cmpIdx >= 1, 'Scan and compare: as a scan begins standing, the USGS lidar heights of a 40 m square round you, and when it was flown, are asked for (' + (cmpUrl ? (/size=[^&]*/.exec(cmpUrl) || [''])[0] + ', ' + cmpIdx + ' index asks' : 'not asked') + ')');
     const cmpT = await pa.evaluate(async () => { const C = await import('./src/compare.js'), G = 81, cell = 0.5, grid = new Float32Array(G * G), ground = (x, z) => 0.15 * x + 0.5 * Math.sin(z / 3) + 0.3 * Math.cos(x / 2.5);
       for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) grid[j * G + i] = ground(-20 + i * cell, -20 + j * cell);
@@ -321,7 +321,7 @@ server.listen(0, async () => {
     if (fails) console.log(repA);
     // location refused: the page says how to allow it
     const p3 = await b.newPage({ viewport: { width: 844, height: 390 } });
-    if (process.env.THREE_DIR) await p3.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' })); /* (0.10.3: where jsDelivr is blocked, this page's view could fail to load before the refusal was shown) */
+    if (process.env.THREE_DIR) await p3.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' })); /* (0.10.5: where jsDelivr is blocked, this page's view could fail to load before the refusal was shown) */
     await p3.addInitScript(() => { try { localStorage.setItem('geoSite', 'here'); } catch (e) {} navigator.geolocation.watchPosition = (ok, bad) => { setTimeout(() => bad({ code: 1, message: 'User denied Geolocation' }), 30); return 7; }; navigator.geolocation.clearWatch = () => {}; });
     await p3.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1');
     await p3.waitForFunction(() => /Website Settings/.test(document.getElementById('msg').textContent), null, { timeout: 15000 }).catch(() => {});
@@ -604,6 +604,12 @@ server.listen(0, async () => {
       await aimAt(10, 20); await pg.evaluate(() => window.geoVR.tap());
       await pg.waitForFunction(() => { const l = window.geoVR.last(); return /Picked on the globe/.test(l.site) && l.mode === 'on the table'; }, null, { timeout: 15000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last());
       ok(/Picked on the globe/.test(g.site) && etiles === 9 && g.mode === 'on the table', 'a pick anywhere else on the globe builds the terrain there from nine elevation tiles (' + g.site + ', ' + etiles + ' tiles)');
+      await pg.evaluate(() => window.geoVR.send({ zoomBy: 8 })); await pg.waitForTimeout(1300); g = await pg.evaluate(() => window.geoVR.last()); /* (Brian, 8 Dec: "the zoom and movement seem to be messed up": zoomed in, the model reached past you) */
+      ok(g.tableView.zoom === 8 && g.tableView.cut && g.tableView.tall < 1, 'zoomed in eight times on the table, the model is cut at the table\'s edges and its heights stop growing (' + JSON.stringify(g.tableView) + ')');
+      await pg.evaluate(() => window.geoVR.send({ zoomBy: 1 / 8 })); await pg.waitForTimeout(300);
+      await pg.evaluate(() => window.geoVR.send({ layers: { gravity: true } })); await pg.waitForFunction(() => { const l = window.geoVR.last(); return l.atlas && l.atlas.gravity.got > 0 && l.atlas.gravity.span; }, null, { timeout: 15000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last()); /* (0.10.4, Brian 8 Dec: drape the atlas's gravity on the terrain) */
+      ok(g.atlas && g.atlas.gravity.got > 0 && g.atlas.gravity.span && Number.isFinite(g.atlas.gravity.span.lo) && g.atlas.gravity.span.unit === 'mGal', 'the atlas\'s gravity is laid on the ground from the globe\'s own numbers, with its range across the place (' + JSON.stringify(g.atlas && g.atlas.gravity) + ')');
+      await pg.evaluate(() => window.geoVR.send({ layers: {} }));
       const rg = await pg.evaluate(() => window.geoVR.report()), gl = (rg.match(/Earth globe: .*/) || [''])[0];
       ok(/opened 2 times; 2 spots picked \(1 opened a GEO-VR place, 1 built a new one\)/.test(gl) && !/\u00b0/.test(rg) && /Place: Picked on the globe;/.test(rg), 'the report counts the globe\'s picks, and never says where (' + gl + ')');
       await pg.close(); }
