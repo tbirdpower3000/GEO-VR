@@ -46,12 +46,14 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | How the terrain and sky look | `src/looks.js` | |
 | The Earth globe | `src/globe.js` | draw-worker section "the Earth globe" |
 | Buildings and city 3D | `src/city3d.js`, `src/city-ui.js` | `src/vendor/3d-tiles.js` (made by a script, do not edit) |
-| Data sources, accuracy and edit links (rule C8) | `src/sources.js`, `src/sources-ui.js` | `src/view/sources-card.js` |
+| Data sources, accuracy and edit links (rule C8) | `src/sources.js`, `src/sources-ui.js` | `src/view/sextant.js` | 16 | The Sextant in the view: the drawn sky, the ring's sight (A), the card with the star fix against the GPS |
+| `src/view/sources-card.js` |
 | Field notes | `src/notes.js` | `src/main.js` section "field notes", `src/view/note-pins.js` |
 | LiDAR scan in the viewer | `src/arkit.js`, `src/scan-worker.js`, `src/scans.js`, `src/vsmap.js`, `src/dip.js` | `src/view/scan.js` |
 | Scan and compare (a scan against the USGS lidar, what changed) | `src/compare.js`, `src/view/compare-card.js` | `src/scan-worker.js` (lidarFetch, finish), `src/view/scan.js` (lidarAsk) |
 | How every saved 3D scan is written (the mesh standard: .glb, metres, frame, source, no place) | `src/mesh-std.js`, `docs/MESHES.md` | `src/scans.js` (toGlb, scanInfo), `tests/mesh.test.cjs`, `scripts/check-mesh.cjs` |
 | Scan a rock (rock.html) | `src/rock.js`, `src/rock-fuse.js`, `src/rock-worker.js`, `src/rock-fake.js` | |
+| The Sextant (star sights, a star fix against the GPS) | `src/sky.js`, `src/view/sextant.js` | `src/padmap.js` (TOOLS), draw-worker (command 'sextant', pick), `src/main.js` (sextantLine), `src/sources.js` (sky) |
 | Jet flight | `src/flight.js` | draw-worker section "jet flight", `src/padmap.js` (TOOLS), `src/main.js` (padRead: the triggers) |
 | Hand moves | `src/gestures.js` | `src/view/hand-moves.js`, `src/view/hand.js` |
 | The lenses | `src/view/lenses.js` (VR Portal's own, from VR-Portal-WebGpu's `src/draw-worker.js`: change it there first) | |
@@ -130,6 +132,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/rock.js` | 18 | Scan a rock's page (rock.html) |
 | `src/scan-worker.js` | 11 | The LiDAR scan's pieces, made ready to draw, in their own thread |
 | `src/scans.js` | 12 | Saved LiDAR scans, kept on the phone |
+| `src/sky.js` | 12 | The Sextant's sums: the navigational stars, the Sun, sight reduction, the star fix (no view needed) |
 | `src/sound.js` | 3 | Sound cues (tick, pick, back, open, alert), made on the spot; Settings > Sounds |
 | `src/sources-ui.js` | 2 | Settings, Data sources |
 | `src/sources.js` | 13 | Where each piece of data comes from, its accuracy, where to correct it |

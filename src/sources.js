@@ -180,6 +180,12 @@ export const SOURCES = [
     accuracy: 'A model of how the plates moved, one of several that disagree: positions can be off by hundreds of kilometres, more before about 200 million years ago, and the older coastlines are best guesses drawn from rocks and fossils. Where a spot\'s plate is not in the model at that time, no place is shown.',
     fix: { url: 'https://github.com/GPlates/gplates-web-service/issues', label: 'Report to the GPlates Web Service (its issue list)' },
     about: 'https://www.gplates.org/' },
+  { id: 'sky', short: 'Star and Sun places within ~1 arc minute (2 km); the phone\'s tilt: tens to hundreds of km', name: 'Sextant: star and Sun places', shows: 'Tools: Sextant, where the stars are drawn, and the star fix against the GPS',
+    from: 'The 57 navigational stars and Polaris from the Yale Bright Star Catalogue, 5th revised edition (Hoffleit and Warren, 1991), moved to today by precession; the Sun from the formulas in Meeus, Astronomical Algorithms (1998), chapter 25; all worked out on the phone (src/sky.js)',
+    licence: 'The catalogue is public domain (a NASA and Yale work, served by NASA HEASARC and the CDS in Strasbourg); the formulas are published methods',
+    accuracy: 'Star and Sun places within about 1 arc minute (about 2 km on the ground; checked on a computer against the open astronomy-engine library to under 0.6 arc minute). The fix is only as good as the phone\'s sense of down: about half a degree to a degree, and each degree is 111 km, so expect tens to hundreds of km. A real sextant: 1 to 5 km.',
+    fix: { url: 'https://cdsarc.cds.unistra.fr/viz-bin/cat/V/50', label: 'The Bright Star Catalogue at the CDS (VizieR V/50), with its contact' },
+    about: 'https://heasarc.gsfc.nasa.gov/W3Browse/star-catalog/bsc5p.html' },
 ];
 // the sources in use now. on: the layers switched on ({ imagery, geology, quakes, city }), city: 'osm' | 'google' |
 // 'google-ion' | 'scans', plus what the view is showing ({ standing, under, notes, scans, compare, globe: the globe's map id when on the globe }).
@@ -193,7 +199,7 @@ export function sourcesInUse(on = {}, now = {}) {
     if (s.id === 'geology' && now.rock) return true; /* (0.11.1: the What rock card reads the same map, with the layer on or off) */
     if (s.layer) return !!on[s.layer];
     if (s.id === 'column') return !!now.under; if (s.id === 'deep-rock' || s.id === 'deep-plates') return !!now.deep; if (s.id === 'peaks') return !!now.standing; if (s.id === 'detail') return !!now.detail;
-    if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'compare') return !!now.compare; if (s.id === 'scans') return !!now.scans;
+    if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'compare') return !!now.compare; if (s.id === 'scans') return !!now.scans; if (s.id === 'sky') return !!now.sextant;
     return false; });
 }
 // the correction route of a source as words and an address (address '' where there is none). at: { lat, lon } or null.

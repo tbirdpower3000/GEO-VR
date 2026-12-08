@@ -13,12 +13,13 @@ import { scanMeshes } from './scan.js';
 import { scanCompared } from './compare-card.js';
 import { rockLensStats } from './rock-lens.js';
 import { deepCounts } from './deep-time.js';
+import { sxCounts } from './sextant.js'; /* (0.11.8) */
 import { V } from './state.js'; /* (what this part reads from the view's thread: src/draw-worker.js fills it) */
 let srcMesh = null, srcShown = 0;
 function srcToggle() {
   if (V.srcUntil > performance.now()) { V.srcUntil = 0; V.pulse('back'); return; }
   const cs = V.city ? V.city.stats() : null;
-  const list = sourcesInUse({ ...V.layerOn, city: !!(cs && cs.on) }, { city: cs && cs.source, standing: V.mode === 'stand', under: !!(V.un && V.un.on), deep: deepCounts().on, detail: V.patches.length > 0, weather: !!V.wxQuiet || wxShown > 0, notes: V.noteLL.length > 0, scans: scanMeshes.size > 0 || V.mode === 'model', compare: V.mode === 'model' && scanCompared(), rock: rockLensStats().on, globe: V.mode === 'globe' && V.globe && V.globe.layerNow() ? V.globe.layerNow().id : '' });
+  const list = sourcesInUse({ ...V.layerOn, city: !!(cs && cs.on) }, { city: cs && cs.source, standing: V.mode === 'stand', under: !!(V.un && V.un.on), deep: deepCounts().on, detail: V.patches.length > 0, weather: !!V.wxQuiet || wxShown > 0, notes: V.noteLL.length > 0, scans: scanMeshes.size > 0 || V.mode === 'model', compare: V.mode === 'model' && scanCompared(), rock: rockLensStats().on, sextant: sxCounts().on, globe: V.mode === 'globe' && V.globe && V.globe.layerNow() ? V.globe.layerNow().id : '' });
   if (srcMesh) { V.scene.remove(srcMesh); srcMesh.material.map.dispose(); srcMesh.material.dispose(); srcMesh.geometry.dispose(); }
   // (0.11.0) the kit's card: each source a row with its name, what it shows here and how sure, and the way to fix it
   const rows = list.slice(0, 8), W = 1024, M = 20, rowH = 112, H = M * 2 + 150 + rows.length * rowH + 96;
