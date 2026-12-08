@@ -26,7 +26,6 @@ export const PAD_MAP = [
 // does something else while A is held (the field note: a voice memo).
 export const TOOLS = [
   { id: 'jet', name: 'Jet flight', sub: 'again or B: land', cmd: 'jet' }, /* (0.10.11, Brian 8 Dec: fly like a jet; only the camera moves, C10. 0.11.7: first in the ring, so LB then A takes off, after Brian could not get it started) */
-  { id: 'moonland', name: 'Moon landing', sub: 'Apollo 11, easy', cmd: 'moonland' }, /* (Brian 8 Dec: ride the Apollo 11 lunar module down; the autopilot, then you fly the last part; again: back to the table) */
   { id: 'note', name: 'Field note', sub: 'hold A: voice memo', cmd: 'note', hold: 'memo' },
   { id: 'rock', name: 'What rock', sub: 'aim the ring; again: off', cmd: 'rock' }, /* (0.11.1, Brian 8 Dec: look at a spot to see what rock it is) */
   { id: 'scan', name: 'LiDAR scan', sub: 'again: finish', cmd: 'scan' },
@@ -37,6 +36,7 @@ export const TOOLS = [
   { id: 'sextant', name: 'Sextant', sub: 'star sights vs GPS', cmd: 'sextant' }, /* (0.11.10, Brian 8 Dec: "add a sextant ... so we can compare star sightings to gps"; A: sight, B or again: close) */
   { id: 'earth', name: 'Earth globe', sub: 'spin it, pick a spot', cmd: 'earth' }, /* (0.10.0: the atlas's Earth; again: back to the table) */
   { id: 'moon', name: 'Moon globe', sub: 'the Apollo 11 site', cmd: 'moon' }, /* (the atlas's Moon: colour and relief; again: back to the table) */
+  { id: 'moonland', name: 'Moon landing', sub: 'Apollo 11, easy', cmd: 'moonland' }, /* (Brian 8 Dec: ride the Apollo 11 lunar module down; the autopilot, then you fly the last part; again: back to the table) */
   { id: 'atlas', name: 'Gravity map', sub: 'gravity, geoid, off', cmd: 'atlas' }, /* (0.10.4: the atlas's gravity and geoid laid on the ground; the page steps it, src/main.js atlasCycle) */
   { id: 'sources', name: 'Sources', sub: 'where the data is from', cmd: 'sources' }, /* (0.10.1, Brian 8 Dec: say where data comes from and how accurate it is; C8) */
 ];
