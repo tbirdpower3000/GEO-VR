@@ -4,12 +4,16 @@
 //   node scripts/sim.cjs                      a window you drive with the keyboard (close it to stop)
 //   node scripts/sim.cjs --script=walk --heat=ramp --seconds=60     the made-up head walks about by itself, then a summary
 //   node scripts/sim.cjs --headless --script=walk --seconds=15      the same with no window; exits 1 on a page error
+//   node scripts/sim.cjs --tour=stand-and-walk      the virtual wearer plays a tour (tests/tours/), then a table of its steps;
+//                                                    add --headless for no window; pictures and rows go to test-output/tours/
 //   --webgl  asks the page for WebGL (added by itself when the installed Chrome is missing)
 // Uses the installed Chrome (the real graphics chip); if that is missing, Playwright's own Chromium. Where jsDelivr
 // cannot be reached, set THREE_DIR (a three@0.178.0 package folder) and MESHOPT_DIR (a meshoptimizer@1.3.0 one).
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const arg = (k, d) => { const a = process.argv.find((x) => x === '--' + k || x.startsWith('--' + k + '=')); return a == null ? d : a.includes('=') ? a.split('=')[1] : true; };
+const tourName = arg('tour', ''), T = tourName ? require(path.join(__dirname, '..', 'tests', 'sim', 'tour.cjs')) : null;
+let tour = null; if (T) { try { tour = T.parse(T.tourFile(String(tourName)).text); } catch (e) { console.log(String(e.message).startsWith('tour line') ? e.message : 'No tour "' + tourName + '". Tours: ' + T.list().join(', ')); process.exit(1); } }
 const headless = !!arg('headless', false), script = arg('script', 'none'), heat = arg('heat', 'nominal'), seconds = +arg('seconds', 60), forceWebgl = !!arg('webgl', false);
 const root = path.join(__dirname, '..');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.tif': 'image/tiff', '.wasm': 'application/wasm' };
@@ -27,6 +31,13 @@ server.listen(0, async () => {
   await p.goto('http://localhost:' + port + '/index.html?nosw=1&auto=1' + (webgl ? '&webgl=1' : ''));
   console.log('The simulator is running (' + (headless ? 'no window' : 'a window; click it, then use the keys in tests/sim/fake-phone.js') + ', ' + (webgl ? 'WebGL' : 'the installed Chrome') + ').');
   let closed = false; p.on('close', () => { closed = true; });
+  if (tour) { const name = path.basename(String(tourName), '.tour'), out = path.join(root, 'test-output', 'tours', name);
+    console.log('Playing the tour "' + name + '" (' + tour.length + ' moves)...');
+    let res; try { res = await T.play(p, tour, { shots: out, errs, log: (r) => console.log((r.ok ? 'ok   ' : 'FAIL ') + 'line ' + r.n + ': ' + r.line + (r.note ? ' (' + r.note + ')' : '')) }); }
+    catch (e) { console.log('The tour stopped: ' + String(e.message).split('\n')[0] + (closed ? ' (the window was closed)' : '')); await browser.close().catch(() => {}); server.close(); process.exit(1); }
+    console.log('Drawn with ' + (webgl ? 'WebGL (not WebGPU: speed figures do not compare with the PC bench)' : 'the installed Chrome') + '.'); console.log(T.table(res, name)); fs.writeFileSync(path.join(out, 'rows.json'), JSON.stringify({ tour: name, when: new Date().toISOString(), graphics: webgl ? 'WebGL' : 'the installed Chrome', ...res }, null, 1));
+    console.log('Rows and pictures: ' + path.relative(root, out));
+    await browser.close(); server.close(); process.exit(res.ok ? 0 : 1); }
   const timed = script === 'walk' || headless;
   if (timed) {
     await p.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 60000 }).catch(() => console.log('No picture was drawn in 60 s.'));

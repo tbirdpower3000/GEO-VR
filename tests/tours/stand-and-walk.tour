@@ -1,0 +1,20 @@
+# Stand and walk: the virtual wearer starts on the table at the demo site (Mount St. Helens), looks down at the
+# model, picks a spot to stand on at full size, looks round, walks a few steps, and goes back to the table.
+# (Played by node scripts/sim.cjs --tour=stand-and-walk, and by the quick check, tests/quick/35-tours.cjs.)
+wait picture
+expect mode has table within 20
+look 0 -35 over 1
+wait 1
+press A                          # pick: stand where the ring is
+expect mode has standing within 20
+shot standing
+look 60 -10 over 2               # look round to the left, then the right
+look -60 -10 over 3
+look 0 -15 over 1.5
+mark
+walk 3 over 3                    # three metres ahead, then one to the right
+walk 0 1 over 1.5
+expect moved >= 2 within 3       # you moved over the map with your head
+press B                          # back to the table
+expect mode has table within 15
+shot table
