@@ -5,6 +5,7 @@
 const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const view = () => [read('src/draw-worker.js'), ...fs.readdirSync(path.join(ROOT, 'src', 'view')).filter((f) => f.endsWith('.js')).sort().map((f) => read('src/view/' + f))].join('\n'); /* (the view's thread and its parts, 0.10.x) */
 const git = (a) => { try { return execSync('git ' + a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).trim(); } catch (e) { return null; } };
 let failed = 0;
 const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c && why ? '\n      ' + why : ''}`); if (!c) failed++; };
@@ -98,14 +99,14 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
 // ---- C7 (8 Dec 2026): "lets not have field notes mapped to y". Field notes are a tool in the Tools ring, never a
 // button of their own, and Y is Where I am.
 {
-  const src = read('src/padmap.js'), m = read('src/main.js'), d = read('src/draw-worker.js');
+  const src = read('src/padmap.js'), m = read('src/main.js'), d = view(); /* (the view: src/draw-worker.js and its parts in src/view/) */
   let map = [], tools = []; try { [map, tools] = new Function(src.replace(/export const /g, 'const ') + '; return [PAD_MAP, typeof TOOLS === "undefined" ? [] : TOOLS];')(); } catch (e) { ok(false, 'C6 src/padmap.js can be read', e.message); }
   const owner = {}, twice = [];
   for (const p of map) for (const b of p.buttons || []) { if (owner[b]) twice.push(`button ${b}: ${owner[b]} and ${p.act}`); owner[b] = p.act; }
   ok(map.length > 0 && twice.length === 0, 'C6 no controller button has two actions (' + map.length + ' actions)', twice.join('; '));
   ok(!owner[5], 'C6 nothing is on the right bumper (button 5)', 'button 5: ' + owner[5]);
   ok(!/\b(press|down)\(\s*5\s*\)/.test(m), 'C6 src/main.js reads no press of the right bumper', 'found press(5) or down(5)');
-  ok(/from '\.\/padmap\.js'/.test(d) && /PAD_MAP\.slice/.test(d) && !/\[\s*'RB'\s*,/.test(d), 'C6 the button card is drawn from src/padmap.js, with no right bumper row');
+  ok(/from '\.\.?\/padmap\.js'/.test(d) && /PAD_MAP\.slice/.test(d) && !/\[\s*'RB'\s*,/.test(d), 'C6 the button card is drawn from src/padmap.js, with no right bumper row');
   ok(owner[3] === 'here' && !map.some((p) => p.act === 'note') && tools.some((t) => t.id === 'note'), 'C7 field notes are in the Tools ring, not on a button; Y is Where I am', 'Y: ' + owner[3]);
 }
 
@@ -142,14 +143,14 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
     else if (!(f.none && f.none.length > 10) && !(f.own && f.own.length > 10)) bad.push(s.id + ' has no way to correct it');
     if (s.about && !/^https:\/\//.test(s.about)) bad.push(s.id + "'s about link is not https"); }
   ok(SOURCES.length > 0 && bad.length === 0, `C8 each source has where from, licence, accuracy and a correction route (${SOURCES.length} sources)`, bad.join('; '));
-  ok(TOOLS.some((t) => t.id === 'sources' && t.cmd === 'sources') && /c === 'sources'/.test(read('src/draw-worker.js')), 'C8 the headset shows the sources (Tools ring: Sources)');
+  ok(TOOLS.some((t) => t.id === 'sources' && t.cmd === 'sources') && /c === 'sources'/.test(view()), 'C8 the headset shows the sources (Tools ring: Sources)');
   ok(/id="srcList"/.test(html) && /src="src\/sources-ui\.js"/.test(html) && /id="srcLink"/.test(html), 'C8 Settings has the Data sources list, linked from the start page');
 }
 // ---- C9 (8 Dec 2026): "the zoom and movement seem to be messed up". The sticks and triggers go by the time between
 // pictures, never a fixed step per picture (a 120 or 144 Hz screen turned and zoomed twice as fast); zoomed in on the
 // table, the model is cut at the table's edges and its heights stop growing, so it never reaches round you.
 {
-  const m = read('src/main.js'), d = read('src/draw-worker.js');
+  const m = read('src/main.js'), d = view(); /* (the view: src/draw-worker.js and its parts in src/view/) */
   ok(/zoomBy: Math\.pow\(2, \(rt - lt\) \* [\d.]+ \* dt\)/.test(m) && /turnBy: -rx \* \d+ \* D \* dt/.test(m) && !/zoomBy: 1 \+ \(rt - lt\)/.test(m), 'C9 the triggers and the right stick go by time, not by picture');
   ok(/new THREE\.ClippingGroup\(\)[^\n]*tableClip\.add\(world\)/.test(d) && /Math\.min\(tv\.zoom, 2\)/.test(d), 'C9 the table model is cut at the table\'s edges, and its heights stop growing past twice');
 }
