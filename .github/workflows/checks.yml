@@ -114,6 +114,10 @@ jobs:
       # the code map (docs/CODEMAP.md) names every file in src/ (under a second)
       - name: The code map names every file
         run: node tests/codemap.test.cjs
+      # the mesh standard (docs/MESHES.md): every saved scan is a .glb in metres, y up, north -z, names its source,
+      # and holds no GPS position (under a second)
+      - name: The mesh standard
+        run: node tests/mesh.test.cjs
       # (C8) every Fix and About link in Settings, Data sources still answers; a site that is down should not stop a
       # merge, so this only reports (read its lines in the log)
       - name: Data source links answer (report only)
