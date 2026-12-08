@@ -48,7 +48,7 @@ function cards() {
   line.textContent = v === 'here' ? 'Where I am: the ground around you, from the GPS when you start.' : v === 'earth' ? 'Earth: the whole globe, with the atlas\'s maps. Pick any spot on it and its terrain opens there.' : nameOf(v).name + (s ? ' · ' + Math.round(s.sizeM / 1000) + ' km across · ' + fmt(s.max - s.min) + ' m relief' : '');
 }
 new MutationObserver(cards).observe($('site'), { childList: true });
-// (0.11.9, Brian 8 Dec: "can we add a tile for going into pass through mode") See-through: starts the viewer at the
+// (0.11.10, Brian 8 Dec: "can we add a tile for going into pass through mode") See-through: starts the viewer at the
 // chosen place with the camera in front (Walk), so you can walk about with the viewer on. In the viewer, Tools (LB),
 // See-through steps Room, Walk and Off as before. It sets the step the next Start opens with (src/pass-cam.js, geoPass).
 // In the iPhone app, this Start goes without ARKit, which would hold the camera.

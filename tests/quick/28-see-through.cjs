@@ -1,4 +1,4 @@
-// (0.11.8) See-through: Tools, See-through puts the back camera's picture in the view (Room: behind the place; Walk: over
+// (0.11.10) See-through: Tools, See-through puts the back camera's picture in the view (Room: behind the place; Walk: over
 // the terrain, faint terrain behind it; Off). The camera is made up here: a picture drawn on the page (green along the
 // top, red on the left, blue on the right), handed out in place of the real camera. It shows the picture reaches the view
 // the right way up and the right way round, that Walk lets the terrain show through it, that Off brings the sky back and
@@ -34,9 +34,10 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   await pg.screenshot({ path: path.join(process.env.SHOTS || require('os').tmpdir(), 'see-through-room.png') }).catch(() => {});
   // Walk, looking down at the table: the camera's picture over it, the terrain faint behind
   await pg.evaluate(() => window.geoVR.look(0, -28)); await pg.evaluate(() => window.geoVR.send({ cmd: 'pass', by: 'pad' }));
-  p = await passIs('walk'); await pg.evaluate(() => window.geoVR.send({ hudDemo: 'off' })); await pg.waitForTimeout(700);
-  const w1 = await px(250, 200); /* (left of the button card) */
-  ok(p.on === 'walk' && w1[0] > 150 && w1[0] < 245 && w1[0] > w1[1] + 60 && w1[0] > w1[2] + 60, 'Walk: the camera over the table, mostly red with the terrain showing through (' + w1 + ')');
+  p = await passIs('walk'); await pg.evaluate(() => { window.geoVR.send({ hudDemo: 'off' }); window.geoVR.send({ padCard: 'hide' }); }); await pg.waitForTimeout(900);
+  const wAll = []; for (const [x, y] of [[250, 160], [250, 200], [300, 260], [380, 170], [395, 280]]) wAll.push(await px(x, y)); /* (spots in the red half: a card may cover one) */
+  const w1 = wAll.find((c) => c[0] > 150 && c[0] < 245 && c[0] > c[1] + 60 && c[0] > c[2] + 60) || wAll[1];
+  ok(p.on === 'walk' && w1[0] > 150 && w1[0] < 245 && w1[0] > w1[1] + 60 && w1[0] > w1[2] + 60, 'Walk: the camera over the table, mostly red with the terrain showing through (' + JSON.stringify(wAll) + ')');
   await pg.screenshot({ path: path.join(process.env.SHOTS || require('os').tmpdir(), 'see-through-walk.png') }).catch(() => {});
   // Off: the camera closed, the sky back
   await pg.evaluate(() => window.geoVR.look(0, 32)); await pg.evaluate(() => window.geoVR.send({ cmd: 'pass', by: 'pad' }));
@@ -48,15 +49,15 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   ok(kept === 'off' && /ended off; \d+ camera pictures sent, \d+ drawn at 960 x 540, \d+ degrees across; stepped 3 times/.test(line), 'the step is kept for the next Start, and the report has a See-through line (' + line + ')');
   ok(errs.length === 0, 'nothing threw in see-through' + (errs.length ? ': ' + errs.join('; ') : ''));
   await pg.close();
-  // (0.11.9) the start page's See-through tile: the viewer starts at once, with the camera in front (Walk)
+  // (0.11.10) the start page's See-through tile: the viewer starts at once, with the camera in front (Walk)
   const p2 = await b.newPage({ viewport: { width: 844, height: 390 } }); p2.on('pageerror', (e) => errs.push(e.message));
   if (process.env.THREE_DIR) await p2.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
-  await p2.addInitScript(fakeCam); await p2.addInitScript(() => { try { localStorage.setItem('geoIntro', '1'); } catch (e) {} });
+  await p2.addInitScript(fakeCam); await p2.addInitScript(() => { try { localStorage.setItem('geoIntro', '1'); } catch (e) {} if (window.DeviceOrientationEvent) DeviceOrientationEvent.requestPermission = async () => 'granted'; /* (as an iPhone answers Allow) */ });
   await p2.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&webgl=1&mono=1&ahead=0');
   await p2.waitForSelector('#passGo', { timeout: 10000 }); await p2.waitForFunction(() => document.getElementById('site').options.length > 0, null, { timeout: 10000 });
   await p2.click('#passGo');
   await p2.waitForFunction(() => { const l = window.geoVR && window.geoVR.last(); return l && l.pass && l.pass.on === 'walk' && l.pass.shown > 3; }, null, { timeout: 40000 }).catch(() => {});
-  const p2s = await p2.evaluate(() => ({ pass: window.geoVR && window.geoVR.last() && window.geoVR.last().pass, panel: document.getElementById('panel').hidden }));
+  const p2s = await p2.evaluate(() => ({ msg: document.getElementById('msg').textContent, pass: window.geoVR && window.geoVR.last() && window.geoVR.last().pass, panel: document.getElementById('panel').hidden }));
   ok(p2s.panel && p2s.pass && p2s.pass.on === 'walk' && p2s.pass.shown > 3, 'the start page\'s See-through tile starts the viewer with the camera in front, Walk (' + JSON.stringify(p2s) + ')');
   await p2.evaluate(() => window.geoVR.stop()); await p2.close();
 };

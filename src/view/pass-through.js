@@ -1,4 +1,4 @@
-// (0.11.8) See-through: the phone's back camera in both eyes, so you can see the room and walk about with the viewer on.
+// (0.11.10) See-through: the phone's back camera in both eyes, so you can see the room and walk about with the viewer on.
 // Brian, 8 Dec 2026: "we need to add a camera pass through view", "so we can walk around with it". Tools, See-through
 // steps Room, Walk, Off:
 // - Room: the camera picture is behind everything, in place of the sky; the table, the place and the cards float in

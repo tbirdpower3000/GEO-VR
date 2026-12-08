@@ -1,4 +1,4 @@
-// (0.11.8) See-through, the page's side: the phone's back camera, handed to the view a picture at a time
+// (0.11.10) See-through, the page's side: the phone's back camera, handed to the view a picture at a time
 // (src/view/pass-through.js draws it in both eyes). Tools, See-through steps Room, Walk, Off; the view says which, and this
 // opens or closes the camera. The step is kept on the phone (geoPass), so the next Start opens with it; ?pass=room, walk
 // or off sets it for one run (for the checks).
