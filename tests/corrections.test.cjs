@@ -37,7 +37,7 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
 // ---- C2 (7 Dec 2026): controller presses are never counted as spoken commands. The real check runs in the quick
 // test (since PR 28); this only makes sure that check is still there, so it cannot be dropped without notice.
 {
-  const q = read('tests/quick.test.cjs');
+  const q = [read('tests/quick.test.cjs'), ...fs.readdirSync(path.join(ROOT, 'tests', 'quick')).filter((f) => f.endsWith('.cjs')).sort().map((f) => read('tests/quick/' + f))].join('\n'); /* (the quick test and its parts) */
   ok(/the controller\\'s buttons are not counted as spoken commands/.test(q) && /spoken commands/.test(q), 'C2 the quick test still checks that controller presses are not spoken commands');
 }
 

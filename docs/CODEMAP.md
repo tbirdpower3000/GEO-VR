@@ -14,8 +14,9 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 - `src/draw-worker.js` is the view, drawn in a thread of its own: the terrain, the lenses, everything that floats in
   the headset, and what a pick does. The page talks to it only by `postMessage`.
 - `src/tile-worker.js`, `src/scan-worker.js`, `src/hand-worker.js` and `src/rock-worker.js` are the other threads.
-- `sw.js` keeps the page on the phone for use with no signal. Its `VERSION` must equal `src/main.js`'s, and its `CORE`
-  list must name every file in `src/` (the quick test checks both).
+- `sw.js` keeps the page on the phone for use with no signal. It takes the version from its own address (`sw.js?v=`), so
+  the version is written only in `src/main.js`. Its `CORE` list names every file in `src/` (subfolders too), one a line
+  (the quick test checks it).
 - No build step. three.js r178 comes from jsDelivr, pinned. Workers import by full address.
 
 ## Where to change what
@@ -66,20 +67,20 @@ Of the 30 pull requests merged before 0.10.1, these files were changed by:
 
 | File | PRs (of 30) | Size | Why it clashes |
 |---|---|---|---|
-| `sw.js` | 22 | 6 KB | The version line, and the `CORE` list, which is one long line |
-| `src/main.js` | 22 | 88 KB | The version line, and long lines holding many things each |
+| `sw.js` | 22 | 6 KB | The version line and the one-line `CORE` list (fixed: version from its address, one file a line) |
+| `src/main.js` | 22 | 88 KB | The version line (now the only one), and long lines holding many things each |
 | `src/draw-worker.js` | 21 | 172 KB | Most features have a section here; 198 lines are over 200 characters |
-| `tests/quick.test.cjs` | 21 | 142 KB | Every feature adds its checks to this one file |
+| `tests/quick.test.cjs` | 21 | 142 KB | Every feature added its checks to this one file (fixed: now one file a feature in `tests/quick/`) |
 | `index.html` | 11 | 76 KB | Settings rows and CSS in one file |
 
 Until those are split (see the plan in the pull request that added this map), to keep clashes small:
 
 - Fetch main and branch from it just before you start, and again before you push.
-- Change the version in `src/main.js` and `sw.js` only (both, the same), and only once, in the last commit.
+- Change the version in `src/main.js` only (`sw.js` takes it from there), and only once, in the last commit.
 - Add a new feature as a new file in `src/` with a short header comment, and keep its lines in draw-worker and main.js to
   a few calls into that file. Add the new file to `sw.js`'s `CORE` list and to this map.
 - Do not reformat or re-wrap lines you are not changing.
-- Put a new feature's quick checks in one block with a comment naming the feature, not spread through the file.
+- Put a new feature's quick checks in a new file in `tests/quick/` (the next free number), not in an existing one.
 
 ## Every file in src/
 
@@ -128,7 +129,8 @@ Until those are split (see the plan in the pull request that added this map), to
 
 ## Elsewhere
 
-- `tests/quick.test.cjs`: the quick check (about 15 s). `tests/corrections.test.cjs`: Brian's corrections (CORRECTIONS.md).
+- `tests/quick.test.cjs`: the quick check's runner (about 15 s on a fast machine); its checks are in `tests/quick/`, one
+  file a feature, run in number order (`ONLY=geology,quakes` runs just those, after the first three). `tests/corrections.test.cjs`: Brian's corrections (CORRECTIONS.md).
   `tests/walk.test.cjs`, `tests/checks.test.cjs`: the simulated wearer. `tests/tiff.test.cjs`: the TIFF reader.
   `tests/codemap.test.cjs`: this map names every file in `src/`.
 - `scripts/`: one-off tools (report rows, demo film, icons, perf bench, source link check, vendor builds).
