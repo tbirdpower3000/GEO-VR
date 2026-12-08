@@ -108,7 +108,7 @@ could not read before. As the map is a large download, standard detail is shown 
 the lidar map sharpens it when it arrives. This is downloaded map data, not the phone's own LiDAR. Checked in a desktop
 browser with test files; not yet on a phone.
 
-**Version 0.10.6** makes new ground come in smoothly instead of popping. A detail patch, the USGS lidar map that
+**Version 0.10.7** makes new ground come in smoothly instead of popping. A detail patch, the USGS lidar map that
 sharpens it, and a map layer switched on or off now glide in over about 0.7 s: the picture cross-fades and the ground
 eases into its new shape, and where you stand you ease up or down with it. Before this, a patch sharpened by the late
 lidar map was drawn black, and its finer heights were put back to the standard ones a moment later; both are fixed. The
@@ -185,8 +185,15 @@ position in metres with Apple's ARKit (with Apple's hand finder on ARKit's camer
 round you into a coloured mesh. A finished scan is saved on the phone as a true-size .glb (smaller files: meshoptimizer
 simplifies it to within 5 mm), and a pinch on a face of a scan on the table reads its strike and dip against true
 north, kept with the scan. A scan begun standing on the terrain can be coloured by how far it stands above or below
-the elevation map, with the bumps marked as likely rocks or plants (guesses from shape and colour). See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
-LiDAR parts (0.7.0) have not yet: they are checked in a desktop browser with a made-up ARKit.
+the elevation map, with the bumps marked as likely rocks or plants (guesses from shape and colour). **Scan and compare**
+(0.10.6): in the US, a scan begun standing at your spot is also lined up on the USGS lidar map of a 40 m square round
+you, and what changed since that lidar was flown is coloured in: browns where the ground is now higher (a rockfall, a
+fill), blues where it is lower (worn, slid or dug away), grey where no change can be measured. A card gives the areas
+and volumes, the year the lidar was flown where the USGS index says, and how big a change has to be to show (worked out
+each time from the phone's LiDAR, the lidar map and how well the scan lined up; usually 20 to 30 cm). Plants are left
+out, since the lidar map is the bare ground under them. Tools (LB), Compare shows or hides it. See [app/README.md](app/README.md). The barometer has been used on a phone; the ARKit and
+LiDAR parts (0.7.0) and Scan and compare (0.10.6) have not yet: they are checked in a desktop browser with a made-up
+ARKit and made-up lidar heights.
 
 **Version 0.9.1: buildings and city 3D**, optional and off by default. Under Settings, Map layers, switch on
 Buildings and city 3D, pick where it comes from, and paste your own key: Cesium OSM Buildings (a free Cesium ion

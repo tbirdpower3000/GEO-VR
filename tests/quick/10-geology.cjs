@@ -9,7 +9,7 @@ module.exports = async ({ b, port, ok, errs, path, testsDir }) => {
   await p5.route(/macrostrat\.org\/api\//, (rt) => { rockAsks++; rt.fulfill({ path: path.join(testsDir, 'fixtures', 'macrostrat-unit.json'), contentType: 'application/json', headers: cors }); });
   await p5.route(/elevation-tiles-prod\/terrarium\/15\//, (rt) => rt.fulfill({ path: path.join(testsDir, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: cors }));
   await p5.addInitScript(() => { try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoLayers', JSON.stringify({ geology: true, quakes: true })); } catch (e) {} });
-  await p5.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1&ahead=0'); /* (0.10.6: nothing fetched ahead, so every tile fetched is one asked for) */
+  await p5.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1&ahead=0'); /* (0.10.7: nothing fetched ahead, so every tile fetched is one asked for) */
   await p5.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 });
   await p5.evaluate(() => window.geoVR.look(0, -32)); await p5.waitForTimeout(1500); s = await p5.evaluate(() => window.geoVR.last());
   ok(s.geology && s.geology.on && s.geology.tiles.asked >= 36 && s.geology.tiles.got === s.geology.tiles.asked && gtiles === s.geology.tiles.asked, 'geology on: the place is draped with map tiles (' + JSON.stringify(s.geology && s.geology.tiles) + ', ' + gtiles + ' fetched)');

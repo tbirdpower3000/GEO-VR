@@ -46,6 +46,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | Data sources, accuracy and edit links (rule C8) | `src/sources.js`, `src/sources-ui.js` | `src/view/sources-card.js` |
 | Field notes | `src/notes.js` | `src/main.js` section "field notes", `src/view/note-pins.js` |
 | LiDAR scan in the viewer | `src/arkit.js`, `src/scan-worker.js`, `src/scans.js`, `src/vsmap.js`, `src/dip.js` | `src/view/scan.js` |
+| Scan and compare (a scan against the USGS lidar, what changed) | `src/compare.js`, `src/view/compare-card.js` | `src/scan-worker.js` (lidarFetch, finish), `src/view/scan.js` (lidarAsk) |
 | Scan a rock (rock.html) | `src/rock.js`, `src/rock-fuse.js`, `src/rock-worker.js`, `src/rock-fake.js` | |
 | Hand moves | `src/gestures.js` | `src/view/hand-moves.js`, `src/view/hand.js` |
 | The lenses | `src/view/lenses.js` (VR Portal's own, from VR-Portal-WebGpu's `src/draw-worker.js`: change it there first) | |
@@ -93,6 +94,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/barometer.js` | 8 | The app's native part as the page sees it: barometer, and that page and app match |
 | `src/city-ui.js` | 4 | Settings, Map layers: Buildings and city 3D |
 | `src/city3d.js` | 11 | Buildings and city 3D in the view (3D Tiles), optional, online only |
+| `src/compare.js` | 10 | Scan and compare: a LiDAR scan lined up on the USGS lidar map, what changed |
 | `src/dip.js` | 4 | Strike and dip of a rock face (LiDAR step 2): the sums |
 | `src/draw-worker.js` | 106 | The view, in its own thread (see its sections above; its parts are in `src/view/`) |
 | `src/gestures.js` | 4 | Hand moves read from the hand finder's points |
@@ -127,6 +129,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/vsmap.js` | 6 | A LiDAR scan against the elevation map |
 | `src/weather.js` | 7 | Weather alerts and the latest weather (US only) |
 | `src/wmm.js` | 5 | The World Magnetic Model: magnetic against true north |
+| `src/view/compare-card.js` | 8 | Scan and compare in the view: the change colours' card and Tools, Compare |
 | `src/view/guide-card.js` | 7 | The guided first 30 seconds: the card in the headset |
 | `src/view/hand-moves.js` | 3 | Hand moves in the view: drags that turn and zoom the table |
 | `src/view/hand.js` | 3 | Your hand, drawn as the camera sees it |

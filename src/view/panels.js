@@ -4,6 +4,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
 import { hint } from './hud.js';
 import { mapColourHint, scanCol, scanColours, scanMapped, scanStart } from './scan.js';
+import { compareCard, scanCompared } from './compare-card.js'; /* (0.10.6: scan and compare) */
 import { V } from './state.js'; /* (what this part reads from the view's thread: src/draw-worker.js fills it) */
 let panels = [];
 // (0.6.5) one icon set with the page (Lucide shapes on a 24 grid), drawn with Path2D, which works in a worker
@@ -54,7 +55,8 @@ function makePanels() {
   if (V.ctl.with !== 'pad' && V.mode === 'stand') items.push({ icon: 'layers', lines: ['Build detail', 'Round where you stand'], act: () => { if (V.building) return; hint('Building detail', 'Fetching the elevation round where you stand...'); V.buildPatch(V.spot.x, V.spot.z); } });
   items.push({ icon: 'sun', lines: ['Look', V.looks.label(V.looks.now)], act: () => { const n = V.looks.names[(V.looks.names.indexOf(V.looks.now) + 1) % V.looks.names.length]; V.looks.apply(n); V.looks.setMode(V.looks.mode, V.cam.far, V.scene.background); self.postMessage({ saveLook: n }); makePanels(); } }); /* (0.7.1: the looks, src/looks.js; each pick, the next) */
   if (V.arkit && V.arkit.lidar && V.mode !== 'scan') items.push({ icon: 'scan', lines: ['Scan with LiDAR', 'What is round you'], act: () => V.blink(scanStart) });
-  if (V.mode === 'model' && scanMapped()) items.push({ icon: 'layers', lines: ['Colours', scanCol === 'map' ? 'Against the map' : 'From the camera'], act: () => { scanColours(scanCol === 'map' ? 'cam' : 'map'); makePanels(); mapColourHint(); } });
+  if (V.mode === 'model' && (scanMapped() || scanCompared())) { const order = ['cam'].concat(scanCompared() ? ['change'] : [], scanMapped() ? ['map'] : []);
+    items.push({ icon: 'layers', lines: ['Colours', { cam: 'From the camera', map: 'Against the map', change: 'What changed' }[scanCol]], act: () => { const nx = order[(order.indexOf(scanCol) + 1) % order.length]; scanColours(nx); makePanels(); if (nx === 'change') compareCard(); else mapColourHint(); } }); }
   if (V.mode === 'globe') { const L = V.globe.layerNow(); items.push({ icon: 'layers', lines: ['Globe map', L ? L.label : ''], act: () => V.globeLayer() }); items.push({ icon: 'back', lines: ['Back to ' + (V.site ? V.site.name.split(',')[0] : 'the table')], act: () => V.blink(() => { V.setMode('table'); makePanels(); }) }); }
   if (V.mode === 'model') items.push({ icon: 'back', lines: ['Back to the terrain'], act: () => { V.setMode('table'); makePanels(); hint(V.site.name, 'Look at a spot and pinch to stand there.'); } });
   if (V.mode === 'stand') items.push({ icon: 'back', lines: ['Back to the table'], act: () => { V.setMode('table'); makePanels(); hint(V.site.name, 'Look at a spot and pinch to stand there.'); } });

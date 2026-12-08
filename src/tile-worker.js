@@ -39,7 +39,7 @@ async function atlasTile(url, L) { const [, id, z, x, y] = /^atlas:(\w+)\/(\d+)\
 async function atlasSpan(id, bnd) { const G = await atlasGrids(); let lo = Infinity, hi = -Infinity;
   for (let j = 0; j <= 8; j++) for (let i = 0; i <= 8; i++) { const w = atlasAt(G, id, bnd[1] + ((bnd[3] - bnd[1]) * j) / 8, bnd[0] + ((bnd[2] - bnd[0]) * i) / 8); lo = Math.min(lo, w); hi = Math.max(hi, w); }
   return { lo, hi, mid: atlasAt(G, id, (bnd[1] + bnd[3]) / 2, (bnd[0] + bnd[2]) / 2), unit: G.by[id].unit }; }
-// (0.10.6, seamless loading) tiles already fetched this run are kept here (up to 32 MB, the least used let go first), so
+// (0.10.7, seamless loading) tiles already fetched this run are kept here (up to 32 MB, the least used let go first), so
 // a picture redone (a layer switched, the USGS lidar map coming in after the standard detail, a tile filled in later) or a
 // place fetched ahead of time (warm, below) needs no second trip. A tile the service says it does not have (404, 400:
 // outside the aerial photos' US area, say) is remembered and not asked for again this run.
@@ -54,7 +54,7 @@ async function getBlob(url, signal, L) { const m = memGet(url); if (m) return m;
   if (f) return signal ? Promise.race([f, new Promise((ok, bad) => signal.addEventListener('abort', () => bad(Object.assign(new Error('did not come in time'), { kind: 'slow' })), { once: true }))]) : f; /* (joined, but given up on at this ask's own time) */
   const p = getBlob2(url, signal, L); inflight.set(url, p); try { return await p; } finally { inflight.delete(url); } }
 async function getBlob2(url, signal, L) {
-  if (url.startsWith('atlas:')) { const b = await (await atlasTile(url, L)).blob(); memPut(url, b); return b; } /* (0.10.6: drawn here, from the atlas's numbers) */
+  if (url.startsWith('atlas:')) { const b = await (await atlasTile(url, L)).blob(); memPut(url, b); return b; } /* (0.10.7: drawn here, from the atlas's numbers) */
   if (none.has(url)) throw Object.assign(new Error('the service has no tile here'), { kind: 'none' });
   const c = await saved(); const hit = c && await c.match(url).catch(() => null);
   if (hit) { if (counter) counter.postMessage('pack'); const b = await hit.blob(); memPut(url, b); return b; }
@@ -68,7 +68,7 @@ async function fetchTile(url, L) { const t0 = performance.now();
   for (let k = 0; ; k++) { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), k ? 8000 : 10000);
     try { const b = await getBlob(url, ac.signal, L); clearTimeout(tm); return b; }
     catch (e) { clearTimeout(tm); if (k || e.kind !== 'net' || performance.now() - t0 > 10000 || (self.navigator && navigator.onLine === false)) throw e; await new Promise((ok) => setTimeout(ok, 600)); } } }
-// (0.10.6) {warm: [address, ...]}: fetched ahead, four at a time, into this run's memory (a place you are likely to go to)
+// (0.10.7) {warm: [address, ...]}: fetched ahead, four at a time, into this run's memory (a place you are likely to go to)
 async function warm(urls) { if (self.navigator && navigator.onLine === false) return; const q = urls.filter((u) => !mem.has(u) && !none.has(u)); let i = 0;
   await Promise.all([0, 1, 2, 3].map(async () => { while (i < q.length) { const u = q[i++]; await (/format=tiff/.test(u) ? lidarBlob(u) : fetchTile(u)).catch(() => {}); } })); }
 self.onmessage = async (e) => { if (e.data && e.data.warm) { warm(e.data.warm); return; } if (e.data && e.data.forget) { mem.clear(); none.clear(); memBytes = 0; return; } /* (forget: for the checks, a service that changes its answer) */ const { id, job } = e.data;
@@ -132,7 +132,7 @@ async function drape(layers, relief, N, shade) {
   g.imageSmoothingQuality = 'high'; g.drawImage(rc, 0, 0, S, S);
   let sc = null; if (shade) { sc = new OffscreenCanvas(N, N); const gi = new Uint8ClampedArray(N * N * 4); for (let q = 0; q < N * N; q++) { gi[q * 4] = gi[q * 4 + 1] = gi[q * 4 + 2] = shade[q]; gi[q * 4 + 3] = 255; } sc.getContext('2d').putImageData(new ImageData(gi, N, N), 0, 0); }
   const stats = { asked: 0, got: 0, failed: 0, ms: 0, err: '', by: {}, again: 0 }; /* (again: tiles that may come on a later try) */
-  for (const L of layers) { const k = S / L.S, by = stats.by[L.id] = { asked: 0, got: 0, failed: 0, ms: 0, none: 0 }, lt = performance.now(); /* (0.8.21: each layer's time, for the report; 0.10.6: none = tiles the service does not have) */
+  for (const L of layers) { const k = S / L.S, by = stats.by[L.id] = { asked: 0, got: 0, failed: 0, ms: 0, none: 0 }, lt = performance.now(); /* (0.8.21: each layer's time, for the report; 0.10.7: none = tiles the service does not have) */
     const got = await Promise.all(L.tiles.map(async ([url, dx, dy, dw, dh]) => { stats.asked++; by.asked++;
       try { return [await createImageBitmap(await fetchTile(url, L)), dx, dy, dw, dh]; }
       catch (e) { stats.failed++; by.failed++; if (e && e.kind === 'none') by.none++; else stats.again++; if (!stats.err) stats.err = e && e.kind === 'slow' ? 'a map tile did not come in 10 s' : 'a map tile ' + ((e && e.message) || 'failed'); return null; } }));
