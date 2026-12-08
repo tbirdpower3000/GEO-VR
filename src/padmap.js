@@ -30,6 +30,7 @@ export const TOOLS = [
   { id: 'look', name: 'Look', sub: 'the next light', cmd: 'look' },
   { id: 'under', name: 'Under the ground', sub: 'again: close', cmd: 'under' },
   { id: 'earth', name: 'Earth globe', sub: 'spin it, pick a spot', cmd: 'earth' }, /* (0.10.0: the atlas's Earth; again: back to the table) */
+  { id: 'atlas', name: 'Gravity map', sub: 'gravity, geoid, off', cmd: 'atlas' }, /* (0.10.4: the atlas's gravity and geoid laid on the ground; the page steps it, src/main.js atlasCycle) */
   { id: 'sources', name: 'Sources', sub: 'where the data is from', cmd: 'sources' }, /* (0.10.1, Brian 8 Dec: say where data comes from and how accurate it is; C8) */
 ];
 // each button's name, for the report's count of presses
