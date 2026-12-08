@@ -126,6 +126,18 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.20** keeps the controller's other buttons from ending a flight. While flying, A, X, Y and the D-pad's
+down, left and right now do nothing (before, D-pad down jumped to the next place and A picked the ground, each ending
+the flight). B still lands, LB opens the Tools, D-pad up swaps the view. Found by the controller test on the PC; checked
+in a desktop browser.
+
+**Version 0.11.19** splits the Tools wheel into pages, since one ring of 15 tools was too crowded. LB now shows four
+groups: Fly, Field, Look, and Sky and Earth, each with a small count of its tools. A opens a group's own smaller wheel;
+A there uses the tool, and B goes back to the groups (B again closes). Point the D-pad or either stick at a spot on the
+wheel to pick it (up is the top one). The left stick does not walk you while the wheel is open. Fly is the first group
+and Jet flight its first tool, so LB, A, A still takes off. Spoken commands ("Geo, take off" and the rest) are as they
+were. Checked in a desktop browser with a made-up controller; not yet on a phone.
+
 **Version 0.11.16** eases jet flight on a hot phone: while flying with the phone hot, the ground below is drawn with
 every 2nd point (82 thousand to 33 thousand triangles in the desktop test), and high up the ground is drawn coarser
 with your height, as it looks from there. Checked in a desktop browser; not yet on a phone.
@@ -144,7 +156,7 @@ D-pad down puts ARKit's camera picture behind the ground (see-through). X now re
 app 7 lacked the iPhone setting for it, so a run aimed at 120 counted nearly every picture as late, and the report now
 says so when that happens. Built on GitHub's Mac; not yet tried on a phone.
 
-**Version 0.11.19** (app number 9) is groundwork in the iPhone app, so that later features can arrive as changes to
+**Version 0.11.21** (app number 9) is groundwork in the iPhone app, so that later features can arrive as changes to
 the web page with no new app to install. The app can now say what it can do; take things to draw from the page (3D
 models with colours or pictures, points such as stars, lines, and any ground as a grid of heights, such as the Moon's);
 run small scripts from the page every picture, with the controller's exact press times for reaction timing, the

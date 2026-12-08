@@ -29,8 +29,8 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 
 | To change... | Open these | Usually also touches |
 |---|---|---|
-| What a controller button does | `src/padmap.js` | `src/main.js` (padRead), `src/draw-worker.js` (command), `src/view/tools-ring.js` |
-| The Tools ring (LB) | `src/padmap.js` (TOOLS), `src/view/tools-ring.js` | `src/main.js` (toolsShow) |
+| What a controller button does | `src/padmap.js` | `src/main.js` (padRead), `src/draw-worker.js` (command), `src/view/tools-ring.js`, `scripts/pad-bench.cjs` (a made-up controller through all of it) |
+| The Tools wheel (LB): groups, then a group's tools (0.11.19) | `src/padmap.js` (TOOLS, TOOL_GROUPS: a new tool goes in both), `src/view/tools-ring.js` | `src/main.js` (toolsShow, toolsNearest) |
 | A voice command | `src/main.js` (voiceCommand) | draw-worker (command) |
 | A card that floats in the headset | `src/view/hud.js` | |
 | The guided first 30 seconds | `src/guide.js` | `src/view/flight-warn.js` | 2 | Jet flight's warnings in the headset: STALL, PULL UP, SPEED, OVER G, OVERSPEED |
@@ -70,6 +70,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | Phone to computer | `src/stream.js`, `src/link.js`, `src/pc.js`, `pc.html` | `docs/STREAM.md` |
 | The start page and Settings look | `index.html` (its CSS), `src/ui.js` | `src/pad-nav.js` (the controller there) |
 | How any card, label or readout in the headset looks | `src/hud-kit.js` | `docs/hud-style.md`; data cards: `src/view/hud.js` `hint(title, line, spec)` and `srcLine(id)` |
+| The virtual wearer: tours played on a computer with a fake phone and controller (a test aid, not the app) | `tests/tours/*.tour` (the moves), `tests/sim/tour.cjs` (reads and plays them) | `tests/sim/fake-phone.js` (glide), `scripts/sim.cjs` (`--tour=name`), `tests/quick/35-tours.cjs` |
 | The iPhone app's native part | `app/ios/App/App/CapacitorView.swift`, `app/ios/App/App/NativeView.swift` (the native view), `src/barometer.js` | `app/README.md`; build only when Brian asks |
 
 The sections still in draw-worker start with a line `// ---------- name ----------`; search for the name. In order:

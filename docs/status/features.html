@@ -69,7 +69,7 @@ h3{font-size:17px}
 <body>
 <div class="wrap">
 <h1>GEO-VR feature map</h1>
-<p class="meta">Main is at 0.11.14 · status as of 8 Dec 2026, 2:25 PM Eastern · phone reports cover up to 0.11.9, plus app 8 (in PR 124)</p>
+<p class="meta">Main is at 0.11.18 · status as of 8 Dec 2026, 4:20 PM Eastern · phone reports cover up to 0.11.17</p>
 <p class="meta" id="appbuild" hidden></p>
 <p class="intro">One name for each feature, so we both mean the same thing. When you ask for a change, use the bold name. "Tried on phone" means a phone report shows it working; everything newer has only passed desktop checks.</p>
 
@@ -116,11 +116,11 @@ const F=[
 ["terrain","Earth globe","The whole Earth as a globe from the Planetary Modeling Atlas, with its data.","phone","0.10.0",[81,86],"Earth panel at your feet, Tools ring (LB), voice (earth), or Earth on the start page; X changes the map"],
 ["terrain","Globe zoom","The globe zooms to 800 times with NASA's close-up tiles, hill-shaded from elevation.","main","0.10.7",[93,95],"Earth globe"],
 ["terrain","Seamless loading","Views glide in; tiles kept, retried and fetched ahead.","main","0.10.10",[91],"Automatic"],
-["terrain","Jet flight","Fly over the land like a jet; banks bleed speed, it can stall and it warns you; no freeze at take-off or landing (0.11.14).","phone","0.11.14",[98,112,116,121],"Tools ring (LB), first entry; iPhone app"],
+["terrain","Jet flight","Fly over the land like a jet; banks bleed speed, it can stall and it warns you; no freeze at take-off or landing (0.11.14); lighter on a hot phone (0.11.16).","phone","0.11.16",[98,112,116,121,126],"Tools ring (LB), first entry; iPhone app"],
 ["terrain","Deep time","The same spot as it was millions of years ago.","main","0.11.2",[100],"Viewer"],
 ["terrain","No-freeze detail","A detail patch goes in without the view freezing.","main","0.11.5",[106],"Automatic"],
 ["terrain","F-104 plane","An F-104 in jet flight, first- and third-person views, exhaust, and an aircraft spec standard.","main","0.11.9",[113],"Jet flight"],
-["terrain","Ring run","A small ring course game for the plane, with reaction time measured; the report shows your reactions.","main","0.11.12",[118],"Tools ring, last entry"],
+["terrain","Ring run","A small ring course game for the plane, with reaction time measured; the report shows your reactions; fixed after the first phone run (0.11.17).","main","0.11.17",[118,127],"Tools ring, last entry"],
 ["terrain","Apollo 11 landing","Lunar module flight and autopilot, checked against 1969 (step 1).","pr","",[115],"In review"],
 ["terrain","Sextant","Star sights and a star fix, compared with the GPS.","main","0.11.10",[114],"Tools ring, Sextant"],
 ["terrain","Head guessed ahead","The head is predicted 25 ms ahead by the Rust part, as in VR Portal.","phone","0.6.1",[17],"Automatic; add ?nopredict=1 to compare"],
@@ -163,10 +163,10 @@ const F=[
 ["sensors","Scan and compare","A LiDAR scan compared with the USGS lidar map to show what changed.","main","0.10.6",[94],"Tools ring (LB), iPhone app"],
 ["sensors","Native heat cuts","While hot, the app uses a smaller camera picture and turns LiDAR distances off (app 5).","main","",[90],"Automatic; needs app build 5"],
 ["sensors","One mesh standard","Room and rock scans share one mesh format; a fake phone lets the PC test scans.","main","0.11.3",[101],"Saved scans; PC testing"],
-["sensors","Native headset view","A headset view drawn in Swift inside the iPhone app; app 8 adds jet flight, the plane, see-through and 120 fps; its first phone run (350 s, 62.9 fps) is in PR 124.","phone","0.11.10",[102,120,124],"iPhone app (app 8)"],
+["sensors","Native headset view","A headset view drawn in Swift inside the iPhone app; app 8 adds jet flight, the plane, see-through and 120 fps; app 8 runs logged in REPORTS.md (350 s at 62.9 fps, and a 0.11.17 run).","phone","0.11.10",[102,120,124],"iPhone app (app 8)"],
 ["sensors","Native view, app 7","The native headset view with ARKit and gyro head, no flip, late pictures timed by the screen.","phone","0.11.6",[105],"iPhone app (app 7)"],
 ["sensors","My drones","Add a drone's 3D model and test-fly it like the real thing.","main","0.11.13",[107],"Start page, My drones; Tools ring, Fly drone"],
-["sensors","See-through","The camera picture in both eyes: Room, Walk or Off. PR 123 moves it to the ultra-wide camera.","main","0.11.11",[111,123],"Tools ring; start page tile"],
+["sensors","See-through","The camera picture in both eyes: Room, Walk or Off; works with ARKit on, from ARKit's own camera picture (0.11.18).","main","0.11.18",[111,128],"Tools ring; start page tile"],
 ["sensors","Thermal camera","Heat at the surface: springs, vents, animals.","plan","",[],"Hardware idea, field plan phase 4"],
 ["sensors","RTK position","Satellite position to a few centimetres, against survey points.","plan","",[],"Hardware idea, field plan phase 4"],
 ["app","iPhone app","The page wrapped as an app, built on GitHub, sideloaded from Windows.","phone","0.4.3",[5],"Sideloadly; release page"],
@@ -207,7 +207,7 @@ const F=[
 ["reports","Mac builds on main only","The iPhone app is built only for main and native changes, so builds stop queuing.","main","",[65],"GitHub Actions"],
 ["reports","Location kept out","Your position never goes into a report, the bar or the repo.","main","0.7.8",[15,29],"Everywhere"],
 ["reports","Terrain demo","The first browser demo of fused terrain, kept as a quick check.","main","",[],"Settings, About, Terrain demo"],
-["reports","Lighter checks","The quick check runs in three parallel jobs; pace lines report only. PR 122 runs the hand-moves pinch once.","main","",[119,122],"GitHub Actions"],
+["reports","Lighter checks","The quick check runs in three parallel jobs; pace lines report only.","main","",[119],"GitHub Actions"],
 ["reports","Handoff papers","A paper for each long piece of work, so a new thread can pick it up.","main","",[117],"docs/handoffs/ in the repo"],
 ["reports","Status pages","This feature map and the tracker, kept in the repo and on the site, with the latest app build read live.","main","",[],"docs/status/ in the repo; the site"]];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -242,7 +242,7 @@ counts();bars();list();
 <script>
 /* Latest iPhone app build, read live from GitHub's iphone-app release, so it is right after every app build.
    ASOF is when this page's own lists were last refreshed: a newer build gets a note. */
-(function(){const ASOF="2026-12-08T19:25:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
+(function(){const ASOF="2026-12-08T21:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
 const j=u=>fetch(A+u).then(r=>r.ok?r.json():null).catch(()=>null);
 j('releases/tags/iphone-app').then(async r=>{if(!r||!el)return;const a=(r.assets||[]).find(x=>/\.ipa$/.test(x.name));if(!a)return;
 const sha=((r.body||'').match(/main at ([0-9a-f]{7})/)||[])[1]||'';const c=sha?await j('commits/'+sha):null;

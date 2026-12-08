@@ -1,4 +1,4 @@
-// (0.11.19, app 9, Brian 8 Dec: "I want the tiles") The page's aerial photos for the Swift view: one picture over each
+// (0.11.21, app 9, Brian 8 Dec: "I want the tiles") The page's aerial photos for the Swift view: one picture over each
 // place's whole ground, stitched from the same photo tiles the page drapes (src/layers.js, USGS National Map imagery,
 // two zoom steps finer than the heights: about 10 m a pixel over a 20 km place), sent to the app as op placePic. And the
 // tiles string ("z/x0-x1/y0-y1") for Where I am, three height tiles across round a spot, as sites.json has for the

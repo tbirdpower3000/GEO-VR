@@ -1,4 +1,4 @@
-// (0.11.19, app 9, Brian 8 Dec: "I want the tiles", "Both, start page first") In app 9 the start page has "Draw with"
+// (0.11.21, app 9, Brian 8 Dec: "I want the tiles", "Both, start page first") In app 9 the start page has "Draw with"
 // tiles (Web page, Swift view). With Swift view chosen, Start opens the picked place in the app's Swift view instead of
 // the page's viewer, and the page sends each place's aerial photo for its ground. The app is made up here: its Swift
 // view answers open() once the photos have come, as if closed then. It shows the tiles appear, the choice is kept, Start

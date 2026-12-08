@@ -70,6 +70,10 @@ module.exports = async ({ b, port, ok, pace, errs, path, testsDir, nws, cors, ro
   // a dive at speed: lifted over the ground, never into it
   await pj.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 1 } })); await until(() => window.geoVR.last().flight.lifted > 0, 20000); f = await fl();
   ok(f.above >= 2 && f.lifted > 0 && f.warned['PULL UP'] >= 1, 'a long dive warns PULL UP and never takes you into the ground (' + f.above + ' m above it, lifted ' + f.lifted + ' m, ' + JSON.stringify(f.warned) + ')');
+  // (0.11.20, the PC controller test) flying, A (a pick) and D-pad down (the next place) do nothing: only flight's controls act
+  { const site0 = (await pj.evaluate(() => window.geoVR.last())).siteKey; await pj.evaluate(() => { window.geoVR.send({ tap: true, by: 'pad' }); window.geoVR.send({ cmd: 'site', arg: 'grand-canyon', by: 'pad' }); window.geoVR.send({ cmd: 'detail', by: 'pad' }); });
+    await until(() => window.geoVR.last().flight.blocked >= 3, 5000); await pj.waitForTimeout(800); const s2 = await pj.evaluate(() => window.geoVR.last());
+    ok(s2.flight.on && s2.flight.blocked >= 3 && s2.siteKey === site0, 'flying, A, X and D-pad down are ignored: still flying over the same place (' + JSON.stringify({ on: s2.flight.on, blocked: s2.flight.blocked, site: s2.siteKey }) + ')'); }
   // B lands you where you are
   await pj.evaluate(() => window.geoVR.send({ cmd: 'table', by: 'pad' })); await until(() => !window.geoVR.last().flight.on); await pj.waitForTimeout(800);
   const s = await pj.evaluate(() => window.geoVR.last()), rep = await pj.evaluate(() => window.geoVR.report());

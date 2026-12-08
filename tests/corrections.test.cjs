@@ -110,6 +110,8 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(map.length > 0 && twice.length === 0, 'C6 no controller button has two actions (' + map.length + ' actions)', twice.join('; '));
   ok(!owner[5], 'C6 nothing is on the right bumper (button 5)', 'button 5: ' + owner[5]);
   ok(!/\b(press|down)\(\s*5\s*\)/.test(m), 'C6 src/main.js reads no press of the right bumper', 'found press(5) or down(5)');
+  // (0.11.20, the PC controller test: D-pad down while flying went to the next place, and A picked the ground, each ending the flight)
+  ok(/if \(fl\.on && !sxOn\(\)\) \{ flyBlocked\+\+; return; \}/.test(d) && /FLY_BLOCK = \{[^}]*site[^}]*detail[^}]*here[^}]*turnLeft[^}]*turnRight[^}]*go[^}]*\}/.test(d) && /if \(fl\.on && FLY_BLOCK\[c\]\)/.test(d), 'C6 while flying, only flight\'s own controls act: A, X, Y and the D-pad\'s places and turns are ignored');
   ok(/from '\.\.?\/padmap\.js'/.test(d) && /PAD_MAP\.slice/.test(d) && !/\[\s*'RB'\s*,/.test(d), 'C6 the button card is drawn from src/padmap.js, with no right bumper row');
   ok(owner[3] === 'here' && !map.some((p) => p.act === 'note') && tools.some((t) => t.id === 'note'), 'C7 field notes are in the Tools ring, not on a button; Y is Where I am', 'Y: ' + owner[3]);
 }
@@ -186,6 +188,17 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   const c = read('src/pass-cam.js'), v = read('src/view/pass-through.js');
   ok(/ultra/i.test(c) && /zoom/.test(c) && /ULTRA = \d+/.test(c) && /passAcross/.test(c), 'C12 See-through opens the ultra-wide back camera (or zooms out) and sends its width');
   ok(/pass\.across \|\| V\.camAcross/.test(v), 'C12 the see-through picture is sized from the camera it opened');
+}
+
+// ---- C13 (8 Dec 2026): the Tools ring of 15 was too crowded; Brian picked "Category pages", and "the wheel allows move
+// with the controller". A few groups, each its own small wheel; every tool on exactly one page; the D-pad and sticks aim.
+{
+  const src = read('src/padmap.js'), m = read('src/main.js');
+  let G = [], T = []; try { [G, T] = new Function(src.replace(/export const /g, 'const ') + '; return [typeof TOOL_GROUPS === "undefined" ? [] : TOOL_GROUPS, TOOLS];')(); } catch (e) { ok(false, 'C13 src/padmap.js can be read', e.message); }
+  const named = G.flatMap((g) => g.tools || []), lost = T.filter((t) => named.filter((x) => x === t.id).length !== 1).map((t) => t.id);
+  ok(G.length >= 3 && G.length <= 6 && G.every((g) => g.name && (g.tools || []).filter((id) => T.some((t) => t.id === id)).length >= 1 && g.tools.length <= 6), 'C13 the Tools wheel has three to six groups of at most six tools (' + G.map((g) => g.name + ' ' + (g.tools || []).length).join(', ') + ')');
+  ok(T.length > 0 && lost.length === 0, 'C13 every tool is in exactly one group', 'not in exactly one: ' + lost.join(', '));
+  ok(/toolsList\(\)/.test(m) && /tools\.level === 'groups'/.test(m) && /toolsNearest\(/.test(m) && /press\(12\)/.test(m), 'C13 the page sends the wheel one page at a time and aims it with the D-pad and the sticks');
 }
 
 console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');

@@ -6,24 +6,24 @@
 // arrow, on newer Xbox controllers).
 // (0.9.8, Brian 8 Dec: "maybe add a menu for the different functions so we can avoid conflicts") The core moves have a
 // button each; everything else is a tool in the Tools ring, opened with LB. New functions go into TOOLS, not onto new
-// buttons. The right bumper (5) and Share (17) are left free: Brian's right bumper does not work, Safari cannot read
+// buttons, each on a page of the wheel (TOOL_GROUPS, 0.11.19). The right bumper (5) and Share (17) are left free: Brian's right bumper does not work, Safari cannot read
 // Share (WebKit bug 288840). Field notes are never on Y (Brian, 8 Dec: "lets not have field notes mapped to y").
 // Sticks and triggers are axes or held values, read as they are: listed here for the card and the check.
 export const PAD_MAP = [
-  { act: 'pick', buttons: [0], badge: 'A', name: 'Pick', what: 'what the ring is on; in Tools: use' },
-  { act: 'back', buttons: [1], badge: 'B', name: 'Back', what: 'to the table; in Tools: close' },
-  { act: 'walk', axes: [0, 1], badge: 'LS', name: 'Left stick', what: 'walk, or slide the table; flying: roll; pull back to climb' },
+  { act: 'pick', buttons: [0], badge: 'A', name: 'Pick', what: 'what the ring is on; in Tools: open, use' },
+  { act: 'back', buttons: [1], badge: 'B', name: 'Back', what: 'to the table; in Tools: back' },
+  { act: 'walk', axes: [0, 1], badge: 'LS', name: 'Left stick', what: 'walk, or slide the table; flying: roll; pull back to climb; in Tools: aim' },
   { act: 'detail', buttons: [2], badge: 'X', name: 'Build detail', what: 'where the ring is' },
   { act: 'turn', axes: [2, 3], badge: 'RS', name: 'Right stick', what: 'turn the table; in Tools: aim' },
   { act: 'here', buttons: [3], badge: 'Y', name: 'Where I am', what: 'go to your spot' },
   { act: 'zoom', buttons: [6, 7], badge: 'T', name: 'Triggers', what: 'zoom out, zoom in; flying: throttle down, up' },
-  { act: 'step', buttons: [12, 13, 14, 15], badge: 'D', name: 'D-pad', what: 'places, turn; in Tools: aim' },
-  { act: 'tools', buttons: [4], badge: 'LB', name: 'Tools', what: 'notes, LiDAR scan, look...' },
+  { act: 'step', buttons: [12, 13, 14, 15], badge: 'D', name: 'D-pad', what: 'places, turn; flying: up, the view; in Tools: aim' },
+  { act: 'tools', buttons: [4], badge: 'LB', name: 'Tools', what: 'Fly, Field, Look, Sky and Earth' },
   { act: 'card', buttons: [8], badge: 'V', name: 'View', what: 'this card' },
   { act: 'stop', buttons: [9], badge: 'M', name: 'Menu', what: 'stop, back to the page' },
 ];
-// the Tools ring, in order round it (the last one used comes up first). cmd is the view's command; a tool with hold
-// does something else while A is held (the field note: a voice memo).
+// the Tools, in order (within its group, round the group's wheel). cmd is the view's command; a tool with hold does
+// something else while A is held (the field note: a voice memo). Each one is on a page of the wheel: TOOL_GROUPS below.
 export const TOOLS = [
   { id: 'jet', name: 'Jet flight', sub: 'again or B: land', cmd: 'jet' }, /* (0.10.11, Brian 8 Dec: fly like a jet; only the camera moves, C10. 0.11.7: first in the ring, so LB then A takes off, after Brian could not get it started) */
   { id: 'note', name: 'Field note', sub: 'hold A: voice memo', cmd: 'note', hold: 'memo' },
@@ -41,6 +41,19 @@ export const TOOLS = [
   { id: 'rings', name: 'Ring run', sub: 'a reaction game in flight', cmd: 'rings' }, /* (0.11.12, Brian 8 Dec: measure reaction time; a small game for the plane. Last, so the others keep their places: from Jet flight, left once) */
   { id: 'drone', name: 'Fly drone', sub: 'your drone; again or B: stop', cmd: 'drone' }, /* (0.11.13, Brian 8 Dec: test-fly the drones from My drones) */
 ];
+// (0.11.19, Brian 8 Dec: the wheel was too crowded; he picked "category pages") LB opens a wheel of these groups; A opens
+// the group's own smaller wheel of tools, B goes back to the groups. Fly is first, so LB, A, A still takes off.
+export const TOOL_GROUPS = [
+  { id: 'fly', name: 'Fly', sub: 'jet, ring run, drones', tools: ['jet', 'rings', 'drone', 'moonland'] },
+  { id: 'field', name: 'Field', sub: 'notes, scans, sources', tools: ['note', 'scan', 'compare', 'sources'] },
+  { id: 'look', name: 'Look', sub: 'see-through, light, under, deep time', tools: ['pass', 'look', 'under', 'deeptime'] },
+  { id: 'sky', name: 'Sky and Earth', sub: 'rocks, stars, globes, gravity', tools: ['rock', 'sextant', 'earth', 'moon', 'atlas'] },
+];
+// the tools of one group, in the group's order. A tool no group names (it should not happen: tests/corrections.test.cjs,
+// C13) goes on the last page, so it can still be reached.
+export const groupTools = (g) => { const G = TOOL_GROUPS.find((x) => x.id === g); if (!G) return [];
+  const mine = G.tools.map((id) => TOOLS.find((t) => t.id === id)).filter(Boolean);
+  return G === TOOL_GROUPS[TOOL_GROUPS.length - 1] ? mine.concat(TOOLS.filter((t) => !TOOL_GROUPS.some((x) => x.tools.includes(t.id)))) : mine; };
 // each button's name, for the report's count of presses
 export const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu', 10: 'left stick press', 11: 'right stick press', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 16: 'Xbox', 17: 'Share' };
 // the buttons of one action

@@ -41,7 +41,8 @@
 //   window.__simFiles), __sim.rumbles, __sim.depths, __sim.gum (times the page asked for the web camera: should be 0)
 //   __sim.set('A', true) presses a pad button and __sim.set('A', false) lets go (names: A B X Y LB LT RT View Menu
 //   Start Up Down Left Right, or a button number; sticks: 'lx' 'ly' 'rx' 'ry' with a number from -1 to 1).
-//   __sim.tap('A') presses and lets go after 120 ms.
+//   __sim.tap('A') presses and lets go after 120 ms. __sim.glide({ yaw, pitch, x, z }, seconds) moves the head there smoothly.
+//   Tours (a list of moves played back, with checks): node scripts/sim.cjs --tour=stand-and-walk (see tests/tours/).
 (() => {
   if (window.__sim) return;
   const O = Object.assign({ script: 'none', heat: 'nominal', rampFair: 3, rampSerious: 7, site: 'st-helens', eye: 1.6, scanPiecesPerRead: 2, scanTiles: 4, swallowKeys: true }, window.__simOpts || {});
@@ -90,10 +91,22 @@
   addEventListener('blur', () => { held.clear(); for (const k of Object.keys(BTN).map((c) => BTN[c])) sim.set(k, false); stickNow(); });
 
   // ---- the head: keys, or the scripted walk ----
-  const P = sim.pose; let last = performance.now(), t0 = 0;
+  const P = sim.pose; let last = performance.now(), t0 = 0, G = null;
+  // __sim.glide({ yaw, pitch, x, y, z }, seconds): move the head there smoothly (any left out stay as they are); the
+  // promise ends when it is there. Used by the tours (tests/sim/tour.cjs); the turn takes the short way round.
+  sim.glides = 0;
+  sim.glide = (to, s) => { const from = { ...P }, t = { ...P, ...to }; t.yaw = from.yaw + ((((t.yaw - from.yaw) % 360) + 540) % 360 - 180);
+    t.pitch = Math.max(-80, Math.min(80, t.pitch)); G = { from, to: t, t0: performance.now(), ms: Math.max(1, (s || 0) * 1000) };
+    const g = G;
+    return new Promise((r) => { const w = () => { if (G === g && performance.now() > g.t0 + g.ms + 2000) { Object.assign(P, g.to); G = null; } /* (no ARKit running to move it: put it there) */
+      if (G === g) setTimeout(w, 30); else r({ ...P }); }; w(); }); };
   function moveHead(dt, t) {
     if (O.script === 'walk') { /* a slow walk round a circle about 2 m across, glancing about and down at the ground and up */
       const w = t * 0.35; P.yaw = (w / RAD) % 360; P.pitch = -25 + 18 * Math.sin(t * 0.5); P.x = 1.0 * Math.sin(w); P.z = -1.0 + 1.0 * Math.cos(w); P.y = 0.03 * Math.sin(t * 2.2); return; }
+    if (G) { /* (a tour's glide: the head eases from where it was to where the tour sends it, as a calm person turns and walks) */
+      const u = Math.min(1, (performance.now() - G.t0) / G.ms), e = u * u * (3 - 2 * u);
+      for (const k of ['yaw', 'pitch', 'x', 'y', 'z']) P[k] = G.from[k] + (G.to[k] - G.from[k]) * e;
+      if (u >= 1) { G = null; sim.glides++; } return; }
     const k = (c) => (held.has(c) ? 1 : 0);
     P.yaw += (k('ArrowLeft') - k('ArrowRight')) * 60 * dt; P.pitch = Math.max(-80, Math.min(80, P.pitch + (k('ArrowUp') - k('ArrowDown')) * 40 * dt));
     const f = k('KeyW') - k('KeyS'), r = k('KeyD') - k('KeyA'), y = P.yaw * RAD, v = 1.2 * dt;
