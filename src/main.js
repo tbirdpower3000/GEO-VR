@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.10.1';
+const VERSION = '0.10.2';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -178,6 +178,7 @@ function scanStartW() {
 }
 // ---------- field notes (src/notes.js): dropped in the viewer, kept on this phone, listed on the start page ----------
 import { PAD_NAMES, padButtons, TOOLS } from './padmap.js';
+import { compareWords } from './compare.js'; /* (0.10.2: the report's Scan and compare line) */
 import { listNotes, addNote, updateNote, removeNote, pinsOf, memoOk, memoStart, memoStop, memoBusy, memoPut, memoGet, exportNotes, notesLine } from './notes.js';
 const notesRun = { dropped: 0, memos: 0, memoErr: '' }; let rbDown = 0, rbRec = false, memoWait = null;
 function notesToView() { if (worker) worker.postMessage({ notesHere: pinsOf(listNotes()) }); }
@@ -641,6 +642,7 @@ function reportText() {
     ...arLines(),
     ...(stats.ground ? [groundLine(stats.ground)] : []),
     ...(stats.scanVs && stats.scanVs.mapped ? ['Scan against the map (app): measured; ' + stats.scanVs.rocks + ' rock? and ' + stats.scanVs.plants + ' plant? marked (guesses from shape and colour); colours ended ' + (stats.scanVs.colours === 'map' ? 'against the map' : 'from the camera')] : []),
+    ...(stats.scanVs && stats.scanVs.compare ? ['Scan and compare (app): ' + compareWords(stats.scanVs.compare) + (stats.scanVs.compareShown ? '; the card shown ' + stats.scanVs.compareShown + ' times' : '') + '; colours ended ' + ({ cam: 'from the camera', map: 'against the map', change: 'as what changed' }[stats.scanVs.colours] || stats.scanVs.colours)] : []), /* (0.10.2: counts only, never where, C3) */
     streamLine(),
   ];
   const parts = [['SPEED', speed], ['VIEW', view], ['PLACE AND MAP LAYERS', layers.filter((l) => !/^[^:]+: off$/.test(l)).concat(off.length ? ['Off: ' + off.join(', ')] : [])], ['CONTROLS', controls], ['SENSORS', sensors]]

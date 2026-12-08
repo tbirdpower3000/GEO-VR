@@ -128,7 +128,7 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(unknown.length === 0, 'C8 every Map layers switch is known to this check', 'add these to the check and to src/sources.js: ' + unknown.join(', '));
   const missing = [...want].filter((k) => !byLayer(k).length);
   ok(missing.length === 0, `C8 every map layer has a source entry (${want.size} layers)`, 'no entry for: ' + missing.join(', '));
-  const READOUTS = ['terrain', 'detail', 'column', 'weather', 'peaks', 'north', 'notes', 'scans'], noRead = READOUTS.filter((k) => !byId(k));
+  const READOUTS = ['terrain', 'detail', 'column', 'weather', 'peaks', 'north', 'notes', 'scans', 'compare'], noRead = READOUTS.filter((k) => !byId(k));
   ok(noRead.length === 0, `C8 every data readout has a source entry (${READOUTS.length})`, 'no entry for: ' + noRead.join(', '));
   const bad = [];
   for (const s of SOURCES) { const f = s.fix || {}, u = typeof f.url === 'function' ? f.url(1, 2) : f.url;
