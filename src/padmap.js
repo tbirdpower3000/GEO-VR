@@ -17,7 +17,7 @@ export const PAD_MAP = [
   { act: 'turn', axes: [2, 3], badge: 'RS', name: 'Right stick', what: 'turn the table; in Tools: aim' },
   { act: 'here', buttons: [3], badge: 'Y', name: 'Where I am', what: 'go to your spot' },
   { act: 'zoom', buttons: [6, 7], badge: 'T', name: 'Triggers', what: 'zoom out, zoom in; flying: throttle down, up' },
-  { act: 'step', buttons: [12, 13, 14, 15], badge: 'D', name: 'D-pad', what: 'places, turn; in Tools: aim' },
+  { act: 'step', buttons: [12, 13, 14, 15], badge: 'D', name: 'D-pad', what: 'places, turn; flying: up, the view; in Tools: aim' },
   { act: 'tools', buttons: [4], badge: 'LB', name: 'Tools', what: 'Fly, Field, Look, Sky and Earth' },
   { act: 'card', buttons: [8], badge: 'V', name: 'View', what: 'this card' },
   { act: 'stop', buttons: [9], badge: 'M', name: 'Menu', what: 'stop, back to the page' },

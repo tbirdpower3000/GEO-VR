@@ -126,6 +126,11 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.20** keeps the controller's other buttons from ending a flight. While flying, A, X, Y and the D-pad's
+down, left and right now do nothing (before, D-pad down jumped to the next place and A picked the ground, each ending
+the flight). B still lands, LB opens the Tools, D-pad up swaps the view. Found by the controller test on the PC; checked
+in a desktop browser.
+
 **Version 0.11.19** splits the Tools wheel into pages, since one ring of 15 tools was too crowded. LB now shows four
 groups: Fly, Field, Look, and Sky and Earth, each with a small count of its tools. A opens a group's own smaller wheel;
 A there uses the tool, and B goes back to the groups (B again closes). Point the D-pad or either stick at a spot on the
