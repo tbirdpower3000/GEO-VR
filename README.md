@@ -108,6 +108,18 @@ could not read before. As the map is a large download, standard detail is shown 
 the lidar map sharpens it when it arrives. This is downloaded map data, not the phone's own LiDAR. Checked in a desktop
 browser with test files; not yet on a phone.
 
+**Version 0.10.10** makes new ground come in smoothly instead of popping. A detail patch, the USGS lidar map that
+sharpens it, and a map layer switched on or off now glide in over about 0.7 s: the picture cross-fades and the ground
+eases into its new shape, and where you stand you ease up or down with it. Before this, a patch sharpened by the late
+lidar map was drawn black, and its finer heights were put back to the standard ones a moment later; both are fixed. The
+new picture is sent to the graphics chip a frame or two before it shows, and the place you change to is sent while the
+view is still dark. Map tiles fetched once are kept for the run (up to 32 MB), so a redone picture does not fetch them
+again; a tile that had no answer is asked once more, and a picture with tiles still missing is quietly redone up to
+twice, 20 s apart. Tiles the photo service does not have (outside the US) are not asked for again, and the report says
+so. The ground round a spot you rest the ring on at the table is fetched ahead, and the place round you when you look
+down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
+on a phone.
+
 **Version 0.9.9** lets you see into the ground. Open Tools (LB) and pick Under the ground, or say "Geo, underground": standing, the
 ground opens just ahead of your feet; on the table, it opens under the ring. The walls of the hole show the rock layers
 under that spot from Macrostrat's rock column (macrostrat.org, CC BY 4.0), sea level and every kilometre below it, and

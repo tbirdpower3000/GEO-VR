@@ -365,3 +365,15 @@ Decided along the way:
   the same finer grids the ground uses (every sixth of a degree, about 18 km; src/globe.js asks for the one file it needs
   only when that map is shown, and shows the half-degree value until it comes). The globe's own map pictures stay at
   half a degree. Sources entries say so (C8). Not yet tried on the phone.
+- 0.10.10, seamless loading (the owner asked, 8 Dec 2026: "I want the views to load in seemlessly"): new ground glides in
+  over 0.7 s (picture cross-faded, heights eased from what was shown, src/looks.js terrainMaterial with shape) for a
+  detail patch, the late USGS lidar map and a layer switch; your eye height eases with the ground. Found on the way, in a
+  desktop browser: the late lidar map turned the patch black (its picture was set as .map, which a node material does not
+  read, and the shown picture was let go) and the next far-ground step put the standard heights back. Work spread over
+  pictures (picture upload, then program, then shown; only changed patches rewritten; four patch materials made before
+  Start and used again; each patch's program made ahead just as it is drawn, under the table's clipping, which removed an 80 ms pause on the PC); the new place's picture uploaded
+  in the dark. Tile thread: tiles kept for the run (32 MB), a second try for tiles with no answer, "not offered here"
+  remembered, a picture with missing tiles redone up to twice; detail fetched ahead where the ring rests on the table
+  and the place round you when the places at your feet show. scripts/load-bench.cjs measures a patch and its sharpening.
+  Measured by: on the phone, the worst gaps while detail builds and sharpens (the 0.10.0 run had 124 to 134 ms), the
+  Photos line's tiles that did not come, and whether any patch pops or goes dark. Not yet tried on the phone.
