@@ -6,6 +6,8 @@ import ARKit
 import GameController
 import ImageIO
 import simd
+import JavaScriptCore
+import CoreVideo
 import Capacitor
 
 // (native part 6) The native view: a trial of GEO-VR's headset view drawn by the app's own Swift code, beside the web
@@ -24,6 +26,16 @@ import Capacitor
 // left stick faces the view forward again; D-pad up switches the head between ARKit and the motion sensors alone; Menu
 // closes. In standing, RT rises and LT sinks. RB is never used. Without a
 // controller: a double tap closes, a single tap faces forward.
+//
+// (app 8, Brian 8 Dec: "can we start a build an updated swift version to accommodate these new features") The page
+// fetches and works out; Swift draws:
+//   - Jet flight (LB starts and lands; B lands too): Swift runs the page's own src/flight.js, handed over as text when
+//     the view opens, in JavaScriptCore, so both views fly the same sums (lift, drag, thrust, stalls, warnings). Left
+//     stick rolls and pulls, RT throttle up, LT throttle down and air brake. The warning shows under the picture.
+//   - The plane: the page reads the 3D model (assets/models, src/glb-mesh.js) and hands its triangles over; pressing the
+//     right stick in flight switches first person (no plane) and third person (the plane ahead of you).
+//   - See-through (D-pad down): ARKit's camera picture behind the ground, in both eyes, so the room shows round the
+//     table and the sky is the real one when standing. ARKit must be on (it is switched on if it was off).
 
 @objc(NativeViewPlugin)
 public class NativeViewPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -47,12 +59,19 @@ public class NativeViewPlugin: CAPPlugin, CAPBridgedPlugin {
             if let p = NativePlace(name: names[i], tiles: tiles[i], size: sizes[i]) { places.append(p) }
         }
         let start = max(0, min(call.getInt("start", 0), places.count - 1))
+        // (app 8) jet flight's sums (src/flight.js as text) and the plane's numbers and triangles, from the page
+        var extra = NativeExtras()
+        extra.flightJs = call.getString("flightJs") ?? ""
+        if let perf = call.getObject("perf") { for (k, v) in perf { if let n = v as? NSNumber { extra.perf[k] = n.doubleValue } } }
+        extra.modelName = call.getString("modelName") ?? ""
+        let b64: (String) -> Data? = { k in call.getString(k).flatMap { Data(base64Encoded: $0) } }
+        extra.modelPos = b64("modelPos"); extra.modelNrm = b64("modelNrm"); extra.modelCol = b64("modelCol"); extra.modelIdx = b64("modelIdx")
         DispatchQueue.main.async {
             guard !places.isEmpty else { call.reject("No places to show."); return }
             guard !self.showing else { call.reject("The native view is already open."); return }
             guard let device = MTLCreateSystemDefaultDevice() else { call.reject("This phone has no Metal graphics chip."); return }
             guard let host = self.bridge?.viewController else { call.reject("No screen to show the native view on."); return }
-            let vc = NativeViewController(device: device, places: places, start: start)
+            let vc = NativeViewController(device: device, places: places, start: start, extra: extra)
             vc.onClose = { [weak self] result in self?.showing = false; call.resolve(result) }
             vc.modalPresentationStyle = .fullScreen
             self.showing = true
@@ -69,6 +88,86 @@ struct NativePlace {
         let xs = p[1].split(separator: "-").compactMap { Int($0) }, ys = p[2].split(separator: "-").compactMap { Int($0) }
         guard xs.count == 2, ys.count == 2, xs[1] >= xs[0], ys[1] >= ys[0], xs[1] - xs[0] < 4, ys[1] - ys[0] < 4, size > 0 else { return nil }
         self.name = name; self.z = z; x0 = xs[0]; x1 = xs[1]; y0 = ys[0]; y1 = ys[1]; self.size = size
+    }
+}
+
+// (app 8) what the page hands over besides the places
+struct NativeExtras {
+    var flightJs = "", perf: [String: Double] = [:], modelName = ""
+    var modelPos: Data?, modelNrm: Data?, modelCol: Data?, modelIdx: Data?
+}
+
+struct NativeModel { let vbuf: MTLBuffer, ibuf: MTLBuffer, count: Int, tris: Int, length: Float }
+
+enum NativeModelMaker {
+    // pos: float32 x y z (metres, y up, nose to -z, the mesh standard); nrm: float32 x y z or none (then made from the
+    // triangles); col: 0-255 RGBA (sRGB); idx: uint32 triangle list. Three float4 a point: place, normal, colour.
+    static func build(_ device: MTLDevice, _ x: NativeExtras) -> NativeModel? {
+        guard let pd = x.modelPos, let cd = x.modelCol, let id = x.modelIdx else { return nil }
+        let pos: [Float] = pd.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        let col: [UInt8] = [UInt8](cd)
+        let idx: [UInt32] = id.withUnsafeBytes { Array($0.bindMemory(to: UInt32.self)) }
+        let n = pos.count / 3
+        guard n > 0, col.count >= n * 4, idx.count >= 3, idx.allSatisfy({ Int($0) < n }) else { return nil }
+        var nrm: [Float] = x.modelNrm.map { d in d.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) } } ?? []
+        if nrm.count != pos.count {
+            var acc = [simd_float3](repeating: .zero, count: n)
+            let P = { (i: Int) in simd_float3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]) }
+            for t in stride(from: 0, to: idx.count - 2, by: 3) {
+                let a = Int(idx[t]), b = Int(idx[t + 1]), c = Int(idx[t + 2])
+                let f = simd_cross(P(b) - P(a), P(c) - P(a)); acc[a] += f; acc[b] += f; acc[c] += f
+            }
+            nrm = acc.flatMap { v -> [Float] in let u = simd_length(v) > 0 ? simd_normalize(v) : simd_float3(0, 1, 0); return [u.x, u.y, u.z] }
+        }
+        var verts = [simd_float4](repeating: .zero, count: n * 3), zMin = Float.greatestFiniteMagnitude, zMax = -Float.greatestFiniteMagnitude
+        for i in 0..<n {
+            verts[i * 3] = simd_float4(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], 1)
+            verts[i * 3 + 1] = simd_float4(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2], 0)
+            verts[i * 3 + 2] = simd_float4(Float(col[i * 4]) / 255, Float(col[i * 4 + 1]) / 255, Float(col[i * 4 + 2]) / 255, 1)
+            zMin = min(zMin, pos[i * 3 + 2]); zMax = max(zMax, pos[i * 3 + 2])
+        }
+        guard let vb = device.makeBuffer(bytes: verts, length: verts.count * MemoryLayout<simd_float4>.stride, options: .storageModeShared),
+              let ib = device.makeBuffer(bytes: idx, length: idx.count * MemoryLayout<UInt32>.stride, options: .storageModeShared) else { return nil }
+        return NativeModel(vbuf: vb, ibuf: ib, count: idx.count, tris: idx.count / 3, length: zMax - zMin)
+    }
+}
+
+// (app 8) jet flight: the page's own src/flight.js, run by JavaScriptCore (no copy of its sums in Swift to drift apart)
+final class NativeFlight {
+    private let ctx: JSContext
+    private(set) var ok = false, err = ""
+    struct State { var x: Float = 0, y: Float = 0, z: Float = 0, hdg: Float = 0, pitch: Float = 0, bank: Float = 0, v: Float = 0, lean: Float = 0, warn = "", stalls = 0, top: Float = 0, km: Float = 0 }
+    init?(_ js: String, perf: [String: Double]) {
+        guard !js.isEmpty, let c = JSContext() else { return nil }
+        ctx = c
+        c.exceptionHandler = { [weak self] _, e in self?.err = e?.toString() ?? "an error" }
+        // an ES module's "export" words dropped: what is left is plain script
+        let plain = js.replacingOccurrences(of: "export function ", with: "function ").replacingOccurrences(of: "export const ", with: "const ")
+        c.evaluateScript(plain)
+        c.setObject(perf, forKeyedSubscript: "__perf" as NSString)
+        c.evaluateScript("var __f = flight(Object.keys(__perf).length ? __perf : null);")
+        ok = err.isEmpty && c.objectForKeyedSubscript("__f")?.isObject == true
+    }
+    func setGround(_ t: NativeTerrain?) {
+        let ground: @convention(block) (Double, Double) -> Double = { x, z in
+            guard let t = t, abs(Float(x)) <= t.size / 2, abs(Float(z)) <= t.size / 2 else { return .nan }
+            return Double(t.ground(Float(x), Float(z)))
+        }
+        ctx.setObject(unsafeBitCast(ground, to: AnyObject.self), forKeyedSubscript: "__ground" as NSString)
+        ctx.evaluateScript("var __half = \(Double((t?.size ?? 2) / 2));")
+    }
+    func start(x: Float, z: Float, groundTop: Float, facing: Float) {
+        ctx.evaluateScript("__f.start(\(x), \(z), \(groundTop), \(facing));")
+    }
+    func stop() { ctx.evaluateScript("__f.stop();") }
+    func step(_ dt: Float, sx: Float, sy: Float, thr: Float, brk: Float) -> State {
+        let r = ctx.evaluateScript("__f.step(\(dt), {sx: \(sx), sy: \(sy), thr: \(thr), brk: \(brk)}, __ground, __half, 0); [__f.x, __f.y, __f.z, __f.hdg, __f.pitch, __f.bank, __f.v, __f.lean(), __f.warn.text, __f.stalls, __f.top, __f.flown / 1000]")
+        var s = State()
+        guard let a = r?.toArray(), a.count >= 12 else { return s }
+        let f = { (i: Int) -> Float in (a[i] as? NSNumber)?.floatValue ?? 0 }
+        s.x = f(0); s.y = f(1); s.z = f(2); s.hdg = f(3); s.pitch = f(4); s.bank = f(5); s.v = f(6); s.lean = f(7)
+        s.warn = a[8] as? String ?? ""; s.stalls = Int(f(9)); s.top = f(10); s.km = f(11)
+        return s
     }
 }
 
@@ -242,9 +341,15 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
     private var loads: [String] = [], errs: [String] = [], stands = 0, placeSteps = 0, recentres = 0, padName = ""
     private var prev: [String: Bool] = [:]
     private var tick: Timer?
+    // (app 8) jet flight, the plane and see-through
+    private let extra: NativeExtras
+    private var flight: NativeFlight?, flying = false, fl = NativeFlight.State(), flyHdg0: Float = 0, thirdPerson = false
+    private var flights = 0, flySecs = 0, thirdSecs = 0, topSpeed: Float = 0, flownKm: Float = 0, stallsAll = 0, warnCounts: [String: Int] = [:], warnWas = ""
+    private var model: NativeModel?, modelPipe: MTLRenderPipelineState?, camPipe: MTLRenderPipelineState?, camDepth: MTLDepthStencilState?
+    private var seeThrough = false, seeSecs = 0, camCache: CVMetalTextureCache?, flightErr = ""
 
-    init(device: MTLDevice, places: [NativePlace], start: Int) {
-        self.device = device; queue = device.makeCommandQueue(); self.places = places; placeIdx = start
+    init(device: MTLDevice, places: [NativePlace], start: Int, extra: NativeExtras) {
+        self.device = device; queue = device.makeCommandQueue(); self.places = places; placeIdx = start; self.extra = extra
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -290,6 +395,13 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             motion.startDeviceMotionUpdates(using: .xArbitraryZVertical, to: motionQ) { m, _ in if let m = m { r.add(m) } }
         }
         if useAR { startAR() }
+        if !extra.flightJs.isEmpty {
+            flight = NativeFlight(extra.flightJs, perf: extra.perf)
+            if let f = flight, !f.ok { flightErr = f.err.isEmpty ? "the flight sums did not start" : f.err; errs.append("jet flight: " + flightErr); flight = nil }
+        }
+        model = NativeModelMaker.build(device, extra)
+        if extra.modelPos != nil, model == nil { errs.append("the plane's model could not be read") }
+        CVMetalTextureCacheCreate(nil, nil, device, nil, &camCache)
         load(placeIdx)
         setLabels("Loading " + places[placeIdx].name + "\nA stand · B back · D-pad place · X 60/120 · Menu close")
         tick = Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(everySecond), userInfo: nil, repeats: true)
@@ -363,6 +475,8 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 guard let self = self, self.loadingIdx == idx else { return } // a newer place was asked for meanwhile
                 if let m = mesh {
                     self.terrain = m; self.placeIdx = idx; self.tv = (0, 1, 0, 0); self.stand = .zero
+                    if self.flying { self.flight?.stop(); self.flying = false; self.standing = true }
+                    self.flight?.setGround(m)
                     self.loads.append("\(p.name) \(ms) ms")
                 } else {
                     self.errs.append("\(p.name): \(failed.isEmpty ? "the heights could not be read" : failed)")
@@ -391,6 +505,29 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         float f = clamp((i.d - u.fogRange.x) / max(u.fogRange.y - u.fogRange.x, 1.0), 0.0, 1.0);
         return float4(mix(c * l, u.fogColour.rgb, f), 1.0);
     }
+    // (app 8) a model (the plane): place, normal and colour a point
+    struct MO { float4 pos [[position]]; float3 n; float3 c; float d; };
+    vertex MO vmodel(const device float4* v [[buffer(0)]], constant U& u [[buffer(1)]], uint id [[vertex_id]]) {
+        float4 p = v[id * 3]; float4 n = v[id * 3 + 1]; float4 c = v[id * 3 + 2];
+        MO o; o.pos = u.mvp * float4(p.xyz, 1.0); o.n = (u.normal * float4(n.xyz, 0.0)).xyz; o.c = c.rgb; o.d = o.pos.w; return o;
+    }
+    fragment float4 fmodel(MO i [[stage_in]], constant U& u [[buffer(1)]]) {
+        float l = abs(dot(normalize(i.n), u.sun.xyz)) * 0.7 + 0.3;
+        float f = clamp((i.d - u.fogRange.x) / max(u.fogRange.y - u.fogRange.x, 1.0), 0.0, 1.0);
+        return float4(mix(i.c * l, u.fogColour.rgb, f), 1.0);
+    }
+    // (app 8) see-through: ARKit's camera picture (luma and chroma planes) over the whole eye, behind everything
+    struct CO { float4 pos [[position]]; float2 uv; };
+    vertex CO vcam(uint id [[vertex_id]], constant float4* t [[buffer(0)]]) {
+        float2 p = float2(id == 1 ? 3.0 : -1.0, id == 2 ? 3.0 : -1.0);
+        float2 s = float2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5);
+        CO o; o.pos = float4(p, 1.0, 1.0); o.uv = float2(t[0].x * s.x + t[0].z * s.y + t[1].x, t[0].y * s.x + t[0].w * s.y + t[1].y); return o;
+    }
+    fragment float4 fcam(CO i [[stage_in]], texture2d<float> yT [[texture(0)]], texture2d<float> cT [[texture(1)]]) {
+        constexpr sampler sm(filter::linear, address::clamp_to_edge);
+        float y = yT.sample(sm, i.uv).r; float2 c = cT.sample(sm, i.uv).rg - float2(0.5, 0.5);
+        return float4(y + 1.402 * c.y, y - 0.344136 * c.x - 0.714136 * c.y, y + 1.772 * c.x, 1.0);
+    }
     """
 
     private func makePipeline() {
@@ -402,9 +539,15 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             d.colorAttachments[0].pixelFormat = .bgra8Unorm
             d.depthAttachmentPixelFormat = .depth32Float
             pipeline = try device.makeRenderPipelineState(descriptor: d)
+            d.vertexFunction = lib.makeFunction(name: "vmodel"); d.fragmentFunction = lib.makeFunction(name: "fmodel")
+            modelPipe = try device.makeRenderPipelineState(descriptor: d)
+            d.vertexFunction = lib.makeFunction(name: "vcam"); d.fragmentFunction = lib.makeFunction(name: "fcam")
+            camPipe = try device.makeRenderPipelineState(descriptor: d)
         } catch { shaderErr = error.localizedDescription; errs.append("the drawing program: " + shaderErr) }
         let ds = MTLDepthStencilDescriptor(); ds.depthCompareFunction = .less; ds.isDepthWriteEnabled = true
         depthState = device.makeDepthStencilState(descriptor: ds)
+        let cd = MTLDepthStencilDescriptor(); cd.depthCompareFunction = .always; cd.isDepthWriteEnabled = false
+        camDepth = device.makeDepthStencilState(descriptor: cd)
     }
 
     // ---------- the head: the phone's turn from CoreMotion, as seen through a Cardboard viewer held sideways ----------
@@ -512,7 +655,15 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         // forward and right along the ground, from where the head faces
         var f = -head.columns.2; f.y = 0; f = simd_length(f) > 0.01 ? simd_normalize(f) : simd_float3(0, 0, -1)
         let r = simd_float3(-f.z, 0, f.x)
-        if let t = terrain {
+        if flying {
+            // (app 8) jet flight: the page's own sums, step by step
+            if let f = flight {
+                fl = f.step(dt, sx: lx, sy: ly, thr: g.rightTrigger.value, brk: g.leftTrigger.value)
+                topSpeed = max(topSpeed, fl.top); flownKm = fl.km; stallsAll = fl.stalls
+                if fl.warn != warnWas { if !fl.warn.isEmpty { warnCounts[fl.warn, default: 0] += 1 }; warnWas = fl.warn; showWarn() }
+            }
+            if pressed("rs", g.rightThumbstickButton?.isPressed ?? false), model != nil { thirdPerson.toggle() }
+        } else if let t = terrain {
             if standing {
                 let v: Float = 120 * dt // metres a second at full stick
                 let m = (f * ly + r * lx) * v
@@ -529,8 +680,13 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 tv.zoom = max(0.5, min(8, tv.zoom * (1 + ry * 1.2 * dt)))
             }
         }
-        if pressed("a", g.buttonA.isPressed), !standing { standing = true; stand = simd_float3(tv.cx, 0, tv.cz); stands += 1 }
-        if pressed("b", g.buttonB.isPressed) { if standing { standing = false } else { close(); return } }
+        if pressed("a", g.buttonA.isPressed), !standing, !flying { standing = true; stand = simd_float3(tv.cx, 0, tv.cz); stands += 1 }
+        if pressed("lb", g.leftShoulder.isPressed) { if flying { land() } else { takeOff(head) } }
+        if pressed("b", g.buttonB.isPressed) { if flying { land() } else if standing { standing = false } else { close(); return } }
+        if pressed("dd", g.dpad.down.isPressed) { // (app 8) see-through: ARKit's camera picture behind the ground
+            seeThrough.toggle()
+            if seeThrough, !useAR, ARWorldTrackingConfiguration.isSupported { headMode = 0; headSwitches += 1; needCentre = true; arToMotion = nil; startAR() }
+        }
         if pressed("menu", g.buttonMenu.isPressed) { close(); return }
         if pressed("x", g.buttonX.isPressed) { target = target == 60 ? 120 : 60; mtk.preferredFramesPerSecond = target }
         if pressed("y", g.buttonY.isPressed) { sharp = sharp == 1 ? 2.0 / 3.0 : 1; sizeDrawable() }
@@ -544,6 +700,61 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             let next = ((loadingIdx >= 0 ? loadingIdx : placeIdx) + (right ? 1 : places.count - 1)) % places.count
             placeSteps += 1; load(next)
         }
+    }
+
+    // ---------- (app 8) jet flight ----------
+
+    private func takeOff(_ head: simd_float3x3) {
+        guard let f = flight, let t = terrain else {
+            setLabels(flight == nil ? "Jet flight needs the page's flight sums\n" + (flightErr.isEmpty ? "(open this from a page of 0.11.10 or later)" : flightErr) : "Wait for the place to load"); return
+        }
+        let x = standing ? stand.x : tv.cx, z = standing ? stand.z : tv.cz
+        var fw = -head.columns.2; fw.y = 0; fw = simd_length(fw) > 0.01 ? simd_normalize(fw) : simd_float3(0, 0, -1)
+        let facing = atan2(-fw.x, -fw.z)
+        // taken off over the highest ground in the first 3 km ahead, as the page does, so no PULL UP at once
+        var top = t.ground(x, z)
+        for d in stride(from: Float(250), through: 3000, by: 250) {
+            let px = x + fw.x * d, pz = z + fw.z * d
+            if abs(px) <= t.size / 2, abs(pz) <= t.size / 2 { top = max(top, t.ground(px, pz)) }
+        }
+        f.setGround(t); f.start(x: x, z: z, groundTop: top, facing: facing)
+        flyHdg0 = facing; flying = true; standing = true; flights += 1; warnWas = ""
+        fl = f.step(0.001, sx: 0, sy: 0, thr: 0, brk: 0)
+        setLabels("Jet flight · RT faster · LT slower · left stick roll and pull\nB or LB lands" + (model != nil ? " · right stick press: plane view" : ""))
+    }
+
+    private func land() {
+        guard flying else { return }
+        flight?.stop(); flying = false
+        if let t = terrain { stand = simd_float3(max(-t.size / 2, min(t.size / 2, fl.x)), 0, max(-t.size / 2, min(t.size / 2, fl.z))) }
+        standing = true; needCentre = true; warnWas = ""
+    }
+
+    private func showWarn() { if flying { setLabels(fl.warn.isEmpty ? String(format: "%.0f m/s", fl.v) : "⚠ " + fl.warn) } }
+
+    // the plane's turn: heading, then climb, then bank (nose to -z, as the mesh standard has it)
+    private func planeTurn() -> simd_float4x4 {
+        let yawM = Self.yaw(fl.hdg)
+        let cp = cos(fl.pitch), sp = sin(fl.pitch)
+        let pitchM = simd_float4x4(columns: (simd_float4(1, 0, 0, 0), simd_float4(0, cp, sp, 0), simd_float4(0, -sp, cp, 0), simd_float4(0, 0, 0, 1)))
+        let bankM = simd_float4x4(simd_quatf(angle: fl.bank, axis: simd_float3(0, 0, -1)))
+        return yawM * pitchM * bankM
+    }
+
+    // ---------- (app 8) see-through: ARKit's camera picture ----------
+
+    private func camTextures() -> (MTLTexture, MTLTexture, CVMetalTexture, CVMetalTexture, CGAffineTransform)? {
+        guard seeThrough, let cache = camCache, let f = ar.currentFrame else { return nil }
+        let pb = f.capturedImage
+        guard CVPixelBufferGetPlaneCount(pb) >= 2 else { return nil }
+        var yRef: CVMetalTexture?, cRef: CVMetalTexture?
+        CVMetalTextureCacheCreateTextureFromImage(nil, cache, pb, nil, .r8Unorm, CVPixelBufferGetWidthOfPlane(pb, 0), CVPixelBufferGetHeightOfPlane(pb, 0), 0, &yRef)
+        CVMetalTextureCacheCreateTextureFromImage(nil, cache, pb, nil, .rg8Unorm, CVPixelBufferGetWidthOfPlane(pb, 1), CVPixelBufferGetHeightOfPlane(pb, 1), 0, &cRef)
+        guard let yr = yRef, let cr = cRef, let yt = CVMetalTextureGetTexture(yr), let ct = CVMetalTextureGetTexture(cr) else { return nil }
+        let ds = mtk.drawableSize
+        // from the eye's own 0-1 corners into the camera picture's (ARKit's display transform, turned back)
+        let t = f.displayTransform(for: orientation, viewportSize: CGSize(width: ds.width / 2, height: ds.height)).inverted()
+        return (yt, ct, yr, cr, t)
     }
 
     // ---------- each picture ----------
@@ -566,16 +777,37 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         head = headBasis()
         guard let pipe = pipeline, let q = queue, let rp = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
               let cb = q.makeCommandBuffer() else { return }
-        rp.colorAttachments[0].clearColor = standing ? MTLClearColor(red: 0.62, green: 0.70, blue: 0.80, alpha: 1)
+        rp.colorAttachments[0].clearColor = standing || flying ? MTLClearColor(red: 0.62, green: 0.70, blue: 0.80, alpha: 1)
                                                      : MTLClearColor(red: 0x22 / 255.0, green: 0x1c / 255.0, blue: 0x17 / 255.0, alpha: 1)
+        let cam = camTextures()
+        if cam != nil { rp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1) }
         guard let enc = cb.makeRenderCommandEncoder(descriptor: rp) else { return }
+        if let c = cam, let cp = camPipe {
+            let (yt, ct, yr, cr, tf) = c
+            // the camera's picture first, in each eye, with nothing written to depth: the ground and plane go over it
+            let ds = view.drawableSize, w = Double(ds.width) / 2, h = Double(ds.height)
+            var m = [simd_float4(Float(tf.a), Float(tf.b), Float(tf.c), Float(tf.d)), simd_float4(Float(tf.tx), Float(tf.ty), 0, 0)]
+            enc.setRenderPipelineState(cp); enc.setDepthStencilState(camDepth); enc.setCullMode(.none)
+            enc.setVertexBytes(&m, length: MemoryLayout<simd_float4>.stride * 2, index: 0)
+            enc.setFragmentTexture(yt, index: 0); enc.setFragmentTexture(ct, index: 1)
+            for eye in 0..<2 {
+                enc.setViewport(MTLViewport(originX: Double(eye) * w, originY: 0, width: w, height: h, znear: 0, zfar: 1))
+                enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            }
+            cb.addCompletedHandler { _ in _ = yr; _ = cr } // (the camera's textures held until the chip is done with them)
+        }
         if let t = terrain {
             enc.setRenderPipelineState(pipe)
             enc.setDepthStencilState(depthState)
             enc.setCullMode(.none)
             enc.setVertexBuffer(t.vbuf, offset: 0, index: 0)
             let model: simd_float4x4, eyeAt: simd_float3, near: Float, far: Float, fog: simd_float4, fogC: simd_float4
-            if standing {
+            if flying {
+                model = matrix_identity_float4x4
+                eyeAt = simd_float3(fl.x, fl.y, fl.z)
+                near = 1; far = t.size * 4
+                fog = simd_float4(t.size * 0.4, t.size * 2, 0, 0); fogC = simd_float4(0.62, 0.70, 0.80, 1)
+            } else if standing {
                 model = matrix_identity_float4x4
                 eyeAt = simd_float3(stand.x, t.ground(stand.x, stand.z) + eyeH + stand.y, stand.z)
                 near = 0.5; far = t.size * 3
@@ -591,9 +823,23 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             let w = Double(ds.width) / 2, h = Double(ds.height)
             let proj = Self.perspective(fovY, Float(w / max(h, 1)), near, far)
             let sun = simd_float4(simd_normalize(simd_float3(-0.4, 0.8, 0.45)), 0)
+            // (app 8) in flight: the head turned with the jet's heading, leaned into its bank; in third person, behind the plane
+            var eyeBasis = head, planeM: simd_float4x4? = nil
+            var eyeBase = eyeAt
+            if flying {
+                let body = simd_float3x3(simd_quatf(angle: fl.hdg - flyHdg0, axis: simd_float3(0, 1, 0)))
+                let ahead = simd_float3(-sin(fl.hdg), 0, -cos(fl.hdg))
+                eyeBasis = simd_float3x3(simd_quatf(angle: fl.lean, axis: ahead)) * body * head
+                if thirdPerson, let plane = self.model {
+                    let back = max(20, plane.length * 2.2)
+                    planeM = Self.translate(eyeAt) * planeTurn()
+                    eyeBase = eyeAt - ahead * back + simd_float3(0, back * 0.3, 0)
+                    let gr = t.ground(eyeBase.x, eyeBase.z); if eyeBase.y < gr + 5 { eyeBase.y = gr + 5 }
+                }
+            }
             for eye in 0..<2 {
-                let at = eyeAt + headPos + head.columns.0 * (eye == 0 ? -eyeSep / 2 : eyeSep / 2)
-                let rt = head.transpose
+                let at = eyeBase + headPos + eyeBasis.columns.0 * (eye == 0 ? -eyeSep / 2 : eyeSep / 2)
+                let rt = eyeBasis.transpose
                 var viewM = simd_float4x4(columns: (simd_float4(rt.columns.0, 0), simd_float4(rt.columns.1, 0), simd_float4(rt.columns.2, 0), simd_float4(0, 0, 0, 1)))
                 viewM.columns.3 = simd_float4(-(rt * at), 1)
                 var u = NativeUniforms(mvp: proj * viewM * model, normal: normal, sun: sun, fogColour: fogC, fogRange: fog)
@@ -601,6 +847,15 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 enc.setVertexBytes(&u, length: MemoryLayout<NativeUniforms>.stride, index: 1)
                 enc.setFragmentBytes(&u, length: MemoryLayout<NativeUniforms>.stride, index: 1)
                 enc.drawIndexedPrimitives(type: .triangle, indexCount: t.count, indexType: .uint32, indexBuffer: t.ibuf, indexBufferOffset: 0)
+                if let pm = planeM, let md = self.model, let mp = modelPipe {
+                    var mu = NativeUniforms(mvp: proj * viewM * pm, normal: pm.inverse.transpose, sun: sun, fogColour: fogC, fogRange: fog)
+                    enc.setRenderPipelineState(mp)
+                    enc.setVertexBuffer(md.vbuf, offset: 0, index: 0)
+                    enc.setVertexBytes(&mu, length: MemoryLayout<NativeUniforms>.stride, index: 1)
+                    enc.setFragmentBytes(&mu, length: MemoryLayout<NativeUniforms>.stride, index: 1)
+                    enc.drawIndexedPrimitives(type: .triangle, indexCount: md.count, indexType: .uint32, indexBuffer: md.ibuf, indexBufferOffset: 0)
+                    enc.setRenderPipelineState(pipe); enc.setVertexBuffer(t.vbuf, offset: 0, index: 0)
+                }
             }
         }
         enc.endEncoding()
@@ -635,6 +890,8 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         secFrames = 0; secStart = now
         if useAR { arSecs += 1 } else { motionSecs += 1 }
         modeSecs[headMode] += 1
+        if flying { flySecs += 1; if thirdPerson { thirdSecs += 1 } }
+        if seeThrough { seeSecs += 1 }
         let t = Self.thermal()
         heat[t, default: 0] += 1
         if !heatWas.isEmpty, heatWas != t { heatChanges += 1 }
@@ -644,6 +901,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         let chip = gpu.ms
         let name = terrain != nil ? places[placeIdx].name : "Loading " + places[loadingIdx >= 0 ? loadingIdx : placeIdx].name
         let help = now - openedAt < 8 ? "\nA stand · B back · D-pad place · up: head mode · Menu close" : ""
+        if flying { showWarn(); return }
         setLabels(String(format: "Native · %.0f of %ld a second · chip %.1f ms · heat %@ · %@\n%@%@", lastSecFps, target, chip, t, ["ARKit+gyro", "ARKit", "motion"][headMode], name, help))
     }
 
@@ -661,6 +919,9 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
                 "controller": padName, "motion": motion.isDeviceMotionAvailable,
                 "arSecs": arSecs, "motionSecs": motionSecs, "arFrames": arFrames, "arNormal": arNormal, "arOther": arOther,
                 "arMoved": Double(moved), "headSwitches": headSwitches, "modeSecs": modeSecs, "fusedFrames": fusedFrames,
-                "leadMs": fusedFrames > 0 ? leadSum / Double(fusedFrames) * 1000 : 0]
+                "leadMs": fusedFrames > 0 ? leadSum / Double(fusedFrames) * 1000 : 0,
+                "app": 8, "flightReady": flight != nil, "flights": flights, "flySecs": flySecs, "thirdSecs": thirdSecs, "topSpeed": Double(topSpeed),
+                "flownKm": Double(flownKm), "stalls": stallsAll, "warnings": warnCounts, "seeSecs": seeSecs,
+                "model": model != nil ? extra.modelName : "", "modelTris": model?.tris ?? 0]
     }
 }
