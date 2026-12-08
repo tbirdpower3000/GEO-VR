@@ -1,5 +1,5 @@
-// Field notes: a note dropped in the viewer where the ring is (the controller's Share button or Y, or "note ..." said with the voice on),
-// with the place, the spot's latitude, longitude and height, the time, any words, a voice memo when that button is
+// Field notes: a note dropped in the viewer where the ring is (the controller's Tools ring, LB then A, or "note ..." said with the voice on),
+// with the place, the spot's latitude, longitude and height, the time, any words, a voice memo when A is
 // held, and the last strike and dip or the scan on the table. They stay on this phone: the notes in localStorage
 // (geoNotes), the voice memos in IndexedDB (geoNoteMemos). Nothing is sent anywhere; Export makes a GeoJSON file you
 // share yourself (QGIS, Google Earth Pro, geojson.io and most map tools open it). The run report counts notes and never

@@ -107,19 +107,22 @@ not yet on a phone.
 could not read before. As the map is a large download, standard detail is shown within about 1.5 s of the pinch, and
 the lidar map sharpens it when it arrives. This is downloaded map data, not the phone's own LiDAR. Checked in a desktop
 browser with test files; not yet on a phone.
-**Version 0.9.7** moves field notes off the right bumper, since a right bumper may not work on every controller.
-A note is now dropped with the **Share** button (the upload arrow on newer Xbox controllers), or with **Y**: Safari,
-on the iPhone too, does not read the Share button at all, so there Y is the one that works. Hold either for a voice
-memo. **Where I am**, which was on Y, is now a press of the left stick, and is still a panel in the menu. Nothing needs
-the right bumper. What each button does is kept in one place (src/padmap.js), and the button card in the viewer is
-drawn from it. Checked in a desktop browser with a made-up controller; not yet on a phone.
-**Version 0.10.0** lets you see into the ground. Say "Geo, underground": standing, the
+
+**Version 0.9.9** lets you see into the ground. Open Tools (LB) and pick Under the ground, or say "Geo, underground": standing, the
 ground opens just ahead of your feet; on the table, it opens under the ring. The walls of the hole show the rock layers
 under that spot from Macrostrat's rock column (macrostrat.org, CC BY 4.0), sea level and every kilometre below it, and
 the earthquakes inside it at their true depth. The hole goes at least 3 km down, and past the deepest quake near it.
 Layers are drawn level unless you measured a strike and dip with a LiDAR scan in this run, in which case they lean that
-way and the wall says that it is a guess. Where no column is available the walls say so. Press again to close it.
+way and the wall says that it is a guess. Where no column is available the walls say so. Pick it again, or say it again, to close it.
 Checked in a desktop browser with a made-up rock column; not yet on a phone, and not yet against Macrostrat's live answer.
+
+**Version 0.9.8** gives the controller a **Tools** ring, so new functions no longer fight over buttons. The core moves
+keep a button each: A picks, B goes back, X builds detail, **Y goes to Where I am** (as it did before 0.9.7), the
+sticks walk and turn, the triggers zoom, the D-pad steps through places and turns, View shows the button card and Menu
+stops. **LB** opens the ring in front of you: Field note (hold A for a voice memo), LiDAR scan (iPhone app) and Look.
+Aim with the D-pad or the right stick, press A to use the tool, B or LB to close. The last tool used comes up first.
+Nothing uses the right bumper or the Share button. What each button does is kept in one place (src/padmap.js), and the
+button card in the viewer is drawn from it. Checked in a desktop browser with a made-up controller; not yet on a phone.
 
 **Version 0.9.0** makes the full-size view worth standing in. Aerial photos (USGS, US only) are on by default; switch
 them off under Map layers. When you stand somewhere, sharper ground is built round you by itself, and again as you walk

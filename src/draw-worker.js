@@ -686,6 +686,25 @@ function padCardStep(now, dt = 0) {
   if (padMesh.visible) { fwd.set(0, 0, -1).applyQuaternion(head); let dy = Math.atan2(-fwd.x, -fwd.z) - padYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (Math.abs(dy) > 25 * D) padGlide = true; else if (Math.abs(dy) < 2 * D) padGlide = false;
     if (padGlide) { padYaw += dy * 0.08; padCardPlace(padYaw); } /* (turned away, it glides after you, never jumps) */ padMesh.lookAt(cam ? cam.position : UP.clone().setY(0)); } } /* (it faces the eye, level, so its words stay square on) */
 
+// ---------- (0.9.8) the Tools ring: LB opens it (src/padmap.js TOOLS, the page keeps its state) ----------
+// Brian, 8 Dec: "maybe add a menu for the different functions so we can avoid conflicts". A ring of tools 1.2 m in front,
+// a little below where you look; the one aimed at is sandstone, its line under the middle. Redrawn when the aim moves.
+let toolsMesh = null, toolsNow = { open: false, sel: 0, items: [] }, toolsShown = 0;
+function toolsDraw() {
+  if (toolsMesh) { scene.remove(toolsMesh); toolsMesh.material.map.dispose(); toolsMesh.material.dispose(); toolsMesh.geometry.dispose(); toolsMesh = null; }
+  if (!toolsNow.open || !scene) return;
+  const S = 640, c = new OffscreenCanvas(S, S), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif', R = S / 2, it = toolsNow.items, n = Math.max(1, it.length);
+  g.beginPath(); g.arc(R, R, R - 6, 0, Math.PI * 2); g.fillStyle = 'rgba(28,24,20,0.92)'; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,0.28)'; g.stroke();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  it.forEach(([name], k) => { const an = -Math.PI / 2 + (k * 2 * Math.PI) / n, x = R + Math.cos(an) * 196, y = R + Math.sin(an) * 196, on = k === toolsNow.sel;
+    g.beginPath(); g.arc(x, y, 92, 0, Math.PI * 2); g.fillStyle = on ? '#c9854a' : 'rgba(64,54,44,0.95)'; g.fill(); g.fillStyle = on ? '#14110e' : '#f0ebe4'; g.font = F(700, 30);
+    const w = name.split(' '); if (w.length > 1 && g.measureText(name).width > 160) { g.fillText(w.slice(0, -1).join(' '), x, y - 17, 170); g.fillText(w[w.length - 1], x, y + 17, 170); } else g.fillText(name, x, y, 170); });
+  const cur = it[toolsNow.sel] || ['', '']; g.fillStyle = '#ffffff'; g.font = F(600, 30); g.fillText('Tools', R, R - 22); g.fillStyle = '#d9d1c7'; g.font = F(500, 24); g.fillText(cur[1] || 'A: use', R, R + 16, 200); g.fillText('B: close', R, R + 48);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  toolsMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false })); toolsMesh.renderOrder = 24;
+  fwd.set(0, 0, -1).applyQuaternion(head); const yaw = Math.atan2(-fwd.x, -fwd.z), pitch = Math.max(-35, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D - 8)) * D, o = cam ? cam.position : new THREE.Vector3();
+  toolsMesh.position.set(o.x - Math.sin(yaw) * Math.cos(pitch) * 1.2, o.y + Math.sin(pitch) * 1.2, o.z - Math.cos(yaw) * Math.cos(pitch) * 1.2); toolsMesh.lookAt(o); scene.add(toolsMesh); }
+
 // ---------- the guided first 30 seconds (src/guide.js): five steps that teach the controller by doing ----------
 // On the first run with the controller, the page asks for it in place of the button card. Its card sits where the button
 // card does (a little below where you look, glides after you), says the step and its button, and shows how far along you
@@ -938,6 +957,7 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
   // (0.10.0) "Geo, underground" (its controller button is still to be chosen): see under the ground where the ring is (again: close it)
   if (c === 'under') { underToggle(); return; }
   if (c === 'scan') { if (mode === 'scan') scanEnd(); else if (arkit && arkit.lidar) blink(scanStart); else hint('No LiDAR scan here', 'Scanning needs the iPhone app, with Use ARKit on, on a phone with LiDAR.'); return; }
+  if (c === 'look') { const n = looks.names[(looks.names.indexOf(looks.now) + 1) % looks.names.length]; looks.apply(n); if (scene) looks.setMode(looks.mode, cam.far, scene.background); self.postMessage({ saveLook: n }); hint('Look', looks.label(n)); if (menuOn) makePanels(); return; } /* (0.9.8: a tool in the Tools ring) */
   if (c === 'here') { if (geo) blink(() => loadSite('here').catch((e) => hint('Where you are', e.message)), 'Where you are'); return; }
   if (c === 'site' && SITES[arg] && arg !== siteKey) blink(() => loadSite(arg).catch((e) => self.postMessage({ error: e.message })), SITES[arg].name.split(',')[0]);
 }
@@ -1224,6 +1244,7 @@ async function onMsg(e) { const m = e.data;
     if (m.tap) pick(m.by || 'tap');
     if (m.ctl) { const w = ctl.with; Object.assign(ctl, m.ctl); if (ready && ctl.with !== w) makePanels(); }
     if (m.padCard) padWant = m.padCard; /* (0.8.4) */
+    if (m.tools) { const was = toolsNow.open; toolsNow = m.tools; if (toolsNow.open && !was) toolsShown++; if (!toolsNow.open || ready) toolsDraw(); }
     if (m.guide === 'start') guideWant = true; else if (m.guide === 'stop') { guide.stop(performance.now()); guideWant = false; }
     if (m.layers) { quakesOn = m.layers.quakes !== false; if (quakeGroup) quakeGroup.visible = quakesOn; if (!quakesOn) aimedQuake = null; }
     if (m.quakes) quakesSet(m.quakes);

@@ -372,9 +372,9 @@ server.listen(0, async () => {
     const at4 = s.spot; await p4.evaluate(() => { window.__pad.axes = [0, -1, 0, 0]; }); await p4.waitForTimeout(700); await p4.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; }); await p4.waitForTimeout(1100);
     s = await p4.evaluate(() => window.geoVR.last());
     ok(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z) > 10, 'the controller\'s left stick walks you (' + Math.round(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z)) + ' m)');
-    await btn(4); await btn(3); /* (Brian, 7 Dec: the left bumper scans; Y drops a field note, as his right bumper does not work: C6) */
+    await btn(4); await btn(0); /* (0.9.8, Brian 8 Dec: LB opens the Tools ring; A uses the tool aimed at, first the field note; C6, C7) */
     const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
-    ok(/LB 1/.test(rep4) && /Y 1/.test(rep4) && !/RB \d/.test(rep4) && /Field notes: [01] dropped/.test(rep4), 'the left bumper is the LiDAR scan button, and Y drops a field note (' + (/controller on \([^)]*\)/.exec(rep4) || ['none'])[0] + ')');
+    ok(/LB 1/.test(rep4) && !/RB \d/.test(rep4) && /Tools opened 1 times \(Field note 1\)/.test(rep4) && /Field notes: [01] dropped/.test(rep4), 'LB opens the Tools ring, and A there drops a field note (' + ((/Tools opened[^;)]*\)?/.exec(rep4) || [''])[0]) + '; ' + (/controller on \([^)]*\)/.exec(rep4) || ['none'])[0] + ')');
     ok(/Control with: the controller \(the hand finder and hand moves off\); button card shown \d+ times, \d+ rumbles/.test(rep4) && !/^Hand moves: /m.test(rep4) && !/^Hand: /m.test(rep4), 'the report says the controller was used, with its card and rumbles (' + (/Control with: [^\n]*/.exec(rep4) || ['none'])[0] + ')');
     // choosing Hands on the start page starts the hand finder; choosing the controller again ends it, and it is kept
     await p4.click('.dock [data-cw="hands"]'); await until(() => window.geoVR.handStats.delegate !== 'not started', 30000); /* (the finder says it has started once its model has loaded: 5 s was too short on GitHub's machines) */ const hd = await p4.evaluate(() => window.geoVR.handStats.delegate);
@@ -382,7 +382,7 @@ server.listen(0, async () => {
     ok(hd !== 'not started' && /^off/.test(back[0]) && back[1] === 'pad' && back[2] === 'true', 'Hands starts the hand finder; Controller ends it, and the choice is kept (' + JSON.stringify([hd, back]) + ')');
     ok(/Weather: outside the US for the middle of the place/.test(rep4), 'outside the US the weather says US only, with no error');
     ok(/Controls: rest \(panels\), tilt on/.test(rep4) && /voice 1/.test(rep4) && /controller on \(Xbox Wireless Controller/.test(rep4), 'the report says which controls were on and what picked');
-    ok(/presses: B 1, A 1/.test(rep4) && /controller A 1/.test(rep4), 'the report counts each controller button, and A\'s picks apart from touches (' + (/controller on \([^)]*\)/.exec(rep4) || [''])[0] + ')');
+    ok(/presses: B 1, A 2/.test(rep4) && /controller A 1/.test(rep4), 'the report counts each controller button, and A\'s picks apart from touches (A twice: once a pick, once in the Tools ring; ' + (/controller on \([^)]*\)/.exec(rep4) || [''])[0] + ')');
     ok(/; 2 spoken commands/.test(rep4), /* (0.8.1: "Geo" ... "zoom in", then "Geo, go there"; "Geo" alone and talk without it are not commands) */ 'the controller\'s buttons are not counted as spoken commands (' + (/\d+ spoken commands/.exec(rep4) || ['none'])[0] + ')');
     // (0.8.16) changing place holds the dark until the new place is ready, with a card saying what is coming: the old
     // place never shows again and the new one never pops in half made
@@ -811,7 +811,7 @@ server.listen(0, async () => {
     ok(/\nGuide: 5 of 5/.test(rep), 'the report has the Guide line');
     await pg.close();
   } catch (e) { ok(false, 'the guide check ran to its end: ' + e.message); }
-  // (field notes, src/notes.js) Y's note at the ring spot, a spoken "note ...", the last strike and dip
+  // (field notes, src/notes.js) the Tools ring's note at the ring spot, a spoken "note ...", the last strike and dip
   // carried with it, the list on the start page, the GeoJSON export, and a report line with counts only, no position
   try {
     const pn = await b.newPage({ viewport: { width: 844, height: 390 }, acceptDownloads: true }); pn.on('pageerror', (e) => errs.push(e.message));
@@ -826,7 +826,7 @@ server.listen(0, async () => {
     await pn.waitForFunction(() => JSON.parse(localStorage.getItem('geoNotes') || '[]').length >= 2, null, { timeout: 8000 }).catch(() => {});
     const nn = await pn.evaluate(() => JSON.parse(localStorage.getItem('geoNotes') || '[]'));
     ok(nn.length === 2 && nn.every((n) => typeof n.lat === 'number' && typeof n.lon === 'number' && typeof n.elev === 'number') && nn[0].text === 'the layers dip west here' && nn[1].dip && /Strike 30/.test(nn[1].dip.words),
-      'field notes: Y and a spoken "note ..." each keep a note at the ring spot, with the words and the last strike and dip (' + nn.length + ' notes)');
+      'field notes: the Tools ring and a spoken "note ..." each keep a note at the ring spot, with the words and the last strike and dip (' + nn.length + ' notes)');
     const rep = await pn.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; }), fl = (rep.match(/Field notes:.*/) || [''])[0];
     ok(/^Field notes: 2 dropped this run; 2 kept on the phone$/.test(fl) && !/\d+\.\d{4,}/.test(fl), 'the report counts the notes and gives no position (' + fl + ')');
     const cards = await pn.evaluate(() => ({ shown: !document.getElementById('notes').hidden, n: document.querySelectorAll('#noteList .fnote').length, tag: document.querySelector('#noteList .fnTags span') ? document.querySelector('#noteList .fnote:last-child .fnTags span').textContent : '' }));
