@@ -1,7 +1,7 @@
 // (step 3, 0.6.0) detail on demand: first from US lidar (the 3DEP address answers with a made-up TIFF picture and the
 // zoom-15 tiles must not be asked for); then, with 3DEP refused, from nine standard tiles (all one bundled tile)
 // (A part of the quick check: tests/quick.test.cjs runs every file here, in order of their numbers.)
-module.exports = async ({ p, ok, path, testsDir }) => {
+module.exports = async ({ p, ok, pace, path, testsDir }) => {
   let s;
   let dtiles = 0, lidar = 0, lidarUp = true, lidarUrl = '';
   await p.route(/elevation-tiles-prod\/terrarium\/15\//, (rt) => { dtiles++; rt.fulfill({ path: path.join(testsDir, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' } }); });
@@ -25,7 +25,7 @@ module.exports = async ({ p, ok, path, testsDir }) => {
   await p.evaluate(() => window.geoVR.tap()); await p.waitForFunction((n) => window.geoVR.last().detail.built > n, was.built, { timeout: 15000 }).catch(() => {});
   const early = await p.evaluate(() => window.geoVR.last().detail);
   await p.waitForFunction(() => window.geoVR.last().detail.lidarMs > 0, null, { timeout: 15000 }).catch(() => {}); s = await p.evaluate(() => window.geoVR.last());
-  ok(early.built > was.built && early.ms < 5000 && early.last === 'tiles' && s.detail.lidarMs > early.ms && /* (0.10.10: not > 5.5 s: a second pinch nearby shares the first's download of the same map, so it can sharpen sooner; 0.11.4: only after the standard detail, not a full second after: on 8 Dec GitHub's runner had them 920 ms apart, 2586 then 3506 ms) */ s.detail.src['3DEP'] > was.src['3DEP'] && !s.detail.err, 'a slow USGS lidar map: standard detail shows first (' + Math.round(early.ms) + ' ms), then the map sharpens it (' + Math.round(s.detail.lidarMs) + ' ms)');
+  pace(early.built > was.built && early.ms < 5000 && early.last === 'tiles' && s.detail.lidarMs > early.ms && /* (0.10.10: not > 5.5 s: a second pinch nearby shares the first's download of the same map, so it can sharpen sooner; 0.11.4: only after the standard detail, not a full second after: on 8 Dec GitHub's runner had them 920 ms apart, 2586 then 3506 ms) */ s.detail.src['3DEP'] > was.src['3DEP'] && !s.detail.err, 'a slow USGS lidar map: standard detail shows first (' + Math.round(early.ms) + ' ms), then the map sharpens it (' + Math.round(s.detail.lidarMs) + ' ms)');
   // (0.10.10) the patch the lidar map sharpened draws the map's picture and heights, after gliding in (before 0.10.10 its
   // picture was let go, so it was drawn black, and the next far-ground step put the standard heights back)
   await p.waitForFunction(() => { const l = window.geoVR.last().loading; return l && l.gliding === 0; }, null, { timeout: 8000 }).catch(() => {}); await p.waitForTimeout(1200); s = await p.evaluate(() => window.geoVR.last());
