@@ -16,8 +16,9 @@ module.exports = async ({ b, port, ok, errs, path, testsDir, nws }) => {
     const aimAt = async (lat, lon) => { await pg.evaluate(([a, o]) => { window.__globeLook = null; window.geoVR.send({ globeFace: [a, o] }); }, [lat, lon]); await pg.waitForTimeout(200);
       await pg.evaluate(([a, o]) => window.geoVR.send({ globeLook: [a, o] }), [lat, lon]); await pg.waitForFunction(() => window.__globeLook, null, { timeout: 5000 });
       await pg.evaluate(() => window.geoVR.look(window.__globeLook[0], window.__globeLook[1])); await pg.waitForFunction(() => window.geoVR.last().aim === 'globe', null, { timeout: 5000 }).catch(() => {}); await pg.waitForTimeout(800); }; /* (the made-up head jumps there: the guess ahead overshoots for a moment, as no real head would) */
-    await aimAt(46.2, -122.19); g = await pg.evaluate(() => window.geoVR.last());
-    ok(g.aim === 'globe' && g.globeAim && g.globeAim[2] === 'st-helens', 'the ring finds the globe when it is aimed at a spot on it, and names Mount St. Helens there');
+    await aimAt(46.2, -122.19); /* (on a slow runner the head's guess ahead can still be settling after 0.8 s: wait up to 4 s more for the ring to come to rest on the spot) */
+    await pg.waitForFunction(() => { const l = window.geoVR.last(); return l.aim === 'globe' && l.globeAim && l.globeAim[2] === 'st-helens'; }, null, { timeout: 4000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last());
+    ok(g.aim === 'globe' && g.globeAim && g.globeAim[2] === 'st-helens', 'the ring finds the globe when it is aimed at a spot on it, and names Mount St. Helens there (' + (g.aim || 'nothing') + ', ' + JSON.stringify(g.globeAim) + ')');
     await pg.evaluate(() => window.geoVR.tap());
     await pg.waitForFunction(() => { const l = window.geoVR.last(); return /St\. Helens/.test(l.site) && l.mode === 'on the table'; }, null, { timeout: 15000 }).catch(() => {}); g = await pg.evaluate(() => window.geoVR.last());
     ok(/St\. Helens/.test(g.site) && g.mode === 'on the table' && etiles === 0, 'a pick on Mount St. Helens on the globe opens GEO-VR\'s own St. Helens place, with no tiles fetched (' + g.site + ')');
