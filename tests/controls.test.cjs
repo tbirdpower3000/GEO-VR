@@ -19,6 +19,7 @@ server.listen(0, async () => {
     const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } }); await ctx.grantPermissions(['accelerometer', 'gyroscope', 'magnetometer']).catch(() => {}); /* (the motion question: a desktop has no sensor, but Chrome still asks) */ const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
     if (process.env.THREE_DIR) await pg.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
     await pg.route(/elevation-tiles-prod\/terrarium\//, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'terrarium-tile.png'), contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' } }));
+    await pg.route(/gibs\.earthdata\.nasa\.gov\//, (rt) => rt.fulfill({ path: path.join(__dirname, 'fixtures', 'gibs-tile.jpg'), contentType: 'image/jpeg', headers: { 'Access-Control-Allow-Origin': '*' } })); /* (NASA's Blue Marble tiles for the zoomed globe: one stand-in picture) */
     await pg.route(/api\.weather\.gov|earthquake\.usgs\.gov|nationalmap\.gov|overpass|macrostrat/, (rt) => rt.abort());
     await pg.addInitScript((site) => { try { localStorage.setItem('geoSite', site); localStorage.setItem('geoControlWith', 'pad'); localStorage.setItem('geoIntro', '1'); } catch (e) {}
       // the made-up controller: a standard Xbox layout; the test sets its sticks (axes) and buttons
@@ -70,7 +71,7 @@ server.listen(0, async () => {
       await holdBt(pg, 7, 1, 1500); s = await fresh(pg); await shot(pg, tag + '-globe-2-RT-1.5s');
       ok(s.globe.zoom > 2 && s.aim === 'globe', 'RT zooms the globe in and the ring stays on it (' + s.globe.zoom + ' times, ring on ' + (s.aim || 'nothing') + ')' + say);
       for (let i = 0; i < 6; i++) { await pg.keyboard.press('Equal'); await pg.waitForTimeout(120); } s = await fresh(pg); await shot(pg, tag + '-globe-3-zoomed-most');
-      ok(s.globe.zoom > 5 && s.aim === 'globe', 'zoomed in the most (' + s.globe.zoom + ' times) the ring is still on the globe (' + (s.aim || 'nothing') + ')' + say);
+      ok(s.globe.zoom > 50 && s.aim === 'globe' && s.globe.tiles.shown > 0 && s.globe.tiles.level === 8, 'zoomed in far (' + s.globe.zoom + ' times) the ring is still on the globe (' + (s.aim || 'nothing') + ') and the close-up map tiles are laid in front of you (' + JSON.stringify(s.globe.tiles) + ')' + say);
       await holdBt(pg, 6, 1, 3500); s = await fresh(pg); await shot(pg, tag + '-globe-4-LT');
       ok(s.globe.zoom < 1.5, 'LT zooms the globe back out (' + s.globe.zoom + ')' + say);
       ok(errs.length === 0, 'nothing threw on the globe' + (errs.length ? ': ' + errs.join('; ') : '') + say); await pg.close(); }

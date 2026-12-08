@@ -656,7 +656,7 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
   if (c === 'zoomIn') return zoomTable(1.6); if (c === 'zoomOut') return zoomTable(1 / 1.6);
   if (c === 'earth') { if (mode === 'globe') { pulse('back'); blink(() => { setMode('table'); makePanels(); }); } else openGlobe(); return; } /* (0.10.0: Earth in the Tools ring, or "Earth" said; again to go back) */
   if (mode === 'globe' && (c === 'turnLeft' || c === 'turnRight')) { globe.spinBy((c === 'turnLeft' ? 1 : -1) * 30 * D); return; }
-  if (mode === 'globe' && (c === 'zoomIn' || c === 'zoomOut')) { globe.zoomBy(c === 'zoomIn' ? 1.4 : 1 / 1.4); return; }
+  if (mode === 'globe' && (c === 'zoomIn' || c === 'zoomOut')) { globe.zoomBy(c === 'zoomIn' ? 2 : 1 / 2); return; }
   if (mode === 'globe' && (c === 'detail' || c === 'layer')) { globeLayer(); return; } /* (on the globe X shows its next map) */
   if (c === 'turnLeft' || c === 'turnRight') { if (mode === 'table') gTot.tableMoved++; tv.yaw += (c === 'turnLeft' ? 1 : -1) * 30 * D; if (mode === 'table') setMode('table'); return; }
   if (c === 'table' && srcUntil > performance.now()) { srcUntil = 0; pulse('back'); return; } /* (B closes the Sources card first) */
@@ -849,7 +849,7 @@ async function onMsg(e) { const m = e.data;
     if (m.walk) walkIn = m.walk;
     if (m.weather) wxNext = m.weather;
     if (m.hudDemo === 'off') { hintUntil = wxUntil = listenUntil = 0; if (wxQuiet) { wxQuiet = null; if (ready) makePanels(); } } else if (m.hudDemo) { hint('A hint', 'Words that say what to do next, for a few seconds.'); hintUntil = performance.now() + 30000; wxNext = { title: 'Winter Storm Warning', line: 'Severe, until 6 PM', alert: true }; listenCue(true, 30000); padWant = 'show'; } /* (held 30 s, not 6 and 8: a slow test machine drew the first picture after the hint had gone) */ /* (0.8.9, for the checks and pictures: every card at once) */
-    if (m.zoomBy && mode === 'globe') globe.zoomBy(m.zoomBy); else if (m.zoomBy) { zoomTable(m.zoomBy); if (mode === 'table') gTot.tableMoved++; }
+    if (m.zoomBy && mode === 'globe') globe.zoomBy(m.zoomBy * m.zoomBy); /* (0.10.5: twice as fast on the globe: it goes from 1 to 800 times) */ else if (m.zoomBy) { zoomTable(m.zoomBy); if (mode === 'table') gTot.tableMoved++; }
     if (m.turnBy && mode === 'globe') globe.spinBy((m.turnBy * 1.5) / globe.view.zoom); else if (m.turnBy) { if (mode === 'table') gTot.tableMoved++; tv.yaw += m.turnBy; if (mode === 'table') setMode('table'); }
     if (m.stop) going = false;
     if (m.eyesFeed) for (const [pics, lateN] of m.eyesFeed) { lastEvent.t = -1e9; eyesPace(pics, lateN, performance.now() + (eyes.feedT = (eyes.feedT || 0) + 4000)); } /* (for the checks: seconds of made-up picture counts) */
