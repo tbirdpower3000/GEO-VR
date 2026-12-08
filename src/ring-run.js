@@ -4,7 +4,7 @@
 // it shows to your first move of the left stick toward it: that is your reaction time. Fly through it (or past it) and
 // the next one comes up. Ten rings a round; the card at the end gives how many you flew through and your reactions.
 // Kept fair for a phone in a viewer and for the jet's real turn (0.11.9 flight model): rings are big (80 m from the
-// middle to the edge of the hole; 0.11.14, after Brian's first run got 0 of 5 through), about 10 s of flight ahead and 8 to 20 degrees off the nose, never low over the
+// middle to the edge of the hole; 0.11.16, after Brian's first run got 0 of 5 through), about 10 s of flight ahead and 8 to 20 degrees off the nose, never low over the
 // ground, and away from the map's edge (out there the ring is on the side that turns you back in).
 // Also timed here: a flight warning (STALL, PULL UP..., when the jet has them) to your first stick or trigger move.
 // Plain sums with no three.js, so the checks run them in Node (tests/quick/28-ring-run.cjs).
@@ -66,7 +66,7 @@ export function ringRun(seed) {
     },
     // a warning shown: timed from when it came up to the first stick or trigger move
     warn(text, inp, now) {
-      // (0.11.14, Brian's 0.11.12 run: "answered in 0.02 s" was the stick already pulled as the warning came) a control
+      // (0.11.16, Brian's 0.11.12 run: "answered in 0.02 s" was the stick already pulled as the warning came) a control
       // already past MOVED when the warning shows does not count until it has come back and moved again
       const c = [Math.abs(inp.sx || 0), Math.abs(inp.sy || 0), inp.thr || 0, inp.brk || 0];
       if (text && !g.warnNow) { g.warnNow = text; g.warnAt = now; g.warns++; g.warnHeld = c.map((v) => v > MOVED); if (g.warnHeld.some(Boolean)) g.warnBusy++; }

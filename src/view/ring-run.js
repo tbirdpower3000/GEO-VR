@@ -13,7 +13,7 @@ const game = ringRun(Date.now()); let mesh = null, beacon = null, shownT = 0, go
 function ringMake() { if (mesh || !V.world) return;
   mesh = new THREE.Mesh(new THREE.TorusGeometry(RADIUS, 7, 12, 72), new THREE.MeshBasicMaterial({ color: V.ACCENT, transparent: true, opacity: 0.95, fog: false, depthWrite: false }));
   mesh.renderOrder = 7; mesh.visible = false; V.world.add(mesh);
-  // (0.11.14) a beacon in the ring's middle, kept about 3 degrees across however far away: Brian's first run (0.11.12) got
+  // (0.11.16) a beacon in the ring's middle, kept about 3 degrees across however far away: Brian's first run (0.11.12) got
   // 0 of 5 through with 1.7 s to react; a ring 3 km off was a hair-thin line on the phone. It fades as you close in.
   beacon = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: HEX.accentHi, transparent: true, opacity: 0.9, fog: false, depthWrite: false }));
   beacon.renderOrder = 7; beacon.visible = false; V.world.add(beacon); }

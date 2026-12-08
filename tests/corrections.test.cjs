@@ -167,9 +167,9 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(f.length > 0 && !/three|Audio|sfx|sound\.js|Mesh|Canvas/i.test(f.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), 'C10 src/flight.js is sums only: no three.js, no drawing, no sound');
   ok(sec.length > 0 && !/new THREE\.(Mesh|Group|Line|Points|Sprite)|scene\.add|\.add\(|Audio|sfx\(|Canvas/.test(sec), 'C10 the view\'s jet flight section adds nothing round you and plays no sound');
   // (updated 8 Dec, Brian: "can we add a model in for the plane", "1st and 3rd person view", "add the jet exhaust"): the plane is
-  // drawn by src/view/jet-plane.js only; it adds the plane, its light, flame and trail, and nothing else: no card, no cockpit, no sound
+  // drawn by src/view/jet-plane.js only; it adds the plane, its lights, flame and trail, and nothing else: no card, no cockpit, no sound
   const jp = read('src/view/jet-plane.js').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
-  ok(jp.length > 0 && !/hud\.js|hint\(|sfx|Audio|sound|cockpit|Canvas|Sprite|scene\.add/i.test(jp) && (jp.match(/world\.add\([^)]*\)/g) || []).join() === 'world.add(plane, rig, trail)', 'C10 jet flight\'s plane draws only the plane, its exhaust and trail: no card, cockpit or sound');
+  ok(jp.length > 0 && !/hud\.js|hint\(|sfx|Audio|sound|cockpit|Canvas|Sprite|scene\.add/i.test(jp) && (jp.match(/world\.add\([^)]*\)/g) || []).every((a) => /^world\.add\((plane, trail\)|rig\)|rigMake\(\))$/.test(a)) /* (0.11.14: the lights, rig, are added once at the start, apart) */, 'C10 jet flight\'s plane draws only the plane, its exhaust and trail: no card, cockpit or sound');
 }
 
 // ---- C11 (8 Dec 2026): "I want it to bleed in turns, stall and have cockpit warnings". Jet flight has lift and drag
@@ -178,6 +178,14 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   const f = read('src/flight.js'), w = read('src/view/flight-warn.js'), d = read('src/draw-worker.js');
   ok(/stalled/.test(f) && /induced|ind = G \* P\.inducedK/.test(f) && ['STALL', 'SPEED', 'PULL UP', 'OVER G', 'OVERSPEED'].every((k) => f.includes("'" + k + "'")), 'C11 jet flight bleeds speed in turns, stalls and has its five warnings');
   ok(/warnStep\(/.test(d) && /warnMake\(/.test(d) && !/sfx|Audio/.test(w), 'C11 the warnings are shown in the headset, and make no sound');
+}
+
+// ---- C12 (8 Dec 2026): "the see through mode suck", "Too small, black around it". See-through opens the widest back
+// camera (ultra-wide, or zoomed out below 1x) and draws its picture as wide as that camera sees.
+{
+  const c = read('src/pass-cam.js'), v = read('src/view/pass-through.js');
+  ok(/ultra/i.test(c) && /zoom/.test(c) && /ULTRA = \d+/.test(c) && /passAcross/.test(c), 'C12 See-through opens the ultra-wide back camera (or zooms out) and sends its width');
+  ok(/pass\.across \|\| V\.camAcross/.test(v), 'C12 the see-through picture is sized from the camera it opened');
 }
 
 console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');

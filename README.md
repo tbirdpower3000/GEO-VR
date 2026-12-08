@@ -126,6 +126,13 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.14** fixes the long freezes in jet flight. The plane's lights were added to the scene as a flight began
+and hidden as it ended, and that made the graphics chip rebuild the program for everything drawn (2.6 s frozen on the
+phone). The lights now stay in the scene from the start, and the plane is made ready as the Tools ring opens. No detail patches are
+built while flying. Stalls and warnings are less touchy: a full pull at speed is a hard turn, not a stall (only a full
+pull when slow stalls), SPEED is for slow flight only, and a warning stays up at least 1.5 s instead of flickering on
+and off. Checked in a desktop browser; not yet on a phone.
+
 **Version 0.11.10** (app number 8) brings the newer features into the Swift view in the iPhone app. Jet flight
 (LB) runs the page's own flight sums inside the app, so both views fly alike, with the warnings shown under the
 picture. When the page has the plane's 3D model, pressing the right stick in flight shows the plane ahead of you.
