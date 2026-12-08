@@ -14,7 +14,7 @@ to every file it writes; `tests/mesh.test.cjs` checks it in the "checks" job.
 | Where 0 is | The scan's middle is at x = z = 0, and its lowest point (the floor, the ground or the table under a rock) is at y = 0. |
 | Colour | Each point's colour (COLOR_0); a photo scan has a picture instead. |
 | Smaller files | Simplified with meshoptimizer to within 5 mm for a room or ground scan, 0.4 to 1 mm for a rock. |
-| What it is | `asset.extras.geovr` in the file: `standard`, `v` (1), `kind` (`scan`, `rock` or `photo-scan`), the frame above, the time it was made. |
+| What it is | `asset.extras.geovr` in the file: `standard`, `v` (1), `kind` (`scan`, `rock`, `photo-scan` or `model`), the frame above, the time it was made. |
 | Source and accuracy (rule C8) | `asset.extras.geovr.source`: the entry in `src/sources.js` it came from, and how accurate it is (for a LiDAR scan: 1 to 2 cm close up, worse past about 5 m). |
 | No place in the file | The `.glb` holds no GPS position, ever, so sharing it never gives away where someone was. `toGlb` removes it even if it is passed in. |
 | Where it was made | Only in the `.json` beside it, kept on the phone: the GPS reading, and the same place as an OGC GeoPose 1.0 Basic-Quaternion (`geopose`), an open standard for placing a thing on the Earth. |
@@ -26,6 +26,7 @@ Kinds today:
 | `scan` | Tools: LiDAR scan (a room, or a patch of ground round you) | 300 m |
 | `rock` | Scan a rock (rock.html) | 3 m |
 | `photo-scan` | Apple's Object Capture in the iPhone app | 3 m |
+| `model` | Made by hand or from code (Blender) at true size: the F-104 in `assets/models`, made by `scripts/blender/f104.py`; its flight figures are in the `.json` beside it (docs/AIRCRAFT.md) | 100 m |
 
 ## Checking a file
 

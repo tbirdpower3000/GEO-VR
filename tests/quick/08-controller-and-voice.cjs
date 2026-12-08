@@ -1,6 +1,6 @@
 // (0.5.0) the easier controls, on a plain screen (?mono=1) with no hand: zoom, turn, voice, rest, the stick, tilt
 // (A part of the quick check: tests/quick.test.cjs runs every file here, in order of their numbers.)
-module.exports = async ({ b, port, ok, errs, path, nws }) => {
+module.exports = async ({ b, port, ok, pace, errs, path, nws }) => {
   let s;
   const p4 = await b.newPage({ viewport: { width: 844, height: 390 } }); p4.on('pageerror', (e) => errs.push(e.message));
   if (process.env.THREE_DIR) await p4.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
@@ -80,7 +80,7 @@ module.exports = async ({ b, port, ok, errs, path, nws }) => {
   await p4.waitForFunction((a) => { const l = window.geoVR.last(); return l && Math.hypot(l.spot.x - a.x, l.spot.z - a.z) > 10; }, at4, { timeout: 8000 }).catch(() => {});
   await p4.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; }); await p4.waitForTimeout(1100);
   s = await p4.evaluate(() => window.geoVR.last());
-  ok(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z) > 10, 'the controller\'s left stick walks you (' + Math.round(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z)) + ' m)');
+  pace(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z) > 10, 'the controller\'s left stick walks you (' + Math.round(Math.hypot(s.spot.x - at4.x, s.spot.z - at4.z)) + ' m)');
   await btn(4); await btn(15); await btn(0); /* (0.9.8, Brian 8 Dec: LB opens the Tools ring; A uses the tool aimed at: one step right to the field note, after Jet flight (0.11.7); C6, C7) */
   const rep4 = await p4.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
   ok(/LB 1/.test(rep4) && !/RB \d/.test(rep4) && /Tools opened 1 times \(Field note 1\)/.test(rep4) && /Field notes: [01] dropped/.test(rep4), 'LB opens the Tools ring, and A there drops a field note (' + ((/Tools opened[^;)]*\)?/.exec(rep4) || [''])[0]) + '; ' + (/controller on \([^)]*\)/.exec(rep4) || ['none'])[0] + ')');

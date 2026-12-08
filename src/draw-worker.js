@@ -31,6 +31,7 @@ import { V } from './view/state.js';
 import { ease as kease, HEX } from './hud-kit.js'; /* (0.11.0: the one look for every card and readout, src/hud-kit.js) */
 import { ringStart, ringStep, ringStats } from './view/ring-run.js'; import { lagCount } from './lag.js'; /* (0.11.10: Ring run, the reaction game; how fast the app answers) */
 import { flight } from './flight.js'; import { warnMake, warnStep, warnShown } from './view/flight-warn.js'; /* (0.11.9: flight's warnings, C11) */ /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
+import { planeShow, planeStep, planeCmd, planeStats, planePerf } from './view/jet-plane.js'; /* (F-104: the plane you fly, 3rd or 1st person, and its exhaust; Brian 8 Dec) */
 // What the parts in src/view/ read from this thread (and the few they set), by name: each is a getter on the live
 // value here, so a part sees what this file sees. A part that needs another name adds a line below.
 Object.defineProperties(V, {
@@ -546,7 +547,7 @@ function setMode(m, x, z) {
   if (m === 'table') { const s = (TABLE_W / size) * tv.zoom; world.scale.set(s, s * tableEx(), s); wp.set(tv.cx * s, 0, tv.cz * s).applyAxisAngle(UP, world.rotation.y); world.position.copy(TABLE_AT).sub(wp); tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; /* (0.6.5: the fog is never taken away, only pushed out of reach: taking it away and back made every move between the table and full size rebuild the terrain's graphics-chip program, a 455 ms stall on the phone) */ scene.background.set(0x221c17); }
   else if (m === 'model' || m === 'globe') { tableTop.visible = true; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x221c17); }
   else if (m === 'scan') { tableTop.visible = false; scene.fog = fog; fog.near = 1e7; fog.far = 2e7; scene.background.set(0x05080c); }
-  else { spot = { x, z }; looks.sunTurn(northYaw); looks.ringsAt(x, z); const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, fl.on ? fl.y : standY(Number.isNaN(g) ? 0 : g) + EYE_H + eyeOff, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; fog.near = 4000; fog.far = 40000; scene.background.set(0x9cc0e0); }
+  else { spot = { x, z }; looks.sunTurn(northYaw); looks.ringsAt(x, z); const g = hAt(x, z); world.scale.set(1, 1, 1); wp.set(x, fl.on ? (flyEye ? flyEye.y : fl.y) : standY(Number.isNaN(g) ? 0 : g) + EYE_H + eyeOff, z).applyAxisAngle(UP, northYaw).negate(); world.position.copy(wp); tableTop.visible = false; scene.fog = fog; fog.near = 4000; fog.far = 40000; scene.background.set(0x9cc0e0); }
   if (quakeEx !== (m === 'table' ? tableEx() : 1)) quakeLayout(); clipTable(m === 'table');
   if (was !== m) lodStep(true);
   if (m === 'stand' && un && un.on && un.inside(spot.x, spot.z)) { un.close(); lodStep(true); } /* (walked into the hole: it closes) */
@@ -717,22 +718,23 @@ let scanMat = null, scanErr = '', pendingModel = null; /* (set here and read in 
 // Brian, 8 Dec: feel like a fighter jet or a spaceship when moving; "it doesn't need a cockpit or sound effects just the
 // movement of the camera" (C10). The nose starts the way you look; the stick turns the whole place round you (northYaw),
 // so everything that reads northYaw (the compass band, the sun, picks) stays right. Landing blinks you to the ground.
-const fl = flight(), leanQ = new THREE.Quaternion(), leanAx = new THREE.Vector3(); let flyIn = [0, 0], bodyYaw = 0, flyStarts = 0, flyLands = 0, flyMs = 0;
+const fl = flight(), leanQ = new THREE.Quaternion(), leanAx = new THREE.Vector3(); let flyIn = [0, 0], bodyYaw = 0, flyStarts = 0, flyLands = 0, flyMs = 0, flyEye = null, flyPerfSet = false; /* (flyEye: where the eye is, behind the plane or in its seat: src/view/jet-plane.js) */
 function flyStart() {
   if (mode !== 'stand' && mode !== 'table') { hint('Jet flight', 'Open a place first: flight is over the ground.'); return; }
   const go = () => { const x = mode === 'stand' ? spot.x : aimed ? aimed.x : tv.cx, z = mode === 'stand' ? spot.z : aimed ? aimed.z : tv.cz; if (following) { following = false; makePanels(); }
     fwd.set(0, 0, -1).applyQuaternion(head); bodyYaw = Math.atan2(-fwd.x, -fwd.z); if (mode !== 'stand') setMode('stand', x, z);
     let gTop = hAt(spot.x, spot.z); { const hd = bodyYaw - northYaw; for (let d = 250; d <= 3000; d += 250) { const h = hAt(spot.x - Math.sin(hd) * d, spot.z - Math.cos(hd) * d); if (h > gTop) gTop = h; } } /* (0.11.8: taken off over the highest ground in the first 3 km ahead, so no PULL UP at once) */
-    fl.start(spot.x, spot.z, gTop, bodyYaw - northYaw); flyStarts++; flyMs = performance.now(); setMode('stand', fl.x, fl.z); if (un && un.on) { un.close(); lodStep(true); }
-    hint('Jet flight', 'Right trigger: throttle up. Left trigger: down. Left stick: roll; pull back to climb and turn harder. B: land.'); };
+    fl.start(spot.x, spot.z, gTop, bodyYaw - northYaw); flyStarts++; flyMs = performance.now(); planeShow(true); flyEye = planeStep(fl, flyIn, 0); setMode('stand', flyEye.x, flyEye.z); if (un && un.on) { un.close(); lodStep(true); }
+    hint('Jet flight', 'Right trigger: throttle up (past 85%: afterburner). Left trigger: down. Left stick: roll; pull back to climb and turn harder. D-pad up: behind the plane or in its seat. B: land.'); };
   pulse('panel'); if (mode === 'table') blink(go, 'Jet flight'); else go(); }
-function flyEnd() { if (!fl.on) return; fl.stop(); flyLands++; flyIn = [0, 0]; warnStep('', 1, 0); }
+function flyEnd() { if (!fl.on) return; fl.stop(); flyLands++; flyIn = [0, 0]; warnStep('', 1, 0); flyEye = null; planeShow(false); }
 function flyLand() { pulse('back'); const x = fl.x, z = fl.z; blink(() => { flyEnd(); setMode('stand', x, z); }); }
 function flyStep(dt) { const w = walkIn || { x: 0, y: 0 };
   const turned = fl.step(dt, { sx: w.x, sy: w.y, thr: flyIn[1] || 0, brk: flyIn[0] || 0 }, hAt, size / 2, base);
   if (warnStep(fl.on ? fl.warn.text : '', dt, performance.now())) self.postMessage({ rumble: /PULL UP|STALL/.test(fl.warn.text) ? 'miss' : 'panel' }); /* (0.11.8: a new warning, felt once in the controller; never a sound, C10) */
-  northYaw = bodyYaw - fl.hdg; if (turned || fl.v > 0 || w.y) setMode('stand', fl.x, fl.z); }
-function flyStats() { return { on: fl.on, v: Math.round(fl.v), above: fl.on ? Math.round(fl.y - hAt(fl.x, fl.z)) : null, top: Math.round(fl.top), km: Math.round(fl.flown / 100) / 10, lifted: Math.round(fl.lifted), edgeTurns: fl.edgeTurns, snaps: fl.snaps, stalls: fl.stalls, bled: Math.round(fl.bled), g: Math.round(fl.n * 10) / 10, thr: Math.round(fl.thr * 100), warn: warnShown(), warned: Object.fromEntries(Object.entries(fl.warned).filter(([k]) => k !== 'last')), starts: flyStarts, lands: flyLands, lean: Math.round(fl.lean() / D) }; }
+  if (!flyPerfSet && planePerf()) { const pp = planePerf(); for (const k of Object.keys(fl.P)) if (pp[k] != null && Number.isFinite(+pp[k]) && +pp[k] > 0) fl.P[k] = +pp[k]; flyPerfSet = true; } /* (the F-104's published figures, once its spec is loaded: assets/models/f104.json) */
+  northYaw = bodyYaw - fl.hdg; flyEye = planeStep(fl, flyIn, dt); if (turned || fl.v > 0 || w.y) setMode('stand', flyEye.x, flyEye.z); }
+function flyStats() { return { on: fl.on, v: Math.round(fl.v), above: fl.on ? Math.round(fl.y - hAt(fl.x, fl.z)) : null, top: Math.round(fl.top), km: Math.round(fl.flown / 100) / 10, lifted: Math.round(fl.lifted), edgeTurns: fl.edgeTurns, snaps: fl.snaps, stalls: fl.stalls, bled: Math.round(fl.bled), g: Math.round(fl.n * 10) / 10, thr: Math.round(fl.thr * 100), warn: warnShown(), warned: Object.fromEntries(Object.entries(fl.warned).filter(([k]) => k !== 'last')), starts: flyStarts, lands: flyLands, lean: Math.round(fl.lean() / D), plane: planeStats() }; }
 
 // ---------- (easier controls, 7 Dec 2026) ----------
 // Ways to pick and move besides the pinch and the viewer's button, each switched on or off on the start page, so the
@@ -784,6 +786,7 @@ function slideLim() { return size / 2 * Math.max(0.15, 1 - 1 / tv.zoom); }
 function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a command'); if (by === 'voice') voiceCmds++; /* (0.7.2: only the voice's own are counted as spoken; the controller sends the same commands) */
   if (c === 'go') return pick(by === 'voice' ? 'voice' : by || 'tap');
   if (c === 'rings') return ringStart(); /* (0.11.10: Tools ring, Ring run) */
+  if (planeCmd(c)) return; /* (F-104: D-pad up while flying, behind the plane or in its seat) */
   if (c === 'jet') { if (fl.on) flyLand(); else flyStart(); return; } /* (0.10.11: Tools ring, Jet flight; again to land) */
   if (c === 'table' && fl.on) { flyLand(); return; } /* (B lands you where you are) */
   if (c === 'note') return dropNote(arg, by);
@@ -855,7 +858,7 @@ let city = null, cityWant = null;
 // where the head is, from ARKit (see arBase above)
 function arFollow() {
   if (!arOn) return; arOff.subVectors(arPos, arBase);
-  if (mode === 'stand') { if (Math.abs(arOff.x) + Math.abs(arOff.z) > 1e-4) { const c = Math.cos(-northYaw), sn = Math.sin(-northYaw); spot.x += c * arOff.x + sn * arOff.z; spot.z += -sn * arOff.x + c * arOff.z; arBase.x = arPos.x; arBase.z = arPos.z; if (fl.on) { fl.x = spot.x; fl.z = spot.z; } /* (0.11.7: flying, the head's own steps move the jet; before, they landed it at once in the iPhone app) */ setMode('stand', spot.x, spot.z); }
+  if (mode === 'stand') { if (Math.abs(arOff.x) + Math.abs(arOff.z) > 1e-4) { const c = Math.cos(-northYaw), sn = Math.sin(-northYaw), dx = c * arOff.x + sn * arOff.z, dz = -sn * arOff.x + c * arOff.z; spot.x += dx; spot.z += dz; arBase.x = arPos.x; arBase.z = arPos.z; if (fl.on) { fl.x += dx; fl.z += dz; } /* (F-104: moved by the same step, since the eye can be behind the plane) */ /* (0.11.7: flying, the head's own steps move the jet; before, they landed it at once in the iPhone app) */ setMode('stand', spot.x, spot.z); }
     cam.position.set(0, arPos.y - arBase.y, 0); }
   else cam.position.copy(arOff);
 }
