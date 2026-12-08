@@ -11,8 +11,14 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 - `index.html` is the start page and Settings, with all of its styling inside it (lines 17 to 418 are CSS).
 - `src/main.js` is the page's thread: sensors (motion, GPS, compass), the controller, voice, the hand finder's thread,
   ARKit in the iPhone app, field notes, weather, the run report, and the messages to and from the view.
-- `src/draw-worker.js` is the view, drawn in a thread of its own: the terrain, the lenses, everything that floats in
-  the headset, and what a pick does. The page talks to it only by `postMessage`.
+- `src/draw-worker.js` is the view, drawn in a thread of its own: the terrain, detail on demand, what a pick does,
+  building the scene and drawing each picture. The page talks to it only by `postMessage`. Its parts are in
+  `src/view/` (listed below): the lenses, the cards that float ahead, the panels at your feet, the Tools ring, the
+  guide, earthquakes, the LiDAR scan, note pins, your hand and hand moves.
+- How a part in `src/view/` reaches the view's own values: `src/draw-worker.js` fills `V` (`src/view/state.js`) with a
+  getter for each name a part needs (search draw-worker for `Object.defineProperties(V`, one name a line, a to z). A
+  part writes `V.mode`, `V.scene`, `V.hint(...)`. A part that needs a name not there yet adds one line to that list.
+  Parts import each other directly (`import { hint } from './hud.js'`).
 - `src/tile-worker.js`, `src/scan-worker.js`, `src/hand-worker.js` and `src/rock-worker.js` are the other threads.
 - `sw.js` keeps the page on the phone for use with no signal. It takes the version from its own address (`sw.js?v=`), so
   the version is written only in `src/main.js`. Its `CORE` list names every file in `src/` (subfolders too), one a line
@@ -23,38 +29,36 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 
 | To change... | Open these | Usually also touches |
 |---|---|---|
-| What a controller button does | `src/padmap.js` | `src/main.js` (padRead), `src/draw-worker.js` (command) |
-| The Tools ring (LB) | `src/padmap.js` (TOOLS), draw-worker section "the Tools ring" | `src/main.js` (toolsShow) |
+| What a controller button does | `src/padmap.js` | `src/main.js` (padRead), `src/draw-worker.js` (command), `src/view/tools-ring.js` |
+| The Tools ring (LB) | `src/padmap.js` (TOOLS), `src/view/tools-ring.js` | `src/main.js` (toolsShow) |
 | A voice command | `src/main.js` (voiceCommand) | draw-worker (command) |
-| A card that floats in the headset | draw-worker section "the words that float ahead" | |
-| The guided first 30 seconds | `src/guide.js` | draw-worker section "the guided first 30 seconds" |
+| A card that floats in the headset | `src/view/hud.js` | |
+| The guided first 30 seconds | `src/guide.js` | `src/view/guide-card.js` |
 | A map layer draped on the ground | `src/layers.js` | `src/sources.js`, `index.html` (Settings, Map layers) |
-| Earthquakes | `src/quakes.js` | draw-worker section "earthquakes", `src/main.js` (quakesAsk) |
-| Weather | `src/weather.js` | `src/main.js` (wxRefresh), draw-worker (showWeather) |
+| Earthquakes | `src/quakes.js` | `src/view/quakes.js`, `src/main.js` (quakesAsk) |
+| Weather | `src/weather.js` | `src/main.js` (wxRefresh), `src/view/hud.js` (showWeather) |
 | Under the ground | `src/under.js` | draw-worker (underToggle, underColumn) |
 | The full-size view's extras (compass band, peaks, sun) | `src/standing.js`, `src/peaks.js` | |
 | Far ground detail, close-up detail | `src/lod.js`, draw-worker section "detail on demand" | `src/tile-worker.js` |
 | How the terrain and sky look | `src/looks.js` | |
 | The Earth globe | `src/globe.js` | draw-worker section "the Earth globe" |
 | Buildings and city 3D | `src/city3d.js`, `src/city-ui.js` | `src/vendor/3d-tiles.js` (made by a script, do not edit) |
-| Data sources, accuracy and edit links (rule C8) | `src/sources.js`, `src/sources-ui.js` | draw-worker section "Sources" |
-| Field notes | `src/notes.js` | `src/main.js` section "field notes", draw-worker section "field notes" |
-| LiDAR scan in the viewer | `src/arkit.js`, `src/scan-worker.js`, `src/scans.js`, `src/vsmap.js`, `src/dip.js` | draw-worker sections "LiDAR" |
+| Data sources, accuracy and edit links (rule C8) | `src/sources.js`, `src/sources-ui.js` | `src/view/sources-card.js` |
+| Field notes | `src/notes.js` | `src/main.js` section "field notes", `src/view/note-pins.js` |
+| LiDAR scan in the viewer | `src/arkit.js`, `src/scan-worker.js`, `src/scans.js`, `src/vsmap.js`, `src/dip.js` | `src/view/scan.js` |
 | Scan a rock (rock.html) | `src/rock.js`, `src/rock-fuse.js`, `src/rock-worker.js`, `src/rock-fake.js` | |
-| Hand moves | `src/gestures.js` | draw-worker section "hand moves" |
-| The lenses | draw-worker section "fitting each eye's picture" (VR Portal's own: change it there first) | |
+| Hand moves | `src/gestures.js` | `src/view/hand-moves.js`, `src/view/hand.js` |
+| The lenses | `src/view/lenses.js` (VR Portal's own, from VR-Portal-WebGpu's `src/draw-worker.js`: change it there first) | |
 | The run report (Copy report) | `src/main.js` (reportText) | `scripts/report-row.cjs`, `REPORTS.md` |
 | Offline packs | `src/packs.js`, `sw.js` | |
 | Phone to computer | `src/stream.js`, `src/link.js`, `src/pc.js`, `pc.html` | `docs/STREAM.md` |
 | The start page and Settings look | `index.html` (its CSS), `src/ui.js` | `src/pad-nav.js` (the controller there) |
-| How any card, label or readout in the headset looks | `src/hud-kit.js` | `docs/hud-style.md`; data cards: draw-worker `hint(title, line, spec)` |
+| How any card, label or readout in the headset looks | `src/hud-kit.js` | `docs/hud-style.md`; data cards: `src/view/hud.js` `hint(title, line, spec)` and `srcLine(id)` |
 | The iPhone app's native part | `app/ios/App/App/CapacitorView.swift`, `src/barometer.js` | `app/README.md`; build only when Brian asks |
 
-The draw-worker sections start with a line `// ---------- name ----------`; search for the name. Its sections, in order:
-the terrain; map layers; detail on demand; earthquakes; what you look at; your hand; the panels at your feet; the words
-that float ahead; Sources; the Tools ring; the guided first 30 seconds; moving (blink); the LiDAR scan; the scan
-against the map; strike and dip; field notes; easier controls; hand moves; fitting each eye's picture to the lenses;
-building the scene; each picture; the Earth globe.
+The sections still in draw-worker start with a line `// ---------- name ----------`; search for the name. In order:
+the terrain; map layers; detail on demand; what you look at; moving (blink); easier controls (command); building the
+scene; each picture; the Earth globe.
 
 `src/main.js` has fewer markers. Search for these names: `handStart` (hand finder), `onArPose` (ARKit), `showNotes`
 (field notes), `showScans` (saved scans), `drawStart` (starting the view), `start` (Start), `padRead` (controller),
@@ -69,7 +73,7 @@ Of the 30 pull requests merged before 0.10.1, these files were changed by:
 |---|---|---|---|
 | `sw.js` | 22 | 6 KB | The version line and the one-line `CORE` list (fixed: version from its address, one file a line) |
 | `src/main.js` | 22 | 88 KB | The version line (now the only one), and long lines holding many things each |
-| `src/draw-worker.js` | 21 | 172 KB | Most features have a section here; 198 lines are over 200 characters |
+| `src/draw-worker.js` | 21 | 172 KB (now 106 KB) | Most features had a section here (now split: the parts are in `src/view/`) |
 | `tests/quick.test.cjs` | 21 | 142 KB | Every feature added its checks to this one file (fixed: now one file a feature in `tests/quick/`) |
 | `index.html` | 11 | 76 KB | Settings rows and CSS in one file |
 
@@ -77,8 +81,8 @@ Until those are split (see the plan in the pull request that added this map), to
 
 - Fetch main and branch from it just before you start, and again before you push.
 - Change the version in `src/main.js` only (`sw.js` takes it from there), and only once, in the last commit.
-- Add a new feature as a new file in `src/` with a short header comment, and keep its lines in draw-worker and main.js to
-  a few calls into that file. Add the new file to `sw.js`'s `CORE` list and to this map.
+- Add a new feature as a new file in `src/` (or `src/view/`, for something drawn in the view) with a short header comment,
+  and keep its lines in draw-worker and main.js to a few calls into that file. Add the new file to `sw.js`'s `CORE` list and to this map.
 - Do not reformat or re-wrap lines you are not changing.
 - Put a new feature's quick checks in a new file in `tests/quick/` (the next free number), not in an existing one.
 
@@ -91,7 +95,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/city-ui.js` | 4 | Settings, Map layers: Buildings and city 3D |
 | `src/city3d.js` | 11 | Buildings and city 3D in the view (3D Tiles), optional, online only |
 | `src/dip.js` | 4 | Strike and dip of a rock face (LiDAR step 2): the sums |
-| `src/draw-worker.js` | 172 | The view, in its own thread (see its sections above) |
+| `src/draw-worker.js` | 106 | The view, in its own thread (see its sections above; its parts are in `src/view/`) |
 | `src/gestures.js` | 4 | Hand moves read from the hand finder's points |
 | `src/globe.js` | 13 | The Earth globe, from the Planetary Modeling Atlas |
 | `src/guide.js` | 4 | The guided first 30 seconds: its steps |
@@ -127,6 +131,18 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/vsmap.js` | 6 | A LiDAR scan against the elevation map |
 | `src/weather.js` | 7 | Weather alerts and the latest weather (US only) |
 | `src/wmm.js` | 5 | The World Magnetic Model: magnetic against true north |
+| `src/view/guide-card.js` | 7 | The guided first 30 seconds: the card in the headset |
+| `src/view/hand-moves.js` | 3 | Hand moves in the view: drags that turn and zoom the table |
+| `src/view/hand.js` | 3 | Your hand, drawn as the camera sees it |
+| `src/view/hud.js` | 15 | The cards that float ahead (one column), hints, weather, Listening, the button card |
+| `src/view/lenses.js` | 10 | Each eye's picture fitted to the viewer's lenses; easing the eyes when late or hot. VR Portal's own |
+| `src/view/note-pins.js` | 3 | Field note pins in the view, and dropping a note |
+| `src/view/panels.js` | 12 | The panels at your feet (the places, the way back), and the text panel maker every card uses |
+| `src/view/quakes.js` | 7 | Earthquakes in the view: rings, depth dots, the picked quake's card |
+| `src/view/scan.js` | 10 | The LiDAR scan in the view, the scan against the map, strike and dip |
+| `src/view/sources-card.js` | 4 | The Sources card in the headset (rule C8) |
+| `src/view/state.js` | 0.4 | `V`: the view's own values, as the parts read them |
+| `src/view/tools-ring.js` | 3 | The Tools ring drawn in the headset |
 | `src/vendor/3d-tiles.js` | 200 | Made by `scripts/vendor-3d-tiles.cjs`. Do not edit or read it |
 
 ## Elsewhere

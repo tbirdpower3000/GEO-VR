@@ -19,7 +19,7 @@ use it rather than draw its own.
 - **Button prompts.** Our own drawings of the buttons: A filled sandstone (the main action), B ember-ringed (back),
   the others chalk-ringed; shoulders, triggers, sticks, D-pad, View and Menu. `k.prompts([['A', 'Use'], ['B', 'Close']])`.
 - **Data cards.** Kicker (what kind of thing), title, figures with units, words, a legend when colours mean something,
-  and the source line (CORRECTIONS.md, C8): `hint(title, line, { kicker, stats, legend, source: srcLine(id) })`.
+  and the source line (CORRECTIONS.md, C8): `hint(title, line, { kicker, stats, legend, source: srcLine(id) })` (both in `src/view/hud.js`).
 - **Motion.** Fade and settle in (0.18 s in, 0.24 s out, a slight lift); nothing pops.
 - **Sound.** `src/sound.js`: move, pick, back, open, close, card, miss, alert; made on the spot, quiet, Settings > Sounds.
 
