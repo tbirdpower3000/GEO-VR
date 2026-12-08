@@ -5,19 +5,130 @@
 // model on a table or at full size around you, and draws both eyes, fitted to the Cardboard's lenses, as often as the
 // screen allows. Once a second it tells the page how it is going.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
-import { makeHandMoves } from './gestures.js';
 import { LAYERS, drapeFor } from './layers.js';
 import { makeLooks } from './looks.js';
 const looks = makeLooks(THREE); /* (0.7.1: the looks, src/looks.js) */
-import { fitPlane, strikeDip, dipWords } from './dip.js';
 import { makeCity3d } from './city3d.js';
-import { sourcesInUse, fixOf } from './sources.js';
-import { PAD_MAP } from './padmap.js'; /* (what each controller button does, for the button card) */
-import { makeGuide, GUIDE_STEPS } from './guide.js'; /* (the guided first 30 s) */
 import { makeGridLod } from './lod.js';
 import { makeStanding } from './standing.js';
 import { makeUnder, parseColumn } from './under.js';
 import { makeGlobe } from './globe.js'; /* (0.10.0: the Earth globe, from the Planetary Modeling Atlas) */
+import { makePanels, fwd, textPanel, menu, placeMenu, panels, panelHit, lp } from './view/panels.js';
+import { hint, showWeather, padCardStep, hudStep, hudOverlaps, padMesh, hud, listenCue, hintMesh, makeListen, listenMesh } from './view/hud.js';
+import { srcToggle, srcStep, srcShown } from './view/sources-card.js';
+import { toolsDraw } from './view/tools-ring.js';
+import { guide, gTot, guideStep } from './view/guide-card.js';
+import { makeHand, placeHand, handJoints, handBones } from './view/hand.js';
+import { quakesClear, quakeLayout, quakes, quakeEx, showQuake, makeQuakes, quakeHit, qMark, quakeGroup, quakesSet, qv, qRings, qLines, qDots, qc } from './view/quakes.js';
+import { scanCol, scanColours, scanMapped, scanMeshes, scanStart, scanPts, scanTris, scanG, scanEnd, measureDip, dips, scanFromMap, bumpN, onScan, box3, bc } from './view/scan.js';
+import { pinsMake, pinsScale, dropNote } from './view/note-pins.js';
+import { handMoves, moves2, handTurn } from './view/hand-moves.js';
+import { lens, heat, lensBuild, lensRender, plainRender, eyesPace, heatS, eyes, heatSet } from './view/lenses.js';
+import { V } from './view/state.js';
+// What the parts in src/view/ read from this thread (and the few they set), by name: each is a getter on the live
+// value here, so a part sees what this file sees. A part that needs another name adds a line below.
+Object.defineProperties(V, {
+  ACCENT: { get: () => ACCENT },
+  aimed: { get: () => aimed },
+  aimedQuake: { get: () => aimedQuake, set: (v) => { aimedQuake = v; } },
+  arkit: { get: () => arkit },
+  arPos: { get: () => arPos },
+  base: { get: () => base },
+  blink: { get: () => blink },
+  building: { get: () => building },
+  buildPatch: { get: () => buildPatch },
+  cam: { get: () => cam },
+  camAcross: { get: () => camAcross },
+  CHALK: { get: () => CHALK },
+  city: { get: () => city },
+  ctl: { get: () => ctl },
+  D: { get: () => D },
+  EYE_H: { get: () => EYE_H },
+  fadeAct: { get: () => fadeAct, set: (v) => { fadeAct = v; } },
+  following: { get: () => following, set: (v) => { following = v; } },
+  frame: { get: () => frame },
+  frameLatLon: { get: () => frameLatLon },
+  geo: { get: () => geo },
+  globe: { get: () => globe },
+  globeLayer: { get: () => globeLayer },
+  groundDone: { get: () => groundDone },
+  groundSnap: { get: () => groundSnap },
+  guideWant: { get: () => guideWant, set: (v) => { guideWant = v; } },
+  H: { get: () => H },
+  handFresh: { get: () => handFresh, set: (v) => { handFresh = v; } },
+  handNow: { get: () => handNow },
+  handPtsIn: { get: () => handPtsIn },
+  handRel: { get: () => handRel },
+  handSeen: { get: () => handSeen },
+  hAt: { get: () => hAt },
+  head: { get: () => head },
+  heights: { get: () => heights },
+  here: { get: () => here },
+  hereXZ: { get: () => hereXZ },
+  hintUntil: { get: () => hintUntil, set: (v) => { hintUntil = v; } },
+  inv: { get: () => inv },
+  lastDip: { get: () => lastDip, set: (v) => { lastDip = v; } },
+  lastEvent: { get: () => lastEvent },
+  layerOn: { get: () => layerOn },
+  ld3: { get: () => ld3 },
+  lidarDy: { get: () => lidarDy },
+  lift: { get: () => lift },
+  listenUntil: { get: () => listenUntil, set: (v) => { listenUntil = v; } },
+  lo3: { get: () => lo3 },
+  loadSite: { get: () => loadSite },
+  lodStep: { get: () => lodStep },
+  looks: { get: () => looks },
+  menuOn: { get: () => menuOn, set: (v) => { menuOn = v; } },
+  menuYaw: { get: () => menuYaw },
+  mercator: { get: () => mercator },
+  mode: { get: () => mode },
+  mono: { get: () => mono },
+  northYaw: { get: () => northYaw },
+  note: { get: () => note },
+  noteLL: { get: () => noteLL },
+  notePins: { get: () => notePins, set: (v) => { notePins = v; } },
+  notesDropped: { get: () => notesDropped, set: (v) => { notesDropped = v; } },
+  openGlobe: { get: () => openGlobe },
+  padShown: { get: () => padShown, set: (v) => { padShown = v; } },
+  padWant: { get: () => padWant, set: (v) => { padWant = v; } },
+  patches: { get: () => patches },
+  pendingModel: { get: () => pendingModel, set: (v) => { pendingModel = v; } },
+  picAspect: { get: () => picAspect },
+  pick: { get: () => pick },
+  pinch: { get: () => pinch },
+  pulse: { get: () => pulse },
+  quakePicks: { get: () => quakePicks, set: (v) => { quakePicks = v; } },
+  quakesOn: { get: () => quakesOn },
+  rayD: { get: () => rayD },
+  rayO: { get: () => rayO },
+  ready: { get: () => ready },
+  renderer: { get: () => renderer },
+  rot: { get: () => rot },
+  scanErr: { get: () => scanErr, set: (v) => { scanErr = v; } },
+  scanMat: { get: () => scanMat },
+  scene: { get: () => scene },
+  setMode: { get: () => setMode },
+  site: { get: () => site },
+  siteKey: { get: () => siteKey },
+  SITES: { get: () => SITES },
+  size: { get: () => size },
+  snapPort: { get: () => snapPort },
+  spot: { get: () => spot },
+  srcUntil: { get: () => srcUntil, set: (v) => { srcUntil = v; } },
+  standHere: { get: () => standHere },
+  stereo: { get: () => stereo },
+  tableEx: { get: () => tableEx },
+  toolsNow: { get: () => toolsNow },
+  tv: { get: () => tv },
+  un: { get: () => un },
+  UP: { get: () => UP },
+  W: { get: () => W },
+  walkIn: { get: () => walkIn },
+  world: { get: () => world },
+  wxQuiet: { get: () => wxQuiet, set: (v) => { wxQuiet = v; } },
+  wxUntil: { get: () => wxUntil, set: (v) => { wxUntil = v; } },
+  zoomTable: { get: () => zoomTable },
+});
 let standing = null, un = null, unAsk = 0, lastDip = null; /* (0.9.9: under the ground, src/under.js; lastDip: this run's last strike and dip) */ /* (0.9.0: the compass band, peak names and ring labels, src/standing.js) */
 
 const D = Math.PI / 180;
@@ -413,58 +524,7 @@ function settle(dt) {
 let fog = null;
 function setCam() { const close = mode !== 'stand', near = close ? 0.05 : 0.3, far = close ? 60 : 3 * size; if (cam.near !== near || cam.far !== far) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); lens.key = ''; } }
 
-// ---------- (0.7.4) earthquakes ----------
-// The page asks USGS for the earthquakes inside the place (src/quakes.js) and sends them here. Each is drawn where it
-// started: a ring on the ground above it (the epicentre), a dot at its true depth below (the focus, or hypocentre), and
-// a line between them. The dots and lines are drawn through the ground, as if it were glass. Size goes with magnitude
-// (each step of one magnitude about 1.6 times wider); colour with age: ember for the past day, glacier blue for the past
-// week, grey before that. On the table the heights are drawn 1.5 times, and so are the depths. Rest the ring on one, or
-// pinch, for its magnitude, time and depth (and USGS's aftershock forecast, for the large ones).
-const QMAX = 300, QCOL = [[86400e3, 0xf08466], [7 * 86400e3, 0x6cc4e6], [Infinity, 0x958a7e]];
-let quakes = [], quakeGroup = null, qRings = null, qDots = null, qLines = null, qMark = null, quakeEx = 0, quakesOn = true, aimedQuake = null, quakePicks = 0, quakeKey = '';
-const qm = new THREE.Matrix4(), qq = new THREE.Quaternion(), qs = new THREE.Vector3(), qp = new THREE.Vector3(), qc = new THREE.Color(), FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
-function makeQuakes() {
-  quakeGroup = new THREE.Group(); world.add(quakeGroup);
-  qRings = new THREE.InstancedMesh(new THREE.RingGeometry(0.72, 1, 32), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, fog: false }), QMAX);
-  qDots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, fog: false }), QMAX);
-  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(QMAX * 6), 3)); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(QMAX * 6), 3));
-  qLines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false, fog: false }));
-  qMark = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshBasicMaterial({ color: 0xf0ebe4, wireframe: true, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, fog: false }));
-  qRings.renderOrder = 14; qLines.renderOrder = 15; qDots.renderOrder = 16; qMark.renderOrder = 17; /* (under the panels at your feet, 20) */
-  for (const o of [qRings, qDots, qLines, qMark]) { o.frustumCulled = false; quakeGroup.add(o); }
-  qRings.count = qDots.count = 0; qLines.geometry.setDrawRange(0, 0); qMark.visible = false;
-}
-function quakesClear() { quakes = []; quakeKey = ''; aimedQuake = null; if (qRings) quakeLayout(); }
-function quakesSet(m) { if (m.key !== siteKey || !frame) return; quakeKey = m.key; const now = Date.now();
-  quakes = (m.list || []).map((q) => { const t = mercator(q.lat, q.lon, frame.z), x = ((t.x - frame.x0) / 3 - 0.5) * frame.size, z = ((t.y - frame.y0) / 3 - 0.5) * frame.size;
-    return { ...q, x, z, r: Math.min(size * 0.05, size * 0.006 * 1.6 ** (q.mag - 1.5)), col: QCOL.find(([age]) => now - q.t < age)[1] }; })
-    .filter((q) => Math.abs(q.x) <= size / 2 && Math.abs(q.z) <= size / 2).slice(0, QMAX);
-  quakeLayout(); }
-// (again when the ground changes under them: a detail patch, or the table's heights drawn 1.5 times)
-function quakeLayout() { if (!qRings) return; quakeEx = mode === 'table' ? tableEx() : 1; const lp2 = qLines.geometry.attributes.position.array, lc = qLines.geometry.attributes.color.array; let n = 0;
-  for (const q of quakes) { const g = hAt(q.x, q.z); if (Number.isNaN(g)) { q.hide = true; continue; } q.hide = false;
-    q.gy = g + q.r * 0.12; q.fy = -q.depth * 1000 - base; /* (heights here are metres above the place's lowest point, base; the depth is below sea level) */
-    qm.compose(qp.set(q.x, q.gy, q.z), FLAT, qs.set(q.r, q.r, q.r / quakeEx)); qRings.setMatrixAt(n, qm);
-    qm.compose(qp.set(q.x, q.fy, q.z), qq.identity(), qs.set(q.r * 0.55, (q.r * 0.55) / quakeEx, q.r * 0.55)); qDots.setMatrixAt(n, qm);
-    qc.set(q.col); qRings.setColorAt(n, qc); qDots.setColorAt(n, qc);
-    lp2.set([q.x, q.gy, q.z, q.x, q.fy, q.z], n * 6); lc.set([qc.r, qc.g, qc.b, qc.r, qc.g, qc.b], n * 6); n++; }
-  qRings.count = qDots.count = n; qLines.geometry.setDrawRange(0, n * 2);
-  qRings.instanceMatrix.needsUpdate = qDots.instanceMatrix.needsUpdate = true; if (qRings.instanceColor) qRings.instanceColor.needsUpdate = qDots.instanceColor.needsUpdate = true;
-  qLines.geometry.attributes.position.needsUpdate = qLines.geometry.attributes.color.needsUpdate = true; }
-// the quake the ring is on: its focus near the line of sight (within its size, or within about 0.7 degrees when far off), or
-// the ground under the ring inside its epicentre's ring; the nearest such
-const qv = new THREE.Vector3();
-function quakeHit() { if (!quakesOn || !quakes.length || !heights) return null; inv.copy(world.matrixWorld).invert(); lo3.copy(rayO).applyMatrix4(inv); ld3.copy(rayO).add(rayD).applyMatrix4(inv).sub(lo3).normalize();
-  let best = null, bs = 1;
-  for (const q of quakes) { if (q.hide) continue;
-    for (const y of [q.fy, q.gy]) { qv.set(q.x - lo3.x, y - lo3.y, q.z - lo3.z); const t = qv.dot(ld3); if (t <= 0) continue; const d = qv.addScaledVector(ld3, -t).length(), lim = Math.max(q.r * 1.1, t * 0.012), sc = d / lim; if (sc < bs) { bs = sc; best = q; } } }
-  return best; }
-const qAgo = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 90 ? m + ' minutes ago' : m < 48 * 60 ? Math.round(m / 60) + ' hours ago' : Math.round(m / 1440) + ' days ago'; };
-function showQuake(q) { quakePicks++; const d = new Date(q.t);
-  let more = ''; const wk = q.oaf && (q.oaf.find((w) => /week/.test(w.label)) || q.oaf[0]);
-  if (wk) { const pc = (m) => { const b = wk.bins.find((x) => x.mag === m); return b ? 'magnitude ' + m + ' or more ' + (b.p < 0.01 ? 'under 1%' : Math.round(b.p * 100) + '%') : null; };
-    more = '. Aftershocks in the next ' + (wk.label || 'week') + ' (USGS forecast): ' + [pc(3), pc(5)].filter(Boolean).join(', '); }
-  hint('Magnitude ' + q.mag.toFixed(1) + ' earthquake', qAgo(q.t) + ' (' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '), ' + (q.depth < 1 ? 'less than 1' : Math.round(q.depth)) + ' km deep' + more + '. USGS: spot within about 1 to 5 km'); } /* (0.10.1, C8: where it is from and how sure; LB, Sources for more) */
+let quakesOn = true, aimedQuake = null, quakePicks = 0; /* (set here and read in src/view/quakes.js) */
 
 // ---------- what you look at ----------
 // The ring in the middle of the view; where its line meets the ground, a marker. The line is followed through the
@@ -491,310 +551,7 @@ function groundHit() {
   return null;
 }
 
-// ---------- your hand, as the camera sees it ----------
-// The hand finder's 21 points (in parts of the camera's picture) are drawn as joints and bones 45 cm ahead, in
-// the direction the camera sees each one, as VR Portal does. The back camera looks the
-// same way as your eyes, so the drawn hand sits about where your real hand is.
-const BONES = [0, 1, 1, 2, 2, 3, 3, 4, 0, 5, 5, 6, 6, 7, 7, 8, 5, 9, 9, 10, 10, 11, 11, 12, 9, 13, 13, 14, 14, 15, 15, 16, 13, 17, 0, 17, 17, 18, 18, 19, 19, 20];
-let handJoints = null, handBones = null, handPtsIn = null, camAcross = 68, picAspect = 0.5625, rot = 0;
-const hp = new THREE.Vector3(), mtx = new THREE.Matrix4();
-function makeHand() {
-  handJoints = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0042, 10, 8), new THREE.MeshBasicMaterial({ color: 0x6cc4e6, depthTest: false, transparent: true, opacity: 0.6, fog: false }), 21);
-  handJoints.renderOrder = 40; handJoints.frustumCulled = false; handJoints.visible = false; cam.add(handJoints);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(BONES.length * 3), 3));
-  handBones = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x6cc4e6, depthTest: false, transparent: true, opacity: 0.6, fog: false }));
-  handBones.renderOrder = 39; handBones.frustumCulled = false; handBones.visible = false; cam.add(handBones);
-}
-const jp = new Float32Array(63);
-// With ARKit (the iPhone app), the points come already in metres from the camera, at the distance the LiDAR measured.
-let handRel = null; const camQi = new THREE.Quaternion();
-function placeHand(now) {
-  const on = !!(handRel || handPtsIn) && now - handSeen < 300; handJoints.visible = handBones.visible = on; if (!on) return;
-  const k = 2 * Math.tan((camAcross * D) / 2), c = Math.cos(rot * D), sn = Math.sin(rot * D), H2 = handPtsIn; camQi.copy(cam.quaternion).invert();
-  for (let i = 0; i < 21; i++) { if (handRel) hp.set(handRel[i * 3], handRel[i * 3 + 1], handRel[i * 3 + 2]).applyQuaternion(camQi);
-    else { const px = (H2[i * 3] - 0.5) * k, py = (0.5 - H2[i * 3 + 1]) * k * picAspect; hp.set(px * c - py * sn, px * sn + py * c, -1).normalize().multiplyScalar(0.45); }
-    jp[i * 3] = hp.x; jp[i * 3 + 1] = hp.y; jp[i * 3 + 2] = hp.z; mtx.makeTranslation(hp.x, hp.y, hp.z); handJoints.setMatrixAt(i, mtx); }
-  const bp = handBones.geometry.attributes.position.array; for (let b = 0; b < BONES.length; b++) { bp[b * 3] = jp[BONES[b] * 3]; bp[b * 3 + 1] = jp[BONES[b] * 3 + 1]; bp[b * 3 + 2] = jp[BONES[b] * 3 + 2]; }
-  handBones.geometry.attributes.position.needsUpdate = true; handJoints.instanceMatrix.needsUpdate = true;
-  const col = pinch ? ACCENT : CHALK; /* (chalk, flashing sandstone at the moment of a pinch: sandstone is the action) */ handJoints.material.color.set(col); handBones.material.color.set(col);
-}
-
-// ---------- the panels at your feet: the places, and the way back to the table ----------
-// They show when you look more than 50 degrees down, laid out round the way you were facing then, 1.1 m off.
-let panels = [], menuOn = false, menuYaw = 0, menuA = 0;
-// (0.6.5) one icon set with the page (Lucide shapes on a 24 grid), drawn with Path2D, which works in a worker
-const PICON = { mic: 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3', locate: 'M12 2v3M12 19v3M2 12h3M19 12h3M12 5a7 7 0 1 0 0 14a7 7 0 0 0 0-14ZM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5Z',
-  back: 'M10 6l-6 6 6 6M4 12h16', move: 'M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10ZM12 8.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5Z',
-  layers: 'M12 3l9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5', scan: 'M12 2 3 7v10l9 5 9-5V7l-9-5ZM3 7l9 5 9-5M12 12v10', mountain: 'M3 19l6-11 4 6 2.5-3.5L21 19Z', check: 'M5 12.5l4.5 4.5L19 7.5', sun: 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8ZM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4', info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01', cloud: 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z', globe: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z' };
-function drawIcon(g, name, cx, cy, size, color, width = 1.75) { g.save(); g.translate(cx - size / 2, cy - size / 2); g.scale(size / 24, size / 24); g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = color; g.stroke(new Path2D(PICON[name])); g.restore(); }
-function textPanel(lines, wide, tall, opts = {}) {
-  // (0.5.1) the first line is the title; the rest wrap to the panel's width rather than being squeezed, and with
-  // opts.wrap the panel grows to fit them. (0.6.5) Glass like the page: lit along the top edge, shaded below; an
-  // optional icon on the left with the words beside it; aimed at, a blue outline (not a fill, which flickers at the
-  // lens edge); picked, a blue fill; opts.sel, a blue tick for the place you are at.
-  const px = 512, big = opts.big || 46, small = opts.small || 30, fontOf = (q) => (q === 0 ? '600 ' + big : '500 ' + small) + 'px system-ui, -apple-system, sans-serif';
-  const ix = opts.icon ? 116 : 0, maxW = opts.icon ? (opts.sel ? 316 : 372) : px - 56;
-  const meas = new OffscreenCanvas(8, 8).getContext('2d'), rows = [];
-  lines.forEach((l, q) => { if (q === 0) { rows.push([l, 0]); return; } meas.font = fontOf(1); let cur = '';
-    for (const w of String(l).split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && meas.measureText(t).width > maxW) { rows.push([cur, 1]); cur = w; } else cur = t; } if (cur) rows.push([cur, 1]); });
-  const lh = (k) => (k ? small * 1.22 : big * 1.18), textH = rows.reduce((a, r) => a + lh(r[1]), 0);
-  if (opts.wrap) tall = (wide * (textH + 40)) / px;
-  const c = new OffscreenCanvas(px, Math.round((px * tall) / wide)), g = c.getContext('2d');
-  const draw = (lit) => { const W = c.width, H = c.height, r = 36, picked = lit === 'picked'; g.clearRect(0, 0, W, H);
-    const fill = g.createLinearGradient(0, 0, 0, H);
-    if (picked) { fill.addColorStop(0, 'rgba(226,173,126,0.97)'); fill.addColorStop(1, 'rgba(168,105,58,0.97)'); }
-    else if (lit) { fill.addColorStop(0, 'rgba(84,70,56,0.98)'); fill.addColorStop(1, 'rgba(44,37,30,0.98)'); }
-    else if (opts.alert) { fill.addColorStop(0, 'rgba(196,84,52,0.96)'); fill.addColorStop(1, 'rgba(122,40,22,0.96)'); } /* (0.7.2: ember, for a weather alert) */
-    else { fill.addColorStop(0, opts.bg ? 'rgba(52,44,36,0.92)' : 'rgba(64,54,44,0.94)'); fill.addColorStop(1, opts.bg ? 'rgba(20,17,14,0.9)' : 'rgba(28,24,20,0.94)'); }
-    g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, r); g.fillStyle = fill; g.fill();
-    const shine = g.createLinearGradient(0, 0, 0, H * 0.5); shine.addColorStop(0, 'rgba(255,255,255,0.10)'); shine.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = shine; g.fill(); /* (the glass's sheen) */
-    const edge = g.createLinearGradient(0, 0, 0, H); edge.addColorStop(0, 'rgba(255,255,255,0.38)'); edge.addColorStop(0.5, 'rgba(255,255,255,0.10)'); edge.addColorStop(1, 'rgba(255,255,255,0.06)');
-    g.lineWidth = lit && !picked ? 6 : 2.5; g.strokeStyle = lit && !picked ? '#c9854a' : edge; g.beginPath(); g.roundRect(lit && !picked ? 6 : 5, lit && !picked ? 6 : 5, W - (lit && !picked ? 12 : 10), H - (lit && !picked ? 12 : 10), r - 2); g.stroke();
-    const ink = picked ? '#1c1008' : null;
-    if (opts.icon) drawIcon(g, opts.icon, 64, H / 2, 64, ink || (lit ? '#ffffff' : '#b8afa4'), 1.75);
-    if (opts.sel) { g.beginPath(); g.arc(462, H / 2, 22, 0, Math.PI * 2); g.fillStyle = picked ? '#1c1008' : '#c9854a'; g.fill(); drawIcon(g, 'check', 462, H / 2, 28, picked ? '#c9854a' : '#1c1008', 3); }
-    g.textAlign = opts.icon ? 'left' : 'center'; g.textBaseline = 'middle'; let y = (H - textH) / 2;
-    for (const [l, k] of rows) { g.fillStyle = ink || (k === 0 ? (lit ? '#ffffff' : '#f0ebe4') : opts.sel ? '#c9854a' : '#d9d1c7'); g.font = fontOf(k); y += lh(k) / 2; g.fillText(l, opts.icon ? ix : W / 2, y, opts.icon ? maxW : W - 40); y += lh(k) / 2; }
-    tex.needsUpdate = true; };
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
-  m.renderOrder = 20; draw(false); m.userData.draw = draw; m.userData.lit = false; return m;
-}
-const menu = new THREE.Group();
-function makePanels() {
-  for (const p of panels) { menu.remove(p); p.geometry.dispose(); p.material.map.dispose(); p.material.dispose(); } panels = [];
-  const items = [];
-  if (geo && !(siteKey === 'here' && following)) items.push({ icon: 'locate', lines: ['Where I am', 'Within ' + Math.round(geo.acc) + ' m'], act: () => blink(() => { if (siteKey === 'here' && here && Math.hypot(hereXZ(geo.lat, geo.lon).x, hereXZ(geo.lat, geo.lon).z) < here.size * 0.35) standHere(); else return loadSite('here').catch((e) => { self.postMessage({ error: e.message }); hint('Where you are', e.message); }); }, 'Where you are') });
-  // (0.8.15) one pick: A (or a pinch) always does what the ring is on, so there is no pick mode to set here. Detail is
-  // the controller's X; with hands, standing, it is this tile, round where you stand. Rocks are named wherever you go.
-  if (ctl.with !== 'pad' && mode === 'stand') items.push({ icon: 'layers', lines: ['Build detail', 'Round where you stand'], act: () => { if (building) return; hint('Building detail', 'Fetching the elevation round where you stand...'); buildPatch(spot.x, spot.z); } });
-  items.push({ icon: 'sun', lines: ['Look', looks.label(looks.now)], act: () => { const n = looks.names[(looks.names.indexOf(looks.now) + 1) % looks.names.length]; looks.apply(n); looks.setMode(looks.mode, cam.far, scene.background); self.postMessage({ saveLook: n }); makePanels(); } }); /* (0.7.1: the looks, src/looks.js; each pick, the next) */
-  if (arkit && arkit.lidar && mode !== 'scan') items.push({ icon: 'scan', lines: ['Scan with LiDAR', 'What is round you'], act: () => blink(scanStart) });
-  if (mode === 'model' && scanMapped()) items.push({ icon: 'layers', lines: ['Colours', scanCol === 'map' ? 'Against the map' : 'From the camera'], act: () => { scanColours(scanCol === 'map' ? 'cam' : 'map'); makePanels(); mapColourHint(); } });
-  if (mode === 'globe') { const L = globe.layerNow(); items.push({ icon: 'layers', lines: ['Globe map', L ? L.label : ''], act: () => globeLayer() }); items.push({ icon: 'back', lines: ['Back to ' + (site ? site.name.split(',')[0] : 'the table')], act: () => blink(() => { setMode('table'); makePanels(); }) }); }
-  if (mode === 'model') items.push({ icon: 'back', lines: ['Back to the terrain'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
-  if (mode === 'stand') items.push({ icon: 'back', lines: ['Back to the table'], act: () => { setMode('table'); makePanels(); hint(site.name, 'Look at a spot and pinch to stand there.'); } });
-  if (wxQuiet) items.push({ icon: 'cloud', lines: ['Weather', wxQuiet.short || wxQuiet.title], act: () => { hint(wxQuiet.title, wxQuiet.line); } }); /* (0.8.9: calm weather waits here; a pick shows the full line) */
-  for (const [k, s] of Object.entries(SITES)) items.push({ icon: 'mountain', sel: k === siteKey, lines: [s.name.split(',')[0], k === siteKey ? 'Here now' : (s.name.split(',')[1] || '').trim()], act: () => { if (k !== siteKey) blink(() => loadSite(k).catch((e) => self.postMessage({ error: e.message })), s.name.split(',')[0]); } });
-  if (mode !== 'globe' && mode !== 'scan') items.push({ icon: 'globe', lines: ['Earth', 'Spin it, pick a spot'], act: () => openGlobe() }); /* (0.10.0: last, after the places, so the rows above stay where they were) */
-  items.forEach((it, q) => { const p = textPanel(it.lines, 0.34, 0.16, { big: 46, small: 34, icon: it.icon, sel: it.sel }); p.userData.act = it.act; p.userData.title = it.lines[0]; p.userData.row = Math.floor(q / 3); p.userData.col = q % 3; p.userData.inRow = Math.min(3, items.length - p.userData.row * 3); panels.push(p); menu.add(p); });
-  placeMenu();
-}
-// (0.5.1) at most three a row, laid on one flat board square to your look 56 degrees down, 1.05 m off: 37 cm apart
-// across (about 20 degrees each side at most) and 18 cm between rows, so nothing sits out at the lens edge, and all
-// face the same way, so their words stay level; (0.7.0) round where the head is, which moves in the iPhone app
-const mDir = new THREE.Vector3(), mX = new THREE.Vector3(), mY = new THREE.Vector3(), mE = new THREE.Euler();
-function placeMenu() { const o = cam ? cam.position : UP.clone().setY(0), r = 1.05, rows = Math.ceil(panels.length / 3);
-  mE.set(-56 * D, menuYaw * D, 0, 'YXZ'); mDir.set(0, 0, -1).applyEuler(mE); mX.set(1, 0, 0).applyEuler(mE); mY.set(0, 1, 0).applyEuler(mE);
-  for (const p of panels) { const u = p.userData, ox = (u.col - (u.inRow - 1) / 2) * 0.37, oy = ((rows - 1) / 2 - u.row) * 0.18;
-    p.position.copy(mDir).multiplyScalar(r).add(o).addScaledVector(mX, ox).addScaledVector(mY, oy); p.rotation.copy(mE); } }
-const fwd = new THREE.Vector3(); const plane = new THREE.Plane(), hitP = new THREE.Vector3(), lp = new THREE.Vector3(), r3 = new THREE.Ray();
-function panelHit() { if (!menuOn) return null; r3.set(rayO, rayD); let best = null, bt = 1e9;
-  for (const p of panels) { p.updateMatrixWorld(); plane.setFromNormalAndCoplanarPoint(fwd.set(0, 0, 1).applyQuaternion(p.quaternion), p.position); if (!r3.intersectPlane(plane, hitP)) continue;
-    lp.copy(hitP); p.worldToLocal(lp); const g = p.geometry.parameters; if (Math.abs(lp.x) <= g.width / 2 && Math.abs(lp.y) <= g.height / 2) { const t = hitP.distanceTo(rayO); if (t < bt) { bt = t; best = p; } } }
-  return best; }
-
-// ---------- (0.8.9) the words that float ahead: one column where you look, nothing on top of anything else ----------
-// Top to bottom: a weather alert, the hint line, the Listening sign. They lie on one board square to the eye, 1.4 m off,
-// stacked by their real heights with a 3 cm gap; the column's foot sits a little above the ring, where you looked when
-// the first of them came (a later one joins the column, it does not move it). With the controller card up, the column
-// stands on the card. Each card fades in and out (0.18 s, 0.3 s) and the others slide to close the gap; turned more than
-// 25 degrees away, the column glides after you. A weather report with no alert is not put in front of you: it waits at
-// your feet with the places (calm when calm, ember when it needs you).
-const HUD_R = 1.4, HUD_GAP = 0.03, hud = { yaw: 0, pitch: 0, glide: false, glideP: false, overlaps: 0, worst: 0, on: [] };
-const hE = new THREE.Euler(), hDir = new THREE.Vector3(), hY = new THREE.Vector3();
-function hudFree(m) { if (!m) return; scene.remove(m); m.material.map.dispose(); m.material.dispose(); m.geometry.dispose(); }
-function hudAnchor() { /* (only when nothing is up: a card that joins never moves the others) */
-  if ([wxMesh, hintMesh, listenMesh].some((m) => m && m.userData.a > 0.02)) return;
-  fwd.set(0, 0, -1).applyQuaternion(head); hud.yaw = Math.atan2(-fwd.x, -fwd.z); hud.pitch = Math.max(-25, Math.min(30, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 4)) * D; hud.glide = hud.glideP = false; }
-function hudCard(m) { m.userData.a = 0; m.userData.y = null; m.material.opacity = 0; m.visible = false; scene.add(m); return m; }
-let listenMesh = null, listenUntil = 0;
-function makeListen() { if (listenMesh || !scene) return; listenMesh = hudCard(textPanel(['Listening', 'Say a command'], 0.46, 0.13, { icon: 'mic', big: 44, small: 30 })); listenMesh.userData.draw('picked'); listenMesh.renderOrder = 21; }
-function listenCue(on, ms) { if (!on) { listenUntil = 0; return; } makeListen(); if (!listenMesh) return; hudAnchor(); listenUntil = performance.now() + (ms || 6000); }
-let hintMesh = null, hintUntil = 0;
-// (0.8.4) with the controller chosen, the words say its buttons, not a pinch
-const padWords = (t) => (ctl.with !== 'pad' ? t : String(t).replace('Pinch and move to turn or zoom it.', 'The right stick turns it; the triggers zoom.').replace(/\bpinch\b/g, 'press A').replace(/\bPinch\b/g, 'Press A'));
-function hint(title, line) { if (guide.active) return; /* (quiet while the guide talks) */ line = padWords(line); const was = hintMesh && hintMesh.userData.a > 0.02 ? hintMesh.userData : null; hudFree(hintMesh); if (!was) hudAnchor();
-  hintMesh = hudCard(textPanel([title, line], 0.7, 0.16, { big: 44, small: 32, bg: 'rgba(20,17,14,0.86)', wrap: true }));
-  if (was) { hintMesh.userData.a = was.a; hintMesh.userData.y = was.y; } /* (new words in the same place: no fade out and back in) */ hintUntil = performance.now() + 6000; }
-
-// (0.7.2) the weather: alerts from the National Weather Service, worked out on the page (src/weather.js). (0.8.9) An
-// alert is the top card of the column, in ember, for 15 s, and again whenever the alerts change; with none in force, the
-// weather is a tile at your feet with the places, and picking the tile shows the full line in the column.
-let wxMesh = null, wxUntil = 0, wxNext = null, wxShown = 0, wxQuiet = null;
-function showWeather(b) {
-  if (!b.alert) { const had = !!wxQuiet; wxQuiet = b; wxUntil = 0; if (ready) makePanels(); if (!had) note('the weather is at your feet'); return; }
-  wxQuiet = null; if (ready) makePanels(); hudFree(wxMesh); hudAnchor();
-  wxMesh = hudCard(textPanel([b.title, b.line], 0.7, 0.16, { big: 44, small: 32, bg: 'weather', alert: true, wrap: true })); wxUntil = performance.now() + 15000; wxShown++; self.postMessage({ wxShown }); note('showing the weather'); }
-// each picture: what is wanted, the fades, the stack, and the glide after the head
-function hudStep(now, dt) {
-  const t = performance.now(), cards = [[wxMesh, t < wxUntil && !menuOn], [hintMesh, t < hintUntil && !menuOn], [listenMesh, t < listenUntil]];
-  const live = cards.filter(([m]) => m); for (const [m, want] of live) { const u = m.userData; u.a = want ? Math.min(1, u.a + dt / 0.18) : Math.max(0, u.a - dt / 0.3); }
-  const shown = live.filter(([m]) => m.userData.a > 0); hud.on = shown.filter(([m, w]) => w && m.userData.a > 0.5).map(([m]) => (m === wxMesh ? 'weather' : m === hintMesh ? 'hint' : 'listening'));
-  for (const [m] of live) m.visible = m.userData.a > 0; if (!shown.length) return;
-  fwd.set(0, 0, -1).applyQuaternion(head); let dy = Math.atan2(-fwd.x, -fwd.z) - hud.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-  if (Math.abs(dy) > 25 * D) hud.glide = true; else if (Math.abs(dy) < 2 * D) hud.glide = false; if (hud.glide) hud.yaw += dy * Math.min(1, dt * 5);
-  const tp = Math.max(-25, Math.min(30, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D + 4)) * D, dp = tp - hud.pitch; /* (and up or down: a look far above or below brings it along) */
-  if (Math.abs(dp) > 20 * D) hud.glideP = true; else if (Math.abs(dp) < 2 * D) hud.glideP = false; if (hud.glideP) hud.pitch += dp * Math.min(1, dt * 5);
-  let foot = hud.pitch; const o = cam ? cam.position : UP.clone().setY(0);
-  if (padMesh && padMesh.visible) { let pd = hud.yaw - padYaw; pd = Math.atan2(Math.sin(pd), Math.cos(pd)); /* (stand on the controller card where the two meet) */
-    if (Math.abs(pd) < 40 * D) foot = Math.max(foot, padPitch + Math.atan2(padMesh.geometry.parameters.height / 2 + HUD_GAP, 1.3)); }
-  if (guideMesh && guideMesh.visible) { let gd = hud.yaw - gYaw; gd = Math.atan2(Math.sin(gd), Math.cos(gd)); if (Math.abs(gd) < 40 * D) foot = Math.max(foot, gPitch + Math.atan2(guideMesh.geometry.parameters.height / 2 + HUD_GAP, 1.3)); } /* (and on the guide's card) */
-  hE.set(foot, hud.yaw, 0, 'YXZ'); hDir.set(0, 0, -1).applyEuler(hE); hY.set(0, 1, 0).applyEuler(hE);
-  // only cards still wanted take room; a fading card keeps its place until it is gone, and the rest slide (12 a second)
-  let y = 0; const k = 1 - Math.exp(-dt * 12);
-  for (let i = shown.length - 1; i >= 0; i--) { const [m, want] = shown[i], h = m.geometry.parameters.height, u = m.userData, target = y + h / 2;
-    u.y = u.y == null ? target : u.y + (target - u.y) * k; if (want) y += h + HUD_GAP;
-    const e = u.a * u.a * (3 - 2 * u.a); m.material.opacity = e; /* (smoothstep: no snap at either end) */
-    m.position.copy(hDir).multiplyScalar(HUD_R).add(o).addScaledVector(hY, u.y - (1 - e) * 0.02); m.rotation.copy(hE); }
-}
-// (0.8.9) for the checks: how many pairs of the cards in front of you (and the controller card) cover each other, as
-// seen from the eye. Worked out only while two or more are up.
-const hudV = new THREE.Vector3(), hudBox = [];
-function hudOverlaps() { const ms = [wxMesh, hintMesh, listenMesh, padMesh, guideMesh].filter((m) => m && m.visible && m.material.opacity > 0.5);
-  if (ms.length < 2) { hud.overlaps = 0; return; } hudBox.length = 0; cam.updateMatrixWorld();
-  for (const m of ms) { m.updateMatrixWorld(); const g = m.geometry.parameters; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { hudV.set((sx * g.width) / 2, (sy * g.height) / 2, 0).applyMatrix4(m.matrixWorld).applyMatrix4(cam.matrixWorldInverse);
-      const ax = Math.atan2(hudV.x, -hudV.z), ay = Math.atan2(hudV.y, Math.hypot(hudV.x, hudV.z)); x0 = Math.min(x0, ax); x1 = Math.max(x1, ax); y0 = Math.min(y0, ay); y1 = Math.max(y1, ay); }
-    hudBox.push([x0, x1, y0, y1]); }
-  let n = 0; const eps = 0.2 * D; for (let i = 0; i < hudBox.length; i++) for (let j = i + 1; j < hudBox.length; j++) { const A = hudBox[i], B = hudBox[j];
-    if (Math.min(A[1], B[1]) - Math.max(A[0], B[0]) > eps && Math.min(A[3], B[3]) - Math.max(A[2], B[2]) > eps) n++; }
-  hud.overlaps = n; hud.worst = Math.max(hud.worst, n); }
-
-// (0.8.4) the controller card: what each button does, drawn as the buttons look (A green, B red, X blue, Y yellow), in
-// the same glass as the panels. It shows 12 s at Start with the controller chosen, and the View button shows or hides
-// it. It sits a little below where you look, 1.3 m off, and glides after you when you turn more than 25 degrees from it.
-let padMesh = null, padUntil = 0, padWant = null, padShown = 0, padYaw = 0, padPitch = 0, padGlide = false;
-function padCardMesh() {
-  const W = 1024, H = 150 + Math.ceil(PAD_MAP.length / 2) * 96 - 30, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
-  const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.95)'); fill.addColorStop(1, 'rgba(28,24,20,0.95)');
-  g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 40); g.fillStyle = fill; g.fill();
-  const shine = g.createLinearGradient(0, 0, 0, H * 0.4); shine.addColorStop(0, 'rgba(255,255,255,0.10)'); shine.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = shine; g.fill();
-  g.lineWidth = 2.5; g.strokeStyle = 'rgba(255,255,255,0.3)'; g.beginPath(); g.roundRect(5, 5, W - 10, H - 10, 38); g.stroke();
-  g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 46); g.fillText('Controller', 48, 62);
-  g.fillStyle = '#b8afa4'; g.font = F(500, 28); g.textAlign = 'right'; g.fillText('View button: show or hide this', W - 48, 64);
-  // a badge: a round button with its letter, a stick, a trigger, the D-pad, or the two small buttons
-  const badge = (kind, x, y) => { g.save(); g.lineWidth = 3; g.textAlign = 'center'; g.font = F(700, 30);
-    const round = (col, t) => { g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.fillStyle = col; g.fill(); g.fillStyle = '#120e0b'; g.fillText(t, x, y + 1); };
-    if (kind === 'A') round('#5fbf5a', 'A'); else if (kind === 'B') round('#e0584f', 'B'); else if (kind === 'X') round('#4a90e2', 'X'); else if (kind === 'Y') round('#e6c74c', 'Y'); /* C1: the controller's own colours */
-    else if (kind === 'LS' || kind === 'RS') { g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.beginPath(); g.arc(x, y, 15, 0, Math.PI * 2); g.fillStyle = '#d9d1c7'; g.fill(); g.fillStyle = '#120e0b'; g.font = F(700, 18); g.fillText(kind[0], x, y + 1); }
-    else if (kind === 'T') { g.font = F(700, 22); for (const [dx, t] of [[-16, 'LT'], [18, 'RT']]) { g.beginPath(); g.roundRect(x + dx - 17, y - 22, 34, 44, [14, 14, 6, 6]); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; g.fillText(t[0], x + dx, y + 1); } }
-    else if (kind === 'D') { g.fillStyle = '#d9d1c7'; g.fillRect(x - 9, y - 27, 18, 54); g.fillRect(x - 27, y - 9, 54, 18); }
-    else if (kind === 'M') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; for (const dy of [-7, 0, 7]) g.fillRect(x - 10, y + dy - 1.5, 20, 3); }
-    else if (kind === 'LB') { g.beginPath(); g.roundRect(x - 30, y - 18, 60, 36, [18, 8, 8, 8]); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; g.font = F(700, 22); g.fillText('LB', x, y + 1); }
-    else if (kind === 'RB') { g.beginPath(); g.roundRect(x - 30, y - 18, 60, 36, [8, 18, 8, 8]); g.strokeStyle = '#d9d1c7'; g.stroke(); g.fillStyle = '#f0ebe4'; g.font = F(700, 22); g.fillText('RB', x, y + 1); }
-    else if (kind === 'S') { g.beginPath(); g.roundRect(x - 16, y - 22, 32, 44, 10); g.strokeStyle = '#d9d1c7'; g.stroke(); g.beginPath(); g.moveTo(x, y + 9); g.lineTo(x, y - 11); g.moveTo(x - 7, y - 4); g.lineTo(x, y - 11); g.lineTo(x + 7, y - 4); g.strokeStyle = '#f0ebe4'; g.lineWidth = 3; g.stroke(); } /* (Share: the upload arrow) */
-    else if (kind === 'V') { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.strokeStyle = '#f0ebe4'; g.lineWidth = 2.5; g.strokeRect(x - 10, y - 8, 13, 11); g.strokeRect(x - 4, y - 3, 13, 11); }
-    g.restore(); };
-  // (0.9.5) drawn from src/padmap.js, so the card always matches what the buttons do: two to a row
-  const rows = []; for (let k = 0; k < PAD_MAP.length; k += 2) rows.push(PAD_MAP.slice(k, k + 2).map((p) => [p.badge, p.name, p.what]));
-  rows.forEach((r, i) => r.forEach(([k, name, what], j) => { const x = 48 + j * 488, y = 150 + i * 96; badge(k, x + 34, y);
-    g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 32); g.fillText(name, x + 86, y - 15, 380); g.fillStyle = '#d9d1c7'; g.font = F(500, 26); g.fillText(what, x + 86, y + 20, 380); }));
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, (0.8 * H) / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
-  m.renderOrder = 21; return m; }
-function padCardPlace(yaw) { fwd.set(0, 0, -1).applyQuaternion(head); if (yaw == null) { padYaw = Math.atan2(-fwd.x, -fwd.z); padPitch = Math.max(-40, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D - 17)) * D; } const hp = padPitch, o = cam ? cam.position : UP.clone().setY(0);
-  padMesh.position.set(o.x - Math.sin(padYaw) * Math.cos(hp) * 1.3, o.y + Math.sin(hp) * 1.3, o.z - Math.cos(padYaw) * Math.cos(hp) * 1.3); padMesh.rotation.set(hp, padYaw, 0, 'YXZ'); }
-function padCardStep(now, dt = 0) {
-  if (padWant && ready && !fadeAct) { const w = padWant; padWant = null; const on = w === 'show' || (w === 'toggle' && !(padMesh && now < padUntil));
-    if (on) { if (!padMesh) { padMesh = padCardMesh(); padMesh.userData.a = 0; padMesh.material.opacity = 0; scene.add(padMesh); } padCardPlace(); padUntil = w === 'show' ? now + 12000 : now + 600000; padShown++; } else padUntil = 0; }
-  if (!padMesh) return; const u = padMesh.userData, want = now < padUntil && !menuOn; /* (0.8.9: it fades in and out, never pops) */
-  u.a = want ? Math.min(1, u.a + dt / 0.22) : Math.max(0, u.a - dt / 0.3); padMesh.material.opacity = u.a * u.a * (3 - 2 * u.a); padMesh.visible = u.a > 0;
-  if (padMesh.visible) { fwd.set(0, 0, -1).applyQuaternion(head); let dy = Math.atan2(-fwd.x, -fwd.z) - padYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (Math.abs(dy) > 25 * D) padGlide = true; else if (Math.abs(dy) < 2 * D) padGlide = false;
-    if (padGlide) { padYaw += dy * 0.08; padCardPlace(padYaw); } /* (turned away, it glides after you, never jumps) */ padMesh.lookAt(cam ? cam.position : UP.clone().setY(0)); } } /* (it faces the eye, level, so its words stay square on) */
-
-// ---------- (0.10.1) Sources: where the data in view comes from, how accurate it is, and where to correct it ----------
-// Brian, 8 Dec: "include a disclaimer that says where the data came from and how accurate it is, and add an edit link".
-// Opened from the Tools ring (LB, then Sources); B or Sources again closes it, and it fades after 40 s. Links cannot be
-// opened in the viewer, so it names each correction route and points to Settings, Data sources, on the phone, where
-// the links are (src/sources.js holds the list for both).
-let srcMesh = null, srcUntil = 0, srcShown = 0;
-function srcToggle() {
-  if (srcUntil > performance.now()) { srcUntil = 0; pulse('back'); return; }
-  const cs = city ? city.stats() : null;
-  const list = sourcesInUse({ ...layerOn, city: !!(cs && cs.on) }, { city: cs && cs.source, standing: mode === 'stand', under: !!(un && un.on), detail: patches.length > 0, weather: !!wxQuiet || wxShown > 0, notes: noteLL.length > 0, scans: scanMeshes.size > 0 || mode === 'model', globe: mode === 'globe' && globe && globe.layerNow() ? globe.layerNow().id : '' });
-  if (srcMesh) { scene.remove(srcMesh); srcMesh.material.map.dispose(); srcMesh.material.dispose(); srcMesh.geometry.dispose(); }
-  const rows = list.slice(0, 8), W = 1024, H = 150 + rows.length * 104 + 70, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
-  const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.96)'); fill.addColorStop(1, 'rgba(28,24,20,0.96)');
-  g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 40); g.fillStyle = fill; g.fill(); g.lineWidth = 2.5; g.strokeStyle = 'rgba(201,133,74,0.7)'; g.beginPath(); g.roundRect(5, 5, W - 10, H - 10, 38); g.stroke();
-  g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(600, 46); g.fillText('Where this comes from', 48, 64);
-  g.fillStyle = '#b8afa4'; g.font = F(500, 26); g.textAlign = 'right'; g.fillText('B: close', W - 48, 66); g.textAlign = 'left';
-  rows.forEach((s, i) => { const y = 150 + i * 104, f = fixOf(s, null);
-    g.fillStyle = '#ffffff'; g.font = F(600, 32); g.fillText(s.name, 48, y - 22, W - 96);
-    g.fillStyle = '#d9d1c7'; g.font = F(500, 26); g.fillText(s.short, 48, y + 12, W - 96);
-    g.fillStyle = '#c9854a'; g.font = F(500, 24); g.fillText((f.url ? 'Fix: ' : '') + f.label.split(' (')[0].split(';')[0], 48, y + 42, W - 96); });
-  g.fillStyle = '#b8afa4'; g.font = F(500, 26); g.fillText('Sources, licences and correction links: Settings, Data sources.', 48, H - 50, W - 96);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  srcMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.0, (1.0 * H) / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, opacity: 0 })); srcMesh.renderOrder = 23; srcMesh.userData.a = 0;
-  fwd.set(0, 0, -1).applyQuaternion(head); const yaw = Math.atan2(-fwd.x, -fwd.z), pitch = Math.max(-30, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D - 6)) * D, o = cam ? cam.position : new THREE.Vector3();
-  srcMesh.position.set(o.x - Math.sin(yaw) * Math.cos(pitch) * 1.3, o.y + Math.sin(pitch) * 1.3, o.z - Math.cos(yaw) * Math.cos(pitch) * 1.3); srcMesh.lookAt(o); scene.add(srcMesh);
-  srcUntil = performance.now() + 40000; srcShown++; hintUntil = 0; note('showing the sources'); }
-function srcStep(now, dt) { if (!srcMesh) return; const u = srcMesh.userData, want = now < srcUntil && !menuOn && !fadeAct;
-  u.a = want ? Math.min(1, u.a + dt / 0.22) : Math.max(0, u.a - dt / 0.3); srcMesh.material.opacity = u.a * u.a * (3 - 2 * u.a); srcMesh.visible = u.a > 0; }
-
-// ---------- (0.9.8) the Tools ring: LB opens it (src/padmap.js TOOLS, the page keeps its state) ----------
-// Brian, 8 Dec: "maybe add a menu for the different functions so we can avoid conflicts". A ring of tools 1.2 m in front,
-// a little below where you look; the one aimed at is sandstone, its line under the middle. Redrawn when the aim moves.
-let toolsMesh = null, toolsNow = { open: false, sel: 0, items: [] }, toolsShown = 0;
-function toolsDraw() {
-  if (toolsMesh) { scene.remove(toolsMesh); toolsMesh.material.map.dispose(); toolsMesh.material.dispose(); toolsMesh.geometry.dispose(); toolsMesh = null; }
-  if (!toolsNow.open || !scene) return;
-  const S = 640, c = new OffscreenCanvas(S, S), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif', R = S / 2, it = toolsNow.items, n = Math.max(1, it.length);
-  g.beginPath(); g.arc(R, R, R - 6, 0, Math.PI * 2); g.fillStyle = 'rgba(28,24,20,0.92)'; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,0.28)'; g.stroke();
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  it.forEach(([name], k) => { const an = -Math.PI / 2 + (k * 2 * Math.PI) / n, x = R + Math.cos(an) * 196, y = R + Math.sin(an) * 196, on = k === toolsNow.sel;
-    g.beginPath(); g.arc(x, y, 92, 0, Math.PI * 2); g.fillStyle = on ? '#c9854a' : 'rgba(64,54,44,0.95)'; g.fill(); g.fillStyle = on ? '#14110e' : '#f0ebe4'; g.font = F(700, 30);
-    const w = name.split(' '); if (w.length > 1 && g.measureText(name).width > 160) { g.fillText(w.slice(0, -1).join(' '), x, y - 17, 170); g.fillText(w[w.length - 1], x, y + 17, 170); } else g.fillText(name, x, y, 170); });
-  const cur = it[toolsNow.sel] || ['', '']; g.fillStyle = '#ffffff'; g.font = F(600, 30); g.fillText('Tools', R, R - 22); g.fillStyle = '#d9d1c7'; g.font = F(500, 24); g.fillText(cur[1] || 'A: use', R, R + 16, 200); g.fillText('B: close', R, R + 48);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  toolsMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false })); toolsMesh.renderOrder = 24;
-  fwd.set(0, 0, -1).applyQuaternion(head); const yaw = Math.atan2(-fwd.x, -fwd.z), pitch = Math.max(-35, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D - 8)) * D, o = cam ? cam.position : new THREE.Vector3();
-  toolsMesh.position.set(o.x - Math.sin(yaw) * Math.cos(pitch) * 1.2, o.y + Math.sin(pitch) * 1.2, o.z - Math.cos(yaw) * Math.cos(pitch) * 1.2); toolsMesh.lookAt(o); scene.add(toolsMesh); }
-
-// ---------- the guided first 30 seconds (src/guide.js): five steps that teach the controller by doing ----------
-// On the first run with the controller, the page asks for it in place of the button card. Its card sits where the button
-// card does (a little below where you look, glides after you), says the step and its button, and shows how far along you
-// are. Other words ahead (hint) wait until it is over, so only one thing talks at a time.
-const guide = makeGuide(); const gTot = { turned: 0, walked: 0, tableMoved: 0 }; let guideMesh = null, guideWant = false, gYaw = 0, gPitch = 0, gGlide = false, gLastYaw = null, gLastT = 0;
-function guideCard(st, idx) {
-  const W = 1024, H = 440, c = new OffscreenCanvas(W, H), g = c.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif';
-  const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, 'rgba(64,54,44,0.95)'); fill.addColorStop(1, 'rgba(28,24,20,0.95)');
-  g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 44); g.fillStyle = fill; g.fill();
-  const glow = g.createRadialGradient(150, 60, 0, 150, 60, 420); glow.addColorStop(0, 'rgba(201,133,74,0.22)'); glow.addColorStop(1, 'rgba(201,133,74,0)'); g.fillStyle = glow; g.fill();
-  g.lineWidth = 3; g.strokeStyle = 'rgba(201,133,74,0.75)'; g.beginPath(); g.roundRect(5, 5, W - 10, H - 10, 42); g.stroke();
-  const n = GUIDE_STEPS.length, end = st.key === 'end';
-  g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#9fd6ee'; g.font = F(600, 34); g.fillText(end ? 'Getting started · done' : 'Getting started · ' + (idx + 1) + ' of ' + n, 56, 64);
-  // the button to use, drawn as it looks; the head and the View button as plain outlines
-  const x = 136, y = 222; g.save(); g.lineWidth = 5; g.textAlign = 'center';
-  const round = (col, t) => { g.beginPath(); g.arc(x, y, 62, 0, Math.PI * 2); g.fillStyle = col; g.fill(); g.fillStyle = '#120e0b'; g.font = F(700, 64); g.fillText(t, x, y + 3); };
-  if (st.badge === 'A') round('#5fbf5a', 'A'); else if (st.badge === 'B') round('#e0584f', 'B');
-  else if (st.badge === 'LS' || st.badge === 'RS') { g.beginPath(); g.arc(x, y, 62, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.beginPath(); g.arc(x, y, 36, 0, Math.PI * 2); g.fillStyle = '#d9d1c7'; g.fill(); g.fillStyle = '#120e0b'; g.font = F(700, 34); g.fillText(st.badge[0], x, y + 2);
-    g.strokeStyle = '#c9854a'; g.lineWidth = 6; g.lineCap = 'round'; const a = st.badge === 'LS' ? [[0, -1]] : [[-1, 0], [1, 0]]; for (const [dx, dy] of a) { g.beginPath(); g.moveTo(x + dx * 76, y + dy * 76); g.lineTo(x + dx * 96, y + dy * 96); g.stroke(); } }
-  else if (st.badge === 'head') { g.strokeStyle = '#d9d1c7'; g.beginPath(); g.arc(x, y - 6, 40, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.moveTo(x - 50, y + 62); g.quadraticCurveTo(x, y + 30, x + 50, y + 62); g.stroke();
-    g.strokeStyle = '#c9854a'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.arc(x, y - 6, 68, -2.6, -0.55); g.stroke(); g.beginPath(); g.moveTo(x + 50, y - 58); g.lineTo(x + 64, y - 34); g.lineTo(x + 38, y - 36); g.stroke(); }
-  else { g.beginPath(); g.arc(x, y, 62, 0, Math.PI * 2); g.strokeStyle = '#d9d1c7'; g.stroke(); g.lineWidth = 5; g.strokeStyle = '#f0ebe4'; g.strokeRect(x - 26, y - 20, 32, 26); g.strokeRect(x - 8, y - 6, 32, 26); }
-  g.restore();
-  g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = F(650, 60); g.fillText(st.title, 252, 160, W - 296);
-  g.fillStyle = '#d9d1c7'; g.font = F(500, 42); { const rows = []; let cur = ''; for (const w of st.line.split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && g.measureText(t).width > W - 300) { rows.push(cur); cur = w; } else cur = t; } rows.push(cur); rows.slice(0, 2).forEach((r, k) => g.fillText(r, 252, 232 + k * 52, W - 296)); }
-  // how far along: one bar a step, blue when done
-  const bw = (W - 112 - (n - 1) * 14) / n; for (let k = 0; k < n; k++) { g.beginPath(); g.roundRect(56 + k * (bw + 14), H - 62, bw, 10, 5); g.fillStyle = end || k < idx ? '#c9854a' : k === idx ? 'rgba(201,133,74,0.45)' : 'rgba(255,255,255,0.14)'; g.fill(); }
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, (0.9 * H) / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
-  m.renderOrder = 22; return m; }
-function guidePlace(yaw) { fwd.set(0, 0, -1).applyQuaternion(head); if (yaw == null) { gYaw = Math.atan2(-fwd.x, -fwd.z); gPitch = Math.max(-40, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D - 15)) * D; } const o = cam ? cam.position : UP.clone().setY(0);
-  guideMesh.position.set(o.x - Math.sin(gYaw) * Math.cos(gPitch) * 1.3, o.y + Math.sin(gPitch) * 1.3, o.z - Math.cos(gYaw) * Math.cos(gPitch) * 1.3); guideMesh.lookAt(o); }
-function guideDraw(fresh) { if (guideMesh) { scene.remove(guideMesh); guideMesh.material.map.dispose(); guideMesh.material.dispose(); guideMesh.geometry.dispose(); guideMesh = null; }
-  const st = guide.step; if (!st) return; guideMesh = guideCard(st, guide.index); guideMesh.material.opacity = 0; guideMesh.userData.t0 = performance.now(); scene.add(guideMesh); guidePlace(fresh ? null : gYaw); }
-function guideStep(now) {
-  fwd.set(0, 0, -1).applyQuaternion(head); const yaw = Math.atan2(-fwd.x, -fwd.z);
-  if (gLastYaw != null) { let d = yaw - gLastYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); gTot.turned += Math.abs(d) / D; } gLastYaw = yaw;
-  const dt = gLastT ? Math.min(0.1, (now - gLastT) / 1000) : 0; gLastT = now; if (walkIn && Math.hypot(walkIn.x, walkIn.y) > 0.3 && mode === 'stand') gTot.walked += dt;
-  if (guideWant && ready && !fadeAct) { guideWant = false; guide.begin(now, { ...gTot, mode }); guideDraw(true); hintUntil = 0; note('the guide began'); self.postMessage({ guideAt: 0 }); }
-  if (!guide.active) { if (guideMesh) { guideDraw(); self.postMessage({ guide: guide.line(), guideDone: true }); } return; }
-  if (guide.tick(now, { ...gTot, mode })) { guideDraw(false); if (!guide.active) { self.postMessage({ guide: guide.line(), guideDone: true }); note('the guide ended'); return; } self.postMessage({ feel: 'panel', guideAt: guide.index }); }
-  if (!guideMesh) return; guideMesh.visible = !menuOn && !fadeAct; guideMesh.material.opacity = Math.min(1, (now - guideMesh.userData.t0) / 220); /* (each card fades in over 0.22 s) */
-  let dy = yaw - gYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (Math.abs(dy) > 25 * D) gGlide = true; else if (Math.abs(dy) < 2 * D) gGlide = false;
-  if (gGlide) { gYaw += dy * 0.08; guidePlace(gYaw); } }
+let handPtsIn = null, camAcross = 68, picAspect = 0.5625, rot = 0, handRel = null, menuOn = false, menuYaw = 0, menuA = 0, listenUntil = 0, hintUntil = 0, wxUntil = 0, wxNext = null, wxQuiet = null, padWant = null, padShown = 0, srcUntil = 0, toolsNow = { open: false, sel: 0, items: [] }, toolsShown = 0, guideWant = false; /* (set here and read in src/view/: hand, panels, hud, sources-card, tools-ring, guide-card) */
 
 // ---------- moving: a short blink to black, the move, and back (a glide at this scale would make you sick) ----------
 // (0.8.16) Eased both ways (smoothstep): out in 0.16 s, back in 0.28 s. A move that has to wait for something (a new
@@ -845,116 +602,8 @@ function pick(by) {
   else blink(() => { if (following) { following = false; makePanels(); } rebase(); setMode('stand', x, z); rockAt(x, z, true); });
 }
 
-// ---------- (0.7.0) the LiDAR scan, in the iPhone app on a phone with LiDAR ----------
-// Scan with LiDAR (at your feet) shows what ARKit's LiDAR mesh has of the room or the rocks round you, at full size where
-// it is, dark where nothing is yet, coloured from the camera where the camera saw it, and growing as you look round.
-// A pinch ends it, and the scan is put on the table as a model to lean in to. The page reads the pieces from ARKit.
-const scanG = new THREE.Group(), scanMeshes = new Map(); let scanMat = null, scanEnding = false, scanErr = '', scanPts = 0, scanTris = 0;
-function scanClear() { for (const m of scanMeshes.values()) { scanG.remove(m); m.geometry.dispose(); } scanMeshes.clear(); scanPts = scanTris = 0; bumpClear(); }
-function scanPiece(p) {
-  const old = scanMeshes.get(p.id); if (old) { scanG.remove(old); scanPts -= old.userData.n; scanTris -= old.userData.t; old.geometry.dispose(); }
-  const n = p.pos.length / 3; if (!n || !p.idx.length) { scanMeshes.delete(p.id); return; }
-  // (turned to the view's frame and coloured already, in src/scan-worker.js)
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3)); g.setIndex(new THREE.BufferAttribute(p.idx, 1));
-  g.setAttribute('color', new THREE.BufferAttribute(scanCol === 'map' && p.col2 ? p.col2 : p.col, 3)); g.computeBoundingSphere();
-  const mesh = new THREE.Mesh(g, scanMat); mesh.frustumCulled = false; mesh.userData = { n, t: p.idx.length / 3, cols: { cam: p.col, map: p.col2 || null } }; scanPts += n; scanTris += mesh.userData.t; scanG.add(mesh); scanMeshes.set(p.id, mesh);
-}
-// pieces from the scan's own thread: a scan in progress, or (model) a saved scan to show on the table
-let pendingModel = null, scanNorth = 0;
-function onScan(m) {
-  if (m.groundPts) { groundSnap(m.groundPts); return; }
-  if (m.groundDone) { groundDone(m.groundDone); return; }
-  if (m.north !== undefined) scanNorth = m.north;
-  if (m.features) { bumpMarks(m.features); if (!m.model) return; }
-  if (m.model) { if (!ready) { pendingModel = m; return; } scanCol = 'cam'; scanClear(); for (const p of m.scanPieces) scanPiece(p); if (m.features) bumpMarks(m.features); scanToTable(); hint(m.model, 'A saved scan. Lean in to look; at your feet, back to the terrain' + (scanMapped() ? ', or its colours against the map.' : '.')); return; }
-  if (mode !== 'scan') return;
-  for (const id of m.removed || []) { const o = scanMeshes.get(id); if (o) { scanG.remove(o); scanPts -= o.userData.n; scanTris -= o.userData.t; o.geometry.dispose(); scanMeshes.delete(id); } }
-  for (const p of m.scanPieces) scanPiece(p); if (m.done) scanToTable();
-}
-function scanStart() {
-  if (!arkit || !arkit.lidar || mode === 'scan') return; mapRefSend(); scanCol = 'cam'; fadeAct = null; /* (a move still waiting in a blink must not take you out of the scan) */ scanClear(); scanErr = ''; scanEnding = false; scanG.scale.setScalar(1); scanG.position.set(0, 0, 0);
-  setMode('scan'); menuOn = false; self.postMessage({ scan: 'start' }); note('starting a scan');
-  hint('Scanning with the LiDAR', 'Look over it from a few sides, from about a metre. ' + (ctl.with === 'pad' ? 'Press A or the left bumper to finish.' : 'Pinch to finish.'));
-}
-function scanEnd() { if (mode !== 'scan' || scanEnding) return; scanEnding = true; self.postMessage({ scan: 'stop' }); hint('Finishing the scan', 'Reading the last pieces...'); }
-const box3 = new THREE.Box3(), bc = new THREE.Vector3(), bs = new THREE.Vector3();
-function scanToTable() {
-  scanEnding = false; dipClear(); scanG.position.set(0, 0, 0); scanG.scale.setScalar(1); scanG.updateMatrixWorld(true); box3.setFromObject(scanG);
-  if (!scanMeshes.size || box3.isEmpty()) { setMode('table'); makePanels(); hint('Nothing scanned', scanErr || 'The LiDAR gave no mesh. Try closer, with more light.'); return; }
-  box3.getCenter(bc); box3.getSize(bs); const k = 0.9 / Math.max(bs.x, bs.z, bs.y * 0.8, 0.05);
-  scanG.scale.setScalar(k); scanG.position.set(-k * bc.x, -0.64 - k * box3.min.y, -1.15 - k * bc.z);
-  setMode('model'); makePanels(); note('the scan on the table');
-  hint('Your scan, on the table', Math.round(bs.x * 10) / 10 + ' x ' + Math.round(bs.z * 10) / 10 + ' m, ' + Math.round(bs.y * 10) / 10 + ' m high; ' + scanPts + ' points. Pinch on a face for its strike and dip.' + (scanMapped() ? ' At your feet: its colours against the map.' : ''));
-}
+let scanMat = null, scanErr = '', pendingModel = null; /* (set here and read in src/view/scan.js) */
 
-// ---------- (LiDAR step 5) the scan against the map (src/vsmap.js, in the scan's thread) ----------
-// A scan begun standing on the terrain is measured against the map round you: the scan's thread is sent the map's
-// heights (61 by 61, half a metre apart) and where you stood. On the table the scan can then be coloured by how far
-// it stands above or below the map (warm above, cool below, grey on it), and the bumps that rise clearly above it
-// are marked: a glacier-blue ball for a rock (a guess), a green one for a plant (a guess, from the camera's green).
-let scanCol = 'cam', bumpG = null, bumpN = { rock: 0, plant: 0 }, scanFromMap = false;
-function mapRefSend() {
-  scanFromMap = mode === 'stand' && !!heights; if (!snapPort) return;
-  if (!scanFromMap) { snapPort.postMessage({ mapRef: null }); return; }
-  const G = 61, cell = 0.5, gx0 = spot.x - 15, gz0 = spot.z - 15, grid = new Float32Array(G * G);
-  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) grid[j * G + i] = hAt(gx0 + i * cell, gz0 + j * cell);
-  snapPort.postMessage({ mapRef: { grid, G, cell, gx0, gz0, north: northYaw, ox: arPos.x, oy: arPos.y, oz: arPos.z, sx: spot.x, sz: spot.z, eyeY: hAt(spot.x, spot.z) + lift + lidarDy + EYE_H + cam.position.y } }, [grid.buffer]);
-}
-const scanMapped = () => [...scanMeshes.values()].some((m) => m.userData.cols && m.userData.cols.map);
-function scanColours(which) { scanCol = which; for (const m of scanMeshes.values()) { const c = m.userData.cols; if (!c) continue; const a = which === 'map' && c.map ? c.map : c.cam; m.geometry.setAttribute('color', new THREE.BufferAttribute(a, 3)); } if (bumpG) bumpG.visible = which === 'map'; }
-function bumpClear() { if (bumpG) { scanG.remove(bumpG); for (const c of bumpG.children) c.geometry.dispose(); bumpG = null; } bumpN = { rock: 0, plant: 0 }; }
-const bumpMat = {};
-function bumpMarks(list) {
-  bumpClear(); bumpG = new THREE.Group(); bumpG.visible = scanCol === 'map';
-  for (const f of list || []) { const plant = /plant/.test(f.kind); bumpN[plant ? 'plant' : 'rock']++;
-    const mat = bumpMat[plant ? 'p' : 'r'] || (bumpMat[plant ? 'p' : 'r'] = new THREE.MeshBasicMaterial({ color: plant ? 0x4fd08a : 0xc9854a, fog: false }));
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), mat); b.position.set(f.at[0], f.at[1] + 0.08, f.at[2]); bumpG.add(b); }
-  scanG.add(bumpG);
-}
-function mapColourHint() { hint(scanCol === 'map' ? 'Against the map' : 'The camera\'s colours', scanCol === 'map' ? 'Warm: above the map. Cool: below. Grey: on it. ' + bumpN.rock + ' rock? (blue) and ' + bumpN.plant + ' plant? (green) marked: guesses from shape and colour.' : 'As the camera saw it.'); }
-
-// ---------- (LiDAR step 2) strike and dip: pinch on a face of the model (src/dip.js does the sums) ----------
-// The ring's ray is met with the scan; the scan's points within 15 cm of that spot (true size, whatever the model's
-// size on the table) are fitted with a plane, and its lean is read against true north. A disc shows the fitted face;
-// the page keeps the figures with the saved scan.
-const rc = new THREE.Raycaster(), DIP_R = 0.15; let dipDisc = null, dips = 0;
-function dipClear() { if (dipDisc) { scanG.remove(dipDisc); dipDisc.geometry.dispose(); dipDisc.material.dispose(); dipDisc = null; } }
-function measureDip() {
-  scanG.updateMatrixWorld(true); rc.set(rayO, rayD); const hit = rc.intersectObjects([...scanMeshes.values()], false)[0]; if (!hit) return false;
-  const p = scanG.worldToLocal(hit.point.clone()), pts = [];
-  for (const m of scanMeshes.values()) { const a = m.geometry.attributes.position.array;
-    for (let i = 0; i < a.length; i += 3) { const dx = a[i] - p.x, dy = a[i + 1] - p.y, dz = a[i + 2] - p.z; if (dx * dx + dy * dy + dz * dz < DIP_R * DIP_R) pts.push(a[i], a[i + 1], a[i + 2]); } }
-  const f = fitPlane(pts); dipClear();
-  if (!f) { hint('Too few points there', 'Pinch on a part of the scan with more surface, or scan it closer.'); return true; }
-  const sd = strikeDip(f.normal, scanNorth), rough = f.flat > 0.05, words = dipWords(sd); dips++;
-  dipDisc = new THREE.Mesh(new THREE.CircleGeometry(DIP_R, 40), new THREE.MeshBasicMaterial({ color: rough ? 0xf08466 : 0xc9854a, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, fog: false }));
-  dipDisc.position.set(f.at[0], f.at[1], f.at[2]); dipDisc.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...f.normal)); dipDisc.renderOrder = 5; scanG.add(dipDisc);
-  hint(words, (rough ? 'A rough patch: read it as a guess. ' : '') + f.points + ' points within 15 cm, ' + Math.round(f.rms * 1000) + ' mm off flat' + '.');
-  if (!rough) lastDip = sd;
-  self.postMessage({ dip: { ...sd, words, rough, points: f.points, offFlatMm: Math.round(f.rms * 1000), at: f.at.map((v) => Math.round(v * 100) / 100), time: new Date().toISOString() } });
-  note('strike and dip'); return true;
-}
-
-// ---------- field notes: a note dropped where the ring is (src/notes.js keeps them, on the phone only) ----------
-// Share or Y (or "note ..." said with the voice on) drops a note at the spot under the ring: the view sends the
-// page the spot's latitude, longitude and height, and the page keeps it with the time and anything said or recorded.
-// On a scan on the table, the note is for the scan. Each note of this place shows as a sandstone pin, so you find it again.
-const pinMat = new THREE.MeshBasicMaterial({ color: ACCENT, fog: false }), pinStem = new THREE.MeshBasicMaterial({ color: CHALK, fog: false });
-const pinHead = new THREE.SphereGeometry(0.14, 16, 12).translate(0, 1, 0), pinLine = new THREE.CylinderGeometry(0.025, 0.025, 1, 6).translate(0, 0.5, 0);
-function llToXZ(lat, lon) { if (!frame) return null; const n = 2 ** frame.z, mx = ((lon + 180) / 360) * n, my = ((1 - Math.log(Math.tan(lat * D) + 1 / Math.cos(lat * D)) / Math.PI) / 2) * n;
-  const x = ((mx - frame.x0) / 3 - 0.5) * frame.size, z = ((my - frame.y0) / 3 - 0.5) * frame.size; return Math.abs(x) <= size / 2 && Math.abs(z) <= size / 2 ? { x, z } : null; }
-function pinsMake() { if (!scene) return; if (notePins) { world.remove(notePins); } notePins = new THREE.Group(); notePins.renderOrder = 6;
-  for (const n of noteLL) { const p = llToXZ(n.lat, n.lon); if (!p) continue; const h = hAt(p.x, p.z); if (Number.isNaN(h)) continue;
-    const g = new THREE.Group(); g.add(new THREE.Mesh(pinLine, pinStem), new THREE.Mesh(pinHead, pinMat)); g.position.set(p.x, h, p.z); notePins.add(g); }
-  world.add(notePins); pinsScale(); }
-function pinsScale() { if (!notePins) return; const s = mode === 'table' ? size * 0.03 : 6; for (const g of notePins.children) g.scale.set(s, s, s); notePins.visible = mode === 'table' || mode === 'stand'; }
-function dropNote(text, by) {
-  if (mode === 'model') { notesDropped++; self.postMessage({ fieldNote: { onScan: true, text: text || '', by, place: (site && site.name) || '' } }); hint('Note kept', 'With this scan. It is on the start page, under Field notes.'); return; }
-  if (!aimed || !frame) { hint('No spot for a note', 'Put the ring on the ground, then press Share or Y.'); self.postMessage({ feel: 'miss' }); return; }
-  const ll = frameLatLon(aimed.x, aimed.z), elev = Math.round(aimed.y + (base || 0)); notesDropped++;
-  self.postMessage({ fieldNote: { lat: ll.lat, lon: ll.lon, elev, text: text || '', by, place: siteKey === 'here' ? 'Where I am' : ((site && site.name) || '').split(',')[0], standing: mode === 'stand' }, feel: 'panel' });
-  noteLL.push({ lat: ll.lat, lon: ll.lon }); pinsMake();
-  hint('Note dropped', text ? '"' + text + '"' : 'Hold Share or Y to record a voice memo with it. All notes are on the start page.'); note('a field note'); }
 
 // ---------- (easier controls, 7 Dec 2026) ----------
 // Ways to pick and move besides the pinch and the viewer's button, each switched on or off on the start page, so the
@@ -1026,138 +675,8 @@ function command(c, arg, by) { note(by === 'voice' ? 'a spoken command' : 'a com
 }
 let voiceCmds = 0;
 
-// ---------- hand moves (0.7.7): the moves that ranked easiest in the hand control training games ----------
-// A short pinch picks; pinch, hold and move turns the table (side to side, about 90 degrees a hand-length) and zooms
-// it (up in, down out); an open hand held still for 0.6 s goes back to the table, or on the table sets its turn and
-// zoom back. The hand's points are turned into the view's frame (x right, y up) as they are drawn (placeHand).
-const moves2 = makeHandMoves(), hv = new Float32Array(63); let handNow = false, handFresh = false; /* (handFresh: a hand picture not yet read by the hand moves) */
-const handTurn = { turned: 0, zoomed: 1 };
-function handView() {
-  if (!handNow) return null;
-  if (handRel) { camQi.copy(cam.quaternion).invert(); /* (the iPhone app: ARKit's hand in metres, turned into the camera's own frame) */
-    for (let i = 0; i < 21; i++) { hp.set(handRel[i * 3], handRel[i * 3 + 1], handRel[i * 3 + 2]).applyQuaternion(camQi); hv[i * 3] = hp.x; hv[i * 3 + 1] = hp.y; hv[i * 3 + 2] = hp.z; }
-    return hv; }
-  if (!handPtsIn) return null;
-  const c = Math.cos(rot * D), sn = Math.sin(rot * D);
-  for (let i = 0; i < 21; i++) { const px = handPtsIn[i * 3] - 0.5, py = (0.5 - handPtsIn[i * 3 + 1]) * picAspect; hv[i * 3] = px * c - py * sn; hv[i * 3 + 1] = px * sn + py * c; hv[i * 3 + 2] = 0; }
-  return hv;
-}
-function handMoves(now) {
-  if (handNow && !handFresh) return; handFresh = false; /* (once for each hand picture: the hand finder runs slower than the screen) */
-  for (const e of moves2.update(now, handView(), pinch)) {
-    if (e.type === 'tap') pick('pinch');
-    else if (e.type === 'dragStart') note('a hand drag');
-    else if (e.type === 'drag' && mode === 'globe' && !menuOn && !fadeAct) { if (e.dx) globe.spinBy(e.dx * 120 * D / globe.view.zoom); if (e.dy) globe.tiltBy(e.dy * 90 * D / globe.view.zoom); } /* (0.10.0: a pinch that moves spins and tips the globe) */
-    else if (e.type === 'drag' && mode === 'table' && !menuOn && !fadeAct) {
-      if (e.dx) { tv.yaw += e.dx * 90 * D; handTurn.turned += e.dx * 90; setMode('table'); }
-      if (e.dy) { const f = Math.pow(2, e.dy); handTurn.zoomed *= f; zoomTable(f); } }
-    else if (e.type === 'palm') { note('an open hand');
-      if (mode !== 'table') blink(() => { following = false; setMode('table'); makePanels(); hint(site.name, 'Back at the table. Pinch and move to turn or zoom it.'); });
-      else if (tv.yaw || tv.zoom !== 1 || tv.cx || tv.cz) { Object.assign(tv, { yaw: 0, zoom: 1, cx: 0, cz: 0 }); setMode('table'); hint(site.name, 'Table set straight again.'); } }
-  }
-}
+let handNow = false, handFresh = false; /* (set here and read in src/view/hand-moves.js) */
 
-// ---------- fitting each eye's picture to the viewer's lenses (VR Portal's own, VR-Portal-WebGpu src/draw-worker.js) ----------
-// For the Google Cardboard of 2015, with the figures from Google's viewer profile: lenses 63.9 mm apart, 39.3 mm from
-// the screen, their centres 35 mm above the edge the phone rests on, and a pincushion stretch of 1 + k1 r^2 + k2 r^4.
-// Each eye is drawn flat into a picture of its own, then put on the screen through the opposite of the lens's stretch.
-const VIEWER = { lensSep: 63.9, toScreen: 39.3, baseline: 35, k1: 0.33582564, k2: 0.55348791, maxDeg: 45 };
-const PT_PER_MM = 460 / 3 / 25.4, BEZEL_MM = 2.8, EYE_CAP = 2200;
-const lens = { on: true, size: 100, key: '', eyes: [], fov: null, ew: 0, eh: 0 };
-const lensStretch = (r) => r * (1 + VIEWER.k1 * r * r + VIEWER.k2 * r * r * r * r);
-let lensScene = null, lensCam = null;
-function lensBuild() {
-  const { Fn, uniform, uv, vec2, vec3, vec4, float, texture, smoothstep, length, dot, select, positionGeometry } = THREE.TSL;
-  lensScene = new THREE.Scene(); lensCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  lens.eyes = [-1, 1].map((side) => {
-    const rt = new THREE.RenderTarget(64, 64, { depthBuffer: true }); rt.depthTexture = new THREE.DepthTexture(64, 64, THREE.FloatType); /* (32-bit depth: a 16-bit one cannot tell 2 m from 20 km apart at full size) */ rt.texture.minFilter = rt.texture.magFilter = THREE.LinearFilter;
-    const U = { size: uniform(new THREE.Vector2(1, 1)), c: uniform(new THREE.Vector2(0.5, 0.5)), f: uniform(new THREE.Vector4(1, 1, 1, 1)), k: uniform(new THREE.Vector2(VIEWER.k1, VIEWER.k2)), rmax: uniform(1) };
-    const map = texture(rt.texture), m = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false });
-    m.vertexNode = vec4(positionGeometry.xy, 0, 1);
-    m.colorNode = Fn(() => {
-      const su = vec2(uv().x.mul(0.5).add(side < 0 ? 0 : 0.5), uv().y);
-      const p = su.sub(U.c).mul(U.size), r2 = dot(p, p);
-      const v = p.mul(float(1).add(r2.mul(U.k.x)).add(r2.mul(r2).mul(U.k.y)));
-      const t = vec2(v.x.add(U.f.x).div(U.f.x.add(U.f.y)), v.y.add(U.f.z).div(U.f.z.add(U.f.w)));
-      const shade = float(1).sub(smoothstep(U.rmax.mul(0.87), U.rmax, length(v)));
-      const inside = t.x.greaterThanEqual(0).and(t.x.lessThanEqual(1)).and(t.y.greaterThanEqual(0)).and(t.y.lessThanEqual(1));
-      return vec4(select(inside, map.sample(vec2(t.x, float(1).sub(t.y))).rgb.mul(shade), vec3(0)), 1);
-    })();
-    const g = new THREE.PlaneGeometry(1, 2); g.translate(side * 0.5, 0, 0);
-    const q = new THREE.Mesh(g, m); q.frustumCulled = false; lensScene.add(q);
-    const ec = new THREE.PerspectiveCamera(); ec.matrixAutoUpdate = false;
-    return { side, rt, U, cam: ec };
-  });
-}
-function lensFit(w, h) {
-  const pr = renderer.getPixelRatio(), key = [w, h, pr, lens.size, cam.near, cam.far, eyesNow()].join(); if (key === lens.key) return; lens.key = key;
-  const mm = PT_PER_MM * (lens.size / 100), wmm = w / mm, hmm = h / mm, d = VIEWER.toScreen, cap = Math.tan(VIEWER.maxDeg * D);
-  const see = (dist) => Math.min(cap, lensStretch(Math.max(0, dist) / d));
-  const below = Math.min(hmm * 0.7, Math.max(hmm * 0.3, VIEWER.baseline - BEZEL_MM));
-  const outer = see((wmm - VIEWER.lensSep) / 2), inner = see(VIEWER.lensSep / 2), down = see(below), up = see(hmm - below);
-  lens.fov = { outer: Math.atan(outer) / D, inner: Math.atan(inner) / D, up: Math.atan(up) / D, down: Math.atan(down) / D };
-  const perTan = d * mm * pr, k = Math.min(1, EYE_CAP / ((outer + inner) * perTan), EYE_CAP / ((up + down) * perTan)) * eyesNow(); /* (0.8.7: eyes.scale, below; 0.9.6: and the heat's cap) */
-  const ew = Math.max(64, Math.round((outer + inner) * perTan * k)), eh = Math.max(64, Math.round((up + down) * perTan * k)); lens.ew = ew; lens.eh = eh;
-  const n = cam.near, f = cam.far;
-  lens.eyes.forEach((e) => { const lft = e.side < 0 ? outer : inner, rgt = e.side < 0 ? inner : outer;
-    e.U.size.value.set(wmm / d, hmm / d); e.U.rmax.value = cap;
-    e.U.c.value.set(0.5 + (e.side * VIEWER.lensSep) / 2 / wmm, below / hmm); e.U.f.value.set(lft, rgt, down, up);
-    e.cam.coordinateSystem = renderer.coordinateSystem;
-    e.cam.projectionMatrix.makePerspective(-lft * n, rgt * n, up * n, -down * n, n, f, renderer.coordinateSystem);
-    e.cam.projectionMatrixInverse.copy(e.cam.projectionMatrix).invert();
-    e.rt.setSize(ew, eh); });
-}
-const eyeM = new THREE.Matrix4();
-// (0.8.7) smooth before sharp: when pictures keep coming late (more than 5% of them, two seconds running, with nothing
-// just built or moved, at 15 or more pictures a second, so a hot phone down at 20 to 30 still gets help; a
-// software stand-in drawing a few a second is left alone), each eye's picture is made smaller a step at a time (85%, then
-// 70% of the pixels across: 72% and 49% of the pixels), and given back a step after 20 s with none late (twice as long
-// each time it has to come straight down again, up to 160 s). A phone that has grown hot slows its graphics chip; this
-// keeps the head's turn smooth then, and costs nothing while the chip keeps up. ?eyes=full keeps them full size;
-// ?eyes=0.85 holds them at that size (for measuring).
-const eyes = { scale: 1, from: 1, strained: 0, clean: 0, lastChange: -1e9, lastUp: -1e9, wait: 20, eased: 0, low: 1, steps: 0, fixed: false };
-function eyesPace(pics, lateN, now) {
-  if (!lens.on || mono || eyes.fixed || pics < 15) { eyes.strained = 0; return; }
-  if (eyes.scale < 1) eyes.eased++;
-  const quiet = now - lastEvent.t > 1500; /* (a build, a move or a page away just now explains late pictures by itself) */
-  /* (0.9.6) a second with one late picture still counts as clean: at 1% late (Brian's 0.9.2 run, 404 s) not one second in
-     twenty came with none late, so the eyes stayed small for 249 s after the strain had passed */
-  eyes.strained = lateN / pics > 0.05 && quiet ? eyes.strained + 1 : 0; eyes.clean = lateN <= 1 ? eyes.clean + 1 : 0;
-  if (eyes.strained >= 2 && eyes.scale > 0.7 && now - eyes.lastChange > 3000) {
-    if (now - eyes.lastUp < 15000) eyes.wait = Math.min(160, eyes.wait * 2);
-    eyes.scale = eyes.scale > 0.9 ? 0.85 : 0.7; eyes.low = Math.min(eyes.low, eyes.scale); eyes.steps++; eyes.lastChange = now; eyes.strained = eyes.clean = 0; lens.key = '';
-    note('making the eyes\' pictures smaller (pictures were late)'); }
-  else if (eyes.scale < 1 && eyes.clean >= eyes.wait) {
-    eyes.scale = eyes.scale < 0.8 ? 0.85 : 1; eyes.lastChange = eyes.lastUp = now; eyes.clean = 0; lens.key = '';
-    note('giving the eyes\' pictures back their size'); }
-}
-// (0.9.6) the phone's heat, from the iPhone app (iOS's own thermal state, read once a second on the page): Brian's 0.9.2
-// run went from nominal to fair to serious in under 5 minutes, with the battery down 10%. iOS slows a hot phone and in
-// the end dims it, so the load is cut before that, in steps, sharp things first (smooth before sharp):
-//   fair:      the look's smoothing of edges off (4 samples a pixel drawn and kept for each eye: about 4.5 times the
-//              eye pictures' memory, 70 MB against 16, and a large part of the chip's work)
-//   serious:   and each eye at 85% across at most, and the ground on the table drawn with every 2nd point (a quarter of
-//              its triangles; full size keeps its near ground: only the far ground is thinned there, as before)
-//   critical:  and each eye at 70% across at most
-// Each comes back as the phone cools (iOS's own levels already wait before they step down). ?heat=serious tries it.
-const HEAT = { nominal: 0, fair: 1, serious: 2, critical: 3 }; let heat = 0; const heatS = [0, 0, 0, 0];
-const eyesNow = () => Math.min(eyes.scale, heat >= 3 ? 0.7 : heat >= 2 ? 0.85 : 1);
-const samplesNow = () => (heat >= 1 ? 0 : looks.samples);
-function heatSet(t) { const lv = HEAT[t]; if (lv == null || lv === heat) return; const was = heat; heat = lv; lens.key = '';
-  note(lv > was ? 'the phone is ' + t + ': less drawn to cool it' : 'the phone is ' + t + ': more drawn again'); lodStep(true); }
-function lensRender() {
-  lensFit(W, H); const half = stereo.eyeSep / 2;
-  lens.eyes.forEach((e) => { const sm = samplesNow(); if (e.rt.samples !== sm) { e.rt.samples = sm; e.dt = e.dt || e.rt.depthTexture; e.rt.depthTexture = sm ? null : e.dt; e.rt.dispose(); } /* (the look's smoothing of edges: 4 samples a pixel, or none. With 4, the depth is the chip's own 24-bit kind: a 32-bit depth picture with 4 samples drew nothing at all in a desktop browser, 7 Dec 2026) */
-    e.cam.matrix.copy(cam.matrixWorld).multiply(eyeM.makeTranslation(e.side * half, 0, 0)); e.cam.matrixWorld.copy(e.cam.matrix); e.cam.matrixWorldInverse.copy(e.cam.matrixWorld).invert();
-    renderer.setRenderTarget(e.rt); renderer.clear(); renderer.render(scene, e.cam); });
-  renderer.setRenderTarget(null); renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); renderer.render(lensScene, lensCam);
-}
-function plainRender() { // each eye's plain view, side by side, when the lens fitting is switched off
-  if (mono) { if (cam.aspect !== W / H) { cam.aspect = W / H; cam.fov = 70; cam.updateProjectionMatrix(); } renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); renderer.render(scene, cam); return; } /* (?mono=1: one picture, for showing on a screen) */
-  cam.updateMatrixWorld(); stereo.update(cam); renderer.setScissorTest(true);
-  [[stereo.cameraL, 0], [stereo.cameraR, W / 2]].forEach(([c, x]) => { renderer.setScissor(x, 0, W / 2, H); renderer.setViewport(x, 0, W / 2, H); renderer.render(scene, c); });
-  renderer.setScissorTest(false);
-}
 
 // ---------- building the scene ----------
 function build() {
