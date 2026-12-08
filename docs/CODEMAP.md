@@ -53,7 +53,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | Scan and compare (a scan against the USGS lidar, what changed) | `src/compare.js`, `src/view/compare-card.js` | `src/scan-worker.js` (lidarFetch, finish), `src/view/scan.js` (lidarAsk) |
 | How every saved 3D scan is written (the mesh standard: .glb, metres, frame, source, no place) | `src/mesh-std.js`, `docs/MESHES.md` | `src/scans.js` (toGlb, scanInfo), `tests/mesh.test.cjs`, `scripts/check-mesh.cjs` |
 | Scan a rock (rock.html) | `src/rock.js`, `src/rock-fuse.js`, `src/rock-worker.js`, `src/rock-fake.js` | |
-| The Sextant (star sights, a star fix against the GPS) | `src/sky.js`, `src/view/sextant.js` | `src/padmap.js` (TOOLS), draw-worker (command 'sextant', pick), `src/main.js` (sextantLine), `src/sources.js` (sky) |
+| The Sextant (star sights, a star fix against the GPS) | `src/sky.js`, `src/view/sextant.js`, `assets/sky/` (VR Portal Sky viewer's stars and constellation lines) | `src/padmap.js` (TOOLS), draw-worker (command 'sextant', pick), `src/main.js` (sextantLine), `src/sources.js` (sky) |
 | Jet flight | `src/flight.js` | draw-worker section "jet flight", `src/padmap.js` (TOOLS), `src/main.js` (padRead: the triggers) |
 | Hand moves | `src/gestures.js` | `src/view/hand-moves.js`, `src/view/hand.js` |
 | The lenses | `src/view/lenses.js` (VR Portal's own, from VR-Portal-WebGpu's `src/draw-worker.js`: change it there first) | |
@@ -160,6 +160,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/view/state.js` | 0.4 | `V`: the view's own values, as the parts read them |
 | `src/view/tools-ring.js` | 3 | The Tools ring drawn in the headset |
 | `src/vendor/3d-tiles.js` | 200 | Made by `scripts/vendor-3d-tiles.cjs`. Do not edit or read it |
+| `src/vendor/astronomy.js` | 117 | Astronomy Engine 2.1.19 (MIT), the Sky viewer's copy, made a module by `scripts/vendor-astronomy.cjs`. Do not edit or read it |
 
 ## Elsewhere
 

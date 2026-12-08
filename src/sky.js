@@ -9,12 +9,16 @@
 //   together a few km on the ground at most: tiny beside a phone's own error.
 // - The Sun: the low-precision formulas in Jean Meeus, Astronomical Algorithms (2nd ed., 1998), chapter 25: about 0.01
 //   degree (under 1 km on the ground).
+// - The Moon and the planets (0.11.8, from VR Portal's Sky viewer): Astronomy Engine 2.1.19 (MIT, Don Cross), the
+//   same file the Sky viewer uses, wrapped as a module (src/vendor/astronomy.js); about 1 arc minute. The Moon is near
+//   enough for where you stand on the Earth to shift it by up to a degree (parallax): put in from its distance.
 // - Refraction (the air lifts a low body): Bennett's formula (as in Meeus, chapter 16). The sight is a gravity sight (a
 //   "bubble sextant", as navigators in aircraft used): the phone's sense of down stands in for the sea horizon, so
 //   there is no dip for height of eye, but a turn or a bump in flight tilts that sense of down.
 // - The fix needs no GPS: it searches the whole Earth for the spot whose worked-out heights best match the measured ones
 //   (least squares), so a GPS spot can only be compared with it afterwards, never used to make it.
 // No view or page needed: the checks run these in node.
+import Astro from './vendor/astronomy.js';
 export const D = Math.PI / 180;
 export const NM_KM = 1.852, R_KM = 6371.0088;
 // [name, right ascension (hours minutes seconds, J2000), declination (degrees minutes seconds, J2000), magnitude, Yale
@@ -100,13 +104,23 @@ export function sunPlace(ms) {
   const eps = (23 + (26 + (21.448 - 46.815 * T - 0.00059 * T * T + 0.001813 * T ** 3) / 60) / 60 + 0.00256 * Math.cos(om)) * D;
   return { ra: wrap360(Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam)) / D), dec: Math.asin(Math.sin(eps) * Math.sin(lam)) / D };
 }
-// every body the Sextant knows: the Sun first, then the stars brightest first. { name, mag, sun? }
-export const BODIES = [{ name: 'Sun', mag: -26.7, sun: true }].concat(STARS.map(([name, , , mag]) => ({ name, mag })).sort((a, b) => a.mag - b.mag));
+// the Moon and the planets a navigator sights (a typical brightness each, for the drawing)
+export const PLANETS = [['Moon', -10], ['Venus', -4.2], ['Jupiter', -2.3], ['Mars', 0.5], ['Saturn', 0.7]];
+// every body the Sextant knows: the Sun, the Moon and planets, then the stars brightest first. { name, mag, sun?, planet? }
+export const BODIES = [{ name: 'Sun', mag: -26.7, sun: true }].concat(PLANETS.map(([name, mag]) => ({ name, mag, planet: true })), STARS.map(([name, , , mag]) => ({ name, mag })).sort((a, b) => a.mag - b.mag));
+const EARTH_KM = 6378.14, AU_KM = 149597870.7;
+// the Moon's or a planet's place for the date, seen from the Earth's centre, and how much where you stand shifts it
+// (its horizontal parallax, degrees)
+function planetPlace(name, ms) {
+  const v = Astro.GeoVector(Astro.Body[name], new Date(ms), true), q = Astro.EquatorFromVector(v), p = precess(q.ra * 15, q.dec, ms);
+  return { ra: p.ra, dec: p.dec, hp: Math.asin(EARTH_KM / (q.dist * AU_KM)) / D };
+}
 // a body's Greenwich hour angle and declination at a moment (the almanac's two figures), in degrees
 export function almanac(name, ms) {
   let p; if (name === 'Sun') p = sunPlace(ms);
+  else if (PLANETS.some((x) => x[0] === name)) p = planetPlace(name, ms);
   else { const s = STARS.find((r) => r[0] === name); if (!s) return null; p = precess(s[1] * 15, s[2], ms); }
-  return { gha: wrap360(gst(ms) - p.ra), dec: p.dec };
+  return { gha: wrap360(gst(ms) - p.ra), dec: p.dec, hp: p.hp || 0 };
 }
 // height and bearing of a body (gha, dec) seen from lat, lon (east positive), in degrees: the sight reduction formula
 export function altAz(gha, dec, lat, lon) {
@@ -119,7 +133,8 @@ export function altAz(gha, dec, lat, lon) {
 export const refrSeen = (h) => (h < -1 ? 0 : 1 / Math.tan((h + 7.31 / (h + 4.4)) * D) / 60);
 export const refrTrue = (h) => (h < -1.5 ? 0 : 1.02 / Math.tan((h + 10.3 / (h + 5.11)) * D) / 60);
 // where a body is in the sky (height as seen, with the air's lift) from a spot, now
-export function skyAt(name, ms, lat, lon) { const a = almanac(name, ms); if (!a) return null; const p = altAz(a.gha, a.dec, lat, lon); return { h: p.h + refrTrue(p.h), z: p.z, trueH: p.h }; }
+// (trueH: from where you stand, without the air; the Moon's parallax taken off)
+export function skyAt(name, ms, lat, lon) { const a = almanac(name, ms); if (!a) return null; const p = altAz(a.gha, a.dec, lat, lon), t = p.h - a.hp * Math.cos(p.h * D); return { h: t + refrTrue(t), z: p.z, trueH: t }; }
 // distance (km) and bearing (degrees) from one spot to another on the Earth (a sphere: under 0.5% off)
 export function distKm(a, b) {
   const f1 = a.lat * D, f2 = b.lat * D, dl = (b.lon - a.lon) * D, df = f2 - f1;
@@ -130,8 +145,22 @@ const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const point8 = (b) => POINTS[Math.round(wrap360(b) / 45) % 8];
 
 // a sight: { name, ms (UTC, the middle of the sight), seen (height measured, degrees, as seen: the air's lift is taken
-// off here), az (bearing measured with the compass, degrees, or null) }. Each is turned into the almanac's figures.
-export function reduce(s) { const a = almanac(s.name, s.ms); return a && { ...s, gha: a.gha, dec: a.dec, ho: s.seen - refrSeen(s.seen) }; }
+// off here, and the Moon's parallax put back), az (bearing measured with the compass, degrees, or null) }. Each is turned
+// into the almanac's figures.
+export function reduce(s) { const a = almanac(s.name, s.ms); if (!a) return null; const t = s.seen - refrSeen(s.seen); return { ...s, gha: a.gha, dec: a.dec, ho: t + a.hp * Math.cos(t * D) }; }
+// the twilight at a spot now, from the Sun's height: 'day', 'civil' (only the brightest show), 'nautical' (stars and a
+// horizon both: the navigator's time for star sights), 'astro' or 'night'
+export function twilight(ms, lat, lon) { const h = skyAt('Sun', ms, lat, lon).trueH; return { h, part: h > -0.833 ? 'day' : h > -6 ? 'civil' : h > -12 ? 'nautical' : h > -18 ? 'astro' : 'night' }; }
+// the Sky viewer's star file (VR Portal apps/sky, data/stars.bin): 'SKY1', count, then 10 bytes a star: RA, Dec, V x100,
+// B-V x1000, HR. Answer: [{ ra, dec (degrees, J2000), v, bv }] up to a brightness.
+export function readStars(buf, maxV = 99) {
+  const dv = new DataView(buf), n = dv.getUint32(4, true), out = [];
+  for (let i = 0; i < n; i++) { const o = 8 + i * 10, v = dv.getInt16(o + 4, true) / 100; if (v > maxV) continue;
+    out.push({ ra: (dv.getUint16(o, true) / 65536) * 360, dec: (dv.getInt16(o + 2, true) / 32767) * 90, v, bv: dv.getInt16(o + 6, true) / 1000 }); }
+  return out;
+}
+// a J2000 place (ra, dec in degrees) to height and bearing from a spot now, without the air (for the drawn sky)
+export function placeAt(ra, dec, ms, lat, lon) { const p = precess(ra, dec, ms); return altAz(wrap360(gst(ms) - p.ra), p.dec, lat, lon); }
 // how badly a spot fits the sights: heights weigh by sigH (degrees), compass bearings (if any) by sigZ
 function misfit(R, lat, lon, sigH, sigZ) { let c = 0; for (const s of R) { const p = altAz(s.gha, s.dec, lat, lon), dh = (s.ho - p.h) / sigH; c += dh * dh; if (s.az != null && sigZ) { const dz = wrap180(s.az - p.z) / sigZ; c += dz * dz; } } return c; }
 // the star fix: the spot whose heights best match the sights, searched over the whole Earth (2 degree grid, then finer

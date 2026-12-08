@@ -7,7 +7,7 @@ module.exports = async ({ b, port, ok, errs, path, root, testsDir, cors }) => {
   const S = await import(require('url').pathToFileURL(path.join(root, 'src', 'sky.js')).href);
   const T = Date.UTC(2026, 11, 8, 3, 0, 0), AT = { lat: 30, lon: -40 }; /* (a night, a spot in the middle of the Atlantic) */
   // ---- the sums
-  ok(S.STARS.length === 58 && S.BODIES[0].name === 'Sun' && S.BODIES[1].name === 'Sirius', 'sextant: 57 navigational stars and Polaris, the Sun first, then brightest first (' + S.STARS.length + ')');
+  ok(S.STARS.length === 58 && S.BODIES[0].name === 'Sun' && S.BODIES.find((x) => !x.sun && !x.planet).name === 'Sirius', 'sextant: 57 navigational stars and Polaris, after the Sun, Moon and planets, brightest first (' + S.STARS.length + ')');
   const sol = S.sunPlace(Date.UTC(2026, 5, 21, 8, 25)), eqx = S.sunPlace(Date.UTC(2026, 2, 20, 14, 46));
   ok(Math.abs(sol.dec - 23.436) < 0.02 && Math.abs(eqx.dec) < 0.02, 'sextant: the Sun stands 23.44 degrees north at the June solstice and on the equator at the March equinox (' + sol.dec.toFixed(3) + ', ' + eqx.dec.toFixed(3) + ')');
   const pol = [10, 35, 60].map((lat) => S.skyAt('Polaris', T, lat, -40).trueH - lat);
@@ -23,6 +23,15 @@ module.exports = async ({ b, port, ok, errs, path, root, testsDir, cors }) => {
   ok(nk > 10 && nk < 120, 'sextant: heights off by half a degree put the fix tens of km off, as a phone would (' + Math.round(nk) + ' km)');
   f = S.starFix(sights.slice(0, 2));
   ok(f && f.twin && (S.distKm(f, AT) < 1 || S.distKm(f.twin, AT) < 1), 'sextant: two heights and no compass give two spots, and it says so');
+  // the Moon and planets (from VR Portal's Sky viewer: its Astronomy Engine), with the Moon's parallax
+  ok(S.BODIES.filter((x) => x.planet).map((x) => x.name).join() === 'Moon,Venus,Jupiter,Mars,Saturn', 'sextant: the Moon, Venus, Jupiter, Mars and Saturn can be sighted');
+  const moonA = S.almanac('Moon', T); ok(moonA && moonA.hp > 0.85 && moonA.hp < 1.05, 'sextant: the Moon is shifted by where you stand on the Earth by about a degree, and it is put in (' + (moonA && moonA.hp.toFixed(3)) + ' degrees)');
+  { const mz = [AT, { lat: -20, lon: 100 }, { lat: 50, lon: 170 }].map((sp) => { for (let hr = 0; hr < 24; hr++) { const t = T + hr * 3600e3, m = S.skyAt('Moon', t, sp.lat, sp.lon); if (m.h > 20) { const pick = S.BODIES.filter((x) => !x.planet && !x.sun).map((x) => ({ name: x.name, ...S.skyAt(x.name, t, sp.lat, sp.lon) })).filter((x) => x.h > 20 && Math.abs(((x.z - m.z + 540) % 360) - 180) > 60).slice(0, 2);
+      if (pick.length < 2) continue; const fx = S.starFix([{ name: 'Moon', ms: t, seen: m.h, az: null }, ...pick.map((x) => ({ name: x.name, ms: t, seen: x.h, az: null }))]); return fx ? S.distKm(fx, sp) : 1e9; } } return null; }).filter((x) => x != null);
+    ok(mz.length >= 2 && mz.every((d) => d < 2), 'sextant: a fix with a Moon sight in it lands within 2 km (the parallax is right; ' + mz.map((d) => d.toFixed(2)).join(', ') + ' km)'); }
+  ok(S.twilight(T, AT.lat, AT.lon).part === 'night' && S.twilight(T + 12 * 3600e3, AT.lat, AT.lon).part === 'day', 'sextant: the twilight comes from the Sun\'s height (night, then day 12 h later)');
+  { const buf = require('fs').readFileSync(path.join(root, 'assets', 'sky', 'stars.bin')), all = S.readStars(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length)), sir = all.find((x) => x.v < -1.4);
+    ok(all.length === 9096 && sir && Math.abs(sir.ra - 101.29) < 0.05 && Math.abs(sir.dec + 16.72) < 0.05, 'sextant: the Sky viewer\'s star file reads as 9,096 stars, Sirius where the catalogue puts it'); }
   // ---- in the view
   const pg = await b.newPage({ viewport: { width: 844, height: 390 } }); const e0 = errs.length; pg.on('pageerror', (e) => errs.push(e.message));
   if (process.env.THREE_DIR) await pg.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
@@ -34,6 +43,8 @@ module.exports = async ({ b, port, ok, errs, path, root, testsDir, cors }) => {
   await pg.evaluate(([T, AT]) => { window.geoVR.send({ cmd: 'skyclock', arg: T }); window.geoVR.send({ geo: { lat: AT.lat, lon: AT.lon, acc: 8, alt: 0, altAcc: 5, speed: 0, t: Date.now() } }); window.geoVR.send({ cmd: 'sextant', by: 'pad' }); }, [T, AT]);
   await until(() => window.geoVR.last().sextant && window.geoVR.last().sextant.on); let s = await last();
   ok(s.sextant && s.sextant.on && s.sextant.from === 'gps', 'sextant: Tools, Sextant turns it on, the stars drawn for the GPS spot (' + JSON.stringify(s.sextant && { on: s.sextant.on, from: s.sextant.from }) + ')');
+  await until(() => window.geoVR.last().sextant.field > 0 || window.geoVR.last().sextant.fieldErr, null, 10000); s = await last();
+  ok(s.sextant.field > 700 && s.sextant.lines > 500 && !s.sextant.fieldErr && s.sextant.twilight === 'night', 'sextant: the Sky viewer\'s star field and constellation lines are drawn round the bodies, and the card knows it is night (' + JSON.stringify({ field: s.sextant.field, lines: s.sextant.lines, err: s.sextant.fieldErr, tw: s.sextant.twilight }) + ')');
   const north = s.compass ? s.compass.yaw : 0;
   for (const [i, x] of three.entries()) {
     await pg.evaluate(([y, p]) => window.geoVR.look(y, p), [north - x.z, x.h]);

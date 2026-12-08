@@ -8,13 +8,17 @@
 //   longer). The body nearest the ring (within 6 degrees) is the one sighted.
 // - Through the camera (Tools, See-through) the ring goes on the real star. Without it, what you sight is the drawn star:
 //   a practice run that checks the phone's sensors, not a position from the sky. The card says which.
+// - (0.11.8, Brian 8 Dec: "can we pull data from the sky viewer we made to improve this") From VR Portal's Sky viewer
+//   (apps/sky): the Moon and planets to sight (its Astronomy Engine), and its star file and constellation lines, drawn
+//   faint round the bodies so you can tell which star is which (assets/sky/, read once when the Sextant first opens).
+//   The card says the twilight from the Sun's height: nautical twilight is the navigator's time for star sights.
 // - Honest about the error: a phone's sense of down is good to about half a degree to a degree, and each degree of height
 //   is 111 km (60 nautical miles) on the ground, so a phone fix is tens to hundreds of km off. A real sextant: 1 to 5 km.
 // - Rule C8: the card names its sources (the star catalogue, the Sun's formula, the GPS) and says where to correct them.
 // - No place is kept or reported: the run report gets the distance from GPS, never a position.
 // (A part of the view's thread, src/draw-worker.js, which imports it. What it needs from there comes through V.)
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
-import { BODIES, skyAt, starFix, distKm, bearing, point8, expectKm, NM_KM } from '../sky.js';
+import { BODIES, skyAt, starFix, distKm, bearing, point8, expectKm, NM_KM, readStars, placeAt, twilight } from '../sky.js';
 import { fwd } from './panels.js';
 import { padMesh } from './hud.js';
 import { C as KC, HEX, cardMesh, fadeStep } from '../hud-kit.js';
@@ -22,7 +26,8 @@ import { V } from './state.js';
 
 const R = 60, HOLD_MS = 2000, NEAR = 6; /* (stars drawn 60 m off; a sight takes 2 s; the body within 6 degrees of the ring) */
 const st = { on: false, opened: 0, sights: [], fix: null, err: '', clockOff: 0, from: '', target: '' };
-const cnt = { taken: 0, none: 0, shaky: 0 };
+const cnt = { taken: 0, none: 0, shaky: 0, field: 0, lines: 0, fieldErr: '' };
+let field = null, lines = null, fieldStars = null, conSegs = null, lastField = 0, tw = null;
 let sky = null, dots = new Map(), reticle = null, card = null, tag = null, tagName = '', cardKey = '', taking = null, lastSky = 0;
 const cur = { yaw: 0, pitch: 0, set: false };
 export const sxNow = () => Date.now() + st.clockOff;
@@ -45,9 +50,9 @@ const camOn = () => !!V.passOn; /* (See-through's camera picture on: the real sk
 
 // ---------- the drawn sky ----------
 function skyBuild() {
-  sky = new THREE.Group(); sky.renderOrder = 20;
+  sky = new THREE.Group(); /* (no renderOrder on the group: it would draw the whole sky after the cards) */
   const mat = (col, op) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide });
-  for (const b of BODIES) { const r = b.sun ? 0.55 : Math.max(0.16, 0.42 - b.mag * 0.1); /* (degrees across, brighter bigger) */
+  for (const b of BODIES) { const r = b.sun ? 0.55 : Math.min(0.6, Math.max(0.16, 0.42 - b.mag * 0.1)); /* (degrees across, brighter bigger) */
     const g = new THREE.Group(), core = new THREE.Mesh(new THREE.CircleGeometry(R * r * V.D, 20), mat(b.sun ? HEX.accentHi : HEX.t1, 0.95)), halo = new THREE.Mesh(new THREE.RingGeometry(R * r * V.D * 1.5, R * r * V.D * 2.1, 24), mat(b.sun ? HEX.accent : HEX.ink0, b.sun ? 0.7 : 0.55));
     core.renderOrder = halo.renderOrder = 21; g.add(halo, core); g.visible = false; sky.add(g); dots.set(b.name, g); }
   // the level (where the height is 0), a faint line all round
@@ -57,11 +62,38 @@ function skyBuild() {
   reticle = new THREE.Group(); const rr = 3 * V.D * R * 0.5; /* (3 degrees across: a star sits well inside it) */
   const ring = new THREE.Mesh(new THREE.RingGeometry(rr * 0.82, rr, 40), mat(HEX.accentHi, 0.95)); reticle.add(ring);
   for (const [w, h] of [[rr * 2.4, rr * 0.06], [rr * 0.06, rr * 2.4]]) reticle.add(new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat(HEX.accentHi, 0.8)));
-  reticle.traverse((o) => { o.renderOrder = 23; }); sky.add(reticle);
+  reticle.traverse((o) => { o.renderOrder = 23; }); sky.add(reticle); fieldLoad();
+}
+// ---------- the Sky viewer's stars and constellation lines (VR Portal apps/sky, data/stars.bin and constellations.json) ----------
+const ONE = new THREE.Object3D(), bvCol = (bv) => new THREE.Color().setRGB(bv < 0.4 ? 0.78 + bv * 0.3 : 1, bv < 0.4 ? 0.86 : Math.max(0.62, 0.95 - (bv - 0.4) * 0.22), bv < 0.4 ? 1 : Math.max(0.45, 0.92 - (bv - 0.4) * 0.45));
+async function fieldLoad() {
+  try { const [b, c] = await Promise.all([fetch(new URL('../../assets/sky/stars.bin', import.meta.url)).then((r) => r.arrayBuffer()), fetch(new URL('../../assets/sky/constellations.json', import.meta.url)).then((r) => r.json())]);
+    fieldStars = readStars(b, 4.8); conSegs = []; for (const k in c) for (const pl of c[k].s) for (let i = 0; i + 3 < pl.length; i += 2) conSegs.push(pl[i], pl[i + 1], pl[i + 2], pl[i + 3]);
+    field = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide }), fieldStars.length);
+    fieldStars.forEach((x, i) => field.setColorAt(i, bvCol(x.bv))); field.renderOrder = 20; field.frustumCulled = false;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(conSegs.length / 2 * 3), 3));
+    lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: HEX.accentHi, transparent: true, opacity: 0.3, depthTest: false, depthWrite: false, fog: false })); lines.renderOrder = 20; lines.frustumCulled = false;
+    sky.add(lines, field); cnt.field = fieldStars.length; cnt.lines = conSegs.length / 4; lastField = 0; }
+  catch (e) { cnt.fieldErr = ((e && e.message) || 'could not read').slice(0, 60); }
+}
+// the field's places (every 2 s: it turns a sixtieth of a degree in that time). Below the level: hidden.
+function fieldPlace(at, ms) {
+  const v = new THREE.Vector3(), h0 = -1;
+  fieldStars.forEach((x, i) => { const p = placeAt(x.ra, x.dec, ms, at.lat, at.lon); if (p.h < h0) { ONE.scale.setScalar(0); }
+    else { dirOf(p.z, p.h, v).multiplyScalar(R * 1.01); ONE.position.copy(v); ONE.lookAt(0, 0, 0); ONE.scale.setScalar(R * V.D * Math.max(0.05, 0.16 - x.v * 0.022)); }
+    ONE.updateMatrix(); field.setMatrixAt(i, ONE.matrix); });
+  field.instanceMatrix.needsUpdate = true;
+  const pos = lines.geometry.attributes.position, a = new THREE.Vector3(), b = new THREE.Vector3();
+  for (let k = 0, j = 0; k < conSegs.length; k += 4, j += 2) { const p = placeAt(conSegs[k], conSegs[k + 1], ms, at.lat, at.lon), q = placeAt(conSegs[k + 2], conSegs[k + 3], ms, at.lat, at.lon);
+    if (p.h < h0 || q.h < h0) { pos.setXYZ(j, 0, 0, 0); pos.setXYZ(j + 1, 0, 0, 0); continue; }
+    dirOf(p.z, p.h, a).multiplyScalar(R * 1.02); dirOf(q.z, q.h, b).multiplyScalar(R * 1.02); pos.setXYZ(j, a.x, a.y, a.z); pos.setXYZ(j + 1, b.x, b.y, b.z); }
+  pos.needsUpdate = true;
 }
 // each body's place in the drawn sky (redrawn twice a second: the sky turns a quarter of a degree a minute)
 function skyPlace(now) {
-  if (now - lastSky < 500) return; lastSky = now; const at = drawSpot(), ms = sxNow(), v = new THREE.Vector3();
+  if (now - lastSky < 500) return; const fresh = !lastSky; lastSky = now; const at = drawSpot(), ms = sxNow(), v = new THREE.Vector3();
+  tw = at ? twilight(ms, at.lat, at.lon) : null;
+  if (field && at && (fresh || now - lastField > 2000)) { lastField = now; fieldPlace(at, ms); } if (field) field.visible = lines.visible = !!at;
   for (const b of BODIES) { const g = dots.get(b.name); const p = at && skyAt(b.name, ms, at.lat, at.lon);
     g.visible = !!p && p.h > -1; if (!g.visible) continue; g.userData.h = p.h; g.userData.z = p.z; dirOf(p.z, p.h, v).multiplyScalar(R); g.position.copy(v); g.lookAt(0, 0, 0);
     const done = st.sights.some((s) => s.name === b.name); g.children[1].material.color.setHex(done ? HEX.good : b.sun ? HEX.accentHi : HEX.t1); }
@@ -128,7 +160,7 @@ export function sxStep(now, dt) {
 export const sxCounts = () => ({ on: st.on, opened: st.opened, sights: st.sights.length, taken: cnt.taken, none: cnt.none, shaky: cnt.shaky, taking: !!taking, target: st.target, from: st.from,
   cam: st.sights.some((s) => s.cam), card: !!(card && card.visible && card.userData.a > 0.5),
   fix: st.fix ? { n: st.fix.n, km: st.fix.km == null ? null : Math.round(st.fix.km * 10) / 10, dir: st.fix.dir, rmsMin: Math.round(st.fix.rmsMin * 10) / 10, twin: st.fix.twin } : null,
-  heights: st.sights.map((s) => [s.name, Math.round(s.seen * 100) / 100, Math.round((s.sd || 0) * 100) / 100]) });
+  field: cnt.field, lines: cnt.lines, fieldErr: cnt.fieldErr, twilight: tw ? tw.part : '', heights: st.sights.map((s) => [s.name, Math.round(s.seen * 100) / 100, Math.round((s.sd || 0) * 100) / 100]) });
 
 // ---------- the name by the body under the ring ----------
 function nameTag(name) {
@@ -139,10 +171,13 @@ function nameTag(name) {
 }
 
 // ---------- the card, in the console look (src/hud-kit.js) ----------
+// the twilight, in words (from the Sun's height where the stars are drawn from)
+const TW = { day: 'Daylight: sight the Sun, or the Moon or Venus if up.', civil: 'Civil twilight: only the brightest stars and planets show.',
+  nautical: 'Nautical twilight: the navigator’s time for star sights.', astro: 'Dark: the stars are clear.', night: 'Night: the stars are clear.' };
 const kmNm = (km) => Math.round(km) + ' km (' + Math.round(km / NM_KM) + ' nm)';
 function draw(aim) {
   const f = st.fix, n = st.sights.length, hold = taking ? Math.max(0, (HOLD_MS - (performance.now() - taking.t0)) / 1000) : 0;
-  const key = [n, f && f.km, f && f.twin, st.err, st.target, taking ? 'h' + Math.ceil(hold * 2) : '', Math.round(aim.h * 2), st.from, camOn()].join('|'); if (key === cardKey) return; cardKey = key;
+  const key = [tw && tw.part, n, f && f.km, f && f.twin, st.err, st.target, taking ? 'h' + Math.ceil(hold * 2) : '', Math.round(aim.h * 2), st.from, camOn()].join('|'); if (key === cardKey) return; cardKey = key;
   let title, line;
   if (taking) { title = 'Hold still on ' + taking.name + '… ' + hold.toFixed(1) + ' s'; line = 'The ring’s height is being averaged.'; }
   else if (st.err) { title = 'No star under the ring'; line = st.err; }
@@ -150,7 +185,7 @@ function draw(aim) {
   else if (f && f.twin) { title = 'Two spots fit: sight a third star'; line = 'Two heights cross in two places; a third body, well round from the others, settles it.'; }
   else if (f) { title = 'Star fix made (no GPS to compare)'; line = 'From ' + f.n + ' sights. Turn on location to compare it with the GPS.'; }
   else if (n === 1) { title = 'One sight: take another star'; line = 'Pick one well round from the first (60 to 120 degrees) for a good crossing.'; }
-  else { title = st.target ? 'Aim at ' + st.target + ', then A' : 'Put the ring on a star or the Sun'; line = st.from ? 'Height of the ring: ' + aim.h.toFixed(1) + '°. Hold it on the body; A takes a 2 s sight.' : 'No spot to draw the stars from: turn on location or choose a place.'; }
+  else { title = st.target ? 'Aim at ' + st.target + ', then A' : 'Put the ring on a star, planet, the Moon or the Sun'; line = st.from ? (tw ? TW[tw.part] + ' ' : '') + 'Ring at ' + aim.h.toFixed(1) + '° up; A takes a 2 s sight.' : 'No spot to draw the stars from: turn on location or choose a place.'; }
   const honest = 'A phone is no sextant: expect about ' + expectKm(Math.max(3, n)) + ' km or more off (each degree of tilt is 111 km). A real sextant: 1 to 5 km.';
   const look = camOn() ? 'Through the camera: put the ring on the real star.' : 'No camera picture: you are sighting the drawn stars, a practice run that checks the sensors (Tools, See-through for the real sky).';
   const W = 1024, M = 20, wide = 0.86, H = 470;
@@ -162,7 +197,7 @@ function draw(aim) {
     for (const r of k.wrap('caption', honest, inner, 2)) { k.text('caption', r, x, y + k.lineH('caption') / 2, KC.accentHi, { max: inner }); y += k.lineH('caption'); }
     for (const r of k.wrap('caption', look, inner, 2)) { k.text('caption', r, x, y + k.lineH('caption') / 2, KC.t2, { max: inner }); y += k.lineH('caption'); }
     k.rule(x, H - M - 96, inner);
-    k.source('Stars: Yale Bright Star Catalogue (public domain); Sun: Meeus; both within about 1′ (2 km).', x, H - M - 66, inner);
+    k.source('Stars: Bright Star Catalogue (CDS V/50); Moon, planets: Astronomy Engine (MIT); Sun: Meeus; all within about 1′.', x, H - M - 66, inner);
     k.source('GPS: the phone’s, usually 5 to 10 m. To correct a source: Tools, Sources.', x, H - M - 34, inner); };
   if (card) { card.userData.repaint(paint); return; }
   card = cardMesh(THREE, wide, W, H, paint, W / wide); card.renderOrder = 25; card.userData.a = 0; card.material.opacity = 0; card.visible = false; V.scene.add(card);

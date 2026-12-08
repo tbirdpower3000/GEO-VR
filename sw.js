@@ -79,6 +79,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'src/ui.js',
   'src/under.js',
   'src/vendor/3d-tiles.js',
+  'src/vendor/astronomy.js',
   'src/vsmap.js',
   'src/weather.js',
   'src/wmm.js',
@@ -99,6 +100,8 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'assets/places/grand-canyon.jpg',
   'assets/places/yosemite.jpg',
   'assets/places/earth.jpg',
+  'assets/sky/stars.bin',
+  'assets/sky/constellations.json',
 ];
 const THREE = ['https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js', 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.core.min.js'];
 
