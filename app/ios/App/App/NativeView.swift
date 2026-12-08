@@ -1211,8 +1211,8 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
         let lensed = lens != nil && lensPass != nil && lensPipe != nil
         let rp = lensed ? lensPass! : screenRp
         // each eye's place in the picture drawn now: its half of the screen, or its half of the eyes' own picture
-        let eyeW = lensed ? Double(lens!.ew) : Double(view.drawableSize.width) / 2, eyeH = lensed ? Double(lens!.eh) : Double(view.drawableSize.height)
-        let eyeVP = { (eye: Int) in MTLViewport(originX: Double(eye) * eyeW, originY: 0, width: eyeW, height: eyeH, znear: 0, zfar: 1) }
+        let eyePxW = lensed ? Double(lens!.ew) : Double(view.drawableSize.width) / 2, eyePxH = lensed ? Double(lens!.eh) : Double(view.drawableSize.height)
+        let eyeVP = { (eye: Int) in MTLViewport(originX: Double(eye) * eyePxW, originY: 0, width: eyePxW, height: eyePxH, znear: 0, zfar: 1) }
         rp.colorAttachments[0].clearColor = standing || flying ? MTLClearColor(red: 0.62, green: 0.70, blue: 0.80, alpha: 1)
                                                      : MTLClearColor(red: 0x22 / 255.0, green: 0x1c / 255.0, blue: 0x17 / 255.0, alpha: 1)
         let cam = camTextures()
@@ -1262,7 +1262,7 @@ final class NativeViewController: UIViewController, MTKViewDelegate {
             enc.setFragmentTexture(groundTex ?? blank, index: 0)
             let tableM = Self.translate(tableAt) * Self.yaw(tv.yaw)
             let normal = model.inverse.transpose
-            let flat = Self.perspective(fovY, Float(eyeW / max(eyeH, 1)), near, far)
+            let flat = Self.perspective(fovY, Float(eyePxW / max(eyePxH, 1)), near, far)
             let sun = simd_float4(simd_normalize(simd_float3(-0.4, 0.8, 0.45)), 0)
             // (app 8) in flight: the head turned with the jet's heading, leaned into its bank; in third person, behind the plane
             var eyeBasis = head, planeM: simd_float4x4? = nil
