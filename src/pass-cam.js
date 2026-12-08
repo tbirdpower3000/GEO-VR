@@ -29,7 +29,7 @@ async function passWant(next, w, ctx) { state = next; try { localStorage.setItem
     if (my !== gen) return; v = own.video; lens = own.how; }
   else lens = 'the hand finder\'s camera';
   w.postMessage({ passAcross: own && v === own.video ? own.across : null }); feed(v, w, my); }
-// (0.11.12, Brian 8 Dec: "the see through mode suck") the main back camera sees only about 68 degrees across, a small
+// (0.11.15, Brian 8 Dec: "the see through mode suck") the main back camera sees only about 68 degrees across, a small
 // window in a Cardboard eye of 90 or more. The ultra-wide back camera (about 104 degrees across at 16:9, a figure not
 // measured) fills it at true size: it is used where the phone lists one, else the camera is zoomed out as far as it goes
 // (where Safari offers zoom below 1). ?passcam=wide keeps the main camera, to compare.
