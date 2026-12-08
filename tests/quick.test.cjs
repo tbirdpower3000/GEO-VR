@@ -118,6 +118,7 @@ server.listen(0, async () => {
     ok(errs.length === 0, 'nothing threw' + (errs.length ? ': ' + errs.join('; ') : ''));
     const rep = await p.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; });
     ok(/Pictures a second/.test(rep) && /Picks: \d+/.test(rep), 'Stop makes a report');
+    ok(!/Under the ground: not opened/.test(rep) || /Under the ground: not opened \(Tools ring: LB/.test(rep), 'the report says Under the ground is in the Tools ring (LB), not only the spoken word (' + ((/Under the ground: .*/.exec(rep) || [''])[0]) + ')');
     { const ln = rep.split('\n'), lg = (/^For the log: (\{.*\})$/m.exec(rep) || [])[1]; let j = null; try { j = JSON.parse(lg); } catch (e) {}
       ok(/^In short: (smooth|mostly smooth|not smooth) \(\d+\.\d pictures a second, \d+% late, worst gap \d+ ms\)/.test(ln[1]) && ['SPEED', 'VIEW', 'PLACE AND MAP LAYERS', 'CONTROLS', 'SENSORS'].every((h) => ln.includes(h)) && ln.indexOf('SPEED') < ln.indexOf('CONTROLS'), 'the report opens with a short summary, then its lines under headings (' + ln[1] + ')');
       ok(j && j.v === window_v(rep) && typeof j.fps === 'number' && typeof j.late === 'number' && typeof j.gap === 'number' && Array.isArray(j.worked) && !/\d+\.\d{3,}\s*,/.test(lg), 'the report ends with one line for the log that a script can read, with no position (' + (lg || 'none').slice(0, 80) + ')');
