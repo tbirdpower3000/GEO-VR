@@ -520,6 +520,7 @@ function voiceCommand(text) { const t = ' ' + text.toLowerCase().replace(/[^a-z0
   if (has('turn left')) return ['turnLeft']; if (has('turn right')) return ['turnRight'];
   if (has('reset view', 'reset map', 'reset table')) return ['reset']; if (has('more detail', 'build detail', 'add detail')) return ['detail']; if (has('rocks off', 'rock card off', 'hide the rock', 'what rock off')) return ['rock', 'off']; if (has('what rock', 'which rock', 'name the rock')) return ['rock', 'on']; if (has('take a sight', 'take sight', 'mark the star', 'mark it')) return ['sight']; if (has('sextant off', 'close the sextant')) return ['sextant', 'off']; if (has('sextant', 'star sight', 'star fix')) return ['sextant', 'on']; /* (0.11.8: the Sextant) */
   if (has('where am i', 'where i am')) return ['here'];
+  if (has('take off', 'jet flight', 'start flying', 'fly mode')) return ['jet']; /* (0.11.7: "Geo, take off"; again to land) */
   if (has('underground', 'under the ground', 'look under', 'cut away')) return ['under'];
   if (has('back to today', 'deep time off')) return ['deeptime', 'off']; if (has('deep time', 'long ago', 'million years', 'go back in time')) return ['deeptime']; /* (0.11.2) */
   if (has('gravity map', 'show gravity', 'gravity on')) return ['atlas', 'gravity']; if (has('geoid map', 'show geoid', 'geoid on')) return ['atlas', 'geoid']; if (has('gravity off', 'geoid off', 'atlas off')) return ['atlas', 'off'];
