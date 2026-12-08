@@ -27,6 +27,12 @@ const FONT = (w, px) => w + ' ' + px + 'px system-ui, -apple-system, sans-serif'
 // shows at the spot (surf, the first unit of /geologic_units/map): from the column unit the map names, else from the
 // first unit not wholly younger than it. Where the map's rock is not in the column at all (Yosemite's granite), it is
 // put on top, its thickness a guess.
+// natural colours by rock type (the coordinator's call, 8 Dec: Macrostrat's map colours made Yosemite's granite grass
+// green); Macrostrat's own colour only for a type not listed here
+const NATURAL = [[/granit|granodior|tonalit|plutonic|intrusive/, '#c9b8ac'], [/basalt|gabbro|diabase/, '#4a4744'], [/andesit|dacit|volcanic|tuff|lava|rhyolit/, '#8a7a70'],
+  [/limestone|dolomit|dolostone|carbonate|chalk/, '#d8cfb8'], [/sandstone|quartzite|arenite/, '#c4986a'], [/conglomerat|breccia/, '#a58a6e'], [/shale|mudstone|siltstone|argillit|claystone/, '#8c7466'],
+  [/slate|phyllite|schist/, '#6e6a68'], [/gneiss|migmatit/, '#9a8f88'], [/marble/, '#e4ded4'], [/alluvi|sand|gravel|till|unconsolidated|deposit/, '#b5a68f'], [/coal/, '#2f2b28'], [/evaporit|gypsum|salt/, '#e8e2da']];
+const natural = (lith, macro) => { const t = String(lith || '').toLowerCase(); for (const [re, c] of NATURAL) if (re.test(t)) return c; return /^#[0-9a-f]{6}$/i.test(macro || '') ? macro : ROCK; };
 const lithOf = (s) => { const t = String(s || ''), m = /Major:\{([^}]*)\}/.exec(t); return (m ? m[1] : t.replace(/[{}]|Major:|Minor:/g, '')).split(',')[0].trim().slice(0, 30); };
 export function parseColumn(j, surf) {
   const data = j && j.success && Array.isArray(j.success.data) ? j.success.data : [];
@@ -35,14 +41,14 @@ export function parseColumn(j, surf) {
   if (st != null) { const ids = Array.isArray(surf.macro_units) ? surf.macro_units.map(Number) : [], k = ids.length ? us.findIndex((u) => ids.includes(+u.unit_id)) : -1;
     us = k >= 0 ? us.slice(k) : us.filter((u) => +u.b_age > st + 0.01);
     if (sb != null && k < 0 && (!us.length || +us[0].t_age >= sb)) { const when = surf.b_int_name && surf.t_int_name && surf.b_int_name !== surf.t_int_name ? surf.b_int_name + ' to ' + surf.t_int_name : surf.b_int_name || surf.t_int_name || surf.best_int_name || '';
-      out.push({ name: String(surf.name || surf.strat_name || 'Rock at the surface').slice(0, 48), lith: lithOf(surf.lith), age: when, thick: 1000, guessed: true, color: /^#[0-9a-f]{6}$/i.test(surf.color || '') ? surf.color : ROCK, fromMap: true }); } }
+      out.push({ name: String(surf.name || surf.strat_name || 'Rock at the surface').slice(0, 48), lith: lithOf(surf.lith), age: when, thick: 1000, guessed: true, color: natural(lithOf(surf.lith) + ' ' + (surf.name || ''), surf.color), fromMap: true }); } }
   let last = null;
   for (const u of us) { if (last && u.t_age < last.b_age - 0.01) continue; last = u;
     const lo = +u.min_thick || 0, hi = +u.max_thick || 0, thick = hi > 0 ? (lo + hi) / 2 : 0;
     const liths = Array.isArray(u.lith) ? u.lith.slice().sort((a, b) => (b.prop || 0) - (a.prop || 0)) : [];
     const when = u.b_int_name && u.t_int_name && u.b_int_name !== u.t_int_name ? u.b_int_name + ' to ' + u.t_int_name : u.b_int_name || u.t_int_name || '';
     out.push({ name: String(u.strat_name_long || u.unit_name || 'Unnamed unit').slice(0, 48), lith: liths[0] && liths[0].name ? String(liths[0].name) : '', age: when,
-      thick: thick > 0 ? thick : 40, guessed: !(thick > 0), color: /^#[0-9a-f]{6}$/i.test(u.color || '') ? u.color : ROCK });
+      thick: thick > 0 ? thick : 40, guessed: !(thick > 0), color: natural(liths[0] && liths[0].name, u.color) });
     if (out.length >= 40) break; }
   return out;
 }
