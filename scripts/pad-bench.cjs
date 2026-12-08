@@ -153,9 +153,9 @@ server.listen(0, async () => {
   ok(s.flight && s.flight.on && s.flight.v > 50 && s.flight.km > 0.2, 'flies on RT, banks and climbs on the left stick (' + (s.flight || {}).v + ' m/s, ' + (s.flight || {}).km + ' km)');
   m = await tap(DPAD[0]); ok(m.join() === 'cmd:jetView', 'flying: D-pad up swaps behind the plane / in its seat ' + JSON.stringify(m));
   for (const btn of [DPAD[1], DPAD[2], DPAD[3], B('detail')[0], B('here')[0], B('card')[0], A]) { if (!((await st()).flight || {}).on) { await startJet(); await bt(7, 1); await wait(2500); await bt(7, 0); await wait(1300); }
-    m = await tap(btn); if (btn === B('card')[0]) await tap(btn); await wait(1500); const ff = (await st()).flight, still = !!(ff && ff.on);
-    const note = 'flying: ' + PAD_NAMES[btn] + ' sends ' + JSON.stringify(m) + (still ? ', still flying' : ', and the flight ENDED');
-    if (/site=/.test(m.join()) || (!still && btn !== B('here')[0])) clashes.push(note); console.log('     ' + note); } /* (Y leaving the flight for your spot is its job) */
+    const k0 = (await st()).siteKey; m = await tap(btn); if (btn === B('card')[0]) await tap(btn); await wait(1500); const s1 = await st(), ff = s1.flight, still = !!(ff && ff.on), moved = s1.siteKey !== k0;
+    const note = 'flying: ' + PAD_NAMES[btn] + ' sends ' + JSON.stringify(m) + (still ? ', still flying' : ', and the flight ENDED') + (moved ? ', and the place changed to ' + s1.siteKey : '') + (ff && ff.blocked != null ? ' (the view ignored ' + ff.blocked + ' presses so far)' : '');
+    if (moved || !still) clashes.push(note); console.log('     ' + note); } /* (judged by what happened: the view may ignore a command the page still sends, 0.11.20) */
   if (!((await st()).flight || {}).on) await startJet();
   m = await tap(BACK); await pg.waitForFunction(() => { const f = window.geoVR.last().flight; return !f || !f.on; }, null, { timeout: 15000 }).catch(() => {}); s = await fresh(); await shot('9-landed');
   ok(!(s.flight && s.flight.on), 'B ends jet flight (' + JSON.stringify(m) + ', ' + s.mode + ')');
