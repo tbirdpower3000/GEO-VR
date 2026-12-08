@@ -30,7 +30,7 @@ import { handMoves, moves2, handTurn } from './view/hand-moves.js';
 import { lens, heat, lensBuild, lensRender, plainRender, eyesPace, heatS, eyes, heatSet } from './view/lenses.js';
 import { V } from './view/state.js';
 import { ease as kease, HEX } from './hud-kit.js'; /* (0.11.0: the one look for every card and readout, src/hud-kit.js) */
-import { pass, passSet, passRefused, passFrame, passStep, passStats } from './view/pass-through.js'; /* (0.11.11: see-through, the camera in both eyes) */
+import { passAcross, pass, passSet, passRefused, passFrame, passStep, passStats } from './view/pass-through.js'; /* (0.11.11: see-through, the camera in both eyes) */
 import { flight } from './flight.js'; import { warnMake, warnStep, warnShown } from './view/flight-warn.js'; /* (0.11.9: flight's warnings, C11) */ /* (0.10.11: jet flight, only the camera moves; Brian 8 Dec, C10) */
 import { planeShow, planeStep, planeCmd, planeStats, planePerf } from './view/jet-plane.js'; /* (F-104: the plane you fly, 3rd or 1st person, and its exhaust; Brian 8 Dec) */
 // What the parts in src/view/ read from this thread (and the few they set), by name: each is a getter on the live
@@ -993,7 +993,7 @@ async function onMsg(e) { const m = e.data;
       self.postMessage({ quakeLook: [Math.atan2(-qv.x, -qv.z) / D, Math.asin(qv.y / l) / D] }); } } /* (for the checks: which way to look to see one) */
     if (m.look) { looks.apply(m.look); if (scene) looks.setMode(looks.mode, cam.far, scene.background); }
     if (m.listen) listenCue(m.listen.on, m.listen.ms);
-    if (m.passFrame) passFrame(m.passFrame); if (m.passRefused) passRefused(m.passRefused); /* (0.11.11: the camera's pictures, and a camera that could not be had) */
+    if (m.passAcross !== undefined) passAcross(m.passAcross); if (m.passFrame) passFrame(m.passFrame); if (m.passRefused) passRefused(m.passRefused); /* (0.11.11: the camera's pictures, and a camera that could not be had) */
     if (m.cmd) command(m.cmd, m.arg, m.by);
     if (m.noteRec) { hint('Recording a voice memo', 'Let go to drop the note here.'); hintUntil = performance.now() + 30000; }
     if (m.notesHere) { noteLL = m.notesHere; if (ready) pinsMake(); }

@@ -7,7 +7,7 @@
 //   across: more pixels would only cost the graphics chip), one at a time: a picture still being made is not doubled up.
 // - In the iPhone app with ARKit on, ARKit has the camera, and the page cannot open it as well: See-through says so and
 //   stays off. (Passing ARKit's own pictures over needs the app's native part changed: a later app build.)
-let own = null, gen = 0, state = 'off', last = null, sent = 0, refused = '';
+let own = null, lens = '', gen = 0, state = 'off', last = null, sent = 0, refused = '';
 const LONG = 960, GAP_MS = 1000 / 30 - 4;
 // the worker's word on the step, and its counts for the report
 export function passWire(w, ctx) {
@@ -21,11 +21,26 @@ async function passWant(next, w, ctx) { state = next; try { localStorage.setItem
   let v = ctx.video();
   if (!v) { try { if (!own) own = await openOwn(); } catch (e) { if (my !== gen) return; refused = (e && e.name) || 'no camera';
       w.postMessage({ passRefused: e && e.name === 'NotAllowedError' ? 'The camera was not allowed. In Safari: aA, Website Settings, Camera, Allow. Then See-through again.' : 'The camera could not be opened (' + ((e && e.message) || e) + ').' }); return; }
-    if (my !== gen) return; v = own.video; }
-  feed(v, w, my); }
+    if (my !== gen) return; v = own.video; lens = own.how; }
+  else lens = 'the hand finder\'s camera';
+  w.postMessage({ passAcross: own && v === own.video ? own.across : null }); feed(v, w, my); }
+// (0.11.12, Brian 8 Dec: "the see through mode suck") the main back camera sees only about 68 degrees across, a small
+// window in a Cardboard eye of 90 or more. The ultra-wide back camera (about 104 degrees across at 16:9, a figure not
+// measured) fills it at true size: it is used where the phone lists one, else the camera is zoomed out as far as it goes
+// (where Safari offers zoom below 1). ?passcam=wide keeps the main camera, to compare.
+const WIDE = 68, ULTRA = 104;
+const gum = (v) => navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, ...v }, audio: false });
 async function openOwn() { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('this browser has no camera access');
-  const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-  const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.srcObject = s; await v.play(); return { video: v, stream: s }; }
+  let s = await gum({ facingMode: 'environment' }), across = WIDE, how = 'main camera';
+  if (new URLSearchParams(location.search).get('passcam') !== 'wide') try {
+    const t = s.getVideoTracks()[0], devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+    const uw = devs.find((d) => /ultra/i.test(d.label) && !/front/i.test(d.label)); /* (the labels come only once the camera is allowed, as it now is) */
+    if (uw) { if ((t.getSettings() || {}).deviceId !== uw.deviceId) { const s2 = await gum({ deviceId: { exact: uw.deviceId } }).catch(() => null); if (s2) { s.getTracks().forEach((x) => x.stop()); s = s2; } }
+      if ((s.getVideoTracks()[0].getSettings() || {}).deviceId === uw.deviceId) { across = ULTRA; how = 'ultra-wide camera'; } }
+    if (how === 'main camera') { const c = t.getCapabilities ? t.getCapabilities() : null; if (c && c.zoom && c.zoom.min < 1) { await t.applyConstraints({ advanced: [{ zoom: c.zoom.min }] });
+      across = Math.round((2 * Math.atan(Math.tan((WIDE * Math.PI) / 360) / c.zoom.min) * 180) / Math.PI); how = 'zoomed out to ' + c.zoom.min + 'x'; } }
+  } catch (e) {}
+  const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.srcObject = s; await v.play(); return { video: v, stream: s, across, how }; }
 function closeOwn() { if (own) { own.stream.getTracks().forEach((t) => t.stop()); own = null; } }
 // each new camera picture, made smaller and handed over (not copied) to the view
 function feed(v, w, my) { let busy = false, at = 0;
@@ -40,5 +55,5 @@ function feed(v, w, my) { let busy = false, at = 0;
 export function passStop() { gen++; closeOwn(); }
 // the report's line
 export function passLine() { const p = last; if (!p || (!p.steps && p.on === 'off')) return 'See-through (camera): not used' + (refused ? ' (' + refused + ')' : '');
-  return 'See-through (camera): ended ' + p.on + '; ' + sent + ' camera pictures sent, ' + p.shown + ' drawn' + (p.w ? ' at ' + p.w + ' x ' + p.h : '') + ', ' + p.across + ' degrees across; stepped ' + p.steps + ' times' + (refused ? '; not opened: ' + refused : ''); }
+  return 'See-through (camera): ended ' + p.on + '; ' + sent + ' camera pictures sent, ' + p.shown + ' drawn' + (p.w ? ' at ' + p.w + ' x ' + p.h : '') + ', ' + p.across + ' degrees across (' + (lens || 'no camera') + '); stepped ' + p.steps + ' times' + (refused ? '; not opened: ' + refused : ''); }
 export const passState = () => state;

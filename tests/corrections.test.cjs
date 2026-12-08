@@ -180,5 +180,13 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(/warnStep\(/.test(d) && /warnMake\(/.test(d) && !/sfx|Audio/.test(w), 'C11 the warnings are shown in the headset, and make no sound');
 }
 
+// ---- C12 (8 Dec 2026): "the see through mode suck", "Too small, black around it". See-through opens the widest back
+// camera (ultra-wide, or zoomed out below 1x) and draws its picture as wide as that camera sees.
+{
+  const c = read('src/pass-cam.js'), v = read('src/view/pass-through.js');
+  ok(/ultra/i.test(c) && /zoom/.test(c) && /ULTRA = \d+/.test(c) && /passAcross/.test(c), 'C12 See-through opens the ultra-wide back camera (or zooms out) and sends its width');
+  ok(/pass\.across \|\| V\.camAcross/.test(v), 'C12 the see-through picture is sized from the camera it opened');
+}
+
 console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');
 process.exit(failed ? 1 : 0);
