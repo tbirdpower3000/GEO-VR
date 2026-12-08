@@ -105,7 +105,7 @@ export const SOURCES = [
     about: '' },
   // (8 Dec) jet flight's plane: the F-104 model and the figures that set how it flies (assets/models/f104.json, docs/AIRCRAFT.md)
   { id: 'aircraft', short: 'Size within ~2%; speeds and climb: sources differ by 10 to 25%', name: 'Jet flight: the F-104 and its figures', shows: 'Tools: Jet flight, the plane you fly behind and how fast it goes, climbs and stalls',
-    from: 'Size: the Smithsonian\'s record of the ex-NASA F-104A; speed, climb, ceiling, weights and thrust: This Day in Aviation and the Federation of American Scientists (each figure names its own in assets/models/f104.json). The shape is GEO-VR\'s own simple model (scripts/blender/f104.py)',
+    from: 'Size: the Smithsonian\'s record of the ex-NASA F-104A; speed, climb, ceiling, weights and thrust: This Day in Aviation and the Federation of American Scientists (each figure names its own in assets/models/f104.json). The shape is GEO-VR\'s own true-size model, made from code in Blender (scripts/blender/f104.py)',
     licence: 'Figures are facts quoted from the sources named; the model is GEO-VR\'s own, with no markings',
     accuracy: 'The size is within about 2%. Top speed (Mach 2 high up), climb and ceiling differ between sources by 10 to 25%; the stall speed has one source only. Roll and turn rates are not published: those are game choices, said as such.',
     fix: { url: 'https://github.com/tbirdpower3000/GEO-VR/blob/main/assets/models/f104.json', label: 'Correct a figure in GEO-VR\'s F-104 spec; each figure links its own source' },

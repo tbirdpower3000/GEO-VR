@@ -81,7 +81,7 @@ standard.
 
 ## The F-104 (assets/models)
 
-- The model is GEO-VR's own, made in Blender from `scripts/blender/f104.py`. It is a true-size shape after the
+- The model is GEO-VR's own, made in Blender from `scripts/blender/f104.py` (a detailed pass by Opus, checked by Fable). It is a true-size shape after the
   published size and layout, with no markings. Run it again to rebuild the `.glb`:
   `blender -b -P scripts/blender/f104.py -- assets/models/f104.glb`.
 - The figures are the F-104A's, from the Smithsonian's record of the ex-NASA F-104A, This Day in Aviation and the

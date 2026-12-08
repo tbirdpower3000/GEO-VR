@@ -4,7 +4,7 @@
   "kind": "plane",
   "name": "F-104 Starfighter (F-104A figures)",
   "model": "f104.glb",
-  "note": "The model is GEO-VR's own simple low-poly shape (scripts/blender/f104.py), wheels up, no markings. Figures are for the F-104A; sources differ, and each figure says by how much. Checked 8 Dec 2026 from search results: the machine that wrote this could not open the pages themselves, so each figure is as the source was quoted.",
+  "note": "The model is GEO-VR's own true-size model made from code in Blender (scripts/blender/f104.py), wheels up, no markings. Figures are for the F-104A; sources differ, and each figure says by how much. Checked 8 Dec 2026 from search results: the machine that wrote this could not open the pages themselves, so each figure is as the source was quoted.",
   "figures": {
     "length": { "value": 16.6, "unit": "m", "source": "nasm", "accuracy": "Within 0.1 m (54 ft 9 in), the pitot probe on the nose included" },
     "span": { "value": 6.7, "unit": "m", "source": "nasm", "accuracy": "Within 0.1 m (21 ft 11 in), across the tip tanks; one other source gives 6.36 m (without them)" },

@@ -14,7 +14,7 @@ import { flightPerf } from '../aircraft-std.js';
 import { V } from './state.js';
 
 const MODEL = new URL('../../assets/models/f104.glb', import.meta.url), SPEC = new URL('../../assets/models/f104.json', import.meta.url);
-const BACK = 24, UP = 4.5; /* (3rd person: the eye 24 m behind the plane's middle and 4.5 m above it: the whole plane in view, a little below the middle) */
+const BACK = 19, UP = 3.8; /* (3rd person: the eye 19 m behind the plane's middle and 3.8 m above it: the whole plane in view, a little below the middle) */
 const ST = { loaded: false, ms: 0, tris: 0, err: '', views: { third: 0, first: 0 }, ab: 0 };
 let plane = null, rig = null, flame = null, diamonds = [], trail = null, spec = null, perf = null, view = 'third', loading = null, mid = 2, eye = null, nozzle = null, abNow = 0;
 const LIN = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
