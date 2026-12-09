@@ -107,7 +107,7 @@ export function sunPlace(ms) {
 // the Moon and the planets a navigator sights (a typical brightness each, for the drawing)
 export const PLANETS = [['Moon', -10], ['Venus', -4.2], ['Jupiter', -2.3], ['Mars', 0.5], ['Saturn', 0.7]];
 // every body the Sextant knows: the Sun, the Moon and planets, then the stars brightest first. { name, mag, sun?, planet? }
-export const BODIES = [{ name: 'Sun', mag: -26.7, sun: true }].concat(PLANETS.map(([name, mag]) => ({ name, mag, planet: true })), STARS.map(([name, , , mag]) => ({ name, mag })).sort((a, b) => a.mag - b.mag));
+export const BODIES = [{ name: 'Sun', mag: -26.7, sun: true }].concat(PLANETS.map(([name, mag]) => ({ name, mag, planet: true })), STARS.map(([name, , , mag, hr]) => ({ name, mag, hr })).sort((a, b) => a.mag - b.mag));
 const EARTH_KM = 6378.14, AU_KM = 149597870.7;
 // the Moon's or a planet's place for the date, seen from the Earth's centre, and how much where you stand shifts it
 // (its horizontal parallax, degrees)
@@ -116,8 +116,9 @@ function planetPlace(name, ms) {
   return { ra: p.ra, dec: p.dec, hp: Math.asin(EARTH_KM / (q.dist * AU_KM)) / D };
 }
 // a body's Greenwich hour angle and declination at a moment (the almanac's two figures), in degrees
-export function almanac(name, ms) {
-  let p; if (name === 'Sun') p = sunPlace(ms);
+export function almanac(name, ms, at) {
+  let p; if (at && at.ra != null) p = precess(at.ra, at.dec, ms); /* (a catalogue star with no name of its own: its J2000 place) */
+  else if (name === 'Sun') p = sunPlace(ms);
   else if (PLANETS.some((x) => x[0] === name)) p = planetPlace(name, ms);
   else { const s = STARS.find((r) => r[0] === name); if (!s) return null; p = precess(s[1] * 15, s[2], ms); }
   return { gha: wrap360(gst(ms) - p.ra), dec: p.dec, hp: p.hp || 0 };
@@ -147,16 +148,16 @@ export const point8 = (b) => POINTS[Math.round(wrap360(b) / 45) % 8];
 // a sight: { name, ms (UTC, the middle of the sight), seen (height measured, degrees, as seen: the air's lift is taken
 // off here, and the Moon's parallax put back), az (bearing measured with the compass, degrees, or null) }. Each is turned
 // into the almanac's figures.
-export function reduce(s) { const a = almanac(s.name, s.ms); if (!a) return null; const t = s.seen - refrSeen(s.seen); return { ...s, gha: a.gha, dec: a.dec, ho: t + a.hp * Math.cos(t * D) }; }
+export function reduce(s) { const a = almanac(s.name, s.ms, s); if (!a) return null; const t = s.seen - refrSeen(s.seen); return { ...s, gha: a.gha, dec: a.dec, ho: t + a.hp * Math.cos(t * D) }; }
 // the twilight at a spot now, from the Sun's height: 'day', 'civil' (only the brightest show), 'nautical' (stars and a
 // horizon both: the navigator's time for star sights), 'astro' or 'night'
 export function twilight(ms, lat, lon) { const h = skyAt('Sun', ms, lat, lon).trueH; return { h, part: h > -0.833 ? 'day' : h > -6 ? 'civil' : h > -12 ? 'nautical' : h > -18 ? 'astro' : 'night' }; }
 // the Sky viewer's star file (VR Portal apps/sky, data/stars.bin): 'SKY1', count, then 10 bytes a star: RA, Dec, V x100,
-// B-V x1000, HR. Answer: [{ ra, dec (degrees, J2000), v, bv }] up to a brightness.
+// B-V x1000, HR. Answer: [{ ra, dec (degrees, J2000), v, bv, hr }] up to a brightness.
 export function readStars(buf, maxV = 99) {
   const dv = new DataView(buf), n = dv.getUint32(4, true), out = [];
   for (let i = 0; i < n; i++) { const o = 8 + i * 10, v = dv.getInt16(o + 4, true) / 100; if (v > maxV) continue;
-    out.push({ ra: (dv.getUint16(o, true) / 65536) * 360, dec: (dv.getInt16(o + 2, true) / 32767) * 90, v, bv: dv.getInt16(o + 6, true) / 1000 }); }
+    out.push({ ra: (dv.getUint16(o, true) / 65536) * 360, dec: (dv.getInt16(o + 2, true) / 32767) * 90, v, bv: dv.getInt16(o + 6, true) / 1000, hr: dv.getUint16(o + 8, true) }); }
   return out;
 }
 // a J2000 place (ra, dec in degrees) to height and bearing from a spot now, without the air (for the drawn sky)
