@@ -7,6 +7,7 @@
 // chip and processor time per picture, heat and battery. Never a position: only the place's name from the list.
 // On the web site, and in an older app, this file does nothing.
 import { inApp, appNative } from './barometer.js';
+import { GEO_HOOK, GEO_SOURCES, geoFor } from './native-geo.js';
 const NEED = 6, VERSION_AT = () => (document.getElementById('ver2') || {}).textContent || '';
 const cap = typeof window !== 'undefined' ? window.Capacitor : null;
 const $ = (id) => document.getElementById(id);
@@ -97,6 +98,7 @@ export async function nativeCamera(opts, fn) {
 }
 // (one hook of the page's own, so every app 9 run shows the hooks run on the phone: it counts their seconds, and nothing
 // else; its count is in the result as "hook seconds")
+addNativeHook(GEO_HOOK); /* (0.11.22: quakes, peak names and the distance rings: src/native-geo.js) */
 addNativeHook('let t = 0; nativeHook({ step(dt, s, emit) { t += dt; if (t >= 1) { t -= 1; emit({ op: "count", key: "hook seconds" }); } } });');
 async function app9Extras() {
   if ((await nativeCan()).api < 9) return {};
@@ -106,6 +108,12 @@ async function app9Extras() {
   const on = $('lensOn'), size = $('lensSize');
   return { scene, hooks: hooks.slice(), lens: on ? !!on.checked : true, lensSize: size && +size.value > 0 ? +size.value : 100 };
 }
+function geoLine(r) { /* (0.11.22) what was sent of the quakes and peak names, with where they come from (C8); never where */
+  const g = r.geo, st = g && g.start, hc = r.hookCounts || {};
+  if (!g || !g.places) return '\nQuakes and peak names: none sent (the view closed first, or nothing came)';
+  return '\nQuakes and peak names: ' + g.places + (g.places === 1 ? ' place' : ' places') + ' sent; at the start place ' + (st ? (st.quakesOn ? st.quakes + (st.quakes === 1 ? ' quake' : ' quakes') + (st.quakeErr ? ' (USGS did not answer: ' + st.quakeErr + ')' : '') : 'quakes switched off (Map layers)') + ', ' + st.peaks + ' peak names (' + st.peakFrom + ')' : 'nothing') +
+    '; drawn in ' + (hc['places with quakes drawn'] || 0) + ' places, names and rings shown on ' + (hc['stands with names and rings'] || 0) + ' stands\n' + GEO_SOURCES;
+}
 function app9Line(r) {
   if (!(r.api >= 9)) return null;
   const lens = r.lens ? 'Lens: fitted to the 2015 Cardboard (as the page), each eye ' + r.lensEye + ' pixels' + (r.lensFov && r.lensFov.length ? ', seeing ' + Math.round(r.lensFov[0]) + ' degrees across and ' + Math.round(r.lensFov[1]) + ' up and down' : '') : 'Lens: not fitted (switched off on the start page)';
@@ -113,7 +121,7 @@ function app9Line(r) {
   return 'App 9 ways in: ' + r.hooks + (r.hooks === 1 ? ' hook' : ' hooks') + (counts ? ' (' + counts + ')' : '') + (r.hookErrors || r.hookLastError ? '; hook errors ' + (r.hookErrors || 0) + (r.hookLastError ? ' (last: ' + r.hookLastError + ')' : '') : '') +
     '; ' + r.ops + ' scene changes (' + r.pageOps + ' sent while open), ' + r.objects + ' things in the scene' + (r.ground ? ', ground: ' + r.ground : '') +
     '; rumbles ' + r.rumbles + ', taps ' + r.taps + ', spoken ' + r.says + ', messages ' + r.messages + '; barometer height change ' + (Math.round((r.altM || 0) * 10) / 10) + ' m\n' + lens +
-    '\nPhotos on the ground: ' + (r.groundPics || 0) + ' of ' + ((r.photosSent || 0) + (r.photosFailed || 0)) + ' places' + (r.photosFailed ? ' (' + r.photosFailed + ' could not be fetched)' : '') + ' (USGS National Map aerial photos, public domain, about 10 m a pixel)';
+    geoLine(r) + '\nPhotos on the ground: ' + (r.groundPics || 0) + ' of ' + ((r.photosSent || 0) + (r.photosFailed || 0)) + ' places' + (r.photosFailed ? ' (' + r.photosFailed + ' could not be fetched)' : '') + ' (USGS National Map aerial photos, public domain, about 10 m a pixel)';
 }
 
 // (0.11.21, app 9, Brian 8 Dec: "can we add in all the features from the web app to version 9. I want the tiles", and
@@ -141,10 +149,16 @@ async function openNative({ key, seeThrough = false } = {}) {
   if (!places.length) { out.hidden = false; pre.textContent = 'The list of places could not load, so the native view has nothing to show.'; busy = false; return; }
   const start = Math.max(0, places.findIndex((p) => p.key === key));
   document.body.dataset.native = '1'; /* (src/pad-nav.js leaves the controller alone while the native view has it) */
-  const photos = { sent: 0, failed: 0, tiles: 0 };
+  const photos = { sent: 0, failed: 0, tiles: 0 }, geo = { places: 0, quakes: 0, peaks: 0, start: null };
   try {
     const more = appNative >= 8 ? { ...(await nativeExtras()), ...(await app9Extras()) } : {};
     const shut = cap.nativePromise('NativeView', 'open', { names: places.map((p) => p.name), tiles: places.map((p) => p.tiles), sizes: places.map((p) => p.sizeM), start, seeThrough, ...more });
+    if ((await nativeCan()).api >= 9) (async () => { /* (0.11.22: quakes and peak names for each place, the start place first) */
+      const order = [start, ...places.map((_, i) => i).filter((i) => i !== start)];
+      for (const i of order) { if (!busy) break; const g = await geoFor(places[i], i, i === start).catch(() => null); if (!g) continue;
+        if (i === start) geo.start = g; geo.places++; geo.quakes += g.quakes; geo.peaks += g.peaks;
+        try { const r = await nativeScene(g.ops); if (r && r.open === false) break; } catch (e) { break; } }
+    })();
     if ((await nativeCan()).api >= 9) (async () => { /* (the photos, the start place first, while the view is open) */
       const { placePhoto } = await import('./native-photos.js');
       const order = [start, ...places.map((_, i) => i).filter((i) => i !== start)];
@@ -154,7 +168,7 @@ async function openNative({ key, seeThrough = false } = {}) {
     })();
     const r = await shut;
     try { r.after = await cap.nativePromise('DeviceState', 'read', {}); } catch (e) {} /* (a fresh battery reading once closed) */
-    r.photosSent = photos.sent; r.photosFailed = photos.failed;
+    r.photosSent = photos.sent; r.photosFailed = photos.failed; r.geo = geo;
     pre.textContent = nativeText(r, places[start].name);
   } catch (e) { pre.textContent = 'The native view did not open: ' + ((e && e.message) || e); }
   finally { busy = false; delete document.body.dataset.native; out.hidden = false; }
