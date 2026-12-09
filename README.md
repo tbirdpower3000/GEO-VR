@@ -126,6 +126,10 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.22** shows the jet's OVER G warning only at the very limit: the airframe's top g held for more than
+2 seconds. A short hard pull no longer warns (it came up 7 times in one flight before). Checked in a desktop browser;
+not yet tried on a phone.
+
 **Version 0.11.20** keeps the controller's other buttons from ending a flight. While flying, A, X, Y and the D-pad's
 down, left and right now do nothing (before, D-pad down jumped to the next place and A picked the ground, each ending
 the flight). B still lands, LB opens the Tools, D-pad up swaps the view. Found by the controller test on the PC; checked
@@ -167,7 +171,7 @@ the Swift view chosen, Start, the place tiles, Where I am and See-through open i
 aerial photos over the ground. Built on GitHub's Mac; not
 yet tried on a phone.
 
-**Version 0.11.22** brings earthquakes, peak names and distance rings into the Swift view, as a page change with no
+**Version 0.11.24** brings earthquakes, peak names and distance rings into the Swift view, as a page change with no
 new app (app 9 is enough). Earthquakes from USGS show as dots over where they started, sized by magnitude and coloured
 by age as on the web page, and follow the Map layers switch. Standing at full size (A), the names of the highest peaks
 stand over them, and rings at 1, 2, 5 and 10 km circle where you stand. The run report says what was sent and where it

@@ -1,4 +1,4 @@
-// (0.11.22, app 9, Brian 8 Dec: "can we add in all the features from the web app to version 9") Earthquakes, peak
+// (0.11.24, app 9, Brian 8 Dec: "can we add in all the features from the web app to version 9") Earthquakes, peak
 // names and the distance rings in the Swift view, sent through app 9's ways in (src/native-view.js), so no new app.
 // For each place the page asks for what the web view shows (src/quakes.js: USGS's catalogue, the past 30 days,
 // magnitude 1.5 and up, as the Map layers switch says; src/peaks.js: OpenStreetMap's named peaks), makes the peaks'

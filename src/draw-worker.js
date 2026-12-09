@@ -25,7 +25,7 @@ import { pinsMake, pinsScale, dropNote } from './view/note-pins.js';
 import { compareIn, compareTool, cmpStep, cmpClose } from './view/compare-card.js';
 import { rockLens, rockLensStep, rockLensStats } from './view/rock-lens.js'; /* (0.11.1: What rock, the card under the ring) */ /* (0.10.6: scan and compare) */
 import { deepTool, deepClose, deepStep, deepCounts } from './view/deep-time.js'; /* (0.11.2: deep time) */
-import { sxTool, sxClose, sxOn, sxSight, sxStep, sxCounts, sxClock } from './view/sextant.js'; /* (0.11.10: the Sextant, star sights against the GPS) */
+import { sxTool, sxClose, sxOn, sxSight, sxStep, sxCounts, sxClock, sxWarm } from './view/sextant.js'; /* (0.11.10: the Sextant, star sights against the GPS) */
 import { handMoves, moves2, handTurn } from './view/hand-moves.js';
 import { lens, heat, lensBuild, lensRender, plainRender, eyesPace, heatS, eyes, heatSet } from './view/lenses.js';
 import { V } from './view/state.js';
@@ -1000,7 +1000,7 @@ async function onMsg(e) { const m = e.data;
     if (m.tap) pick(m.by || 'tap');
     if (m.ctl) { const w = ctl.with; Object.assign(ctl, m.ctl); if (ready && ctl.with !== w) makePanels(); }
     if (m.padCard) padWant = m.padCard; /* (0.8.4) */
-    if (m.tools) { const was = toolsNow.open; toolsNow = m.tools; if (toolsNow.open && !was) { toolsShown++; planeWarm(); } /* (0.11.14: Jet flight is first in the ring: the plane made ready now; 0.11.19: on the Fly page, LB, A, A) */ if (!toolsNow.open || ready) toolsDraw(); }
+    if (m.tools) { const was = toolsNow.open; toolsNow = m.tools; if (toolsNow.open && !was) { toolsShown++; planeWarm(); sxWarm(); } /* (0.11.14: Jet flight is first in the ring: the plane made ready now; 0.11.19: on the Fly page, LB, A, A) */ if (!toolsNow.open || ready) toolsDraw(); }
     if (m.guide === 'start') guideWant = true; else if (m.guide === 'stop') { guide.stop(performance.now()); guideWant = false; }
     if (m.layers) { quakesOn = m.layers.quakes !== false; if (quakeGroup) quakeGroup.visible = quakesOn; if (!quakesOn) aimedQuake = null; }
     if (m.quakes) quakesSet(m.quakes);
@@ -1052,7 +1052,7 @@ async function warm() {
   const pg = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, -2, 0.1, -1, -2, 0, -0.9, -2]), 3)).setAttribute('uv', new THREE.BufferAttribute(new Float32Array(6), 2)).setAttribute('fromY', new THREE.BufferAttribute(new Float32Array(3), 1)).setIndex([0, 1, 2]); /* (with an index, as a patch has: without one its program differed) */
   const pt = texLike(new Uint8Array(16), 2), pms = [0, 1, 2, 3].map(() => { const pm = new THREE.Mesh(pg, matGet(pt)); pm.material.userData.from.value = terrainTex; pm.frustumCulled = false; world.add(pm); return pm; }); /* (0.11.5: a picture of its own and the place's to fade from, as when a patch is placed: with one picture for both, the program made here was not the one a patch needs) */
   const fg = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, -2, 0.1, -1, -2, 0, -0.9, -2]), 3)).setIndex([0, 1, 2]), fm = new THREE.Mesh(fg, flashMatGet()); fm.frustumCulled = false; fm.renderOrder = 13; world.add(fm); /* (the edge flash of a new patch) */ /* (0.10.10: the detail patches' materials, made now, not as a patch is placed) */
-  warnWarm(true); planeWarm((o) => compileAsDrawn(o, world)); /* (0.11.14: jet flight's warning card drawn once now; the plane's programs are made when the Tools ring opens: src/view/jet-plane.js) */
+  warnWarm(true); planeWarm((o) => compileAsDrawn(o, world)); sxWarm((o) => compileAsDrawn(o, world)); /* (0.11.23: the Sextant's sky too, made when the Tools ring opens) */ /* (0.11.14: jet flight's warning card drawn once now; the plane's programs are made when the Tools ring opens: src/view/jet-plane.js) */
   try { if (renderer.compileAsync) await renderer.compileAsync(scene, cam); } catch (e) {}
   if (lens.on) lensRender(); else plainRender();
   { const lw = looks.now; looks.apply(lw === 'plain' ? 'clear' : 'plain'); if (lens.on) lensRender(); else plainRender(); looks.apply(lw); } /* (0.7.1: both ways of smoothing edges drawn once, so a change of look does not pause) */

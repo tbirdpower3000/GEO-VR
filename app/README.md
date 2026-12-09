@@ -103,7 +103,7 @@ a cockpit, reaction timing). The page side is in `src/native-view.js`; the app s
   With Swift view, Start opens the picked place in the Swift view (Where I am: three height tiles round the spot; the
   See-through tile: with the camera's picture), and the page sends each place's aerial photo for its ground
   (`src/native-photos.js`, op `placePic`). The place's own index is told to the page and the hooks as a `place` message.
-- **Quakes, peak names and rings** (page 0.11.22, `src/native-geo.js`). For each place the page sends the peaks' name
+- **Quakes, peak names and rings** (page 0.11.24, `src/native-geo.js`). For each place the page sends the peaks' name
   labels (pictures, hidden at first) and a `tell` with where the quakes and peaks are, as fractions of the ground. One
   hook places them with `nativeGround`: quake dots in every mode, names and the 1, 2, 5 and 10 km rings when standing.
 - **The camera to the page.** `ARTracking.camera({ on, fps, width })` (on the page, `nativeCamera`): while ARKit

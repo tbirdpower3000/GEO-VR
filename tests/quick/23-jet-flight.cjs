@@ -35,7 +35,11 @@ module.exports = async ({ b, port, ok, pace, errs, path, testsDir, nws, cors, ro
     const p = flight(); p.start(0, 0, 0, 0); p.v = 300; let pull = false; for (let i = 0; i < 400 && !pull; i++) { p.step(1 / 60, { sy: 1 }, flat, half); pull = p.warn.text === 'PULL UP'; }
     ok(pull && p.y > 2, 'diving at the ground, PULL UP warns while there is still room (' + Math.round(p.y) + ' m up)');
     const o = flight(); o.start(0, 0, 0, 0); o.v = 395; o.thr = 1; o.pitch = -0.5; for (let i = 0; i < 240; i++) o.step(1 / 60, { thr: 1 }, () => -20000, half);
-    ok(o.warned.OVERSPEED >= 1, 'past the top speed, OVERSPEED is shown'); }
+    ok(o.warned.OVERSPEED >= 1, 'past the top speed, OVERSPEED is shown');
+    // (0.11.22) OVER G only at the very limit: a 1 s full pull at speed does not warn; the top g held over 2 s does
+    const q = flight(); q.start(0, 0, 0, 0); q.v = 300; q.thr = 1; for (let i = 0; i < 60; i++) q.step(1 / 60, { sy: -1 }, flat, half); const q1 = !q.warned['OVER G'];
+    for (let i = 0; i < 120; i++) q.step(1 / 60, { sy: -1 }, flat, half);
+    ok(q1 && q.warned['OVER G'] === 1, 'OVER G only at the very limit: none after a 1 s full pull, once after 3 s held (' + q.n.toFixed(1) + ' g)'); }
 
   const pj = await b.newPage({ viewport: { width: 844, height: 390 } }); pj.on('pageerror', (e) => errs.push(e.message));
   if (process.env.THREE_DIR) await pj.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));

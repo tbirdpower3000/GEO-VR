@@ -101,13 +101,13 @@ addNativeHook('let t = 0; nativeHook({ step(dt, s, emit) { t += dt; if (t >= 1) 
 async function app9Extras() {
   if ((await nativeCan()).api < 9) return {};
   const scene = [];
-  if (!geoMod) { try { geoMod = await import('./native-geo.js'); addNativeHook(geoMod.GEO_HOOK); } catch (e) {} } /* (0.11.22: quakes, peak names and the distance rings; loaded only in app 9, so the web page loads nothing more) */
+  if (!geoMod) { try { geoMod = await import('./native-geo.js'); addNativeHook(geoMod.GEO_HOOK); } catch (e) {} } /* (0.11.24: quakes, peak names and the distance rings; loaded only in app 9, so the web page loads nothing more) */
   for (const fn of scenes) { try { const ops = await fn(); if (Array.isArray(ops)) scene.push(...ops); } catch (e) {} }
   /* (Brian 8 Dec: "can we fix the lenses in Swift") the start page's own lens switch and size, as the page uses them */
   const on = $('lensOn'), size = $('lensSize');
   return { scene, hooks: hooks.slice(), lens: on ? !!on.checked : true, lensSize: size && +size.value > 0 ? +size.value : 100 };
 }
-function geoLine(r) { /* (0.11.22) what was sent of the quakes and peak names, with where they come from (C8); never where */
+function geoLine(r) { /* (0.11.24) what was sent of the quakes and peak names, with where they come from (C8); never where */
   const g = r.geo, st = g && g.start, hc = r.hookCounts || {};
   if (!g || !g.places) return '\nQuakes and peak names: none sent (the view closed first, or nothing came)';
   return '\nQuakes and peak names: ' + g.places + (g.places === 1 ? ' place' : ' places') + ' sent; at the start place ' + (st ? (st.quakesOn ? st.quakes + (st.quakes === 1 ? ' quake' : ' quakes') + (st.quakeErr ? ' (USGS did not answer: ' + st.quakeErr + ')' : '') : 'quakes switched off (Map layers)') + ', ' + st.peaks + ' peak names (' + st.peakFrom + ')' : 'nothing') +
@@ -152,7 +152,7 @@ async function openNative({ key, seeThrough = false } = {}) {
   try {
     const more = appNative >= 8 ? { ...(await nativeExtras()), ...(await app9Extras()) } : {};
     const shut = cap.nativePromise('NativeView', 'open', { names: places.map((p) => p.name), tiles: places.map((p) => p.tiles), sizes: places.map((p) => p.sizeM), start, seeThrough, ...more });
-    if ((await nativeCan()).api >= 9) (async () => { /* (0.11.22: quakes and peak names for each place, the start place first) */
+    if ((await nativeCan()).api >= 9) (async () => { /* (0.11.24: quakes and peak names for each place, the start place first) */
       const order = [start, ...places.map((_, i) => i).filter((i) => i !== start)];
       for (const i of order) { if (!busy) break; const g = geoMod ? await geoMod.geoFor(places[i], i, i === start).catch(() => null) : null; if (!g) continue;
         if (i === start) geo.start = g; geo.places++; geo.quakes += g.quakes; geo.peaks += g.peaks;

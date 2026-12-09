@@ -20,7 +20,7 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   let photoTiles = 0;
   await pg.route('https://basemap.nationalmap.gov/**', (rt) => { const m = /tile\/(\d+)\/(\d+)\/(\d+)/.exec(rt.request().url()); photoTiles++;
     rt.fulfill({ status: 200, contentType: 'image/png', body: tile(+m[3], +m[2]), headers: { 'access-control-allow-origin': '*' } }); });
-  // (0.11.22) USGS's catalogue, made up: one magnitude 3 quake an hour ago in the middle of each place asked about
+  // (0.11.24) USGS's catalogue, made up: one magnitude 3 quake an hour ago in the middle of each place asked about
   let quakeAsks = 0;
   await pg.route('https://earthquake.usgs.gov/**', (rt) => { const u = new URL(rt.request().url()), g = (k) => +u.searchParams.get(k); quakeAsks++;
     const lat = (g('minlatitude') + g('maxlatitude')) / 2, lon = (g('minlongitude') + g('maxlongitude')) / 2;
@@ -68,7 +68,7 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   const txt = await pg.evaluate(() => document.querySelector('#nativeOut pre').textContent);
   const line = (/Photos on the ground: [^\n]*/.exec(txt) || [''])[0];
   ok(/Photos on the ground: 3 of 3 places \(USGS National Map/.test(line) && /Lens: fitted to the 2015 Cardboard/.test(txt), 'the result says the photos and their source, and the lens (' + line + ')');
-  // (0.11.22) quakes, peak names and rings: what the page sent, and the hook that places them, run here with a made-up ground
+  // (0.11.24) quakes, peak names and rings: what the page sent, and the hook that places them, run here with a made-up ground
   const G = await pg.evaluate(() => { const ops = window.__native.ops; return { tells: ops.filter((x) => x.op === 'tell' && x.data && x.data.geo != null).map((x) => x.data),
     labels: ops.filter((x) => x.op === 'add' && /^g[pr]/.test(x.id)).map((x) => ({ id: x.id, face: x.face, show: x.show, n: (x.tex || '').length })) }; });
   const st = G.tells[0] || {}, q0 = (st.quakes || [])[0] || [];

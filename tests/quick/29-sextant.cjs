@@ -57,16 +57,25 @@ module.exports = async ({ b, port, ok, errs, path, root, testsDir, cors }) => {
   }
   const fx = s.sextant.fix || {};
   ok(fx.n === 3 && !fx.twin && fx.km != null && fx.km < 5, 'sextant: three sights make a star fix within 5 km of the GPS when the head is held exactly on the stars (' + JSON.stringify(fx) + ')');
+  ok(s.sextant.ready && s.sextant.materials > 0 && s.sextant.materials <= 14, 'sextant: the sky is made ready before it is drawn, its bodies sharing a few materials (0.11.23: the phone paused 225 ms the first time; ' + s.sextant.materials + ' materials)');
+  // (0.11.23) a drawn star with no name of its own (magnitude 3.5 or brighter) can be sighted too: Brian aimed 16 times at drawn stars
+  { const buf = require('fs').readFileSync(path.join(root, 'assets', 'sky', 'stars.bin')), named = new Set(S.STARS.map((r) => r[4])), tAim = T + 30e3;
+    const dim = S.readStars(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), 3.5).filter((x) => !named.has(x.hr)).map((x) => { const p = S.placeAt(x.ra, x.dec, tAim, AT.lat, AT.lon); return { ...x, h: p.h + S.refrTrue(p.h), z: p.z }; })
+      .filter((x) => x.h > 25 && x.h < 70 && S.BODIES.every((b) => { const q = S.skyAt(b.name, tAim, AT.lat, AT.lon); return !q || Math.hypot(q.h - x.h, (((q.z - x.z + 540) % 360) - 180) * Math.cos(x.h * Math.PI / 180)) > 7; }))[0];
+    if (dim) { await pg.evaluate(([y, p]) => window.geoVR.look(y, p), [north - dim.z, dim.h]); await until((n) => window.geoVR.last().sextant.target === n, 'HR ' + dim.hr);
+      const named2 = (await last()).sextant.target; await pg.evaluate(() => window.geoVR.tap()); await until(() => window.geoVR.last().sextant.taken >= 4, null, 6000); s = await last();
+      ok(named2 === 'HR ' + dim.hr && s.sextant.taken === 4 && s.sextant.drawnSights === 1 && s.sextant.fix && s.sextant.fix.km < 8, 'sextant: a drawn star with no name (HR ' + dim.hr + ', magnitude ' + dim.v + ') is named by its catalogue number and sighted, and the fix still holds (' + named2 + ', ' + JSON.stringify(s.sextant.fix) + ')'); }
+    else ok(false, 'sextant: a drawn star with no name to sight was found'); }
   await until(() => window.geoVR.last().sextant.card, null, 20000); s = await last();
   ok(s.sextant.card, 'sextant: the card is up under the ring');
   // A with no star near the ring: no sight, said so
   await pg.evaluate(() => window.geoVR.look(0, -60)); await pg.waitForTimeout(700); await pg.evaluate(() => window.geoVR.tap());
   await until(() => window.geoVR.last().sextant.none >= 1); s = await last();
-  ok(s.sextant.none === 1 && s.sextant.taken === 3, 'sextant: A with no star near the ring takes no sight');
+  ok(s.sextant.none === 1 && s.sextant.taken === 4 && /^Nearest: .+, \d+° away/.test(s.sextant.err), 'sextant: A with no star near the ring takes no sight, and says where the nearest one is (' + s.sextant.err + ')');
   await pg.evaluate(() => window.geoVR.send({ cmd: 'table', by: 'pad' })); await until(() => !window.geoVR.last().sextant.on); s = await last();
   ok(!s.sextant.on, 'sextant: B closes it');
   const rep = await pg.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; }), line = (/Sextant: [^\n]*/.exec(rep) || [''])[0];
-  ok(/^Sextant: opened 1 time; 3 bodies sighted \(3 sights, 1 with no star near the ring\), drawn stars \(practice\); fix [\d.]+ km \(\d+ nm\) [NESW]{1,2} of GPS, heights miss by [\d.]+'$/.test(line), 'sextant: the report has a Sextant line (' + line + ')');
+  ok(/^Sextant: opened 1 time; 4 bodies sighted \(4 sights, 1 with no star near the ring\), drawn stars \(practice\); fix [\d.]+ km \(\d+ nm\) [NESW]{1,2} of GPS, heights miss by [\d.]+'$/.test(line), 'sextant: the report has a Sextant line (' + line + ')');
   ok(!/\b30\b|-40|lat|lon/.test(line), 'sextant: the report line holds no position');
   ok(errs.length === e0, 'nothing threw with the Sextant' + (errs.length > e0 ? ': ' + errs.slice(e0).join('; ') : ''));
   await pg.close();
