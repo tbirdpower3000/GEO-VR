@@ -57,8 +57,8 @@ module.exports = async ({ b, port, ok, errs, path, root, testsDir, cors }) => {
   }
   const fx = s.sextant.fix || {};
   ok(fx.n === 3 && !fx.twin && fx.km != null && fx.km < 5, 'sextant: three sights make a star fix within 5 km of the GPS when the head is held exactly on the stars (' + JSON.stringify(fx) + ')');
-  ok(s.sextant.ready && s.sextant.materials > 0 && s.sextant.materials <= 14, 'sextant: the sky is made ready before it is drawn, its bodies sharing a few materials (0.11.22: the phone paused 225 ms the first time; ' + s.sextant.materials + ' materials)');
-  // (0.11.22) a drawn star with no name of its own (magnitude 3.5 or brighter) can be sighted too: Brian aimed 16 times at drawn stars
+  ok(s.sextant.ready && s.sextant.materials > 0 && s.sextant.materials <= 14, 'sextant: the sky is made ready before it is drawn, its bodies sharing a few materials (0.11.23: the phone paused 225 ms the first time; ' + s.sextant.materials + ' materials)');
+  // (0.11.23) a drawn star with no name of its own (magnitude 3.5 or brighter) can be sighted too: Brian aimed 16 times at drawn stars
   { const buf = require('fs').readFileSync(path.join(root, 'assets', 'sky', 'stars.bin')), named = new Set(S.STARS.map((r) => r[4])), tAim = T + 30e3;
     const dim = S.readStars(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), 3.5).filter((x) => !named.has(x.hr)).map((x) => { const p = S.placeAt(x.ra, x.dec, tAim, AT.lat, AT.lon); return { ...x, h: p.h + S.refrTrue(p.h), z: p.z }; })
       .filter((x) => x.h > 25 && x.h < 70 && S.BODIES.every((b) => { const q = S.skyAt(b.name, tAim, AT.lat, AT.lon); return !q || Math.hypot(q.h - x.h, (((q.z - x.z + 540) % 360) - 180) * Math.cos(x.h * Math.PI / 180)) > 7; }))[0];

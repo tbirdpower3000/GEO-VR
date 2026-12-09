@@ -54,7 +54,7 @@ const camOn = () => !!V.passOn; /* (See-through's camera picture on: the real sk
 function skyBuild() {
   sky = new THREE.Group(); /* (no renderOrder on the group: it would draw the whole sky after the cards) */
   const mat = (col, op) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide });
-  mats = { core: mat(HEX.t1, 0.95), sun: mat(HEX.accentHi, 0.95), done: mat(HEX.good, 0.95), halo: mat(HEX.ink0, 0.55), sunHalo: mat(HEX.accent, 0.7) }; /* (0.11.22: five materials shared by every body, not two each: the phone made 225 ms of programs the first time the sky was drawn) */
+  mats = { core: mat(HEX.t1, 0.95), sun: mat(HEX.accentHi, 0.95), done: mat(HEX.good, 0.95), halo: mat(HEX.ink0, 0.55), sunHalo: mat(HEX.accent, 0.7) }; /* (0.11.23: five materials shared by every body, not two each: the phone made 225 ms of programs the first time the sky was drawn) */
   for (const b of BODIES) { const r = b.sun ? 0.55 : Math.min(0.6, Math.max(0.16, 0.42 - b.mag * 0.1)); /* (degrees across, brighter bigger) */
     const g = new THREE.Group(), core = new THREE.Mesh(new THREE.CircleGeometry(R * r * V.D, 20), b.sun ? mats.sun : mats.core), halo = new THREE.Mesh(new THREE.RingGeometry(R * r * V.D * 1.5, R * r * V.D * 2.1, 24), b.sun ? mats.sunHalo : mats.halo);
     core.renderOrder = halo.renderOrder = 21; g.add(halo, core); g.visible = false; sky.add(g); dots.set(b.name, g); }
@@ -91,7 +91,7 @@ const enuOf = (p) => { const h = p.h * V.D, z = p.z * V.D; return [Math.sin(z) *
 function viewOf(e, n, u, out) { const c = Math.cos(V.northYaw), s = Math.sin(V.northYaw); return out.set(c * e - s * n, u, -(c * n + s * e)); }
 // the field's places (every 2 s: it turns a sixtieth of a degree in that time). One turn takes every J2000 direction to
 // (east, north, up) now: its three columns are where RA 0, RA 90 and the pole are, found with the same sums as any star
-// (0.11.22: 4,200 star sums every 2 s were tens of ms on a phone; this is one turn each). Below the level: hidden.
+// (0.11.23: 4,200 star sums every 2 s were tens of ms on a phone; this is one turn each). Below the level: hidden.
 function fieldPlace(at, ms) {
   const c1 = enuOf(placeAt(0, 0, ms, at.lat, at.lon)), c2 = enuOf(placeAt(90, 0, ms, at.lat, at.lon)), c3 = enuOf(placeAt(0, 90, ms, at.lat, at.lon));
   const turn = (src, j, out, k) => { const x = src[j], y = src[j + 1], z = src[j + 2]; let e = c1[0] * x + c2[0] * y + c3[0] * z, n = c1[1] * x + c2[1] * y + c3[1] * z, u = c1[2] * x + c2[2] * y + c3[2] * z;
@@ -123,7 +123,7 @@ function skyPlace(now) {
 function placeOf(name) { const g = dots.get(name); if (g) return g.visible ? { h: g.userData.h, z: g.userData.z } : null;
   const o = byName.get(name); if (!o || !field || !field.visible) return null; const i = o.i * 3, u = fieldEnu[i + 2]; if (u < 0) return null;
   return { h: Math.asin(Math.min(1, u)) / V.D, z: ((Math.atan2(fieldEnu[i], fieldEnu[i + 1]) / V.D) + 360) % 360 }; }
-// the body nearest the ring: the named ones and the planets first, then the drawn stars down to magnitude 3.5 (0.11.22:
+// the body nearest the ring: the named ones and the planets first, then the drawn stars down to magnitude 3.5 (0.11.23:
 // Brian aimed 16 times at drawn stars that could not be sighted). within: degrees (the nearest anywhere with 180).
 function nearest(aim, within = NEAR) { let best = null, bd = within;
   const look = (name) => { const p = placeOf(name); if (!p) return; const d = angle(aim.h, aim.z, p.h, p.z); if (d < bd) { bd = d; best = name; } };
@@ -171,7 +171,7 @@ export function sxTool(arg) {
 // B closes it first; true when it did
 export function sxClose() { if (!st.on) return false; sxTool('off'); return true; }
 export const sxOn = () => st.on;
-// the sky made ready before it is first drawn (0.11.22: Brian's phone paused 225 ms the first time, making the sky and
+// the sky made ready before it is first drawn (0.11.23: Brian's phone paused 225 ms the first time, making the sky and
 // its programs inside one picture). sxWarm(compile) at the start hands over the view's compileAsDrawn; sxWarm() (the
 // Tools ring opening, or the Sextant turned on) makes the sky, the star field and the card, and their programs, off the
 // picture. Till then the Sextant shows nothing; A waits.
@@ -225,7 +225,7 @@ const kmNm = (km) => Math.round(km) + ' km (' + Math.round(km / NM_KM) + ' nm)';
 function draw(aim) {
   const f = st.fix, n = st.sights.length, hold = taking ? Math.max(0, (HOLD_MS - (performance.now() - taking.t0)) / 1000) : 0;
   const main = [tw && tw.part, n, f && f.km, f && f.twin, st.err, st.target, taking ? 'h' + Math.ceil(hold * 2) : '', st.from, camOn()].join('|'), key = main + '|' + Math.round(aim.h);
-  if (key === cardKey) return; const now = performance.now(); if (card && cardKey.startsWith(main + '|') && now - lastPaint < 500) return; /* (0.11.22: only the ring's height changed: the card is painted at most twice a second for it) */
+  if (key === cardKey) return; const now = performance.now(); if (card && cardKey.startsWith(main + '|') && now - lastPaint < 500) return; /* (0.11.23: only the ring's height changed: the card is painted at most twice a second for it) */
   cardKey = key; lastPaint = now;
   let title, line;
   if (taking) { title = 'Hold still on ' + taking.name + '… ' + hold.toFixed(1) + ' s'; line = 'The ring’s height is being averaged.'; }
