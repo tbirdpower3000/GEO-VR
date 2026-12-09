@@ -7,7 +7,6 @@
 // chip and processor time per picture, heat and battery. Never a position: only the place's name from the list.
 // On the web site, and in an older app, this file does nothing.
 import { inApp, appNative } from './barometer.js';
-import { GEO_HOOK, GEO_SOURCES, geoFor } from './native-geo.js';
 const NEED = 6, VERSION_AT = () => (document.getElementById('ver2') || {}).textContent || '';
 const cap = typeof window !== 'undefined' ? window.Capacitor : null;
 const $ = (id) => document.getElementById(id);
@@ -74,7 +73,7 @@ export async function nativeExtras(base = '') {
 //   nativeCamera(opts, fn) ARKit's camera picture to the page while ARKit runs (for the web See-through)
 // The ops and the hook's s are listed in app/README.md under "Native view: the ways in (app 9)".
 const scenes = [], hooks = [], msgFns = [];
-let can = null;
+let can = null, geoMod = null;
 export async function nativeCan() {
   if (can) return can;
   if (!cap || !inApp || appNative < NEED) return (can = { api: 0, features: [] });
@@ -98,11 +97,11 @@ export async function nativeCamera(opts, fn) {
 }
 // (one hook of the page's own, so every app 9 run shows the hooks run on the phone: it counts their seconds, and nothing
 // else; its count is in the result as "hook seconds")
-addNativeHook(GEO_HOOK); /* (0.11.22: quakes, peak names and the distance rings: src/native-geo.js) */
 addNativeHook('let t = 0; nativeHook({ step(dt, s, emit) { t += dt; if (t >= 1) { t -= 1; emit({ op: "count", key: "hook seconds" }); } } });');
 async function app9Extras() {
   if ((await nativeCan()).api < 9) return {};
   const scene = [];
+  if (!geoMod) { try { geoMod = await import('./native-geo.js'); addNativeHook(geoMod.GEO_HOOK); } catch (e) {} } /* (0.11.22: quakes, peak names and the distance rings; loaded only in app 9, so the web page loads nothing more) */
   for (const fn of scenes) { try { const ops = await fn(); if (Array.isArray(ops)) scene.push(...ops); } catch (e) {} }
   /* (Brian 8 Dec: "can we fix the lenses in Swift") the start page's own lens switch and size, as the page uses them */
   const on = $('lensOn'), size = $('lensSize');
@@ -112,7 +111,7 @@ function geoLine(r) { /* (0.11.22) what was sent of the quakes and peak names, w
   const g = r.geo, st = g && g.start, hc = r.hookCounts || {};
   if (!g || !g.places) return '\nQuakes and peak names: none sent (the view closed first, or nothing came)';
   return '\nQuakes and peak names: ' + g.places + (g.places === 1 ? ' place' : ' places') + ' sent; at the start place ' + (st ? (st.quakesOn ? st.quakes + (st.quakes === 1 ? ' quake' : ' quakes') + (st.quakeErr ? ' (USGS did not answer: ' + st.quakeErr + ')' : '') : 'quakes switched off (Map layers)') + ', ' + st.peaks + ' peak names (' + st.peakFrom + ')' : 'nothing') +
-    '; drawn in ' + (hc['places with quakes drawn'] || 0) + ' places, names and rings shown on ' + (hc['stands with names and rings'] || 0) + ' stands\n' + GEO_SOURCES;
+    '; drawn in ' + (hc['places with quakes drawn'] || 0) + ' places, names and rings shown on ' + (hc['stands with names and rings'] || 0) + ' stands\n' + (geoMod ? geoMod.GEO_SOURCES : '');
 }
 function app9Line(r) {
   if (!(r.api >= 9)) return null;
@@ -155,7 +154,7 @@ async function openNative({ key, seeThrough = false } = {}) {
     const shut = cap.nativePromise('NativeView', 'open', { names: places.map((p) => p.name), tiles: places.map((p) => p.tiles), sizes: places.map((p) => p.sizeM), start, seeThrough, ...more });
     if ((await nativeCan()).api >= 9) (async () => { /* (0.11.22: quakes and peak names for each place, the start place first) */
       const order = [start, ...places.map((_, i) => i).filter((i) => i !== start)];
-      for (const i of order) { if (!busy) break; const g = await geoFor(places[i], i, i === start).catch(() => null); if (!g) continue;
+      for (const i of order) { if (!busy) break; const g = geoMod ? await geoMod.geoFor(places[i], i, i === start).catch(() => null) : null; if (!g) continue;
         if (i === start) geo.start = g; geo.places++; geo.quakes += g.quakes; geo.peaks += g.peaks;
         try { const r = await nativeScene(g.ops); if (r && r.open === false) break; } catch (e) { break; } }
     })();
