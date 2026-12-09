@@ -38,15 +38,16 @@ export const DEFAULTS = { vMax: 400, vStall: 90, gMax: 7.33, accel: 7.5, roll: 1
 export const LEAN_MAX = 10 * D, FLOOR = 25, CEIL = 6000, GROUND_START = 300, V_START = 200, THR_START = 0.7, EDGE = 0.1, GAMMA_MAX = 75 * D, BANK_MAX = 85 * D;
 export const V_MAX = DEFAULTS.vMax; /* (kept for older callers) */
 const WARN_HOLD = 1.5; /* (0.11.14: the least time a warning stays up) */
+const OVER_G_S = 2; /* (0.11.22: OVER G only at the very limit: the airframe's top g held this long; a short hard pull no longer warns) */
 const PULL_UP_S = 6; /* (seconds to the ground at this rate of descent that sound the PULL UP) */
 
 export function flight(perf) {
   const P = { ...DEFAULTS }; if (perf) for (const k of Object.keys(DEFAULTS)) if (perf[k] != null && Number.isFinite(+perf[k]) && +perf[k] > 0) P[k] = +perf[k];
   const f = {
     P, on: false, x: 0, z: 0, y: 0, v: 0, hdg: 0, bank: 0, pitch: 0, thr: THR_START, n: 1, aoa: 0, g: 1,
-    stalled: false, stallT: 0, warnT: 0, stalls: 0, top: 0, lifted: 0, edgeTurns: 0, snaps: 0, flown: 0, t: 0, atEdge: false, bled: 0,
+    stalled: false, stallT: 0, warnT: 0, overT: 0, stalls: 0, top: 0, lifted: 0, edgeTurns: 0, snaps: 0, flown: 0, t: 0, atEdge: false, bled: 0,
     warn: { stall: false, speed: false, pullUp: false, overspeed: false, overG: false, text: '' }, warned: {},
-    start(x, z, g, facing) { Object.assign(f, { on: true, x, z, y: (Number.isNaN(g) ? 0 : g) + GROUND_START, v: V_START, thr: THR_START, hdg: facing || 0, bank: 0, pitch: 0, n: 1, aoa: 0, g: 1, stalled: false, stallT: 0, atEdge: false }); },
+    start(x, z, g, facing) { Object.assign(f, { on: true, x, z, y: (Number.isNaN(g) ? 0 : g) + GROUND_START, v: V_START, thr: THR_START, hdg: facing || 0, bank: 0, pitch: 0, n: 1, aoa: 0, g: 1, stalled: false, stallT: 0, overT: 0, atEdge: false }); },
     stop() { f.on = false; f.v = 0; f.bank = 0; f.pitch = 0; f.stalled = false; for (const k in f.warn) f.warn[k] = k === 'text' ? '' : false; },
     lean() { return clamp(f.bank * (LEAN_MAX / (60 * D)), -LEAN_MAX, LEAN_MAX); }, /* (turned about the way the nose points: a right bank tips the view right) */
     ahead() { return { x: -Math.sin(f.hdg), z: -Math.cos(f.hdg) }; },
@@ -102,7 +103,7 @@ export function flight(perf) {
       const w = f.warn; w.stall = f.stalled; w.pullUp = !f.stalled && (clear < FLOOR * 2 || (sink > 5 && (Number.isNaN(g) ? 1e9 : f.y - g) < sink * PULL_UP_S)); /* (ground within 3 s ahead, or under you within PULL_UP_S at this sink) */
       /* (0.11.14: SPEED is for slow flight only: near the wing's limit and under 1.6 x stall speed, or under 1.2 x; at
          speed a full pull is a hard turn, not a warning. It sounded 106 times in Brian's 0.11.9 run) */
-      w.speed = !f.stalled && (f.v < P.vStall * 1.2 || (f.aoa > 0.97 && f.v < P.vStall * 1.6)); w.overspeed = f.v > P.vMax * 1.02; w.overG = Math.abs(n) > P.gMax * 0.95;
+      w.speed = !f.stalled && (f.v < P.vStall * 1.2 || (f.aoa > 0.97 && f.v < P.vStall * 1.6)); w.overspeed = f.v > P.vMax * 1.02; f.overT = Math.abs(n) >= P.gMax * 0.97 ? f.overT + dt : 0; w.overG = f.overT > OVER_G_S; /* (0.11.22: was any pull past 95% of gMax: OVER G 7 times in Brian's 0.11.17 run) */
       const now = w.pullUp ? 'PULL UP' : w.stall ? 'STALL' : w.speed ? 'SPEED' : w.overG ? 'OVER G' : w.overspeed ? 'OVERSPEED' : '';
       /* (0.11.14: a warning stays up at least WARN_HOLD s, unless a more urgent one comes, so one that flickers on and off
          at its edge is one warning, not many) */

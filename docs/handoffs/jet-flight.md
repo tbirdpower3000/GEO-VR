@@ -16,6 +16,10 @@ change of place also lands you.
 | 0.10.11 | 98 | First flight: camera only, speed, bank, climb, lifted over ground, turned home at the map's edge |
 | 0.11.7 | 112 | Fix: in the iPhone app ARKit's small head steps landed the jet at once ("it doesn't start"); Jet flight first in the ring; checks that wait for state |
 | 0.11.9 | 116 | Flies like a jet: lift and drag, bleed in turns, stalls, warnings (C11) |
+| 0.11.14 | 121 | No freezes starting or landing (the plane's lights stay in the scene); stalls and SPEED only when slow; warnings held 1.5 s |
+| 0.11.16 | 126 | Flying on a hot phone, the ground is drawn with fewer triangles |
+| 0.11.20 | 133 | While flying, A, X, Y and the D-pad's places and turns do nothing (C6) |
+| 0.11.22 | next | OVER G only at the very limit: the top g held over 2 s (was 7 in one flight) |
 
 ## Brian's rules for flight
 
