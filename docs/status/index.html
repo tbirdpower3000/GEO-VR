@@ -92,13 +92,13 @@ td.n{white-space:nowrap}
 <div class="top">
 <div>
 <h1>GEO-VR tracker</h1>
-<div class="meta">Status as of 9 Dec 2026, 8:20 AM Eastern, from GitHub and the project's threads</div>
+<div class="meta">Status as of 10 Dec 2026, 12:20 PM Eastern, from GitHub and the project's threads</div>
 <p class="meta" id="appbuild" hidden></p>
 </div>
 <div class="figs">
-<div><b>0.11.23</b><span>live on the site</span></div>
+<div><b>0.11.24</b><span>live on the site</span></div>
 <div><b>2</b><span>pull requests open</span></div>
-<div><b>141</b><span>merged so far</span></div>
+<div><b>143</b><span>merged so far</span></div>
 <div><b>0.11.21</b><span>last tried on phone</span></div>
 </div>
 </div>
@@ -106,8 +106,8 @@ td.n{white-space:nowrap}
 <section class="card need" id="needs-you">
 <h2>Needs you now</h2>
 <ol>
-<li><b>Try 0.11.23 on the phone</b><span>The sextant opens without a pause, and drawn stars can be sighted.</span></li>
-<li><b>The merging thread has work ready for you</b><span>Two pull requests are still open: the Swift view's earthquakes, peak names and rings (PR 143), and Apollo 11 step 1 (PR 115).</span></li>
+<li><b>Try Settings, Phone tests (0.11.24)</b><span>A guided tour of the tools not yet tried on the phone, and a 5-minute heat test. Step 1 of GEO-VR 2.0.</span></li>
+<li><b>The merging thread is waiting on you</b><span>It has a question for you. Still open: the Swift view's earthquakes, peak names and rings (PR 143) and Apollo 11 step 1 (PR 115).</span></li>
 </ol>
 </section>
 
@@ -127,6 +127,7 @@ td.n{white-space:nowrap}
 <section class="card road">
 <h2>Roadmap</h2>
 <div class="now"><h3>Now</h3><ul>
+<li>GEO-VR 2.0, step 1 is in: Phone tests in Settings</li>
 <li>Swift view: earthquakes, peak names and rings (PR 143)</li>
 <li>App 9 (Swift view) and Apollo 11 landing, step 1</li>
 </ul></div>
@@ -196,7 +197,7 @@ const stations=[
 ["d","0.5","Easier controls"],["d","0.6.0","Review fixes, true north"],["d","0.6.5","New look, last phone report"],
 ["d","0.7.0","ARKit and LiDAR"],["d","0.7.5","Lidar detail, quakes, geology"],["d","0.7.9","Hand moves, photos, PC link"],
 ["d","0.8.2","Wake word, Picture choice"],["d","0.8.7","Offline, controller first"],["d","0.8.21","Guide, report, lidar fix"],["d","0.9.2","Standing view, 3D buildings"],["d","0.9.7","Field notes, one button map, last phone report"],["d","0.9.9","Tools ring, under the ground"],["d","0.10.2","Earth globe, data sources, last phone report"],["d","0.10.10","Globe zoom, scan and compare, seamless loading"],["d","0.11.2","Jet flight, What rock, deep time"],["d","0.11.4","Native Swift view (trial)"],["d","0.11.6","Native view (app 7)"],["d","0.11.9","Jet flight handling, last phone report 0.11.8"],
-["d","0.11.10","Sextant"],["d","0.11.11","See-through"],["d","0.11.13","Ring run, My drones"],["d","0.11.14","Smoother jet flight, F-104"],["d","0.11.17","Ring run fixed, last phone report"],["d","0.11.18","See-through with ARKit"],["d","0.11.19","Tools wheel in pages"],["d","0.11.21","App 9: Swift view lenses and tiles"],["d","0.11.22","OVER G only at the limit"],["l","0.11.23","Sextant fix, last phone report 0.11.21"],["p","Field kit","Logbook, rock models"]];
+["d","0.11.10","Sextant"],["d","0.11.11","See-through"],["d","0.11.13","Ring run, My drones"],["d","0.11.14","Smoother jet flight, F-104"],["d","0.11.17","Ring run fixed, last phone report"],["d","0.11.18","See-through with ARKit"],["d","0.11.19","Tools wheel in pages"],["d","0.11.21","App 9: Swift view lenses and tiles"],["d","0.11.22","OVER G only at the limit"],["d","0.11.23","Sextant fix, last phone report 0.11.21"],["l","0.11.24","Phone tests: tour and heat test"],["p","Field kit","Logbook, rock models"]];
 document.getElementById('line').innerHTML=stations.map(s=>`<div class="st ${s[0]}"><i></i><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div>`).join('');
 const C={done:["c-done","Done"],live:["c-live","Working"],rev:["c-rev","In review"],hold:["c-hold","Stopped"],wait:["c-hold","Needs you"]};
 const ws=[
@@ -209,7 +210,8 @@ const ws=[
 ["Drones","done","My drones and Fly drone on main (0.11.13)."],
 ["Space and stars","rev","Sextant: no pause when it opens, drawn stars can be sighted (0.11.23). Apollo 11 step 1 (PR 115) is still a draft."],
 ["Geology tools","done","What rock, deep time, under the ground, gravity and geoid."],
-["Checks","done","Green on main's last three runs."],
+["Checks","done","Green on main; the nightly random wearer passed."],
+["GEO-VR 2.0","live","Step 1 on main (0.11.24): Settings, Phone tests, a guided tour of the untried tools and a 5-minute heat test."],
 ["Handoffs","done","Handoff papers for each long piece of work in docs/handoffs/."],
 ["Tracker and feature map","done","In the repo under docs/status/ and on the site; refreshed from these docs every 2 hours."]];
 document.getElementById('ws').innerHTML=ws.map(w=>`<div class="row"><h3>${esc(w[0])}</h3><span class="chip ${C[w[1]][0]}">${C[w[1]][1]}</span><p>${esc(w[2])}</p></div>`).join('');
@@ -240,7 +242,7 @@ document.getElementById('links').innerHTML=links.map(l=>`<a href="${l[1]}">${esc
 <script>
 /* Latest iPhone app build, read live from GitHub's iphone-app release, so it is right after every app build.
    ASOF is when this page's own lists were last refreshed: a newer build gets a note. */
-(function(){const ASOF="2026-12-09T13:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
+(function(){const ASOF="2026-12-10T17:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
 const j=u=>fetch(A+u).then(r=>r.ok?r.json():null).catch(()=>null);
 j('releases/tags/iphone-app').then(async r=>{if(!r||!el)return;const a=(r.assets||[]).find(x=>/\.ipa$/.test(x.name));if(!a)return;
 const sha=((r.body||'').match(/main at ([0-9a-f]{7})/)||[])[1]||'';const c=sha?await j('commits/'+sha):null;
