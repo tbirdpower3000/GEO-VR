@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.11.23';
+const VERSION = '0.11.24';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -190,6 +190,7 @@ function scanStartW() {
 // ---------- field notes (src/notes.js): dropped in the viewer, kept on this phone, listed on the start page ----------
 import { PAD_NAMES, padButtons, TOOLS, TOOL_GROUPS, groupTools } from './padmap.js';
 import { lagLine } from './lag.js'; import { ringLine, ringShort } from './ring-run.js'; /* (0.11.12: how fast the app answers; your reactions in Ring run) */
+import { makeTour, heatRung, heatLine, HEAT_MS } from './tour.js'; /* (GEO-VR 2.0 step 1, Brian 10 Dec: the phone test tour and the heat test, Settings > Phone tests) */
 import { compareWords } from './compare.js'; /* (0.10.6: the report's Scan and compare line) */
 import { sfx, soundWake, soundOn, sounds } from './sound.js'; /* (0.11.0: the console's sound cues) */
 try { $('sndOn').checked = soundOn(); $('sndOn').onchange = () => { try { localStorage.setItem('geoSound', $('sndOn').checked ? 'on' : 'off'); } catch (e) {} if ($('sndOn').checked) { soundWake(); sfx('pick'); } }; } catch (e) {}
@@ -327,7 +328,7 @@ async function start() { soundWake(); /* (0.11.0: iOS lets a page make sound onl
   if (!Object.keys(SITES).length) { $('msg').textContent = 'The list of places has not loaded yet.'; return; }
   try {
     arMode = false;
-    if (ar.avail && ar.avail.supported && $('arOn').checked) { $('msg').textContent = 'Starting ARKit...';
+    if (ar.avail && ar.avail.supported && $('arOn').checked && heatTest !== 'noar') { $('msg').textContent = 'Starting ARKit...';
       try { await arStart(onArPose, onArHand, undefined, useHands()); arMode = true; $('msg').textContent = ''; ar.groundErr = ''; ar.groundHot = 0; } catch (e) { $('msg').textContent = 'ARKit did not start (' + ((e && e.message) || e) + '): using the motion sensor and the web camera.'; } }
     if (!arMode && !AUTO && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') throw new Error('The view follows your head with the motion sensor. Press Start again and choose Allow. If the question does not come up, close GEO-VR (or the Safari tab) and open it again.'); }
     if (!arMode && !FAKE_HAND && useHands() && navigator.mediaDevices && handW && !/^not running/.test(handStats.delegate)) {
@@ -352,7 +353,7 @@ async function start() { soundWake(); /* (0.11.0: iOS lets a page make sound onl
   worker.postMessage({ go: true, size: fit() }); passAtStart(worker, Q.get('pass')); worker.postMessage({ ctl: ctlOut() }); if (Q.get('heat')) worker.postMessage({ heat: Q.get('heat') }); /* (0.9.6: ?heat=serious tries the cuts for heat on any browser) */ if (GROUND_ANY) worker.postMessage({ groundAny: true });
   clearInterval(quakeIv); quakeIv = setInterval(quakesAsk, 10 * 60 * 1000); quakesAsk();
   if (viewName) { const n = viewName; viewName = null; scanName = n; readScan(n).then((glb) => scanW.postMessage({ model: { glb, name: n } }, [glb.buffer])).catch((e) => worker.postMessage({ scanErr: 'could not read ' + n + ': ' + e.message })); }
-  if (CTL.voice) voiceStart(); if (CTL.pad) padStart(); if (!useHands()) { if (guideWanted()) { guideLine = 'Guide: started'; worker.postMessage({ guide: 'start' }); } else { padCards++; worker.postMessage({ padCard: 'show' }); } } tickStart(); streamPut('run', { on: true, site: $('site').value, mono: MONO, arkit: arMode }); $('stick').hidden = !(MONO && CTL.touch);
+  if (CTL.voice) voiceStart(); if (CTL.pad) padStart(); if (!useHands()) { if (guideWanted()) { guideLine = 'Guide: started'; worker.postMessage({ guide: 'start' }); } else { padCards++; worker.postMessage({ padCard: 'show' }); } } tickStart(); testsStart(); streamPut('run', { on: true, site: $('site').value, mono: MONO, arkit: arMode }); $('stick').hidden = !(MONO && CTL.touch);
   if (video) worker.postMessage({ cam: { w: video.videoWidth, h: video.videoHeight } }); /* (the hand is drawn where the camera sees it: its picture's shape) */
   // the hand thread talks to the view through a channel of its own
   if (handW) { const ch = new MessageChannel(); handW.postMessage({ port: ch.port1 }, [ch.port1]); worker.postMessage({ handPort: ch.port2 }, [ch.port2]); }
@@ -373,6 +374,26 @@ addEventListener('blur', () => { if (worker && running) worker.postMessage({ awa
 // the page's own tick, five times a second: when the view has a long gap, a gap in these says the page stopped too
 let tickIv = 0, lastTick = 0;
 function tickStart() { clearInterval(tickIv); lastTick = Date.now(); tickIv = setInterval(() => { const t = Date.now(); if (worker && running) worker.postMessage({ tick: t, tickGap: t - lastTick }); lastTick = t; }, 200); } /* (a long gap while out of sight is put down to that in the report) */
+// ---------- phone tests (GEO-VR 2.0 step 1, src/tour.js): the test tour and the heat test, from Settings > Phone tests ----------
+// The tour shows a card for each untried tool in the Tools wheel and moves on when it has been used (or after a minute);
+// the heat test holds one change for a 5-minute run, so runs can be set side by side. Both are kept on this phone only.
+const tour = makeTour(); let heatTest = '', heatRan = '', heatIv = 0, heatShown = false, photosKept = null;
+const tourWanted = () => { if (Q.get('tour') === '1') return true; if (Q.get('tour') === '0') return false; try { return localStorage.getItem('geoTour') === 'on'; } catch (e) { return false; } };
+const heatWanted = () => { try { return heatRung(Q.get('heattest') || localStorage.getItem('geoHeatTest') || ''); } catch (e) { return heatRung(Q.get('heattest') || ''); } };
+heatTest = heatWanted();
+try { $('tourOn').checked = tourWanted(); $('tourOn').onchange = () => { try { localStorage.setItem('geoTour', $('tourOn').checked ? 'on' : 'off'); } catch (e) {} };
+  $('heatTest').value = heatTest; $('heatTest').onchange = () => { heatTest = heatRung($('heatTest').value); try { localStorage.setItem('geoHeatTest', heatTest); } catch (e) {} }; } catch (e) {}
+function testsStart() {
+  heatRan = heatTest = heatWanted(); heatShown = false; const t0 = performance.now();
+  if (heatTest === 'nophotos' && LAYERS.imagery) { photosKept = true; LAYERS.imagery = false; worker.postMessage({ layers: { ...LAYERS } }); }
+  if (heatTest === 'eyes85') worker.postMessage({ eyesHold: 0.85 });
+  if (tourWanted()) tour.begin(t0, tools.used);
+  clearInterval(heatIv); heatIv = setInterval(() => { if (!running || !worker) return; const t = performance.now();
+    if (tour.active) { const c = tour.tick(t, tools.used); if (c) worker.postMessage({ tourCard: c }); }
+    if (heatTest && !heatShown && t - t0 >= HEAT_MS) { heatShown = true; worker.postMessage({ tourCard: { kicker: 'Heat test \u00b7 ' + heatTest, title: '5 minutes done', line: 'Press Menu to stop, then Copy report. Let the phone cool for 10 minutes before the next one.', ms: 12000, tone: 'alert' } }); } }, 500); }
+function testsStop() { clearInterval(heatIv); heatIv = 0; tour.stop(performance.now());
+  if (photosKept) { photosKept = null; LAYERS.imagery = true; if (worker) worker.postMessage({ layers: { ...LAYERS } }); }
+  if (heatRan === 'eyes85' && worker) worker.postMessage({ eyesHold: +Q.get('eyes') > 0 ? +Q.get('eyes') : 0 }); }
 function onTurn(e) { if (e.alpha == null) return; sensor = true; if (worker && running) { const q = turnOf(e); worker.postMessage({ head: q, t: abs() }); streamPut('head', { q }, true); compassFrom(e); } }
 // with no motion sensor (a desktop), the view is turned by dragging
 let mouse = null;
@@ -628,7 +649,7 @@ import { passWire, passAtStart, passStop, passLine } from './pass-cam.js'; /* (0
 import { streamPut, streamLine, streamOnNote } from './stream.js'; /* (0.7.9: send to a computer, optional) */
 streamOnNote((text) => { if (running) $('live').textContent = 'From the computer: ' + text; });
 function stop() {
-  running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn);
+  running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn); testsStop();
   if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video = null; passStop();
   clearInterval(groundTimer); groundTimer = 0;
   if (arMode) { clearInterval(scanTimer); scanTimer = 0; if (ar.scan.on) arScanStop(); arStop(); }
@@ -708,6 +729,8 @@ function reportText() {
     'Control with: ' + (hands ? 'hands (the hand finder on)' : 'the controller (the hand finder and hand moves off); ' + (padSeen ? '' : 'no controller seen, ') + 'button card shown ' + padCards + ' times, ' + (padCan == null ? 'no rumble asked for' : padCan ? padRumbles + ' rumbles' + rumbleSplit() : 'this browser cannot rumble the controller') + (feltBy.phone ? ', ' + feltBy.phone + ' picks felt in the phone' : '') + (stats.pulses ? ', ' + stats.pulses + ' picks shown by the ring' : '') + (tools.opened ? '; Tools opened ' + tools.opened + ' times' + (Object.keys(tools.used).length ? ' (' + Object.entries(tools.used).map(([k, n]) => (TOOLS.find((t) => t.id === k) || { name: k }).name + ' ' + n).join(', ') + ')' : '') + (Object.keys(tools.groups).length ? ', groups opened: ' + Object.entries(tools.groups).map(([k, n]) => (TOOL_GROUPS.find((g) => g.id === k) || { name: k }).name + ' ' + n).join(', ') : '') : '') + '; sounds ' + (soundOn() ? sounds.played + ' cues' + (lastStats && lastStats.focusMoves ? ', the focus moved ' + lastStats.focusMoves + ' times' : '') : 'off')),
     ringLine(lastStats && lastStats.rings), /* (0.11.12: Ring run and flight warnings, timed) */
     guideLine,
+    tour.line(), /* (GEO-VR 2.0: the phone test tour) */
+    heatLine(heatRan, stats.seconds), /* (and the heat test's rung) */
     'Controls: ' + ['rest' + (CTL.rest ? (CTL.restGround ? ' (panels and ground)' : ' (panels)') : ' off'), 'tilt ' + (CTL.tilt ? 'on' : 'off'), 'voice ' + (CTL.voice ? (voiceErr ? 'failed (' + voiceErr + ')' : 'on') + (CTL.wake ? ' (wake word "' + CTL.wake + '", heard ' + wakes + ' times)' : ' (no wake word)') : 'off'), 'controller ' + (CTL.pad ? (padSeen ? 'on (' + pad + ', ' + padPresses + ' presses' + (padPresses ? ': ' + Object.entries(padBtn).map(([k, n]) => k + ' ' + n).join(', ') : '') + ')' : 'on, none seen') : 'off'), MONO ? 'touch ' + (CTL.touch ? 'on' : 'off') : null].filter(Boolean).join(', ') + '; picks by ' + (Object.entries(stats.pickedBy || {}).filter(([, n]) => n).map(([k, n]) => ({ tap: 'touch (the viewer\'s button)', key: 'Space key', pad: 'controller A' }[k] || k) + ' ' + n).join(', ') || 'none yet') + (stats.voiceCmds ? '; ' + stats.voiceCmds + ' spoken commands' + (heard ? ', last heard "' + heard + '"' : '') : '') + (stats.tableView && (stats.tableView.zoom !== 1 || stats.tableView.yaw) ? '; table zoomed ' + stats.tableView.zoom.toFixed(1) + 'x, turned ' + stats.tableView.yaw + ' degrees' : ''),
     hands ? 'Hand moves: ' + (CTL.hand ? 'on; ' + (stats.handMoves ? stats.handMoves.taps + ' pinches picked, ' + stats.handMoves.drags + ' drags (turned ' + stats.handMoves.turned + ' degrees, zoomed ' + stats.handMoves.zoomed.toFixed(1) + 'x), ' + stats.handMoves.palms + ' open-hand backs, ' + stats.handMoves.saves + ' pinches kept through a lost hand' : 'none yet') : 'off (a pinch picks as the fingers close)') : null,
     arMode || (!hands && !handStats.looks) ? null : 'Hand: ' + handStats.delegate + '; ' + (handStats.looks ? 'found in ' + Math.round((100 * handStats.found) / handStats.looks) + '% of ' + handStats.looks + ' looks, ' + med(handStats.ms).toFixed(1) + ' ms a look, ' + (handStats.looks / secs).toFixed(1) + ' looks a second' + (HAND_FULL ? ' (every picture asked for)' : '') + ', ' + handStats.pinches + ' pinches' : 'no looks') + (handStats.rust ? '; steadied by the Rust part' : ''),

@@ -1000,6 +1000,8 @@ async function onMsg(e) { const m = e.data;
     if (m.tap) pick(m.by || 'tap');
     if (m.ctl) { const w = ctl.with; Object.assign(ctl, m.ctl); if (ready && ctl.with !== w) makePanels(); }
     if (m.padCard) padWant = m.padCard; /* (0.8.4) */
+    if (m.tourCard) { const c = m.tourCard; hint(c.title, c.line, { kicker: c.kicker, ms: c.ms, tone: c.tone }); } /* (GEO-VR 2.0: the test tour's and heat test's cards, src/tour.js) */
+    if (m.eyesHold != null) { eyes.fixed = m.eyesHold > 0; eyes.scale = m.eyesHold > 0 ? m.eyesHold : 1; lens.key = ''; } /* (the heat test's 85% eyes; 0 lets the eyes ease by themselves again) */
     if (m.tools) { const was = toolsNow.open; toolsNow = m.tools; if (toolsNow.open && !was) { toolsShown++; planeWarm(); sxWarm(); } /* (0.11.14: Jet flight is first in the ring: the plane made ready now; 0.11.19: on the Fly page, LB, A, A) */ if (!toolsNow.open || ready) toolsDraw(); }
     if (m.guide === 'start') guideWant = true; else if (m.guide === 'stop') { guide.stop(performance.now()); guideWant = false; }
     if (m.layers) { quakesOn = m.layers.quakes !== false; if (quakeGroup) quakeGroup.visible = quakesOn; if (!quakesOn) aimedQuake = null; }
