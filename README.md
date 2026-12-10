@@ -171,6 +171,12 @@ the Swift view chosen, Start, the place tiles, Where I am and See-through open i
 aerial photos over the ground. Built on GitHub's Mac; not
 yet tried on a phone.
 
+**Version 0.11.24** brings earthquakes, peak names and distance rings into the Swift view, as a page change with no
+new app (app 9 is enough). Earthquakes from USGS show as dots over where they started, sized by magnitude and coloured
+by age as on the web page, and follow the Map layers switch. Standing at full size (A), the names of the highest peaks
+stand over them, and rings at 1, 2, 5 and 10 km circle where you stand. The run report says what was sent and where it
+comes from. Checked in a desktop browser with a made-up app; not yet tried on a phone.
+
 **Version 0.11.9** makes jet flight fly like a real jet. Speed comes from lift, drag and thrust: a hard turn pulls up
 to about 7 g and bleeds speed, and pulling too hard while slow stalls the jet (the nose drops and the wings rock until you
 ease off). The jet warns STALL, SPEED, PULL UP, OVER G and OVERSPEED on a small card in the headset, with one controller

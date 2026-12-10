@@ -20,6 +20,12 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   let photoTiles = 0;
   await pg.route('https://basemap.nationalmap.gov/**', (rt) => { const m = /tile\/(\d+)\/(\d+)\/(\d+)/.exec(rt.request().url()); photoTiles++;
     rt.fulfill({ status: 200, contentType: 'image/png', body: tile(+m[3], +m[2]), headers: { 'access-control-allow-origin': '*' } }); });
+  // (0.11.24) USGS's catalogue, made up: one magnitude 3 quake an hour ago in the middle of each place asked about
+  let quakeAsks = 0;
+  await pg.route('https://earthquake.usgs.gov/**', (rt) => { const u = new URL(rt.request().url()), g = (k) => +u.searchParams.get(k); quakeAsks++;
+    const lat = (g('minlatitude') + g('maxlatitude')) / 2, lon = (g('minlongitude') + g('maxlongitude')) / 2;
+    rt.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ features: [{ id: 'q' + quakeAsks, geometry: { coordinates: [lon, lat, 8] }, properties: { mag: 3.2, time: Date.now() - 3600e3, type: 'earthquake' } }] }) }); });
+  await pg.route(/overpass|maps\.mail\.ru/, (rt) => rt.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"elements":[]}' }));
   await pg.addInitScript(() => {
     if (window.DeviceOrientationEvent) DeviceOrientationEvent.requestPermission = async () => 'granted'; /* (as an iPhone answers Allow, for the page's own viewer at the end) */
     try { localStorage.setItem('geoSite', 'grand-canyon'); localStorage.setItem('geoIntro', '1'); localStorage.removeItem('geoDraw'); localStorage.removeItem('geoPass'); } catch (e) {}
@@ -28,9 +34,9 @@ module.exports = async ({ b, port, ok, errs, path }) => {
     window.Capacitor = { getPlatform: () => 'ios', addListener: () => ({ remove() {} }),
       nativePromise: async (pl, m, o) => {
         if (pl === 'NativeView' && m === 'available') return { metal: true, api: 9, features: ['scene', 'hooks'] };
-        if (pl === 'NativeView' && m === 'open') { N.opens.push({ start: o.start, names: o.names, seeThrough: o.seeThrough, hooks: (o.hooks || []).length, lens: o.lens }); N.open = true;
+        if (pl === 'NativeView' && m === 'open') { N.opens.push({ start: o.start, names: o.names, seeThrough: o.seeThrough, hooks: (o.hooks || []).length, hookTexts: o.hooks || [], lens: o.lens, scene: (o.scene || []).length }); N.open = true;
           return new Promise((ok) => { close = () => { N.open = false; ok({ seconds: 12, fps: 60, target: 60, frames: 720, late: 0, worstMs: 17, gpuMs: 2, cpuMs: 1.5, pixels: '2556 x 1179', sharp: 1, triangles: 131072, heat: { nominal: 12 }, battery0: 0.5, battery1: 0.5, loads: [], errors: [], stands: 0, placeSteps: 0, recentres: 0, app: 9, api: 9, hooks: 1, hookCounts: {}, ops: N.ops.length, pageOps: N.ops.length, objects: 0, rumbles: 0, taps: 0, says: 0, messages: 0, altM: 0, groundPics: N.ops.filter((x) => x.op === 'placePic').length, lens: true, lensEye: '1186 x 1186', lensFov: [90, 90] }); }; }); }
-        if (pl === 'NativeView' && m === 'scene') { if (!N.open) return { open: false }; for (const op of o.ops) N.ops.push(op); if (N.ops.filter((x) => x.op === 'placePic').length >= 3 && close) setTimeout(close, 50); return { open: true, applied: o.ops.length }; }
+        if (pl === 'NativeView' && m === 'scene') { if (!N.open) return { open: false }; for (const op of o.ops) N.ops.push(op); if (N.ops.filter((x) => x.op === 'placePic').length >= 3 && N.ops.filter((x) => x.op === 'tell' && x.data && x.data.geo != null).length >= 3 && close) { const c = close; close = null; setTimeout(c, 50); } return { open: true, applied: o.ops.length }; }
         if (pl === 'DeviceState') return { thermal: 'nominal', battery: 0.5, charging: 'unplugged' };
         if (pl === 'Altimeter') return { available: false };
         return {};
@@ -62,6 +68,28 @@ module.exports = async ({ b, port, ok, errs, path }) => {
   const txt = await pg.evaluate(() => document.querySelector('#nativeOut pre').textContent);
   const line = (/Photos on the ground: [^\n]*/.exec(txt) || [''])[0];
   ok(/Photos on the ground: 3 of 3 places \(USGS National Map/.test(line) && /Lens: fitted to the 2015 Cardboard/.test(txt), 'the result says the photos and their source, and the lens (' + line + ')');
+  // (0.11.24) quakes, peak names and rings: what the page sent, and the hook that places them, run here with a made-up ground
+  const G = await pg.evaluate(() => { const ops = window.__native.ops; return { tells: ops.filter((x) => x.op === 'tell' && x.data && x.data.geo != null).map((x) => x.data),
+    labels: ops.filter((x) => x.op === 'add' && /^g[pr]/.test(x.id)).map((x) => ({ id: x.id, face: x.face, show: x.show, n: (x.tex || '').length })) }; });
+  const st = G.tells[0] || {}, q0 = (st.quakes || [])[0] || [];
+  ok(G.tells.length === 3 && st.geo === o.start && st.quakes.length === 1 && Math.abs(q0[0] - 0.5) < 0.02 && Math.abs(q0[1] - 0.5) < 0.05 && q0[2] === 3.2 && q0[3] === 0 && st.peaks.length > 0 && quakeAsks >= 3,
+    'quakes and peaks are sent for each place, the start place first, as places on the ground (never degrees) (' + JSON.stringify({ tells: G.tells.length, first: st.geo, quake: q0, peaks: (st.peaks || []).length, asks: quakeAsks }) + ')');
+  ok(G.labels.filter((l) => /^gr/.test(l.id)).length === 4 && G.labels.length === 4 + G.tells.reduce((n, t) => n + t.peaks.length, 0) && G.labels.every((l) => l.face === true && l.show === false && l.n > 500),
+    'each peak name and ring label goes as a picture, hidden until the hook places it, turned to the eyes (' + G.labels.length + ' labels)');
+  { const vm = require('vm'), hooks = []; const ctx = { nativeHook: (h) => hooks.push(h), nativeGround: (x, z) => (Math.abs(x) > 10000 || Math.abs(z) > 10000 ? NaN : 1200 + x * 0.01), Math };
+    vm.createContext(ctx); for (const t of o.hookTexts || []) vm.runInContext('(function () {\n' + t + '\n})();', ctx);
+    const out = [], run = (s) => { for (const h of hooks) { const em = []; const r = h.step && h.step(s.dt, s, (x) => em.push(x)); out.push(...em, ...(Array.isArray(r) ? r : r ? [r] : [])); } };
+    for (const h of hooks) if (h.message) { h.message({ event: 'place', index: o.start, name: 'Yosemite' }); h.message(st); }
+    const base = { dt: 1 / 60, ground: { size: 20000, low: 1000, high: 3000 }, head: [1, 0, 0, 0, 1, 0, 0, 0, 1], pad: { presses: [] } };
+    run({ ...base, mode: 'table' }); const table = out.splice(0);
+    run({ ...base, mode: 'stand', stand: [0, 1300, 0] }); const stand = out.splice(0);
+    run({ ...base, mode: 'table' }); const back = out.splice(0);
+    const pts = table.filter((x) => x.op === 'add' && x.kind === 'points'), ring = stand.find((x) => x.id === 'grings'), shown = stand.filter((x) => x.op === 'set' && x.show && /^g[pr]/.test(x.id));
+    ok(hooks.length === (o.hookTexts || []).length && pts.length === 1 && pts[0].pos[1] > 1200 && pts[0].size === 8 && ring && ring.kind === 'lines' && ring.pos.length > 1000 && shown.some((x) => /^gr/.test(x.id)) && shown.every((x) => x.m && x.m.length === 16)
+      && back.some((x) => x.id === 'grings' && x.show === false) && table.concat(stand).every((x) => !x.op || x.op !== 'error'),
+      'the hook puts a dot on the ground over the quake, rings and names when standing, and hides them again on the table (' + JSON.stringify({ pts: pts.length, ring: ring && ring.pos.length, shown: shown.length }) + ')'); }
+  ok(/Quakes and peak names: 3 places sent; at the start place 1 quake, \d+ peak names \(bundled\)/.test(txt) && /USGS ComCat \(public domain/.test(txt) && /OpenStreetMap contributors, ODbL/.test(txt),
+    'the result says what was sent and where it comes from (' + ((/Quakes and peak names: [^\n]*/.exec(txt) || [''])[0]) + ')');
   // Web page again: Start opens the page's own viewer as before
   await pg.click('#drawWith [data-draw="web"]'); await pg.click('#go');
   await pg.waitForFunction(() => window.geoVR && window.geoVR.last && window.geoVR.last() && window.geoVR.last().pictures > 0, null, { timeout: 30000 }).catch(() => {});
