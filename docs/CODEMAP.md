@@ -49,6 +49,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | Buildings and city 3D | `src/city3d.js`, `src/city-ui.js` | `src/vendor/3d-tiles.js` (made by a script, do not edit) |
 | Data sources, accuracy and edit links (rule C8) | `src/sources.js`, `src/sources-ui.js` | `src/view/sextant.js` | 16 | The Sextant in the view: the drawn sky, the ring's sight (A), the card with the star fix against the GPS |
 | `src/view/sources-card.js` |
+| The phone test tour and the heat test | `src/tour.js` | `src/main.js` section "phone tests", `index.html` (Settings, Phone tests) |
 | Field notes | `src/notes.js` | `src/main.js` section "field notes", `src/view/note-pins.js` |
 | LiDAR scan in the viewer | `src/arkit.js`, `src/scan-worker.js`, `src/scans.js`, `src/vsmap.js`, `src/dip.js` | `src/view/scan.js` |
 | Scan and compare (a scan against the USGS lidar, what changed) | `src/compare.js`, `src/view/compare-card.js` | `src/scan-worker.js` (lidarFetch, finish), `src/view/scan.js` (lidarAsk) |
@@ -160,6 +161,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/stream.js` | 7 | Send to a computer: the phone's side |
 | `src/tiff.js` | 7 | Reads the US lidar service's TIFF heights |
 | `src/tile-worker.js` | 12 | Elevation tiles turned into terrain, in its own thread |
+| `src/tour.js` | 3 | Phone tests (Settings > Phone tests): the test tour's steps and the heat test's rungs, for the report |
 | `src/ui.js` | 27 | The start page's look and feel |
 | `src/under.js` | 19 | Under the ground: the hole at your feet and its rock column |
 | `src/vsmap.js` | 6 | A LiDAR scan against the elevation map |
