@@ -36,6 +36,8 @@ export const TOOLS = [
   { id: 'deeptime', name: 'Deep time', sub: 'again: further back', cmd: 'deeptime' }, /* (0.11.2, Brian 8 Dec: the same spot millions of years ago, sea or land) */
   { id: 'sextant', name: 'Sextant', sub: 'star sights vs GPS', cmd: 'sextant' }, /* (0.11.10, Brian 8 Dec: "add a sextant ... so we can compare star sightings to gps"; A: sight, B or again: close) */
   { id: 'earth', name: 'Earth globe', sub: 'spin it, pick a spot', cmd: 'earth' }, /* (0.10.0: the atlas's Earth; again: back to the table) */
+  { id: 'moon', name: 'Moon globe', sub: 'the Apollo 11 site', cmd: 'moon' }, /* (the atlas's Moon: colour and relief; again: back to the table) */
+  { id: 'moonland', name: 'Moon landing', sub: 'Apollo 11, easy', cmd: 'moonland' }, /* (Brian 8 Dec: ride the Apollo 11 lunar module down; the autopilot, then you fly the last part; again: back to the table) */
   { id: 'atlas', name: 'Gravity map', sub: 'gravity, geoid, off', cmd: 'atlas' }, /* (0.10.4: the atlas's gravity and geoid laid on the ground; the page steps it, src/main.js atlasCycle) */
   { id: 'sources', name: 'Sources', sub: 'where the data is from', cmd: 'sources' }, /* (0.10.1, Brian 8 Dec: say where data comes from and how accurate it is; C8) */
   { id: 'rings', name: 'Ring run', sub: 'a reaction game in flight', cmd: 'rings' }, /* (0.11.12, Brian 8 Dec: measure reaction time; a small game for the plane. Last, so the others keep their places: from Jet flight, left once) */

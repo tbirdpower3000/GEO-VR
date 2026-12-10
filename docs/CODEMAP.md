@@ -45,7 +45,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | The full-size view's extras (compass band, peaks, sun) | `src/standing.js`, `src/peaks.js` | |
 | Far ground detail, close-up detail | `src/lod.js`, draw-worker section "detail on demand" | `src/tile-worker.js` |
 | How the terrain and sky look | `src/looks.js` | |
-| The Earth globe | `src/globe.js` | draw-worker section "the Earth globe" |
+| The Earth globe, the Moon globe | `src/globe.js` (body param) | draw-worker section "the Earth globe"; Tools entry in `src/padmap.js`; Moon pack in `assets/moon/` |
 | Buildings and city 3D | `src/city3d.js`, `src/city-ui.js` | `src/vendor/3d-tiles.js` (made by a script, do not edit) |
 | Data sources, accuracy and edit links (rule C8) | `src/sources.js`, `src/sources-ui.js` | `src/view/sextant.js` | 16 | The Sextant in the view: the drawn sky, the ring's sight (A), the card with the star fix against the GPS |
 | `src/view/sources-card.js` |
@@ -62,8 +62,10 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | See-through (the camera in both eyes: Room, Walk) | `src/view/pass-through.js`, `src/pass-cam.js` | `src/padmap.js` (TOOLS), draw-worker (command 'pass') |
 | The Sextant (star sights, a star fix against the GPS) | `src/sky.js`, `src/view/sextant.js`, `assets/sky/` (VR Portal Sky viewer's stars and constellation lines) | `src/padmap.js` (TOOLS), draw-worker (command 'sextant', pick), `src/main.js` (sextantLine), `src/sources.js` (sky) |
 | Jet flight | `src/flight.js` (the flight model and its warnings) | draw-worker section "jet flight", `src/view/flight-warn.js`, `src/padmap.js` (TOOLS), `src/main.js` (padRead: the triggers) |
+| Apollo 11 landing (step 1: the lander's flight and autopilot; plan: the "Apollo 11 landing in GEO-VR" doc) | `src/lander.js` | `assets/models/lm5.json` (the figures, each with its source), `tests/lander.test.cjs` |
 | Jet flight's plane (the F-104), 3rd and 1st person, its exhaust | `src/view/jet-plane.js` | `assets/models/f104.glb` (made by `scripts/blender/f104.py`), draw-worker "jet flight" (planeStep), `src/main.js` (D-pad up: jetView) |
 | How a plane or drone flies, as figures with sources (the aircraft standard) | `src/aircraft-std.js`, `docs/AIRCRAFT.md` | `assets/models/f104.json`, `tests/aircraft.test.cjs`, `scripts/check-aircraft.cjs` |
+| Moon landing (easy: the autopilot, then you fly the last part) | `src/view/moon-landing.js`, `src/lander.js` (lm.pilot, startApproach) | draw-worker (command 'moonland', controls, setMode 'moonland'), `src/padmap.js` (TOOLS), `assets/models/lm5.glb`, `assets/moon/` |
 | Hand moves | `src/gestures.js` | `src/view/hand-moves.js`, `src/view/hand.js` |
 | The lenses | `src/view/lenses.js` (VR Portal's own, from VR-Portal-WebGpu's `src/draw-worker.js`: change it there first) | |
 | The run report (Copy report) | `src/main.js` (reportText) | `scripts/report-row.cjs`, `REPORTS.md` |
@@ -125,11 +127,12 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/flight.js` | 8 | Jet flight's model: lift, drag, thrust, the bleed in turns, stalls, warnings, never into the ground, turned home at the edge |
 | `src/gestures.js` | 4 | Hand moves read from the hand finder's points |
 | `src/glb-mesh.js` | 4 | Reads a small .glb into one coloured mesh, with no loader (the F-104; the shape My drones bakes) |
-| `src/globe.js` | 13 | The Earth globe, from the Planetary Modeling Atlas |
+| `src/globe.js` | 13 | The Earth and Moon globes, from the Planetary Modeling Atlas |
 | `src/guide.js` | 4 | The guided first 30 seconds: its steps |
 | `src/hud-kit.js` | 15 | The headset's one look: every card, label, legend, button prompt and fade (rules: `docs/hud-style.md`) |
 | `src/hand-worker.js` | 6 | The hand finder's thread. VR Portal's own: change it there first |
 | `src/lag.js` | 2 | How fast the app answers: a controller press, or a head reading, to the picture drawn (middle and worst) |
+| `src/lander.js` | 7 | The Apollo 11 lunar module: its flight from the start of the burn and the autopilot (P63, P64, P66), no pictures yet |
 | `src/layers.js` | 3 | Map layers draped over the terrain: the list |
 | `src/link.js` | 11 | The phone-to-computer link, shared by both sides |
 | `src/lod.js` | 5 | Far ground drawn with fewer triangles |
@@ -175,6 +178,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/view/hud.js` | 15 | The cards that float ahead (one column), hints, weather, Listening, the button card |
 | `src/view/jet-plane.js` | 8 | Jet flight's plane: the F-104 drawn where you fly, behind it or in its seat, its afterburner and smoke |
 | `src/view/lenses.js` | 10 | Each eye's picture fitted to the viewer's lenses; easing the eyes when late or hot. VR Portal's own |
+| `src/view/moon-landing.js` | 9 | Moon landing (easy mode) in the view: the lunar module, the Moon, the card, the triggers and stick for the last part |
 | `src/view/note-pins.js` | 3 | Field note pins in the view, and dropping a note |
 | `src/view/pass-through.js` | 4 | See-through in the view: the camera picture behind the place (Room) or over it (Walk), at its true size |
 | `src/view/panels.js` | 12 | The panels at your feet (the places, the way back), and the text panel maker every card uses |

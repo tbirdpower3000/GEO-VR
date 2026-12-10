@@ -1,0 +1,199 @@
+{
+  "standard": "geo-vr-aircraft",
+  "v": 1,
+  "kind": "lander",
+  "name": "Apollo 11 Lunar Module LM-5 \"Eagle\"",
+  "model": "lm5.glb",
+  "about": "Figures for the Apollo 11 landing (src/lander.js). Each figure names its source and how sure it is (rule C8). A figure we could not source is null with a reason, never made up. The model lm5.glb is made by scripts/blender/lm5.py (mesh standard, docs/MESHES.md); its lowest point is the contact probe tips, 1.75 m under the footpads.",
+  "figures": {
+    "span": {
+      "value": 9.45,
+      "unit": "m",
+      "source": "presskit",
+      "accuracy": "31 ft across the footpads of opposite legs; taken from the press kit as remembered, page still to quote"
+    },
+    "massTakeoff": {
+      "value": 15103,
+      "unit": "kg",
+      "source": "nssdc",
+      "accuracy": "The whole LM fully loaded, as launched from Earth. The press kit gives 33,205 lb (15,061 kg); sources differ by 0.3%"
+    },
+    "propDescent": {
+      "value": 8248,
+      "unit": "kg",
+      "source": "nssdc",
+      "accuracy": "Loaded, not all usable"
+    },
+    "massPdi": {
+      "value": 14950,
+      "unit": "kg",
+      "source": "estimate",
+      "accuracy": "Our estimate: launch mass less what the descent orbit burn and the jets used. The Apollo 11 Mission Report has the real figure (to look up)"
+    },
+    "fuelPdi": {
+      "value": 8100,
+      "unit": "kg",
+      "source": "estimate",
+      "accuracy": "Our estimate of the descent fuel left at the start of the burn; to check against the Mission Report"
+    },
+    "thrustMax": {
+      "value": 45040,
+      "unit": "N",
+      "source": "dps",
+      "accuracy": "Rated; the fixed full setting flown was a little lower"
+    },
+    "throttleMin": {
+      "value": 0.1,
+      "unit": "fraction",
+      "source": "fm78",
+      "accuracy": "From a 1968 planning note"
+    },
+    "throttleMax": {
+      "value": 0.6,
+      "unit": "fraction",
+      "source": "fm78",
+      "accuracy": "From a 1968 planning note; above it the engine ran only at the fixed full setting"
+    },
+    "isp": {
+      "value": 311,
+      "unit": "s",
+      "source": "dps",
+      "accuracy": "Changes a little with the throttle, about 2%"
+    },
+    "contactProbe": {
+      "value": 1.73,
+      "unit": "m",
+      "source": "memory",
+      "accuracy": "The probes under the footpads were about 1.7 m (67 in) long; to confirm"
+    }
+  },
+  "events1969": {
+    "about": "Apollo 11's own times, in seconds after the start of the burn (102:33:05 ground elapsed time), for the checks to compare with",
+    "throttleDown": {
+      "value": 386,
+      "accuracy": "About; from the transcript (102:39:31), to check",
+      "source": "alsj"
+    },
+    "p64": {
+      "value": 507,
+      "accuracy": "102:41:32",
+      "source": "sp4029"
+    },
+    "p66": {
+      "value": 617,
+      "accuracy": "102:43:22",
+      "source": "sp4029"
+    },
+    "contact": {
+      "value": 755,
+      "accuracy": "Contact light 102:45:40; the engine burned 756.3 s",
+      "source": "overview"
+    }
+  },
+  "sources": [
+    {
+      "id": "nssdc",
+      "title": "NSSDC: Apollo 11 Lunar Module / EASEP",
+      "url": "https://nssdc.gsfc.nasa.gov/nmc/spacecraft/display.action?id=1969-059C",
+      "fix": {
+        "url": "https://nssdc.gsfc.nasa.gov/",
+        "label": "NSSDC contact (page footer)"
+      }
+    },
+    {
+      "id": "presskit",
+      "title": "Apollo 11 press kit (NASA, 1969)",
+      "url": "https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_PressKit.pdf",
+      "fix": {
+        "none": "A 1969 press release, kept as printed; corrections go in the accuracy line here"
+      }
+    },
+    {
+      "id": "dps",
+      "title": "Descent propulsion system (Wikipedia)",
+      "url": "https://en.wikipedia.org/wiki/Descent_propulsion_system",
+      "fix": {
+        "url": "https://en.wikipedia.org/wiki/Descent_propulsion_system",
+        "label": "Edit the Wikipedia article"
+      }
+    },
+    {
+      "id": "fm78",
+      "title": "MSC internal note 68-FM-78, LM powered descent trajectory",
+      "url": "https://www.ibiblio.org/apollo/Documents/19740072761.pdf",
+      "fix": {
+        "none": "A 1968 internal note, kept as printed; corrections go in the accuracy line here"
+      }
+    },
+    {
+      "id": "alsj",
+      "title": "Apollo 11 Lunar Surface Journal: the landing",
+      "url": "https://www.nasa.gov/history/alsj/a11/a11.landing.html",
+      "fix": {
+        "url": "https://www.nasa.gov/history/alsj/a11/a11.landing.html",
+        "label": "The Journal names its editors on its home page"
+      }
+    },
+    {
+      "id": "sp4029",
+      "title": "NASA SP-4029 Apollo 11 timeline",
+      "url": "https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_11i_Timeline.htm",
+      "fix": {
+        "none": "A published NASA history book; corrections go in the accuracy line here"
+      }
+    },
+    {
+      "id": "overview",
+      "title": "NASA Apollo 11 mission overview",
+      "url": "https://www.nasa.gov/general/apollo-11-mission-overview/",
+      "fix": {
+        "none": "A NASA web page with no public correction route"
+      }
+    },
+    {
+      "id": "estimate",
+      "title": "GEO-VR's own estimate (the accuracy line says how it was made)",
+      "url": "https://github.com/tbirdpower3000/GEO-VR/blob/main/assets/models/lm5.json",
+      "fix": {
+        "url": "https://github.com/tbirdpower3000/GEO-VR/issues",
+        "label": "Open an issue on GEO-VR"
+      }
+    },
+    {
+      "id": "memory",
+      "title": "Apollo LM handbooks as remembered, not yet checked against the page",
+      "url": "https://www.nasa.gov/history/alsj/",
+      "fix": {
+        "none": "To be replaced by the handbook page once checked"
+      }
+    }
+  ],
+  "otherFigures": {
+    "about": "Figures the aircraft standard has no key for, kept for the record (not read by the checker)",
+    "massDescentDry": {
+      "value": 2034,
+      "unit": "kg",
+      "source": "nssdc",
+      "accuracy": "The press kit gives 4,483 lb (2,033 kg); sources agree"
+    },
+    "rcsThrust": {
+      "value": null,
+      "unit": "N",
+      "source": null,
+      "why": "About 445 N (100 lbf) per jet from memory of the LM handbooks; not yet checked, so not used"
+    },
+    "gMoon": {
+      "value": 1.62,
+      "unit": "m/s^2",
+      "source": null,
+      "accuracy": "Standard value; src/lander.js uses GM and the radius instead"
+    },
+    "height": {
+      "value": 6.98,
+      "unit": "m",
+      "source": "presskit",
+      "accuracy": "22 ft 11 in with the legs out, footpads to the top of the antennas; the model is 8.73 m tall because the probes hang 1.75 m below the footpads",
+      "why": "Kept here, not under figures: the checker compares height with the model, which is taller because its probes hang below the footpads"
+    }
+  }
+}
