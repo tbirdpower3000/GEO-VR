@@ -69,7 +69,7 @@ h3{font-size:17px}
 <body>
 <div class="wrap">
 <h1>GEO-VR feature map</h1>
-<p class="meta">Main is at 0.11.23 · status as of 9 Dec 2026, 8:20 AM Eastern · phone reports cover up to 0.11.21</p>
+<p class="meta">Main is at 0.11.24 · status as of 10 Dec 2026, 12:20 PM Eastern · phone reports cover up to 0.11.21</p>
 <p class="meta" id="appbuild" hidden></p>
 <p class="intro">One name for each feature, so we both mean the same thing. When you ask for a change, use the bold name. "Tried on phone" means a phone report shows it working; everything newer has only passed desktop checks.</p>
 
@@ -211,6 +211,7 @@ const F=[
 ["reports","Controller bench","A made-up controller drives the app from the controller map.","main","",[134,137],"For checks"],
 ["reports","Lighter checks","The quick check runs in three parallel jobs; pace lines report only.","main","",[119],"GitHub Actions"],
 ["reports","Handoff papers","A paper for each long piece of work, so a new thread can pick it up.","main","",[117],"docs/handoffs/ in the repo"],
+["reports","Phone tests","A guided tour of the tools not yet tried on the phone, and a 5-minute heat test (GEO-VR 2.0 step 1).","main","0.11.24",[147],"Settings, Phone tests"],
 ["reports","Status pages","This feature map and the tracker, kept in the repo and on the site, with the latest app build read live.","main","",[],"docs/status/ in the repo; the site"]];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const R="https://github.com/tbirdpower3000/GEO-VR/pull/";
@@ -244,7 +245,7 @@ counts();bars();list();
 <script>
 /* Latest iPhone app build, read live from GitHub's iphone-app release, so it is right after every app build.
    ASOF is when this page's own lists were last refreshed: a newer build gets a note. */
-(function(){const ASOF="2026-12-09T13:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
+(function(){const ASOF="2026-12-10T17:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
 const j=u=>fetch(A+u).then(r=>r.ok?r.json():null).catch(()=>null);
 j('releases/tags/iphone-app').then(async r=>{if(!r||!el)return;const a=(r.assets||[]).find(x=>/\.ipa$/.test(x.name));if(!a)return;
 const sha=((r.body||'').match(/main at ([0-9a-f]{7})/)||[])[1]||'';const c=sha?await j('commits/'+sha):null;
