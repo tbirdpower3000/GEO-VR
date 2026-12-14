@@ -109,6 +109,12 @@
    "unit": "m",
    "source": "design",
    "accuracy": "Planned release; balloon bursts near 29 km"
+  },
+  "meanChord": {
+   "value": 0.24,
+   "unit": "m",
+   "source": "design",
+   "accuracy": "Average of the 0.32 m root and 0.16 m tip chords; used for the thin-air (Reynolds number) penalty"
   }
  }
 }

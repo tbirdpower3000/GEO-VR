@@ -134,6 +134,10 @@ jobs:
       # and spec agree on its size (under a second)
       - name: The aircraft standard
         run: node tests/aircraft.test.cjs
+      # the balloon drop's sums (src/hab/): the standard atmosphere, the balloon, the glider and the whole mission against
+      # the design study's numbers (under a second)
+      - name: The balloon drop
+        run: node tests/hab.test.cjs
       # (C8) every Fix and About link in Settings, Data sources still answers; a site that is down should not stop a
       # merge, so this only reports (read its lines in the log)
       - name: Data source links answer (report only)
