@@ -7,13 +7,13 @@
 // The wing is about 26 mm thick there (10% of a 0.26 m chord), so a wing bay is 20 mm deep, between the skins; the spar
 // runs just behind it.
 // Power: the six lithium AA cells give about 27 Wh, 80% of it usable in the cold, over a flight of up to 5.5 h (a summer
-// flight, circling down over home). The rest of the avionics draw 2.35 W, which leaves 1.5 W for all the bays together
-// ((21.6 Wh - 2.35 W x 5.5 h) / 5.5 h = 1.58 W, rounded down). A module that needs more brings its own cells.
+// flight, circling down over home). The rest of the avionics, the logger included, draw 2.45 W, which leaves 1.4 W for
+// all the bays together ((21.6 Wh - 2.45 W x 5.5 h) / 5.5 h = 1.48 W, rounded down). A module that needs more brings its own cells.
 // The plug: JST-GH 4-pin (5 V, ground, serial out, serial in) to the logger. Each module says hello on power-up with
 // one line, BAY,<id>,<grams>,<milliwatts>, so the log records what flew.
 //   SLOTS, MODULES, LOADOUT (the planned flight), BUS_W, NOSE_G, MATCH_G, HARDWARE_G
 //   check(loadout) -> { ok, problems[], massG (modules + ballast + bay hardware), ballastG { nose, left, right }, busW }
-export const BUS_W = 1.5, NOSE_G = 40, MATCH_G = 10, HARDWARE_G = 40;   // HARDWARE_G: four trays, hatches, plugs and leads
+export const BUS_W = 1.4, NOSE_G = 40, MATCH_G = 10, HARDWARE_G = 40;   // HARDWARE_G: four trays, hatches, plugs and leads
 export const SLOTS = {
   nose:   { name: 'Nose bay', size: [50, 40, 35], maxG: 40, where: 'front of the pod, ahead of the balance line' },
   centre: { name: 'Centre bay', size: [110, 75, 55], maxG: 200, where: 'in the pod and a belly fairing under it, on the balance line' },
