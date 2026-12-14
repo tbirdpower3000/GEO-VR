@@ -31,6 +31,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'src/drone-page.js',
   'src/drones.js',
   'src/draw-worker.js',
+  'src/view/balloon-drop.js',
   'src/view/compare-card.js',
   'src/view/deep-time.js',
   'src/view/drone.js',
@@ -60,6 +61,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'src/hab/atmosphere.js',
   'src/hab/balloon.js',
   'src/hab/bays.js',
+  'src/hab/drop.js',
   'src/hab/glider.js',
   'src/hab/mission.js',
   'src/hab/winds.js',
@@ -127,6 +129,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'assets/sky/constellations.json',
   'assets/models/f104.glb',
   'assets/models/f104.json',
+  'assets/models/hab-glider.json',
 ];
 const THREE = ['https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js', 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.core.min.js'];
 

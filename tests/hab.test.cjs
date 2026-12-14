@@ -38,6 +38,13 @@ const near = (a, b, rel) => Math.abs(a - b) <= rel * Math.abs(b);
   ok(c.ascent.e === 0 && c.finalDist === 0, 'calm air: no drift, lands home');
   const real = run({ spec, wind: PRESETS.winter, releaseM: 28000 });
   ok(Number.isFinite(real.finalDist), 'the planned 1.67 kg build (with its bays) flies the same mission (glide ends ' + (real.glideEnd.e / 1e3).toFixed(1) + ' km short)');
+  // the drop, flown a step at a time (src/hab/drop.js), as the view flies it: the same answers as the whole-mission sums
+  const { drop } = await src('drop.js'), fly = (k) => { const d = drop({ spec, wind: PRESETS[k] }); d.skip(); for (let i = 0; i < 1e5 && d.stage !== 'landed'; i++) d.step(5); return d; };
+  const dw = fly('winter'), mw = run({ spec, wind: PRESETS.winter });
+  ok(near(dw.glideEnd.dist, mw.glideEnd.e, 0.03) && dw.report().landed && dw.report().fromHome <= 200, 'stepped, winter: the glide ends ' + (dw.glideEnd.dist / 1e3).toFixed(1) + ' km short as in one go, then the motor brings it home (' + dw.report().batteryUsedWh.toFixed(0) + ' Wh used)');
+  const ds = fly('summer'); ok(ds.overHomeM > 20000 && ds.motorM === 0, 'stepped, summer: over home ' + (ds.overHomeM / 1e3).toFixed(1) + ' km up, no motor needed');
+  const dm = drop({ spec, wind: PRESETS.calm }); dm.step(10); ok(dm.stage === 'climb' && Math.abs(dm.h - 1000) < 1, '20 times faster: 10 s of your time is 200 s of climb at 5 m/s (1,000 m)');
+  dm.release(); dm.step(0.5, { x: 1, y: 0 }); const took = !dm.auto && dm.takeovers === 1; dm.step(5); ok(took && dm.auto, 'released by hand; the stick takes over, and 5 s let go hands it back to the autopilot');
   // the payload bays (src/hab/bays.js); 1,318 g is the airframe, avionics, logger and batteries without the bays
   const { check, LOADOUT } = await src('bays.js'), bay = check(LOADOUT);
   ok(bay.ok && bay.busW <= 1.4 && bay.ballastG.nose === 25 && bay.ballastG.right === 30, 'the planned load-out fits: 1.15 W from the bays, 25 g nose ballast, 30 g in the right wing to match the Geiger tube');
