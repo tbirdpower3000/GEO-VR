@@ -37,6 +37,13 @@ const near = (a, b, rel) => Math.abs(a - b) <= rel * Math.abs(b);
   const c = run({ spec: heavy, wind: PRESETS.calm, releaseM: 25000, batteryWh: 0 });
   ok(c.ascent.e === 0 && c.finalDist === 0, 'calm air: no drift, lands home');
   const real = run({ spec, wind: PRESETS.winter, releaseM: 28000 });
-  ok(Number.isFinite(real.finalDist), 'the planned 1.56 kg build flies the same mission (glide ends ' + (real.glideEnd.e / 1e3).toFixed(1) + ' km short)');
+  ok(Number.isFinite(real.finalDist), 'the planned 1.66 kg build (with its bays) flies the same mission (glide ends ' + (real.glideEnd.e / 1e3).toFixed(1) + ' km short)');
+  // the payload bays (src/hab/bays.js)
+  const { check, LOADOUT } = await src('bays.js'), bay = check(LOADOUT);
+  ok(bay.ok && bay.busW <= 1.5 && bay.ballastG.nose === 25 && bay.ballastG.right === 30, 'the planned load-out fits: 1.15 W from the bays, 25 g nose ballast, 30 g in the right wing to match the Geiger tube');
+  ok(1308 + bay.massG <= 1814, 'glider with the planned bays: ' + (1308 + bay.massG) + ' g, under the 4 lb (1,814 g) balloon-rule limit');
+  const bad = check({ left: 'muonPair', right: 'geiger', centre: 'camera' });
+  ok(!bad.ok && bad.problems.some((t) => /does not fit/.test(t)) && bad.problems.some((t) => /90 g at most/.test(t)), 'a module in the wrong bay is refused in plain words (size, weight, slot)');
+  ok(!check({ centre: 'muonPair', left: 'geiger', right: 'air' }, { muonPair: { name: 'big', g: 160, W: 1.4, size: [1, 1, 1] }, geiger: { name: 'g', g: 60, W: 0.15, size: [1, 1, 1] }, air: { name: 'a', g: 20, W: 0.16, size: [1, 1, 1] } }).ok, 'bays drawing more than 1.5 W are refused');
   console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 })();

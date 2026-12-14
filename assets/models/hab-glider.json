@@ -18,16 +18,16 @@
    "accuracy": "Design target over the winglets (model 1.206 m)"
   },
   "height": {
-   "value": 0.17,
+   "value": 0.2,
    "unit": "m",
    "source": "design",
-   "accuracy": "Pod bottom to winglet top, as modelled"
+   "accuracy": "Bottom of the belly bay to winglet top, as modelled"
   },
   "massTakeoff": {
-   "value": 1.56,
+   "value": 1.66,
    "unit": "kg",
    "source": "design",
-   "accuracy": "Sum of the planned parts list (1,563 g); expect +/-10% when built"
+   "accuracy": "Sum of the planned parts list with the payload bays (1,658 g: airframe and avionics 1,308 g, bay modules, ballast and trays 350 g; src/hab/bays.js); expect +/-10% when built"
   },
   "massMax": {
    "value": 1.814,

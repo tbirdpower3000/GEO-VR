@@ -8,8 +8,8 @@
 # Size and layout: the design study's figures (1.2 m span foam flying wing, 0.32 m root chord, 0.16 m tip chord, 25 deg
 # leading-edge sweep, wing area about 0.30 m2 plus the pod), not a built aircraft: replace them once the real kit is
 # chosen. Parts: a slim centre pod with a pitot probe and a release hook on the nose, a reflexed wing with 2 deg
-# dihedral and 3 deg washout, elevon lines, winglet fins, a muon-detector pair on the left wing and a sensor box with
-# vents on the right (the squares on the sketch's wings), an orange parachute canister on the pod, and a pusher motor
+# dihedral and 3 deg washout, elevon lines, winglet fins, swap-in payload bays (flush hatches in each wing, the right one
+# vented for the air sensors, and a belly bay under the pod for the cosmic-ray pair), an orange parachute canister on the pod, and a pusher motor
 # with its two-blade prop folded back for gliding. Finish: white foam with hi-vis orange tips and boxes (easy to find
 # after landing), black carbon, plain materials (colour, metal, roughness) times a per-corner colour (COLOR_0).
 # No markings. Same file every run: no clock, no randomness (hash noise only).
@@ -137,22 +137,28 @@ for side in (1, -1):
     a = [vert(xt + side * 0.003, y, zt + z) for (y, z) in outline]; b = [vert(xt - side * 0.003, y, zt + z) for (y, z) in outline]
     face(a if side > 0 else a[::-1], CARBON); face(b[::-1] if side > 0 else b, CARBON); strip(a, b, CARBON, True)
 
-# ---- sensor boxes on the wings (the squares in the sketch) ------------------------------------------------------------
+# ---- payload bays (the squares in the sketch) ------------------------------------------------------------
 def box(cx, cy, z0, sx, sy, sz, m, top=None):
     p = [vert(cx + dx * sx / 2, cy + dy * sy / 2, z0 + dz * sz) for dz in (0, 1) for dy in (-1, 1) for dx in (-1, 1)]
     t = top if top is not None else m
     face((p[0], p[2], p[3], p[1]), m); face((p[4], p[5], p[7], p[6]), t)
     face((p[0], p[1], p[5], p[4]), m); face((p[2], p[6], p[7], p[3]), m); face((p[0], p[4], p[6], p[2]), m); face((p[1], p[3], p[7], p[5]), m)
-def wing_top(x):  # height of the upper surface near 25% chord at span station x
-    return ZW + abs(x) * math.tan(DIH) + 0.10 * 0.6 * (0.32 + (0.16 - 0.32) * (abs(x) - 0.03) / 0.57) * 0.5
-for (x, kind) in ((-0.26, 'muon'), (0.26, 'sensor')):
-    c = CR + (CT - CR) * (abs(x) - 0.03) / (SPAN2 - 0.03); cy = LE0 - abs(x) * math.tan(SWEEP) - 0.38 * c; z = wing_top(x) - 0.004
-    if kind == 'muon':   # two stacked scintillator bricks with a gap (the coincidence pair)
-        box(x, cy, z, 0.065, 0.065, 0.022, BLACK, ORANGE); box(x, cy, z + 0.032, 0.065, 0.065, 0.022, BLACK, ORANGE)
-        for (dx, dy) in ((-1, -1), (1, -1), (-1, 1), (1, 1)): rod((x + dx * 0.028, cy + dy * 0.028, z + 0.02), (x + dx * 0.028, cy + dy * 0.028, z + 0.034), 0.002, METAL, 6)
-    else:                # sensor box: Geiger tube, pressure and temperature, with a shaded vent on the front
-        box(x, cy, z, 0.07, 0.085, 0.032, FOAM, ORANGE)
-        for k in range(3): box(x, cy + 0.0425, z + 0.008 + 0.007 * k, 0.05, 0.004, 0.003, BLACK)
+# The payload bays (src/hab/bays.js): two flush hatches in the wings and a belly fairing under the pod, all on the
+# balance line (0.174 m behind the root's leading edge, about 20% of the mean chord), so a swap leaves the trim alone.
+YCG = LE0 - 0.174
+def upper(x, y):  # the wing's upper surface height at span station x, plan position y (washout ignored: under 1 mm here)
+    c = CR + (CT - CR) * (abs(x) - 0.03) / (SPAN2 - 0.03); u = (LE0 - abs(x) * math.tan(SWEEP) - y) / c
+    top = [p for p in AF[:len(AF) // 2 + 1]]; w = min(top, key=lambda p: abs(p[0] - u))[1]
+    return ZW + abs(x) * math.tan(DIH) + w * c
+for (x, kind) in ((-0.24, 'geiger'), (0.24, 'air')):
+    z = upper(x, YCG) + 0.0002
+    box(x, YCG, z, 0.130, 0.060, 0.0015, ORANGE)                       # the hatch lid, 1.5 mm proud of the foam
+    for (dx, dy) in ((-1, -1), (1, -1), (-1, 1), (1, 1)): rod((x + dx * 0.058, YCG + dy * 0.024, z + 0.0012), (x + dx * 0.058, YCG + dy * 0.024, z + 0.0022), 0.003, METAL, 8)
+    if kind == 'air':    # shaded vent louvres for the air sensors
+        for k in range(4): box(x - 0.03 + 0.02 * k, YCG, z + 0.0015, 0.012, 0.040, 0.002, BLACK)
+# belly fairing: the centre bay (the cosmic-ray pair), its lid hi-vis orange
+BLIS = [(YCG + 0.075, 0.0), (YCG + 0.07, 0.018), (YCG + 0.055, 0.034), (YCG + 0.03, 0.040), (YCG - 0.03, 0.040), (YCG - 0.06, 0.032), (YCG - 0.08, 0.016), (YCG - 0.088, 0.0)]
+rev_y(BLIS, FOAM, n=20, zc=-0.036, mats=[FOAM, FOAM, ORANGE, ORANGE, ORANGE, FOAM, FOAM])
 
 # ---- make the mesh --------------------------------------------------------------------------------------------------
 me = bpy.data.meshes.new('glider'); me.from_pydata(V, [], F); me.update()

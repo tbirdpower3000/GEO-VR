@@ -59,6 +59,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'src/guide.js',
   'src/hab/atmosphere.js',
   'src/hab/balloon.js',
+  'src/hab/bays.js',
   'src/hab/glider.js',
   'src/hab/mission.js',
   'src/hab/winds.js',
