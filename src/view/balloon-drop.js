@@ -9,7 +9,7 @@
 //   home, airspeed, sink, the air (temperature, how much air is still above it, the Pfotzer zone where cosmic rays
 //   peak), who flies it, the motor battery. On landing it turns into the report.
 // The sums are src/hab/drop.js (the same as src/hab/mission.js, a step at a time); the glider's figures are
-// assets/models/hab-glider.json. Winds: the typical winter preset from October to April, summer otherwise (not a forecast).
+// assets/models/hab-glider.json. Winds: the typical winter preset from October to March, summer from April to September (not a forecast).
 // (A part of the view's thread, src/draw-worker.js, which imports it. What it needs from there comes through V.)
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
 import { drop } from '../hab/drop.js';
