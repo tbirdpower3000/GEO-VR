@@ -201,5 +201,15 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(/toolsList\(\)/.test(m) && /tools\.level === 'groups'/.test(m) && /toolsNearest\(/.test(m) && /press\(12\)/.test(m), 'C13 the page sends the wheel one page at a time and aims it with the D-pad and the sticks');
 }
 
+// ---- C14 (15 Dec 2026): Brian's microscope motors are NEMA 17s (a photo: StepperOnline 17HS19-2004S1, "I over sized
+// it"), not the 28BYJ-48s on ULN2003 boards the guide had planned. The guide wires them to step/dir boards, and the helper
+// switches the board's enable pin on.
+{
+  const d = read('docs/PI-MICROSCOPE.md'), h = read('pi/geo_pi.py');
+  const ex = (d.match(/```json\n([\s\S]*?)```/) || [])[1] || '';
+  ok(/17HS19-2004S1/.test(d) && /TMC2209/.test(d) && /"focus":\s*\{\s*"driver":\s*"stepdir"/.test(ex) && /"y":\s*\{\s*"driver":\s*"stepdir"/.test(ex), 'C14 the microscope guide drives the NEMA 17 motors with step/dir boards');
+  ok(/OutputDevice\(conf\['enable'\][^\n]*initial_value=True/.test(h), 'C14 the helper switches the driver board on (enable pin)');
+}
+
 console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');
 process.exit(failed ? 1 : 0);

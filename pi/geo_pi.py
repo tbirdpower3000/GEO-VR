@@ -49,9 +49,10 @@ DEFAULTS = {
     # Brian's build (15 Dec 2026) is a handheld "DM2" digital microscope with its own screen: it should show up on the Pi as a
     # USB camera ("PC camera" mode), so "usb" is on by default; a Raspberry Pi camera on the ribbon is used too if fitted.
     'camera': {'size': [1280, 720], 'fps': 20, 'usb': True},
-    # stepper motors: "driver" is "uln2003" (a 28BYJ-48 motor on its little board: 4 pins) or "stepdir" (A4988,
-    # DRV8825, TMC2208 and the like: step pin, dir pin, optional enable pin). Speeds in steps a second.
-    'focus': None,  # e.g. {"driver": "uln2003", "pins": [5, 6, 13, 19], "max_rate": 400, "limit": 4000}
+    # stepper motors: "driver" is "stepdir" (a NEMA 17 such as Brian's 17HS19-2004S1 on an A4988, DRV8825 or TMC2208/2209
+    # board: step, dir and optional enable pins) or "uln2003" (a small 28BYJ-48 on its little board: 4 pins). Speeds in
+    # steps a second (a NEMA 17 is 200 full steps a turn: 3,200 at the boards' usual 1/16 microstepping).
+    'focus': None,  # e.g. {"driver": "stepdir", "step": 23, "dir": 24, "enable": 25, "max_rate": 800, "limit": 800}
     'y': None,      # e.g. {"driver": "stepdir", "step": 17, "dir": 27, "enable": 22, "max_rate": 800, "limit": 20000}
     'x': None,      # (Brian's build has no X motor; the same shape as y, if one is added)
     'light': None,  # e.g. {"pin": 18, "start": 0.6}  (an LED through a transistor or LED driver, dimmed by PWM)
@@ -303,7 +304,8 @@ class Stepper:
             from gpiozero import OutputDevice
             if conf.get('driver', 'uln2003') == 'stepdir':
                 self.step_pin, self.dir_pin = OutputDevice(conf['step']), OutputDevice(conf['dir'])
-                self.en = OutputDevice(conf['enable'], active_high=False) if conf.get('enable') is not None else None
+                # EN is active low on A4988, DRV8825 and TMC2208/2209 boards: switched on here, so the motor holds its place
+                self.en = OutputDevice(conf['enable'], active_high=False, initial_value=True) if conf.get('enable') is not None else None
             else:
                 self.pins = [OutputDevice(p) for p in conf['pins']]
                 self.step_pin = None

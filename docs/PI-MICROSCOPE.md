@@ -30,9 +30,14 @@ DM2, with motors, over Tailscale or on a phone.
 
 - A Raspberry Pi 4 or 5 (a Pi 3 works, more slowly), a microSD card of 16 GB or more, and the Pi's power supply.
 - The DM2 and its USB cable.
-- Two stepper motors with their driver boards. The simplest: **28BYJ-48 motors with ULN2003 boards** (sold together,
-  cheap, 5 V). For more force, NEMA 17 motors with A4988, DRV8825 or TMC2208 drivers (12 V supply) also work.
-- A separate 5 V supply for the motors (do not run motors from the Pi's own 5 V pin), and jumper wires.
+- Brian's motors: **StepperOnline 17HS19-2004S1**, a NEMA 17 (42 x 42 x 48 mm, 1.8 degrees a step, 2.0 A a coil, 4
+  wires, 59 N·cm). Each needs a **step/dir driver board**: a **TMC2209** (or TMC2208) is quietest, which means less
+  shake at high magnification; a DRV8825 or A4988 also works. The little ULN2003 boards cannot drive these motors.
+- A **12 V supply** for the driver boards (2 A or more for two motors), and a 100 µF capacitor across each board's
+  motor-power pins (most driver kits include one). The Pi only sends the step and direction signals; never power the
+  motors from the Pi.
+- Jumper wires. (Small 28BYJ-48 motors on ULN2003 boards, run from a separate 5 V supply, also work with the helper,
+  but they are not what this build uses.)
 - Optional: an LED light wired through a transistor or LED driver, if you want the controller to dim it.
 - On Windows: nothing to install beyond Raspberry Pi Imager. Windows already has `ssh` in PowerShell.
 
@@ -134,14 +139,23 @@ It should say `1 camera(s)`. The motors stay off until step 7.
 Turn the Pi off before wiring. The pin numbers below are the Pi's **GPIO numbers** (not the pin positions): look up
 "Raspberry Pi GPIO pinout" for where each one is.
 
-With two 28BYJ-48 motors on ULN2003 boards:
+With two NEMA 17 motors (17HS19-2004S1) on TMC2209 or DRV8825 boards:
 
-| Board | IN1 | IN2 | IN3 | IN4 | + and - |
+| Board | STEP | DIR | EN | Motor power | Logic power (VDD/VIO) and GND |
 |---|---|---|---|---|---|
-| Focus | GPIO 5 | GPIO 6 | GPIO 13 | GPIO 19 | the separate 5 V supply |
-| Y stage | GPIO 12 | GPIO 16 | GPIO 20 | GPIO 21 | the separate 5 V supply |
+| Focus | GPIO 23 | GPIO 24 | GPIO 25 | the 12 V supply (VM, GND) | the Pi's 3.3 V pin and a GND pin |
+| Y stage | GPIO 17 | GPIO 27 | GPIO 22 | the 12 V supply (VM, GND) | the Pi's 3.3 V pin and a GND pin |
 
-Join the motor supply's `-` to one of the Pi's GND pins, so they share a ground.
+- The motor's 4 wires go to the board's 2B 2A 1A 1B (or B2 B1 A1 A2) pins, one coil to each pair. For this motor one
+  coil is black and green and the other red and blue (check the label on your cable). If a motor only buzzes, swap
+  the two wires of one coil.
+- **Turn the current down before the first run.** Each board has a small screw (a potentiometer) that sets the motor
+  current; about 0.6 to 1 A is plenty for focus and a light stage, and keeps the motor and board cool and quiet. How
+  to set it differs by board: look up "TMC2209 Vref" (or "DRV8825 Vref") for yours.
+- Leave the boards' microstep pins as they come (1/16 on most), so a turn is 3,200 steps.
+- Never plug or unplug a motor while the 12 V is on: it can burn out the driver board.
+
+Join the 12 V supply's `-` to one of the Pi's GND pins, so they share a ground.
 
 Then make the settings file:
 
@@ -155,19 +169,22 @@ and put in:
 ```json
 {
   "name": "DM2 microscope",
-  "focus": { "driver": "uln2003", "pins": [5, 6, 13, 19], "max_rate": 300, "limit": 1000 },
-  "y":     { "driver": "uln2003", "pins": [12, 16, 20, 21], "max_rate": 600, "limit": 8000 }
+  "focus": { "driver": "stepdir", "step": 23, "dir": 24, "enable": 25, "max_rate": 800, "limit": 800 },
+  "y":     { "driver": "stepdir", "step": 17, "dir": 27, "enable": 22, "max_rate": 1600, "limit": 16000 }
 }
 ```
 
 Save with Ctrl+O, Enter, Ctrl+X. Then:
 
-- `max_rate` is the top speed in steps a second (a 28BYJ-48 takes about 4,096 of these steps for one turn).
+- `max_rate` is the top speed in steps a second: 800 is a quarter turn a second at 1/16 microstepping.
 - `limit` is how far each motor may go either way from where it was when the helper started. **Start the focus limit
-  small** (1000 is about a quarter turn) so the lens cannot be driven into the slide. Before each start, set the focus
-  by hand to the middle of its travel; raise the limit once you know how far is safe.
-- With step/dir drivers (A4988, DRV8825, TMC2208), use `{ "driver": "stepdir", "step": 17, "dir": 27, "enable": 22,
-  "max_rate": 800, "limit": 20000 }` (your own pin numbers; `enable` can be left out).
+  small** (800 is a quarter turn) so the lens cannot be driven into the slide. Before each start, set the focus by hand
+  to the middle of its travel; raise the limit once you know how far is safe.
+- With `enable` set, the helper switches the board on as it starts, so the motor holds its place (and stays slightly
+  warm). Leave `enable` out, and tie the board's EN pin to GND, if you prefer.
+- If a motor goes the wrong way, swap the two wires of one coil (with the 12 V off).
+- Small 28BYJ-48 motors on ULN2003 boards instead: `{ "driver": "uln2003", "pins": [5, 6, 13, 19], "max_rate": 300,
+  "limit": 1000 }` (about 4,096 steps a turn).
 - A light on a PWM pin: add `"light": { "pin": 18, "start": 0.6 }`.
 - An X motor, if you add one later: `"x": { ... }`, the same shape as `y`.
 
