@@ -65,7 +65,7 @@ module.exports = async ({ b, port, ok, errs, path, root }) => {
     const wrong = await p2.evaluate(() => document.getElementById('scopeState').textContent);
     ok(/key is wrong/.test(wrong), 'a wrong key is refused, and Settings says so (' + wrong + ')');
     await p2.close();
-    // (0.11.26, Brian: "can i also operate it") the Microscope page drives it without the headset: buttons and keys
+    // (0.11.25, Brian: "can i also operate it") the Microscope page drives it without the headset: buttons and keys
     const p3 = await b.newPage({ viewport: { width: 390, height: 844 } }); p3.on('pageerror', (e) => errs.push(e.message));
     await p3.addInitScript(([url, key]) => { try { localStorage.setItem('geoScope', JSON.stringify({ url, key })); } catch (e) {} }, [base, KEY]);
     await p3.goto('http://localhost:' + port + '/scope.html');

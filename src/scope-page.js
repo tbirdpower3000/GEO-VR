@@ -1,4 +1,4 @@
-// (0.11.26) Microscope page (scope.html): drive the Pi microscope from the phone or a computer, without the headset.
+// (0.11.25) Microscope page (scope.html): drive the Pi microscope from the phone or a computer, without the headset.
 // Brian, 15 Dec 2026: "can i also operate it". The same Pi helper and commands as the headset view (src/microscope.js):
 // the live picture (one asked for at a time, each newer than the last), hold-to-move buttons and keys for focus and the
 // stage (a move every 125 ms while held, a stop on letting go; the Pi stops on its own 0.5 s after the last), zoom on
