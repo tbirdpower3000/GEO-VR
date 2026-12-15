@@ -126,6 +126,11 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.26** adds the Microscope page (`scope.html`, from Settings, Microscope, "Drive it here"): the
+microscope's live picture on the phone or a computer, with hold-to-move buttons and keys for the focus and the stage,
+zoom, the light and snapshots, for when the headset is off. The Pi helper also drives a hobby servo (an SG90) for the
+focus, and NEMA 17 motors on step/dir driver boards.
+
 **Version 0.11.25** adds the Microscope: a Raspberry Pi microscope's live picture on a screen in the headset, with
 the controller driving it (left stick: the slide in Y; right stick: focus; triggers: zoom; A: a snapshot saved on the Pi;
 D-pad and X: the light; B: close). The Pi runs `pi/geo_pi.py`, reached privately through Tailscale with a key; motors stop

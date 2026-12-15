@@ -63,6 +63,19 @@ module.exports = async ({ b, port, ok, errs, path, root }) => {
     const wrong = await p2.evaluate(() => document.getElementById('scopeState').textContent);
     ok(/key is wrong/.test(wrong), 'a wrong key is refused, and Settings says so (' + wrong + ')');
     await p2.close();
+    // (0.11.26, Brian: "can i also operate it") the Microscope page drives it without the headset: buttons and keys
+    const p3 = await b.newPage({ viewport: { width: 390, height: 844 } }); p3.on('pageerror', (e) => errs.push(e.message));
+    await p3.addInitScript(([url, key]) => { try { localStorage.setItem('geoScope', JSON.stringify({ url, key })); } catch (e) {} }, [base, KEY]);
+    await p3.goto('http://localhost:' + port + '/scope.html');
+    await p3.waitForFunction(() => window.geoScopePage && window.geoScopePage().shown > 2, null, { timeout: 10000 }).catch(() => {});
+    const q0 = await ask('/state'), fb = p3.locator('[data-move="focus"][data-dir="1"]'); const box = await fb.boundingBox();
+    await p3.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p3.mouse.down(); await p3.waitForTimeout(600); await p3.mouse.up(); await p3.waitForTimeout(300);
+    const q1 = await ask('/state'); await p3.keyboard.down('ArrowRight'); await p3.waitForTimeout(600); await p3.keyboard.up('ArrowRight'); await p3.waitForTimeout(300);
+    const q2 = await ask('/state'); await p3.keyboard.press('Space'); await p3.click('#lDown'); await p3.waitForTimeout(500); const q3 = await ask('/state'), pgS = await p3.evaluate(() => window.geoScopePage());
+    ok(pgS.shown > 2 && q1.focus > q0.focus && JSON.stringify(q1.moving) === '{}' && q2.y > q1.y && JSON.stringify(q2.moving) === '{}' && q3.snaps.length === 2 && q3.light < q2.light,
+      'the Microscope page (scope.html) shows the picture; a held button focuses, the arrow key moves Y, both stop when let go; Space snaps; the light dims (' + JSON.stringify({ shown: pgS.shown, focus: [q0.focus, q1.focus], y: [q1.y, q2.y], snaps: q3.snaps.length, light: q3.light }) + ')');
+    await p3.screenshot({ path: path.join(process.env.SHOTS || os.tmpdir(), 'microscope-page.png') }).catch(() => {});
+    await p3.close();
     ok(errs.length === 0, 'nothing threw with the microscope' + (errs.length ? ': ' + errs.join('; ') : ''));
   } finally { pi.kill(); }
 };
