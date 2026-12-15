@@ -1,0 +1,669 @@
+#!/usr/bin/env python3
+"""GEO-VR microscope helper for a Raspberry Pi.
+
+Brian, 15 Dec 2026: "can we add a way you can remote into a raspberry pi and view its cameras and maybe even remote
+control it" ... "it's for my microscope build actually".
+
+This runs on the Pi. It hands the camera's live picture to GEO-VR (Tools, Look, Microscope) and takes the controller's
+commands back: focus, moving the slide (X and Y stage), the light, zoom, and snapshots saved on the Pi. Setup, step by
+step: docs/PI-MICROSCOPE.md.
+
+Safety, by design:
+- It listens on 127.0.0.1 only (this Pi itself). Other machines reach it through Tailscale's `tailscale serve`, which
+  gives it a private https address inside your own tailnet; nothing is opened to the internet and no router port is
+  forwarded. (--lan listens on the home network too, for a first try with a plain browser; GEO-VR's page cannot use
+  that address, as a https page may not fetch from plain http.)
+- Every request needs the key (made at the first start, kept in ~/.geo-pi/key, readable by you only). A wrong key waits
+  a second before the answer, so it cannot be guessed quickly.
+- Only the pages named in "allow_origins" (GEO-VR's own site) may use it from a browser.
+- It runs a fixed list of commands. It never runs a shell command or anything sent to it.
+- Motors move only while commands keep coming: 0.5 s after the last one, they stop (a dropped link stops the stage).
+  Each axis keeps within its own limits (the settings file), counted from where it was at the start.
+- A part does nothing unless the settings file switches it on (all off by default, except the camera).
+
+Needs: Python 3.9 or newer (Raspberry Pi OS has it). For the camera: picamera2 (installed with Raspberry Pi OS); a USB
+camera needs OpenCV (python3-opencv). Motors and light: gpiozero (installed with Raspberry Pi OS).
+--fake runs a made-up microscope with no camera or motors at all (a test picture that moves as you focus and move the
+stage), so it can be tried on any computer.
+"""
+import argparse
+import hmac
+import json
+import os
+import secrets
+import struct
+import sys
+import threading
+import time
+import zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+VERSION = '1.0'
+DEADMAN_S = 0.5  # motors stop this long after the last command
+HOME = os.path.join(os.path.expanduser('~'), '.geo-pi')
+DEFAULTS = {
+    'name': 'Microscope',
+    'port': 8765,
+    'allow_origins': ['https://tbirdpower3000.github.io'],
+    # Brian's build (15 Dec 2026) is a handheld "DM2" digital microscope with its own screen: it should show up on the Pi as a
+    # USB camera ("PC camera" mode), so "usb" is on by default; a Raspberry Pi camera on the ribbon is used too if fitted.
+    'camera': {'size': [1280, 720], 'fps': 20, 'usb': True},
+    # stepper motors: "driver" is "stepdir" (a NEMA 17 such as Brian's 17HS19-2004S1 on an A4988, DRV8825 or TMC2208/2209
+    # board: step, dir and optional enable pins) or "uln2003" (a small 28BYJ-48 on its little board: 4 pins). Speeds in
+    # steps a second (a NEMA 17 is 200 full steps a turn: 3,200 at the boards' usual 1/16 microstepping).
+    # or "servo" (a hobby servo such as an SG90: one signal pin; steps are tenths of a degree, the limit at most 900).
+    'focus': None,  # e.g. {"driver": "servo", "pin": 18, "max_rate": 300, "limit": 900}, or a "stepdir" motor
+    'y': None,      # e.g. {"driver": "stepdir", "step": 17, "dir": 27, "enable": 22, "max_rate": 800, "limit": 20000}
+    'x': None,      # (Brian's build has no X motor; the same shape as y, if one is added)
+    'light': None,  # e.g. {"pin": 18, "start": 0.6}  (an LED through a transistor or LED driver, dimmed by PWM)
+    'snap_dir': os.path.join(HOME, 'snaps'),
+}
+
+
+# ---------- settings and key ----------
+def load_config(path):
+    cfg = json.loads(json.dumps(DEFAULTS))
+    if path and os.path.exists(path):
+        with open(path) as f:
+            mine = json.load(f)
+        for k, v in mine.items():
+            if isinstance(v, dict) and isinstance(cfg.get(k), dict):
+                cfg[k].update(v)
+            else:
+                cfg[k] = v
+    return cfg
+
+
+def load_key(path, given=None):
+    if given:
+        return given
+    if os.path.exists(path):
+        with open(path) as f:
+            k = f.read().strip()
+        if len(k) >= 16:
+            return k
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    k = secrets.token_urlsafe(24)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        f.write(k + '\n')
+    return k
+
+
+# ---------- pictures ----------
+def png(w, h, rows):
+    """A PNG from rows of RGB bytes (no libraries needed: the made-up microscope uses it)."""
+    raw = b''.join(b'\x00' + bytes(r) for r in rows)
+    def chunk(t, d):
+        return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(raw, 1)) + chunk(b'IEND', b''))
+
+
+class Camera:
+    """One camera: the newest picture, numbered, and a way to wait for the next one."""
+    kind = 'image/jpeg'
+
+    def __init__(self, name):
+        self.name, self.seq, self.frame, self.w, self.h = name, 0, None, 0, 0
+        self.cond = threading.Condition()
+        self.zoom = 1.0
+
+    def put(self, data):
+        with self.cond:
+            self.frame, self.seq = data, self.seq + 1
+            self.cond.notify_all()
+
+    def after(self, seq, timeout=2.0):
+        """The first picture newer than seq (waits up to timeout), as (seq, bytes); (seq, None) if none came."""
+        end = time.monotonic() + timeout
+        with self.cond:
+            while self.seq <= seq or self.frame is None:
+                left = end - time.monotonic()
+                if left <= 0:
+                    return self.seq, self.frame
+                self.cond.wait(left)
+            return self.seq, self.frame
+
+    def set_zoom(self, z):
+        self.zoom = max(1.0, min(8.0, float(z)))
+        return self.zoom
+
+    def snap(self, path):
+        _, data = self.after(-1, 1.0)
+        if data is None:
+            raise RuntimeError('no picture yet')
+        with open(path, 'wb') as f:
+            f.write(data)
+        return path
+
+    def close(self):
+        pass
+
+
+class PiCamera(Camera):
+    """A Raspberry Pi camera (CSI ribbon), through picamera2: its JPEG pictures, made on the Pi."""
+
+    def __init__(self, index, info, size, fps):
+        super().__init__(info.get('Model', 'camera %d' % index))
+        from picamera2 import Picamera2
+        from picamera2.encoders import JpegEncoder
+        from picamera2.outputs import FileOutput
+        self.cam = Picamera2(index)
+        conf = self.cam.create_video_configuration(main={'size': tuple(size)}, controls={'FrameRate': fps})
+        self.cam.configure(conf)
+        self.w, self.h = size
+        me = self
+
+        class Out:
+            def write(self, buf):
+                me.put(bytes(buf))
+                return len(buf)
+
+            def flush(self):
+                pass
+        self.cam.start_recording(JpegEncoder(), FileOutput(Out()))
+        try:
+            self.full = self.cam.camera_controls['ScalerCrop'][1]  # (x, y, w, h): the widest crop the sensor gives
+        except Exception:
+            self.full = None
+
+    def set_zoom(self, z):
+        z = super().set_zoom(z)
+        if self.full:  # a crop of the sensor's own pixels: sharper than enlarging the picture afterwards
+            x, y, w, h = self.full
+            cw, ch = int(w / z), int(h / z)
+            self.cam.set_controls({'ScalerCrop': (x + (w - cw) // 2, y + (h - ch) // 2, cw, ch)})
+        return z
+
+    def close(self):
+        try:
+            self.cam.stop_recording()
+        except Exception:
+            pass
+
+
+class UsbCamera(Camera):
+    """A USB camera (a USB microscope camera or webcam), through OpenCV."""
+
+    def __init__(self, index, size, fps):
+        import cv2
+        self.cv2 = cv2
+        super().__init__('USB camera %d' % index)
+        # on Windows (trying the helper on a PC) DirectShow opens a camera at once; the default there took about 27 s for two
+        self.cap = cv2.VideoCapture(index, cv2.CAP_DSHOW) if sys.platform == 'win32' else cv2.VideoCapture(index)
+        self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))  # most USB microscopes send JPEG themselves: faster
+        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, size[0])
+        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, size[1])
+        if not self.cap.isOpened():
+            raise RuntimeError('USB camera %d did not open' % index)
+        self.gap, self.on = 1.0 / fps, True
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        cv2 = self.cv2
+        while self.on:
+            t = time.monotonic()
+            ok, img = self.cap.read()
+            if ok:
+                if self.zoom > 1:
+                    h, w = img.shape[:2]
+                    cw, ch = int(w / self.zoom), int(h / self.zoom)
+                    img = cv2.resize(img[(h - ch) // 2:(h + ch) // 2, (w - cw) // 2:(w + cw) // 2], (w, h))
+                self.h, self.w = img.shape[:2]
+                ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+                if ok:
+                    self.put(buf.tobytes())
+            time.sleep(max(0, self.gap - (time.monotonic() - t)))
+
+    def close(self):
+        self.on = False
+        self.cap.release()
+
+
+class FakeCamera(Camera):
+    """A made-up microscope camera: a grid of 'cells' that slides as the stage moves, blurs away from focus, brightens
+    with the light and enlarges with zoom. For trying GEO-VR with no Pi (and for the checks)."""
+    kind = 'image/png'
+    W, H = 320, 240
+
+    def __init__(self, name, scope, tint, fps=15):
+        super().__init__(name)
+        self.scope, self.tint, self.w, self.h, self.on = scope, tint, self.W, self.H, True
+        self.gap = 1.0 / fps
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def picture(self):
+        s = self.scope.state()
+        lit = s['light'] if s['light'] is not None else 0.7
+        blur = min(1.0, abs(s['focus'] or 0) / 400.0)  # in focus at 0
+        cell = max(4, int(24 * self.zoom))
+        ox, oy = int((s['x'] or 0) / 10) % cell, int((s['y'] or 0) / 10) % cell
+        bg = [int(c * (0.25 + 0.75 * lit)) for c in self.tint]
+        dot = [int(c * (1 - 0.7 * blur) + b * 0.7 * blur) for c, b in zip((250, 240, 200), bg)]
+        row_bg, rows = bytes(bg) * self.W, []
+        on = bytearray(row_bg)
+        r = max(1, cell // 3)
+        for x0 in range(-ox, self.W, cell):
+            a, b = max(0, x0 + cell // 2 - r), min(self.W, x0 + cell // 2 + r)
+            if a < b:
+                on[a * 3:b * 3] = bytes(dot) * (b - a)
+        tick = int(time.monotonic() * 20) % self.W  # a moving mark along the top: the picture is live
+        for y in range(self.H):
+            yy = (y + oy) % cell
+            row = bytearray(on if abs(yy - cell // 2) < r else row_bg)
+            if y < 3:
+                row[tick * 3:(tick + 4) * 3] = b'\xff' * 12
+            rows.append(row)
+        return png(self.W, self.H, rows)
+
+    def run(self):
+        while self.on:
+            t = time.monotonic()
+            self.put(self.picture())
+            time.sleep(max(0, self.gap - (time.monotonic() - t)))
+
+    def close(self):
+        self.on = False
+
+
+def open_cameras(cfg, fake, scope):
+    if fake:
+        return [FakeCamera('Made-up microscope', scope, (40, 120, 110)), FakeCamera('Made-up side camera', scope, (110, 60, 130))]
+    cams, size, fps = [], cfg['camera']['size'], cfg['camera']['fps']
+    try:
+        from picamera2 import Picamera2
+        for i, info in enumerate(Picamera2.global_camera_info()):
+            try:
+                cams.append(PiCamera(i, info, size, fps))
+            except Exception as e:
+                print('camera %d did not start: %s' % (i, e), file=sys.stderr)
+    except ImportError:
+        print('picamera2 is not installed: only USB cameras', file=sys.stderr)
+    if cfg['camera'].get('usb') or not cams:
+        for i in cfg['camera'].get('usb_index', [0, 1]):   # which USB cameras, by number (a PC with a webcam: the DM2 is often 1)
+            try:
+                cams.append(UsbCamera(i, size, fps))
+            except Exception as e:
+                print('USB camera %d did not start: %s' % (i, e), file=sys.stderr)
+    return cams
+
+
+# ---------- motors and light ----------
+class Stepper:
+    """One stepper motor, run at a rate (steps a second, + or -) by its own thread; stops on its own when the rate is
+    not renewed (DEADMAN_S), and never goes past +/- limit steps from where it was at the start."""
+    HALF = [(1, 0, 0, 0), (1, 1, 0, 0), (0, 1, 0, 0), (0, 1, 1, 0), (0, 0, 1, 0), (0, 0, 1, 1), (0, 0, 0, 1), (1, 0, 0, 1)]
+
+    def __init__(self, name, conf, fake):
+        self.name, self.conf = name, conf
+        self.pos, self.rate, self.until, self.max_rate = 0, 0.0, 0.0, float(conf.get('max_rate', 400))
+        self.limit, self.phase, self.lock = int(conf.get('limit', 20000)), 0, threading.Lock()
+        self.pins = self.servo = None
+        if conf.get('driver') == 'servo':
+            self.limit = min(int(conf.get('limit', 900)), 900)
+        if not fake:
+            from gpiozero import OutputDevice
+            if conf.get('driver', 'uln2003') == 'servo':
+                # a hobby servo (an SG90, Brian's pick for the focus): one signal pin; a "step" is a tenth of a degree
+                # from the middle, so the limit is in tenths too (900: the full 90 degrees each way)
+                from gpiozero import AngularServo
+                self.servo = AngularServo(conf['pin'], min_angle=-90, max_angle=90, min_pulse_width=conf.get('min_pulse', 0.0005),
+                                          max_pulse_width=conf.get('max_pulse', 0.0025), initial_angle=0)
+                self.step_pin = None
+            elif conf.get('driver', 'uln2003') == 'stepdir':
+                self.step_pin, self.dir_pin = OutputDevice(conf['step']), OutputDevice(conf['dir'])
+                # EN is active low on A4988, DRV8825 and TMC2208/2209 boards: switched on here, so the motor holds its place
+                self.en = OutputDevice(conf['enable'], active_high=False, initial_value=True) if conf.get('enable') is not None else None
+            else:
+                self.pins = [OutputDevice(p) for p in conf['pins']]
+                self.step_pin = None
+        self.fake = fake
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def drive(self, rate):
+        """rate from -1 to 1 (a stick), as a share of max_rate"""
+        with self.lock:
+            self.rate = max(-1.0, min(1.0, float(rate))) * self.max_rate
+            self.until = time.monotonic() + DEADMAN_S
+
+    def stop(self):
+        with self.lock:
+            self.rate = 0.0
+
+    def one(self, d):
+        if self.fake:
+            return
+        if self.servo is not None:
+            self.servo.angle = max(-90.0, min(90.0, (self.pos + d) / 10.0))
+        elif self.step_pin is not None:
+            self.dir_pin.value = 1 if d > 0 else 0
+            self.step_pin.on()
+            time.sleep(0.000005)
+            self.step_pin.off()
+        else:
+            self.phase = (self.phase + d) % 8
+            for p, v in zip(self.pins, self.HALF[self.phase]):
+                p.value = v
+
+    def idle(self):
+        if self.fake:
+            return
+        if self.servo is not None:  # let go of the signal: an SG90 holds by its gears, and stops buzzing (less shake)
+            self.servo.detach()
+        if self.pins:  # a 28BYJ-48 holds well enough unpowered: let its coils cool
+            for p in self.pins:
+                p.off()
+
+    def run(self):
+        moving = False
+        while True:
+            with self.lock:
+                if time.monotonic() > self.until:
+                    self.rate = 0.0
+                rate = self.rate
+            d = 1 if rate > 0 else -1
+            if abs(rate) < 1 or abs(self.pos + d) > self.limit:
+                if moving:
+                    self.idle()
+                    moving = False
+                time.sleep(0.01)
+                continue
+            moving = True
+            self.one(d)
+            self.pos += d
+            time.sleep(1.0 / abs(rate))
+
+
+class Light:
+    def __init__(self, conf, fake):
+        self.level = float(conf.get('start', 0.6))
+        self.dev = None
+        if not fake:
+            from gpiozero import PWMLED
+            self.dev = PWMLED(conf['pin'])
+            self.dev.value = self.level
+
+    def set(self, v):
+        self.level = max(0.0, min(1.0, float(v)))
+        if self.dev:
+            self.dev.value = self.level
+        return self.level
+
+
+class Scope:
+    """Everything the controller can move: focus, the X and Y stage, the light."""
+
+    def __init__(self, cfg, fake):
+        # the made-up microscope is Brian's build (15 Dec): a focus motor and a Y stage motor, no X
+        on = (lambda k: cfg.get(k) or {'focus': {'max_rate': 400, 'limit': 4000}, 'y': {'max_rate': 800, 'limit': 20000}}.get(k)) if fake else cfg.get
+        self.axes = {k: Stepper(k, on(k), fake) for k in ('focus', 'x', 'y') if on(k)}
+        lc = cfg.get('light') or ({'start': 0.7} if fake else None)
+        self.light = Light(lc, fake) if lc else None
+        self.cmds, self.last = 0, 0.0
+
+    def state(self):
+        s = {k: (self.axes[k].pos if k in self.axes else None) for k in ('focus', 'x', 'y')}
+        s['light'] = self.light.level if self.light else None
+        s['moving'] = {k: a.rate for k, a in self.axes.items() if a.rate}
+        return s
+
+    def stop(self):
+        for a in self.axes.values():
+            a.stop()
+
+
+# ---------- the web side ----------
+PAGE = """<!doctype html><meta name=viewport content="width=device-width"><title>%s</title>
+<body style="margin:0;background:#111;color:#ddd;font:15px system-ui"><p style="padding:8px">%s: %d camera(s). This page is
+for a first look only; GEO-VR is the way to use it (Tools, Look, Microscope).</p>%s</body>"""
+
+
+def make_handler(app):
+    class H(BaseHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'
+        server_version = 'geo-pi/' + VERSION
+
+        def log_message(self, *a):
+            if app['verbose']:
+                BaseHTTPRequestHandler.log_message(self, *a)
+
+        def origin_ok(self):
+            o = self.headers.get('Origin')
+            allow = app['cfg']['allow_origins']
+            return o is None or '*' in allow or o in allow
+
+        def cors(self):
+            o = self.headers.get('Origin')
+            if o and self.origin_ok():
+                self.send_header('Access-Control-Allow-Origin', o)
+                self.send_header('Vary', 'Origin')
+                self.send_header('Access-Control-Expose-Headers', 'X-Seq, X-Size')
+
+        def reply(self, code, body=b'', kind='application/json', extra=None):
+            if isinstance(body, (dict, list)):
+                body = json.dumps(body).encode()
+            elif isinstance(body, str):
+                body = body.encode()
+            self.send_response(code)
+            self.cors()
+            self.send_header('Content-Type', kind)
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def allowed(self, q):
+            if not self.origin_ok():
+                self.reply(403, {'error': 'this page may not use the microscope (allow_origins)'})
+                return False
+            k = self.headers.get('X-Geo-Key') or (q.get('k') or [''])[0]
+            if not hmac.compare_digest(k.encode(), app['key'].encode()):
+                time.sleep(1.0)
+                self.reply(401, {'error': 'wrong or missing key'})
+                return False
+            return True
+
+        def do_OPTIONS(self):
+            self.send_response(204 if self.origin_ok() else 403)
+            self.cors()
+            self.send_header('Access-Control-Allow-Methods', 'GET, POST')
+            self.send_header('Access-Control-Allow-Headers', 'X-Geo-Key, Content-Type')
+            self.send_header('Access-Control-Allow-Private-Network', 'true')
+            self.send_header('Access-Control-Max-Age', '600')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+
+        def cam(self, parts):
+            try:
+                return app['cams'][int(parts[1])]
+            except (ValueError, IndexError):
+                return None
+
+        def do_GET(self):
+            u = urlparse(self.path)
+            q, parts = parse_qs(u.query), [p for p in u.path.split('/') if p]
+            if not self.allowed(q):
+                return
+            scope = app['scope']
+            if parts in ([], ['index.html']):
+                k = (q.get('k') or [''])[0]
+                imgs = ''.join('<img style="max-width:100%%;display:block" src="/cam/%d/stream?k=%s">' % (i, k) for i in range(len(app['cams'])))
+                return self.reply(200, PAGE % (app['cfg']['name'], app['cfg']['name'], len(app['cams']), imgs), 'text/html')
+            if parts == ['info']:
+                return self.reply(200, {'name': app['cfg']['name'], 'version': VERSION, 'fake': app['fake'],
+                                        'cams': [{'name': c.name, 'w': c.w, 'h': c.h, 'kind': c.kind} for c in app['cams']],
+                                        'focus': 'focus' in scope.axes, 'x': 'x' in scope.axes, 'y': 'y' in scope.axes,
+                                        'light': scope.light is not None, 'zoom': True, 'snap': True, 'deadman_s': DEADMAN_S})
+            if parts == ['state']:
+                s = scope.state()
+                s.update({'cmds': scope.cmds, 'snaps': app['snaps'], 'zoom': [c.zoom for c in app['cams']]})
+                return self.reply(200, s)
+            if len(parts) == 3 and parts[0] == 'cam' and parts[2] == 'frame':
+                c = self.cam(parts)
+                if not c:
+                    return self.reply(404, {'error': 'no such camera'})
+                try:
+                    after = int((q.get('after') or ['-1'])[0])
+                except ValueError:
+                    after = -1
+                seq, data = c.after(after, 2.0)
+                if data is None:
+                    return self.reply(503, {'error': 'no picture yet'})
+                return self.reply(200, data, c.kind, {'X-Seq': str(seq), 'X-Size': '%dx%d' % (c.w, c.h)})
+            if len(parts) == 3 and parts[0] == 'cam' and parts[2] == 'stream':
+                c = self.cam(parts)
+                if not c:
+                    return self.reply(404, {'error': 'no such camera'})
+                self.send_response(200)
+                self.cors()
+                self.send_header('Content-Type', 'multipart/x-mixed-replace; boundary=frame')
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Connection', 'close')
+                self.end_headers()
+                self.close_connection = True
+                seq = -1
+                try:
+                    while app['running']:
+                        seq, data = c.after(seq, 2.0)
+                        if data is None:
+                            continue
+                        self.wfile.write(b'--frame\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n' % (c.kind.encode(), len(data)))
+                        self.wfile.write(data + b'\r\n')
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
+            if len(parts) == 2 and parts[0] == 'snap':
+                name = os.path.basename(parts[1])
+                p = os.path.join(app['cfg']['snap_dir'], name)
+                if name in app['snaps'] and os.path.exists(p):
+                    with open(p, 'rb') as f:
+                        return self.reply(200, f.read(), 'image/png' if name.endswith('.png') else 'image/jpeg')
+                return self.reply(404, {'error': 'no such snapshot'})
+            self.reply(404, {'error': 'not found'})
+
+        def do_POST(self):
+            u = urlparse(self.path)
+            q = parse_qs(u.query)
+            if not self.allowed(q):
+                return
+            n = int(self.headers.get('Content-Length') or 0)
+            if n > 4096:
+                return self.reply(413, {'error': 'too long'})
+            try:
+                m = json.loads(self.rfile.read(n) or b'{}')
+            except ValueError:
+                return self.reply(400, {'error': 'not JSON'})
+            if u.path != '/cmd' or not isinstance(m, dict):
+                return self.reply(404, {'error': 'not found'})
+            return self.reply(*run_cmd(app, m))
+
+    return H
+
+
+def run_cmd(app, m):
+    """One command from GEO-VR. The fixed list: move (rates for focus, x, y, each -1 to 1), stop, light (0 to 1),
+    zoom (1 to 8, for one camera), snap (one camera's picture saved on the Pi)."""
+    scope, c = app['scope'], m.get('cmd')
+    scope.cmds += 1
+    scope.last = time.monotonic()
+    try:
+        if c == 'move':
+            for k in ('focus', 'x', 'y'):
+                if k in m and k in scope.axes:
+                    scope.axes[k].drive(m[k])
+            return 200, scope.state()
+        if c == 'stop':
+            scope.stop()
+            return 200, scope.state()
+        if c == 'light':
+            if not scope.light:
+                return 409, {'error': 'no light set up (settings file: light)'}
+            return 200, {'light': scope.light.set(m.get('level', 0))}
+        if c in ('zoom', 'snap'):
+            i = int(m.get('cam', 0))
+            if not 0 <= i < len(app['cams']):
+                return 404, {'error': 'no such camera'}
+            cam = app['cams'][i]
+            if c == 'zoom':
+                return 200, {'zoom': cam.set_zoom(m.get('zoom', 1))}
+            os.makedirs(app['cfg']['snap_dir'], exist_ok=True)
+            name = time.strftime('snap-%Y%m%d-%H%M%S') + '-%d-%d%s' % (i, len(app['snaps']) + 1, '.png' if cam.kind == 'image/png' else '.jpg')
+            cam.snap(os.path.join(app['cfg']['snap_dir'], name))
+            app['snaps'].append(name)
+            return 200, {'snap': name, 'count': len(app['snaps'])}
+    except (TypeError, ValueError) as e:
+        return 400, {'error': 'bad value: %s' % e}
+    except RuntimeError as e:
+        return 503, {'error': str(e)}
+    return 400, {'error': 'unknown command'}
+
+
+def make_app(cfg, key, fake=False, host='127.0.0.1', port=None, verbose=False):
+    scope = Scope(cfg, fake)
+    app = {'cfg': cfg, 'key': key, 'fake': fake, 'scope': scope, 'snaps': [], 'running': True, 'verbose': verbose}
+    app['cams'] = open_cameras(cfg, fake, scope)
+    srv = ThreadingHTTPServer((host, cfg['port'] if port is None else port), make_handler(app))
+    srv.daemon_threads = True
+    app['server'] = srv
+    return app
+
+
+SITE = 'https://tbirdpower3000.github.io/GEO-VR/'
+
+
+def tailnet_name():
+    """This Pi's Tailscale name (like microscope.your-tailnet.ts.net), when Tailscale is on; else None."""
+    import subprocess
+    try:
+        out = subprocess.run(['tailscale', 'status', '--json'], capture_output=True, text=True, timeout=5).stdout
+        return (json.loads(out).get('Self') or {}).get('DNSName', '').rstrip('.') or None
+    except Exception:
+        return None
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='GEO-VR microscope helper (docs/PI-MICROSCOPE.md)')
+    ap.add_argument('--config', default=os.path.join(HOME, 'config.json'), help='settings file (JSON)')
+    ap.add_argument('--fake', action='store_true', help='a made-up microscope: no camera or motors needed')
+    ap.add_argument('--lan', action='store_true', help='also listen on the home network (plain http: for a first look only)')
+    ap.add_argument('--port', type=int, help='port (default 8765)')
+    ap.add_argument('--key', help='use this key instead of the saved one (for tests)')
+    ap.add_argument('--origin', action='append', help='another page allowed to use it (for tests: http://localhost:PORT)')
+    ap.add_argument('--verbose', action='store_true')
+    a = ap.parse_args(argv)
+    cfg = load_config(a.config)
+    if a.origin:
+        cfg['allow_origins'] = list(cfg['allow_origins']) + a.origin
+    key = load_key(os.path.join(HOME, 'key'), a.key)
+    app = make_app(cfg, key, a.fake, '0.0.0.0' if a.lan else '127.0.0.1', a.port, a.verbose)
+    port = app['server'].server_address[1]
+    s = app['scope']
+    print('GEO-VR microscope helper %s: %s, %d camera(s), focus %s, stage %s, light %s' % (
+        VERSION, cfg['name'], len(app['cams']), 'on' if 'focus' in s.axes else 'off',
+        'on' if 'x' in s.axes or 'y' in s.axes else 'off', 'on' if s.light else 'off'))
+    print('Listening on %s port %d. Key: %s' % ('the home network' if a.lan else 'this Pi only', port, key))
+    name = tailnet_name()
+    if name:
+        print('Open this link once on the phone (Safari) to set GEO-VR up: %s#scope=https://%s&k=%s' % (SITE, name, key))
+        print('(It works once  sudo tailscale serve --bg %d  has been run on this Pi; in the iPhone app, type the address' % port)
+        print('https://%s and the key in Settings, Microscope instead.)' % name, flush=True)
+    else:
+        print('Reach it from your phone: install Tailscale here, run  sudo tailscale serve --bg %d  once, then put the' % port)
+        print('https address it prints and the key above into GEO-VR, Settings, Microscope.', flush=True)
+    try:
+        app['server'].serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        app['running'] = False
+        s.stop()
+        for c in app['cams']:
+            c.close()
+
+
+if __name__ == '__main__':
+    main()
