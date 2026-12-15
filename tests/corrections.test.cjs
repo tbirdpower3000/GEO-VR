@@ -110,6 +110,8 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(map.length > 0 && twice.length === 0, 'C6 no controller button has two actions (' + map.length + ' actions)', twice.join('; '));
   ok(!owner[5], 'C6 nothing is on the right bumper (button 5)', 'button 5: ' + owner[5]);
   ok(!/\b(press|down)\(\s*5\s*\)/.test(m), 'C6 src/main.js reads no press of the right bumper', 'found press(5) or down(5)');
+  // (0.11.20, the PC controller test: D-pad down while flying went to the next place, and A picked the ground, each ending the flight)
+  ok(/if \(fl\.on && !sxOn\(\)\) \{ flyBlocked\+\+; return; \}/.test(d) && /FLY_BLOCK = \{[^}]*site[^}]*detail[^}]*here[^}]*turnLeft[^}]*turnRight[^}]*go[^}]*\}/.test(d) && /if \(fl\.on && FLY_BLOCK\[c\]\)/.test(d), 'C6 while flying, only flight\'s own controls act: A, X, Y and the D-pad\'s places and turns are ignored');
   ok(/from '\.\.?\/padmap\.js'/.test(d) && /PAD_MAP\.slice/.test(d) && !/\[\s*'RB'\s*,/.test(d), 'C6 the button card is drawn from src/padmap.js, with no right bumper row');
   ok(owner[3] === 'here' && !map.some((p) => p.act === 'note') && tools.some((t) => t.id === 'note'), 'C7 field notes are in the Tools ring, not on a button; Y is Where I am', 'Y: ' + owner[3]);
 }
@@ -133,7 +135,7 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(unknown.length === 0, 'C8 every Map layers switch is known to this check', 'add these to the check and to src/sources.js: ' + unknown.join(', '));
   const missing = [...want].filter((k) => !byLayer(k).length);
   ok(missing.length === 0, `C8 every map layer has a source entry (${want.size} layers)`, 'no entry for: ' + missing.join(', '));
-  const READOUTS = ['terrain', 'detail', 'column', 'weather', 'peaks', 'north', 'notes', 'scans', 'compare', 'deep-rock', 'deep-plates', 'sky'], noRead = READOUTS.filter((k) => !byId(k));
+  const READOUTS = ['terrain', 'detail', 'column', 'weather', 'peaks', 'north', 'notes', 'scans', 'compare', 'deep-rock', 'deep-plates', 'sky', 'microscope'], noRead = READOUTS.filter((k) => !byId(k));
   // (the Earth globe, 0.10.0) every map in its pack and its named places
   let pack = null; try { pack = JSON.parse(read('assets/earth/earth.json')); } catch (e) {}
   if (pack) { const gl = (pack.layers || []).map((l) => l.id).filter((id) => !SOURCES.some((s) => s.globe && s.globe.includes(id)));
@@ -178,6 +180,36 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   const f = read('src/flight.js'), w = read('src/view/flight-warn.js'), d = read('src/draw-worker.js');
   ok(/stalled/.test(f) && /induced|ind = G \* P\.inducedK/.test(f) && ['STALL', 'SPEED', 'PULL UP', 'OVER G', 'OVERSPEED'].every((k) => f.includes("'" + k + "'")), 'C11 jet flight bleeds speed in turns, stalls and has its five warnings');
   ok(/warnStep\(/.test(d) && /warnMake\(/.test(d) && !/sfx|Audio/.test(w), 'C11 the warnings are shown in the headset, and make no sound');
+}
+
+// ---- C12 (8 Dec 2026): "the see through mode suck", "Too small, black around it". See-through opens the widest back
+// camera (ultra-wide, or zoomed out below 1x) and draws its picture as wide as that camera sees.
+{
+  const c = read('src/pass-cam.js'), v = read('src/view/pass-through.js');
+  ok(/ultra/i.test(c) && /zoom/.test(c) && /ULTRA = \d+/.test(c) && /passAcross/.test(c), 'C12 See-through opens the ultra-wide back camera (or zooms out) and sends its width');
+  ok(/pass\.across \|\| V\.camAcross/.test(v), 'C12 the see-through picture is sized from the camera it opened');
+}
+
+// ---- C13 (8 Dec 2026): the Tools ring of 15 was too crowded; Brian picked "Category pages", and "the wheel allows move
+// with the controller". A few groups, each its own small wheel; every tool on exactly one page; the D-pad and sticks aim.
+{
+  const src = read('src/padmap.js'), m = read('src/main.js');
+  let G = [], T = []; try { [G, T] = new Function(src.replace(/export const /g, 'const ') + '; return [typeof TOOL_GROUPS === "undefined" ? [] : TOOL_GROUPS, TOOLS];')(); } catch (e) { ok(false, 'C13 src/padmap.js can be read', e.message); }
+  const named = G.flatMap((g) => g.tools || []), lost = T.filter((t) => named.filter((x) => x === t.id).length !== 1).map((t) => t.id);
+  ok(G.length >= 3 && G.length <= 6 && G.every((g) => g.name && (g.tools || []).filter((id) => T.some((t) => t.id === id)).length >= 1 && g.tools.length <= 6), 'C13 the Tools wheel has three to six groups of at most six tools (' + G.map((g) => g.name + ' ' + (g.tools || []).length).join(', ') + ')');
+  ok(T.length > 0 && lost.length === 0, 'C13 every tool is in exactly one group', 'not in exactly one: ' + lost.join(', '));
+  ok(/toolsList\(\)/.test(m) && /tools\.level === 'groups'/.test(m) && /toolsNearest\(/.test(m) && /press\(12\)/.test(m), 'C13 the page sends the wheel one page at a time and aims it with the D-pad and the sticks');
+}
+
+// ---- C14 (15 Dec 2026): Brian's Y motor is a NEMA 17 (a photo: StepperOnline 17HS19-2004S1, "I over sized it"), not the
+// 28BYJ-48 on a ULN2003 board the guide had planned, and his focus is an SG90 servo ("mb this for the focus"). The guide
+// wires the NEMA 17 to a step/dir board and the servo to one pin; the helper drives both and switches the enable pin on.
+{
+  const d = read('docs/PI-MICROSCOPE.md'), h = read('pi/geo_pi.py');
+  const ex = (d.match(/```json\n([\s\S]*?)```/) || [])[1] || '';
+  ok(/17HS19-2004S1/.test(d) && /SG90/.test(d) && /TMC2209/.test(d) && /"focus":\s*\{\s*"driver":\s*"servo"/.test(ex) && /"y":\s*\{\s*"driver":\s*"stepdir"/.test(ex), 'C14 the microscope guide drives the Y NEMA 17 with a step/dir board and the focus with the SG90 servo');
+  ok(/driver', 'uln2003'\) == 'servo'/.test(h) && /AngularServo/.test(h), 'C14 the helper can drive a servo');
+  ok(/OutputDevice\(conf\['enable'\][^\n]*initial_value=True/.test(h), 'C14 the helper switches the driver board on (enable pin)');
 }
 
 console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');

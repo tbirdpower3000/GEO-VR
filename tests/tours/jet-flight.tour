@@ -1,0 +1,16 @@
+# Jet flight: the virtual wearer opens Jet flight from the Tools wheel by its name (LB, Fly, A, Jet flight, A), takes
+# off, opens the throttle, climbs and rolls with the left stick, and lands with B.
+# (Played by node scripts/sim.cjs --tour=jet-flight, and by the quick check, tests/quick/35-tours.cjs.)
+wait picture
+expect mode has table within 20
+look 0 -10 over 1
+tool jet                         # LB, point at Fly, A, point at Jet flight, A
+expect flight.on is true within 10
+hold RT 2                        # throttle up
+stick ly 0.5 for 1.5             # pull back: climb
+stick lx 0.6 for 1.5             # roll right
+expect flight.on is true
+expect flight.v > 0
+shot flying
+press B                          # land
+expect flight.on is false within 10

@@ -35,7 +35,11 @@ module.exports = async ({ b, port, ok, pace, errs, path, testsDir, nws, cors, ro
     const p = flight(); p.start(0, 0, 0, 0); p.v = 300; let pull = false; for (let i = 0; i < 400 && !pull; i++) { p.step(1 / 60, { sy: 1 }, flat, half); pull = p.warn.text === 'PULL UP'; }
     ok(pull && p.y > 2, 'diving at the ground, PULL UP warns while there is still room (' + Math.round(p.y) + ' m up)');
     const o = flight(); o.start(0, 0, 0, 0); o.v = 395; o.thr = 1; o.pitch = -0.5; for (let i = 0; i < 240; i++) o.step(1 / 60, { thr: 1 }, () => -20000, half);
-    ok(o.warned.OVERSPEED >= 1, 'past the top speed, OVERSPEED is shown'); }
+    ok(o.warned.OVERSPEED >= 1, 'past the top speed, OVERSPEED is shown');
+    // (0.11.22) OVER G only at the very limit: a 1 s full pull at speed does not warn; the top g held over 2 s does
+    const q = flight(); q.start(0, 0, 0, 0); q.v = 300; q.thr = 1; for (let i = 0; i < 60; i++) q.step(1 / 60, { sy: -1 }, flat, half); const q1 = !q.warned['OVER G'];
+    for (let i = 0; i < 120; i++) q.step(1 / 60, { sy: -1 }, flat, half);
+    ok(q1 && q.warned['OVER G'] === 1, 'OVER G only at the very limit: none after a 1 s full pull, once after 3 s held (' + q.n.toFixed(1) + ' g)'); }
 
   const pj = await b.newPage({ viewport: { width: 844, height: 390 } }); pj.on('pageerror', (e) => errs.push(e.message));
   if (process.env.THREE_DIR) await pj.context().route(/cdn\.jsdelivr\.net\/npm\/three@0\.178\.0\/(.*)/, (rt) => rt.fulfill({ path: path.join(process.env.THREE_DIR, rt.request().url().split('three@0.178.0/')[1]), contentType: 'text/javascript' }));
@@ -62,9 +66,18 @@ module.exports = async ({ b, port, ok, pace, errs, path, testsDir, nws, cors, ro
   // the left stick: a bank, the view leaning into it
   await pj.evaluate(() => window.geoVR.send({ walk: { x: 1, y: 0 } })); await until(() => Math.abs(window.geoVR.last().flight.lean) >= 5, 5000); f = await fl();
   ok(f.lean >= 5 && f.lean <= 10, 'the left stick banks you and the view leans a little into the turn, at most 10 degrees (' + f.lean + ')');
+  // (0.11.16, the owner's 0.11.12 run: the phone hot for 414 s of 471) flying on a hot phone, the far ground is drawn with
+  // every 2nd point, as on the table
+  { const t0 = (await pj.evaluate(() => window.geoVR.last())).lod.tris; await pj.evaluate(() => window.geoVR.send({ heat: 'serious' }));
+    await until((t) => window.geoVR.last().lod.tris < t * 0.7, 8000, t0); const t1 = (await pj.evaluate(() => window.geoVR.last())).lod.tris; await pj.evaluate(() => window.geoVR.send({ heat: 'nominal' }));
+    ok(t1 < t0 * 0.7, 'flying on a hot phone, the ground is drawn with fewer triangles (' + t0 + ' to ' + t1 + ')'); }
   // a dive at speed: lifted over the ground, never into it
   await pj.evaluate(() => window.geoVR.send({ walk: { x: 0, y: 1 } })); await until(() => window.geoVR.last().flight.lifted > 0, 20000); f = await fl();
   ok(f.above >= 2 && f.lifted > 0 && f.warned['PULL UP'] >= 1, 'a long dive warns PULL UP and never takes you into the ground (' + f.above + ' m above it, lifted ' + f.lifted + ' m, ' + JSON.stringify(f.warned) + ')');
+  // (0.11.20, the PC controller test) flying, A (a pick) and D-pad down (the next place) do nothing: only flight's controls act
+  { const site0 = (await pj.evaluate(() => window.geoVR.last())).siteKey; await pj.evaluate(() => { window.geoVR.send({ tap: true, by: 'pad' }); window.geoVR.send({ cmd: 'site', arg: 'grand-canyon', by: 'pad' }); window.geoVR.send({ cmd: 'detail', by: 'pad' }); });
+    await until(() => window.geoVR.last().flight.blocked >= 3, 5000); await pj.waitForTimeout(800); const s2 = await pj.evaluate(() => window.geoVR.last());
+    ok(s2.flight.on && s2.flight.blocked >= 3 && s2.siteKey === site0, 'flying, A, X and D-pad down are ignored: still flying over the same place (' + JSON.stringify({ on: s2.flight.on, blocked: s2.flight.blocked, site: s2.siteKey }) + ')'); }
   // B lands you where you are
   await pj.evaluate(() => window.geoVR.send({ cmd: 'table', by: 'pad' })); await until(() => !window.geoVR.last().flight.on); await pj.waitForTimeout(800);
   const s = await pj.evaluate(() => window.geoVR.last()), rep = await pj.evaluate(() => window.geoVR.report());

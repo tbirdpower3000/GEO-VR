@@ -56,12 +56,58 @@ Status: the app is built by GitHub on a Mac in the cloud. It has not yet been in
   adds jet flight (LB; the page's own `src/flight.js` run by JavaScriptCore), the plane from the page's model in third
   person (right stick press in flight), see-through with ARKit's camera picture (D-pad down), and the 120 pictures a
   second setting (`CADisableMinimumFrameDurationOnPhone`), which X now really reaches.
+  App 9 adds the ways in listed below, so later features come from the page.
 - **No status bar or home bar**, and the screen stays awake while the app is open (the phone is in a viewer).
 - The permission prompts for the camera (ARKit, the hand finder and the scan), location (placing the terrain where you stand) and Motion &
   Fitness (head turning and the barometer) carry
   their own words, set in `ios/App/App/Info.plist`.
 
 Everything else (the head tracking, the lens fitting, the hand finder, three.js) is the web page itself.
+
+## Native view: the ways in (app 9)
+
+App 9 (page 0.11.21) adds these to the native view, for features still to come (the Sextant's stars, the Moon, drones,
+a cockpit, reaction timing). The page side is in `src/native-view.js`; the app side in `NativeView.swift`.
+
+- **What the app can do.** `NativeView.available()` gives `{ metal, api: 9, features: [...] }`; on the page,
+  `nativeCan()`. Before app 9 there is no `api`, so a page can tell an old app and leave a feature out.
+- **Scene ops**, sent when the view opens (`addNativeScene(fn)`), while it is open (`nativeScene(ops)`), or by a
+  hook. Each is `{ op, ... }`:
+  - `add` `{ id, kind: 'mesh' | 'points' | 'lines', pos, nrm?, col? or rgb?, uv?, idx?, tex?, space?, m?, size?,
+    unlit?, show? }`. pos, nrm and uv are Float32Array as base64 (`nativeArray`), col RGBA bytes, idx Uint32Array, tex a
+    PNG or JPEG as base64. space: `world` (the ground's metres, x east, y up, z south, centre 0), `table` (metres on
+    the table) or `head` (fixed to the eyes). m: 16 numbers, column by column, as three.js's `Matrix4.elements`.
+    face: `true` keeps it turned to the eyes (labels, cards: a picture on a flat square).
+  - `set` `{ id, m?, show?, space?, size?, unlit?, tex? }`, `remove` `{ id }`, `clear`.
+  - `ground` `{ name, n, size, heights, tex? }`: an n by n grid of heights in metres (Float32Array, row by row from the
+    north-west corner) over `size` metres, with a picture over it if given.
+  - `sky` `{ rgb }` (none: back to the usual), `hud` `{ text }` (empty: back to the usual), `claim` `{ buttons }`
+    (the hook takes those buttons from the view: a b x y lb menu du dd dl dr, and `sticks`; `[]` gives them back).
+  - `rumble` `{ strength, secs }` (the controller's motors), `tap` `{ style: light | medium | heavy }` (the phone),
+    `say` `{ text }` (spoken; callouts only, never sound effects: CORRECTIONS.md C10), `post` `{ data }` (to the page's
+    `onNativeMessage`), `tell` `{ data }` (to the hooks' `message`), `count` `{ key }` (counted in the result).
+- **Hooks.** `addNativeHook(text)`: a script the app runs in JavaScriptCore (no imports, no page, no network). It
+  calls `nativeHook({ step(dt, s, emit) { ... }, message(data) { ... } })`. step runs every picture and returns (or
+  emits) ops. `s` has `t`, `now` (the clock the presses use), `dt`, `mode` (table, stand, fly), `place`, `head` (the
+  eyes' right, up and back, 9 numbers), `headPos`, `stand`, `table`, `ground` `{ size, low, high }`, `flight` (in
+  flight), `pad` `{ lx, ly, rx, ry, lt, rt, down: [...], presses: [[name, time], ...] }` (each press since the last
+  picture, with the controller's own time for it), `alt` (the barometer's height change since opening, metres),
+  `kPa` and `fps`. A hook can also call `nativeGround(x, z)` for the ground's height at a spot (NaN off it), for
+  the ring where you look, a drone's floor or a lander's height. The page adds one hook of its own that only counts its seconds, so each app 9 result shows the
+  hooks ran.
+- **The lenses.** The native view now fits each eye to the 2015 Cardboard's lenses with the page's own figures and sums
+  (`src/view/lenses.js`): each eye drawn flat with the field the lens shows (90 by 90 degrees on a 6.1-inch iPhone),
+  then put on the screen through the opposite of the lens's stretch, centred on each lens. It follows the start page's
+  lens switch and size. Brian, 8 Dec: "can we fix the lenses in Swift".
+- **The start page's tiles.** In app 9 the start page has "Draw with" tiles: Web page or Swift view (kept on the phone).
+  With Swift view, Start opens the picked place in the Swift view (Where I am: three height tiles round the spot; the
+  See-through tile: with the camera's picture), and the page sends each place's aerial photo for its ground
+  (`src/native-photos.js`, op `placePic`). The place's own index is told to the page and the hooks as a `place` message.
+- **The camera to the page.** `ARTracking.camera({ on, fps, width })` (on the page, `nativeCamera`): while ARKit
+  runs, a `camera` event for each picture with an upright JPEG, ARKit's time, the camera's turn and place, and the
+  lens. For the web See-through with ARKit on.
+
+Built on GitHub's Mac; none of this has been tried on a phone.
 
 ## Updates
 

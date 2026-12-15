@@ -1,0 +1,44 @@
+name: Random wearer
+# (8 Dec 2026) The random wearer (scripts/random-wearer.cjs): a made-up wearer presses buttons, holds triggers, pushes
+# sticks, turns, walks and opens tools at random from the controller map (never RB, never Menu), and after every burst
+# checks that B gets back to the table, pictures are still drawn and nothing threw. Once a night, and by hand from the
+# Actions tab; never on a pull request, so it costs the checks nothing. It reports and does not fail: what it found is in
+# the run's summary, and its files (the list, and the run as a tour to play again) are kept for 14 days.
+# A desktop browser with a made-up phone and controller: nothing here was tried on a phone.
+on:
+  schedule:
+    - cron: '17 7 * * *' # (7:17 UTC: 2:17 AM Eastern, when nothing else is running)
+  workflow_dispatch:
+    inputs:
+      bursts:
+        description: 'Bursts of 15 moves (about 30 s each)'
+        default: '20'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: random-wearer
+  cancel-in-progress: true
+
+jobs:
+  random-wearer:
+    name: Random wearer
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      options: --ipc=host
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/browser
+      - name: Play the random wearer (seed from the date)
+        run: node scripts/random-wearer.cjs --bursts="${BURSTS:-20}"
+        env:
+          BURSTS: ${{ github.event.inputs.bursts }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: random-wearer
+          path: test-output/random-wearer/
+          retention-days: 14

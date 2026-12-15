@@ -126,6 +126,37 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.25** adds the Microscope: a Raspberry Pi microscope's live picture on a screen in the headset, with
+the controller driving it (left stick: the slide in Y; right stick: focus; triggers: zoom; A: a snapshot saved on the Pi;
+D-pad and X: the light; B: close). The Pi runs `pi/geo_pi.py`, reached privately through Tailscale with a key; motors stop
+half a second after the last command. Set-up, step by step: `docs/PI-MICROSCOPE.md`. Checked only on a computer with the
+helper's made-up microscope and a made-up controller: not yet with a real Pi, camera, motors or phone.
+
+It also has a Microscope page (`scope.html`, from Settings, Microscope, "Drive it here"): the
+microscope's live picture on the phone or a computer, with hold-to-move buttons and keys for the focus and the stage,
+zoom, the light and snapshots, for when the headset is off. The Pi helper also drives a hobby servo (an SG90) for the
+focus, and NEMA 17 motors on step/dir driver boards.
+
+**Version 0.11.22** shows the jet's OVER G warning only at the very limit: the airframe's top g held for more than
+2 seconds. A short hard pull no longer warns (it came up 7 times in one flight before). Checked in a desktop browser;
+not yet tried on a phone.
+
+**Version 0.11.20** keeps the controller's other buttons from ending a flight. While flying, A, X, Y and the D-pad's
+down, left and right now do nothing (before, D-pad down jumped to the next place and A picked the ground, each ending
+the flight). B still lands, LB opens the Tools, D-pad up swaps the view. Found by the controller test on the PC; checked
+in a desktop browser.
+
+**Version 0.11.19** splits the Tools wheel into pages, since one ring of 15 tools was too crowded. LB now shows four
+groups: Fly, Field, Look, and Sky and Earth, each with a small count of its tools. A opens a group's own smaller wheel;
+A there uses the tool, and B goes back to the groups (B again closes). Point the D-pad or either stick at a spot on the
+wheel to pick it (up is the top one). The left stick does not walk you while the wheel is open. Fly is the first group
+and Jet flight its first tool, so LB, A, A still takes off. Spoken commands ("Geo, take off" and the rest) are as they
+were. Checked in a desktop browser with a made-up controller; not yet on a phone.
+
+**Version 0.11.16** eases jet flight on a hot phone: while flying with the phone hot, the ground below is drawn with
+every 2nd point (82 thousand to 33 thousand triangles in the desktop test), and high up the ground is drawn coarser
+with your height, as it looks from there. Checked in a desktop browser; not yet on a phone.
+
 **Version 0.11.14** fixes the long freezes in jet flight. The plane's lights were added to the scene as a flight began
 and hidden as it ended, and that made the graphics chip rebuild the program for everything drawn (2.6 s frozen on the
 phone). The lights now stay in the scene from the start, and the plane is made ready as the Tools ring opens. No detail patches are
@@ -139,6 +170,17 @@ picture. When the page has the plane's 3D model, pressing the right stick in fli
 D-pad down puts ARKit's camera picture behind the ground (see-through). X now really reaches 120 pictures a second:
 app 7 lacked the iPhone setting for it, so a run aimed at 120 counted nearly every picture as late, and the report now
 says so when that happens. Built on GitHub's Mac; not yet tried on a phone.
+
+**Version 0.11.21** (app number 9) is groundwork in the iPhone app, so that later features can arrive as changes to
+the web page with no new app to install. The app can now say what it can do; take things to draw from the page (3D
+models with colours or pictures, points such as stars, lines, and any ground as a grid of heights, such as the Moon's);
+run small scripts from the page every picture, with the controller's exact press times for reaction timing, the
+barometer and the head; rumble the controller, tap the phone and speak short callouts; and pass ARKit's camera
+picture to the page. The Swift view is now fitted to the 2015 Cardboard's lenses as the page is, and see-through's
+colours are finished like a camera's. On the start page, "Draw with" tiles choose the web page or the Swift view: with
+the Swift view chosen, Start, the place tiles, Where I am and See-through open in the Swift view, with the page's
+aerial photos over the ground. Built on GitHub's Mac; not
+yet tried on a phone.
 
 **Version 0.11.9** makes jet flight fly like a real jet. Speed comes from lift, drag and thrust: a hard turn pulls up
 to about 7 g and bleeds speed, and pulling too hard while slow stalls the jet (the nose drops and the wings rock until you

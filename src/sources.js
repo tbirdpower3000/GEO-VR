@@ -206,6 +206,18 @@ export const SOURCES = [
     accuracy: 'A model of how the plates moved, one of several that disagree: positions can be off by hundreds of kilometres, more before about 200 million years ago, and the older coastlines are best guesses drawn from rocks and fossils. Where a spot\'s plate is not in the model at that time, no place is shown.',
     fix: { url: 'https://github.com/GPlates/gplates-web-service/issues', label: 'Report to the GPlates Web Service (its issue list)' },
     about: 'https://www.gplates.org/' },
+  { id: 'microscope', short: 'Your own camera, live; about 0.1 to 0.5 s behind; no scale', name: 'Your microscope (Raspberry Pi)', shows: 'Tools: Microscope, the live picture from your Pi microscope',
+    from: 'You: the camera on your own microscope, sent by your Raspberry Pi (pi/geo_pi.py) over your private Tailscale link',
+    licence: 'Yours; pictures and snapshots stay on your Pi and this phone',
+    accuracy: 'A live picture, usually a tenth to half a second behind what the microscope sees (more on a weak link). It has no scale yet: sizes in it are not measured. Zoom above 1x enlarges part of the picture. The focus and stage positions are counted in motor steps from where they were at the start, not measured.',
+    fix: { own: 'It is your own picture: adjust the microscope (focus, light) or its settings file on the Pi (docs/PI-MICROSCOPE.md).' },
+    about: '' },
+  { id: 'microscope-model', short: 'The stand from its print files, put together approximately; the DM2 within ~5 mm', name: 'Microscope rig model (3D)', shows: 'assets/models/dm2-rig.glb, the microscope stand with the DM2 in it',
+    from: 'GEO-VR, scripts/blender/dm2-rig.py: the stand from VR Portal\'s print files and placing ("Microscope, assembled (approx.)"); the DM2 digital microscope drawn from two photos (its 4.3-inch screen as the scale)',
+    licence: 'GEO-VR\'s and VR Portal\'s own models',
+    accuracy: 'The printed parts are as their print files; how they sit together is approximate, as VR Portal says. The DM2 is within about 5 mm until it is measured.',
+    fix: { url: 'https://github.com/tbirdpower3000/VR-Portal/tree/main/models/robotic-microscope-assembled', label: 'The stand in VR Portal (change it there, then run the script again)' },
+    about: '' },
   { id: 'sky', short: 'Star, Moon and planet places within ~1 arc minute (2 km); the phone\'s tilt: tens to hundreds of km', name: 'Sextant: stars, Sun, Moon and planets', shows: 'Tools: Sextant, the drawn sky (stars, constellation lines, Moon, planets) and the star fix against the GPS',
     from: 'The 57 navigational stars and Polaris, and the faint star field, from the Yale Bright Star Catalogue, 5th revised edition (Hoffleit and Warren, 1991; the star file of VR Portal\'s Sky viewer), moved to today by precession; constellation lines from d3-celestial (Olaf Frohn), as in the Sky viewer; the Moon and planets from Astronomy Engine 2.1.19 (Don Cross), the Sky viewer\'s copy; the Sun from Meeus, Astronomical Algorithms (1998), chapter 25; all worked out on the phone (src/sky.js)',
     licence: 'Bright Star Catalogue (CDS V/50): free to use with the citation Hoffleit, D. and Warren, W. H. Jr. (1991); constellation lines: BSD 3-Clause, (c) 2015 Olaf Frohn (assets/sky/LICENSE-d3-celestial.txt); Astronomy Engine: MIT, (c) 2019-2023 Don Cross; the formulas are published methods',
@@ -225,7 +237,7 @@ export function sourcesInUse(on = {}, now = {}) {
     if (s.id === 'geology' && now.rock) return true; /* (0.11.1: the What rock card reads the same map, with the layer on or off) */
     if (s.layer) return !!on[s.layer];
     if (s.id === 'column') return !!now.under; if (s.id === 'deep-rock' || s.id === 'deep-plates') return !!now.deep; if (s.id === 'peaks') return !!now.standing; if (s.id === 'detail') return !!now.detail;
-    if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'compare') return !!now.compare; if (s.id === 'scans') return !!now.scans; if (s.id === 'sky') return !!now.sextant;
+    if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'compare') return !!now.compare; if (s.id === 'scans') return !!now.scans; if (s.id === 'sky') return !!now.sextant; if (s.id === 'microscope') return !!now.scope; /* (0.11.25) */
     return false; });
 }
 // the correction route of a source as words and an address (address '' where there is none). at: { lat, lon } or null.

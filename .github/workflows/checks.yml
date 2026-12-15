@@ -141,6 +141,10 @@ jobs:
       # and spec agree on its size (under a second)
       - name: The aircraft standard
         run: node tests/aircraft.test.cjs
+      # (0.11.25) the Pi microscope helper (pi/geo_pi.py), with its made-up microscope: the key, motors stopping on their
+      # own, light, zoom, snapshots (a few seconds; Python 3 is on GitHub's machines)
+      - name: The Pi microscope helper
+        run: python3 pi/test_geo_pi.py
       # (C8) every Fix and About link in Settings, Data sources still answers; a site that is down should not stop a
       # merge, so this only reports (read its lines in the log)
       - name: Data source links answer (report only)

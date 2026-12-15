@@ -1,0 +1,16 @@
+# Starts the GEO-VR microscope helper when the Pi starts, and again if it stops.
+# Put it in place (docs/PI-MICROSCOPE.md, step 8): change "pi" below to your user name if it is different, then
+#   sudo cp geo-pi.service /etc/systemd/system/ && sudo systemctl enable --now geo-pi
+[Unit]
+Description=GEO-VR microscope helper
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+ExecStart=/usr/bin/python3 /home/pi/geo_pi.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
