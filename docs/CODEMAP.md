@@ -60,6 +60,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | My drones (add a drone's 3D model, true size, how it flies (its figures), the test wind; keeping it bakes the mesh the view flies) | `src/drone-page.js`, `src/drone-file.js`, `src/drones.js`, `drones.html` | `tests/drones.test.cjs`, `tests/quick/31-drones.cjs` |
 | Fly drone (Tools ring: your drone over the place; chase, its camera, watch; wind from `src/main.js` droneWindNow, battery and crash words) | `src/view/drone.js`, `src/drone.js` | `src/padmap.js` (TOOLS), `src/main.js` (padRead: right stick and D-pad while it flies), draw-worker (controls, command), `tests/quick/32-fly-drone.cjs` |
 | See-through (the camera in both eyes: Room, Walk) | `src/view/pass-through.js`, `src/pass-cam.js` | `src/padmap.js` (TOOLS), draw-worker (command 'pass') |
+| The Pi microscope (its live picture in the headset; the controller drives focus, the stage, light, zoom, snapshots) | `src/microscope.js`, `src/view/microscope.js`, `pi/geo_pi.py` (runs on the Pi) | `src/padmap.js` (TOOLS), `src/main.js` (padRead: scopePad), `src/microscope-ui.js` + `index.html` (Settings, Microscope), `docs/PI-MICROSCOPE.md`, `pi/test_geo_pi.py`, `tests/quick/39-microscope.cjs` |
 | The Sextant (star sights, a star fix against the GPS) | `src/sky.js`, `src/view/sextant.js`, `assets/sky/` (VR Portal Sky viewer's stars and constellation lines) | `src/padmap.js` (TOOLS), draw-worker (command 'sextant', pick), `src/main.js` (sextantLine), `src/sources.js` (sky) |
 | Jet flight | `src/flight.js` (the flight model and its warnings) | draw-worker section "jet flight", `src/view/flight-warn.js`, `src/padmap.js` (TOOLS), `src/main.js` (padRead: the triggers) |
 | Jet flight's plane (the F-104), 3rd and 1st person, its exhaust | `src/view/jet-plane.js` | `assets/models/f104.glb` (made by `scripts/blender/f104.py`), draw-worker "jet flight" (planeStep), `src/main.js` (D-pad up: jetView) |
@@ -143,6 +144,8 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/pad-nav.js` | 6 | The start page and Settings with the controller: focus frame, A, B, prompt strip |
 | `src/padmap.js` | 4 | The controller's buttons and the Tools ring, in one place |
 | `src/pass-cam.js` | 4 | See-through, the page's side: opens the back camera and hands its pictures to the view |
+| `src/microscope.js` | 8 | The Pi microscope, the page's side: fetches its pictures, sends the controller's commands (focus, Y/X stage, light, zoom, snapshot), the report line |
+| `src/microscope-ui.js` | 2 | Settings, Microscope: the Pi's address and key (kept on the phone), Save and test |
 | `src/pc.js` | 19 | The computer's page (pc.html) |
 | `src/peaks.js` | 3 | Peak names round a place |
 | `src/quakes.js` | 6 | Earthquakes from the USGS catalogue |
@@ -177,6 +180,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/view/lenses.js` | 10 | Each eye's picture fitted to the viewer's lenses; easing the eyes when late or hot. VR Portal's own |
 | `src/view/note-pins.js` | 3 | Field note pins in the view, and dropping a note |
 | `src/view/pass-through.js` | 4 | See-through in the view: the camera picture behind the place (Room) or over it (Walk), at its true size |
+| `src/view/microscope.js` | 3 | The Pi microscope in the view: its picture on a screen ahead of you, a frame that flashes on a snapshot |
 | `src/view/panels.js` | 12 | The panels at your feet (the places, the way back), and the text panel maker every card uses |
 | `src/view/quakes.js` | 7 | Earthquakes in the view: rings, depth dots, the picked quake's card |
 | `src/view/scan.js` | 10 | The LiDAR scan in the view, the scan against the map, strike and dip |

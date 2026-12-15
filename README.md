@@ -126,6 +126,12 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.25** adds the Microscope: a Raspberry Pi microscope's live picture on a screen in the headset, with
+the controller driving it (left stick: the slide in Y; right stick: focus; triggers: zoom; A: a snapshot saved on the Pi;
+D-pad and X: the light; B: close). The Pi runs `pi/geo_pi.py`, reached privately through Tailscale with a key; motors stop
+half a second after the last command. Set-up, step by step: `docs/PI-MICROSCOPE.md`. Checked only on a computer with the
+helper's made-up microscope and a made-up controller: not yet with a real Pi, camera, motors or phone.
+
 **Version 0.11.22** shows the jet's OVER G warning only at the very limit: the airframe's top g held for more than
 2 seconds. A short hard pull no longer warns (it came up 7 times in one flight before). Checked in a desktop browser;
 not yet tried on a phone.

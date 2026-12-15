@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Checks for the microscope helper (pi/geo_pi.py), with its made-up microscope (--fake): no Pi, camera or motors.
+They show the key is needed, only GEO-VR's page may use it, pictures come and are new, focus and the stage move and stop
+on their own when commands stop, the light, zoom and snapshots work. Not that a real Pi camera or motor works.
+    python3 pi/test_geo_pi.py
+"""
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import geo_pi  # noqa: E402
+
+KEY = 'test-key-0123456789abcdef'
+ORIGIN = 'https://tbirdpower3000.github.io'
+
+
+class Scope(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        cfg = geo_pi.load_config(None)
+        cfg['snap_dir'] = os.path.join(cls.tmp, 'snaps')
+        cls.app = geo_pi.make_app(cfg, KEY, fake=True, port=0)
+        threading.Thread(target=cls.app['server'].serve_forever, daemon=True).start()
+        cls.base = 'http://127.0.0.1:%d' % cls.app['server'].server_address[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.app['running'] = False
+        cls.app['server'].shutdown()
+
+    def ask(self, path, body=None, key=KEY, origin=ORIGIN):
+        h = {'Origin': origin} if origin else {}
+        if key:
+            h['X-Geo-Key'] = key
+        data = None
+        if body is not None:
+            data, h['Content-Type'] = json.dumps(body).encode(), 'application/json'
+        r = urllib.request.Request(self.base + path, data=data, headers=h)
+        try:
+            with urllib.request.urlopen(r, timeout=5) as res:
+                return res.status, res.read(), dict(res.headers)
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), dict(e.headers)
+
+    def test_key_needed(self):
+        t = time.monotonic()
+        self.assertEqual(self.ask('/info', key=None)[0], 401)
+        self.assertEqual(self.ask('/info', key='wrong')[0], 401)
+        self.assertGreater(time.monotonic() - t, 1.8, 'a wrong key waits a second')
+
+    def test_other_pages_refused(self):
+        self.assertEqual(self.ask('/info', origin='https://example.com')[0], 403)
+
+    def test_info(self):
+        code, body, h = self.ask('/info')
+        info = json.loads(body)
+        self.assertEqual(code, 200)
+        self.assertEqual(h.get('Access-Control-Allow-Origin'), ORIGIN)
+        self.assertEqual(len(info['cams']), 2)
+        self.assertTrue(info['focus'] and info['y'] and info['light'])
+        self.assertFalse(info['x'], 'the made-up microscope is Brian\'s build: focus and Y, no X')
+
+    def test_pictures_are_new(self):
+        code, body, h = self.ask('/cam/0/frame')
+        self.assertEqual(code, 200)
+        self.assertTrue(body.startswith(b'\x89PNG'))
+        seq = int(h['X-Seq'])
+        code, body2, h2 = self.ask('/cam/0/frame?after=%d' % seq)
+        self.assertGreater(int(h2['X-Seq']), seq)
+        self.assertEqual(self.ask('/cam/7/frame')[0], 404)
+
+    def test_move_and_deadman(self):
+        s0 = json.loads(self.ask('/state')[1])
+        self.ask('/cmd', {'cmd': 'move', 'y': 1, 'focus': -1, 'x': 1})
+        time.sleep(0.3)
+        mid = json.loads(self.ask('/state')[1])
+        self.assertGreater(mid['y'], s0['y'])
+        self.assertIsNone(mid['x'])
+        self.assertLess(mid['focus'], s0['focus'])
+        time.sleep(DEAD := geo_pi.DEADMAN_S + 0.3)
+        a = json.loads(self.ask('/state')[1])
+        time.sleep(0.3)
+        b = json.loads(self.ask('/state')[1])
+        self.assertEqual(a['y'], b['y'], 'the stage stopped on its own %.1f s after the last command' % DEAD)
+        self.assertEqual(b['moving'], {})
+
+    def test_limits(self):
+        ax = self.app['scope'].axes['focus']
+        ax.pos = ax.limit - 2
+        self.ask('/cmd', {'cmd': 'move', 'focus': 1})
+        time.sleep(0.2)
+        self.assertLessEqual(ax.pos, ax.limit)
+        self.ask('/cmd', {'cmd': 'stop'})
+        ax.pos = 0
+
+    def test_light_zoom_snap(self):
+        self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'light', 'level': 0.25})[1])['light'], 0.25)
+        self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'zoom', 'cam': 0, 'zoom': 20})[1])['zoom'], 8.0)
+        self.ask('/cmd', {'cmd': 'zoom', 'cam': 0, 'zoom': 1})
+        code, body, _ = self.ask('/cmd', {'cmd': 'snap', 'cam': 0})
+        name = json.loads(body)['snap']
+        self.assertEqual(code, 200)
+        self.assertTrue(os.path.exists(os.path.join(self.app['cfg']['snap_dir'], name)))
+        self.assertEqual(self.ask('/snap/' + name)[0], 200)
+        self.assertEqual(self.ask('/snap/..%2fkey')[0], 404)
+
+    def test_unknown_refused(self):
+        self.assertEqual(self.ask('/cmd', {'cmd': 'shell', 'run': 'ls'})[0], 400)
+        self.assertEqual(self.ask('/cmd', {'cmd': 'light', 'level': 'bright'})[0], 400)
+
+    def test_preflight(self):
+        r = urllib.request.Request(self.base + '/cmd', method='OPTIONS', headers={'Origin': ORIGIN, 'Access-Control-Request-Method': 'POST'})
+        with urllib.request.urlopen(r, timeout=5) as res:
+            self.assertEqual(res.status, 204)
+            self.assertIn('X-Geo-Key', res.headers['Access-Control-Allow-Headers'])
+
+    def test_key_file_private(self):
+        p = os.path.join(self.tmp, 'k', 'key')
+        k = geo_pi.load_key(p)
+        self.assertGreaterEqual(len(k), 24)
+        self.assertEqual(geo_pi.load_key(p), k)
+        self.assertEqual(os.stat(p).st_mode & 0o077, 0)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
