@@ -47,7 +47,9 @@ module.exports = async ({ b, port, ok, errs, path, root }) => {
     await btn(0); await btn(13); await btn(15); await pg.waitForTimeout(600); const st3 = await ask('/state'); s = await S();
     ok(st3.snaps.length === 1 && Math.abs(st3.light - 0.5) < 0.01 && s.page.cam === 1 && s.view.cam === 1 && s.view.flashes === 1, 'A saves a snapshot on the Pi, D-pad down dims the light, D-pad right shows the other camera (' + JSON.stringify({ snaps: st3.snaps, light: st3.light, cam: s.page.cam }) + ')');
     // B closes it and the motors stay stopped; the report's line
-    await stick([0, -1, 0, 0]); await pg.waitForTimeout(300); await btn(1); await stick([0, 0, 0, 0]); await pg.waitForTimeout(300); const st4 = await ask('/state'); s = await S();
+    await stick([0, -1, 0, 0]); await pg.waitForTimeout(300); await btn(1); await stick([0, 0, 0, 0]);
+    await pg.waitForFunction(() => !window.geoVR.scope().on && !(window.geoVR.last().scope || {}).on, null, { timeout: 5000 }).catch(() => {}); /* (a busy CI machine took over 300 ms to close the view) */
+    await pg.waitForTimeout(300); const st4 = await ask('/state'); s = await S();
     ok(!s.page.on && !s.view.on && JSON.stringify(st4.moving) === '{}', 'B closes the microscope, mid-move, and its motors are stopped (' + JSON.stringify(st4.moving) + ')');
     const rep = await pg.evaluate(() => { window.geoVR.stop(); return document.getElementById('txt').value; }), line = (/Microscope: [^\n]*/.exec(rep) || [''])[0];
     ok(/opened 1 time \(Microscope, made-up, 2 cameras\); \d+ pictures shown at 320 x 240/.test(line) && /1 snapshot;/.test(line) && /stage moves x 0, y [1-9]/.test(line), 'the report has a Microscope line (' + line + ')');
