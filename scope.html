@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Microscope · GEO-VR</title>
+<meta name="theme-color" content="#14110e" />
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+<style>
+  /* (0.11.25) Drive the Pi microscope from the phone or a computer, without the headset: the same tokens as drones.html */
+  @font-face { font-family: 'Space Grotesk'; font-weight: 600; font-display: swap; src: url(assets/fonts/space-grotesk-latin-600-normal.woff2) format('woff2'); }
+  :root { --s0: #14110e; --s2: #241e18; --s3: #2c251e; --t1: #f0ebe4; --t2: #b8afa4; --accent: #c9854a; --on-accent: #1c1008; --warning: #f08466;
+    --hairline: inset 0 0 0 1px rgba(255, 255, 255, 0.06); --head: 'Space Grotesk', -apple-system, system-ui, sans-serif; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; min-width: 0; }
+  html, body { margin: 0; background: var(--s0); color: var(--t1); font: 400 17px/22px -apple-system, system-ui, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  #app { display: flex; flex-direction: column; gap: 12px; max-width: 980px; margin: 0 auto; padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  header { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  header h1 { margin: 0; font: 600 20px/25px var(--head); flex: 1; }
+  .round { height: 40px; padding: 0 14px; border-radius: 20px; background: var(--s2); box-shadow: var(--hairline); font-size: 15px; display: inline-flex; align-items: center; text-decoration: none; color: var(--t1); }
+  #pic { position: relative; background: #000; border-radius: 14px; overflow: hidden; aspect-ratio: 16 / 9; box-shadow: var(--hairline); }
+  #pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #pic.flash { box-shadow: inset 0 0 0 4px var(--accent); }
+  #state { font-size: 15px; color: var(--t2); margin: 0; }
+  #state.bad { color: var(--warning); }
+  .pad { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .grp { background: var(--s2); border-radius: 14px; padding: 10px; box-shadow: var(--hairline); display: grid; gap: 8px; }
+  .grp b { font: 600 14px var(--head); color: var(--t2); }
+  .grp div { display: flex; gap: 8px; }
+  .grp button { flex: 1; height: 52px; border-radius: 12px; background: var(--s3); font: 600 17px var(--head); touch-action: none; user-select: none; -webkit-user-select: none; }
+  .grp button:active, .grp button.on { background: var(--accent); color: var(--on-accent); }
+  .note { font-size: 14px; line-height: 20px; color: var(--t2); margin: 0; }
+  kbd { font: 600 13px var(--head); background: var(--s3); border-radius: 5px; padding: 1px 6px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header><a class="round" href="index.html" aria-label="Back to GEO-VR">Back</a><h1>Microscope</h1><button class="round" id="cam" hidden>Camera 1</button></header>
+  <div id="pic"><img id="img" alt="The microscope's live picture" /></div>
+  <p id="state" role="status" aria-live="polite">Connecting...</p>
+  <div class="pad">
+    <div class="grp" id="gFocus"><b>Focus</b><div><button data-move="focus" data-dir="-1" aria-label="Focus down">−</button><button data-move="focus" data-dir="1" aria-label="Focus up">+</button></div></div>
+    <div class="grp" id="gY"><b>Y stage</b><div><button data-move="y" data-dir="-1" aria-label="Y back">◀</button><button data-move="y" data-dir="1" aria-label="Y forward">▶</button></div></div>
+    <div class="grp" id="gX" hidden><b>X stage</b><div><button data-move="x" data-dir="-1" aria-label="X left">◀</button><button data-move="x" data-dir="1" aria-label="X right">▶</button></div></div>
+    <div class="grp"><b>Zoom</b><div><button id="zOut" aria-label="Zoom out">−</button><button id="zIn" aria-label="Zoom in">+</button></div></div>
+    <div class="grp" id="gLight"><b>Light</b><div><button id="lDown" aria-label="Dimmer">−</button><button id="lOn" aria-label="Light on or off">On</button><button id="lUp" aria-label="Brighter">+</button></div></div>
+    <div class="grp"><b>Speed and picture</b><div><button id="speed" aria-pressed="false">Fine</button><button id="snap">Snap</button></div></div>
+  </div>
+  <p class="note">Hold a button to move; let go to stop (the Pi also stops every motor half a second after the last command). Keys:
+    <kbd>↑</kbd><kbd>↓</kbd> focus, <kbd>←</kbd><kbd>→</kbd> Y, <kbd>+</kbd><kbd>−</kbd> zoom, <kbd>L</kbd> light, <kbd>[</kbd><kbd>]</kbd> dimmer or brighter,
+    <kbd>Space</kbd> snapshot, <kbd>Shift</kbd> held: fast, <kbd>C</kbd> camera. The address and key come from Settings, Microscope.</p>
+</div>
+<script type="module" src="src/scope-page.js"></script>
+</body>
+</html>
