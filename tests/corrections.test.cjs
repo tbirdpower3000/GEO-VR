@@ -135,7 +135,7 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(unknown.length === 0, 'C8 every Map layers switch is known to this check', 'add these to the check and to src/sources.js: ' + unknown.join(', '));
   const missing = [...want].filter((k) => !byLayer(k).length);
   ok(missing.length === 0, `C8 every map layer has a source entry (${want.size} layers)`, 'no entry for: ' + missing.join(', '));
-  const READOUTS = ['terrain', 'detail', 'column', 'weather', 'peaks', 'north', 'notes', 'scans', 'compare', 'deep-rock', 'deep-plates', 'sky'], noRead = READOUTS.filter((k) => !byId(k));
+  const READOUTS = ['terrain', 'detail', 'column', 'weather', 'peaks', 'north', 'notes', 'scans', 'compare', 'deep-rock', 'deep-plates', 'sky', 'microscope'], noRead = READOUTS.filter((k) => !byId(k));
   // (the Earth globe, 0.10.0) every map in its pack and its named places
   let pack = null; try { pack = JSON.parse(read('assets/earth/earth.json')); } catch (e) {}
   if (pack) { const gl = (pack.layers || []).map((l) => l.id).filter((id) => !SOURCES.some((s) => s.globe && s.globe.includes(id)));
@@ -199,6 +199,17 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(G.length >= 3 && G.length <= 6 && G.every((g) => g.name && (g.tools || []).filter((id) => T.some((t) => t.id === id)).length >= 1 && g.tools.length <= 6), 'C13 the Tools wheel has three to six groups of at most six tools (' + G.map((g) => g.name + ' ' + (g.tools || []).length).join(', ') + ')');
   ok(T.length > 0 && lost.length === 0, 'C13 every tool is in exactly one group', 'not in exactly one: ' + lost.join(', '));
   ok(/toolsList\(\)/.test(m) && /tools\.level === 'groups'/.test(m) && /toolsNearest\(/.test(m) && /press\(12\)/.test(m), 'C13 the page sends the wheel one page at a time and aims it with the D-pad and the sticks');
+}
+
+// ---- C14 (15 Dec 2026): Brian's Y motor is a NEMA 17 (a photo: StepperOnline 17HS19-2004S1, "I over sized it"), not the
+// 28BYJ-48 on a ULN2003 board the guide had planned, and his focus is an SG90 servo ("mb this for the focus"). The guide
+// wires the NEMA 17 to a step/dir board and the servo to one pin; the helper drives both and switches the enable pin on.
+{
+  const d = read('docs/PI-MICROSCOPE.md'), h = read('pi/geo_pi.py');
+  const ex = (d.match(/```json\n([\s\S]*?)```/) || [])[1] || '';
+  ok(/17HS19-2004S1/.test(d) && /SG90/.test(d) && /TMC2209/.test(d) && /"focus":\s*\{\s*"driver":\s*"servo"/.test(ex) && /"y":\s*\{\s*"driver":\s*"stepdir"/.test(ex), 'C14 the microscope guide drives the Y NEMA 17 with a step/dir board and the focus with the SG90 servo');
+  ok(/driver', 'uln2003'\) == 'servo'/.test(h) && /AngularServo/.test(h), 'C14 the helper can drive a servo');
+  ok(/OutputDevice\(conf\['enable'\][^\n]*initial_value=True/.test(h), 'C14 the helper switches the driver board on (enable pin)');
 }
 
 console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');
