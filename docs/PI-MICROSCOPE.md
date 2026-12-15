@@ -45,6 +45,9 @@ the object** under it on a small sled (a lead screw or a belt). The clear tube c
 the lens come closer. Keep the USB cable slack enough for the full focus travel. These are suggestions from two photos:
 measure your own DM2 before making parts.
 
+A 3D model of this layout, at true size, is in `assets/models/dm2-rig.glb` (made by `scripts/blender/dm2-rig.py`; the
+DM2's sizes are at the top of that script, from the photos: change them once measured and run it again).
+
 ## 1. Put Raspberry Pi OS on the card (on Windows)
 
 1. Download **Raspberry Pi Imager** from raspberrypi.com/software and open it.
