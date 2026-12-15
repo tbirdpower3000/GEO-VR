@@ -92,12 +92,12 @@ td.n{white-space:nowrap}
 <div class="top">
 <div>
 <h1>GEO-VR tracker</h1>
-<div class="meta">Status as of 10 Dec 2026, 12:20 PM Eastern, from GitHub and the project's threads</div>
+<div class="meta">Status as of 15 Dec 2026, 8:20 AM Eastern, from GitHub and the project's threads</div>
 <p class="meta" id="appbuild" hidden></p>
 </div>
 <div class="figs">
 <div><b>0.11.24</b><span>live on the site</span></div>
-<div><b>2</b><span>pull requests open</span></div>
+<div><b>5</b><span>pull requests open</span></div>
 <div><b>143</b><span>merged so far</span></div>
 <div><b>0.11.21</b><span>last tried on phone</span></div>
 </div>
@@ -107,7 +107,7 @@ td.n{white-space:nowrap}
 <h2>Needs you now</h2>
 <ol>
 <li><b>Try Settings, Phone tests (0.11.24)</b><span>A guided tour of the tools not yet tried on the phone, and a 5-minute heat test. Step 1 of GEO-VR 2.0.</span></li>
-<li><b>The merging thread is waiting on you</b><span>It has a question for you. Still open: the Swift view's earthquakes, peak names and rings (PR 143) and Apollo 11 step 1 (PR 115).</span></li>
+<li><b>The merging thread is waiting on you</b><span>It has a question for you. Still open: the Swift view's earthquakes, peak names and rings (PR 143), Apollo 11 step 1 (PR 115) and the new Balloon drop drafts (PRs 149 to 151). As features, they wait for the test pause to end.</span></li>
 </ol>
 </section>
 
@@ -203,12 +203,13 @@ const C={done:["c-done","Done"],live:["c-live","Working"],rev:["c-rev","In revie
 const ws=[
 ["Core viewer","done","Terrain, detail on demand without freezes, seamless loading."],
 ["Jet flight","live","Only flight's controls act while flying (0.11.20); OVER G shows only at the very limit, held over 2 s (0.11.22)."],
-["Native Swift view","rev","App 9 is on the download page. Your first app 9 run (0.11.21, lens fitted) is logged in REPORTS.md. PR 143 adds earthquakes, peak names and distance rings."],
+["Native Swift view","rev","The weekly app build (15 Dec, from main 0.11.24) has the same Swift code as app 9, so it is only needed for the 7-day reinstall. Your first app 9 run (0.11.21, lens fitted) is logged in REPORTS.md. PR 143 adds earthquakes, peak names and distance rings."],
 ["See-through","live","Works with ARKit on, from ARKit's own camera picture (0.11.18)."],
 ["Tools wheel","done","Tools open in pages: pick a group, then a tool in that group's wheel (0.11.19)."],
 ["Virtual wearer","done","Scripted tours, a real controller on the PC and recorded tours, plus a nightly random wearer (report only)."],
 ["Drones","done","My drones and Fly drone on main (0.11.13)."],
 ["Space and stars","rev","Sextant: no pause when it opens, drawn stars can be sighted (0.11.23). Apollo 11 step 1 (PR 115) is still a draft."],
+["Balloon drop","rev","New, from the space project: a true-size return glider (PR 149), the mission sums in small modules (PR 150) and Balloon drop in the Tools ring, flown from launch to landing (PR 151). All drafts."],
 ["Geology tools","done","What rock, deep time, under the ground, gravity and geoid."],
 ["Checks","done","Green on main; the nightly random wearer passed."],
 ["GEO-VR 2.0","live","Step 1 on main (0.11.24): Settings, Phone tests, a guided tour of the untried tools and a 5-minute heat test."],
@@ -217,7 +218,7 @@ const ws=[
 document.getElementById('ws').innerHTML=ws.map(w=>`<div class="row"><h3>${esc(w[0])}</h3><span class="chip ${C[w[1]][0]}">${C[w[1]][1]}</span><p>${esc(w[2])}</p></div>`).join('');
 const R="https://github.com/tbirdpower3000/GEO-VR/pull/";
 const prs=[
-[143,"0.11.24","Swift view: earthquakes, peak names, distance rings","Draft"],[115,"","Apollo 11 landing, step 1","Draft"]];
+[151,"","Balloon drop in the headset: climb, let go, glide home","Draft"],[150,"","Balloon drop step 1: mission sums","Draft"],[149,"","Balloon glider model and aircraft spec","Draft"],[143,"0.11.24","Swift view: earthquakes, peak names, distance rings","Draft"],[115,"","Apollo 11 landing, step 1","Draft"]];
 document.getElementById('prs').innerHTML=prs.map(p=>`<tr><td class="n"><a href="${R}${p[0]}">#${p[0]}</a></td><td class="n">${esc(p[1])}</td><td>${esc(p[2])}</td><td class="n">${esc(p[3])}</td></tr>`).join('')||'<tr><td colspan="4">None open right now.</td></tr>';
 const links=[
 ["Feature map","features.html","Every feature, its name and status"],
@@ -242,7 +243,7 @@ document.getElementById('links').innerHTML=links.map(l=>`<a href="${l[1]}">${esc
 <script>
 /* Latest iPhone app build, read live from GitHub's iphone-app release, so it is right after every app build.
    ASOF is when this page's own lists were last refreshed: a newer build gets a note. */
-(function(){const ASOF="2026-12-10T17:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
+(function(){const ASOF="2026-12-15T13:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
 const j=u=>fetch(A+u).then(r=>r.ok?r.json():null).catch(()=>null);
 j('releases/tags/iphone-app').then(async r=>{if(!r||!el)return;const a=(r.assets||[]).find(x=>/\.ipa$/.test(x.name));if(!a)return;
 const sha=((r.body||'').match(/main at ([0-9a-f]{7})/)||[])[1]||'';const c=sha?await j('commits/'+sha):null;
