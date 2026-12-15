@@ -92,7 +92,7 @@ td.n{white-space:nowrap}
 <div class="top">
 <div>
 <h1>GEO-VR tracker</h1>
-<div class="meta">Status as of 14 Dec 2026, 4:20 PM Eastern, from GitHub and the project's threads</div>
+<div class="meta">Status as of 15 Dec 2026, 8:20 AM Eastern, from GitHub and the project's threads</div>
 <p class="meta" id="appbuild" hidden></p>
 </div>
 <div class="figs">
@@ -203,7 +203,7 @@ const C={done:["c-done","Done"],live:["c-live","Working"],rev:["c-rev","In revie
 const ws=[
 ["Core viewer","done","Terrain, detail on demand without freezes, seamless loading."],
 ["Jet flight","live","Only flight's controls act while flying (0.11.20); OVER G shows only at the very limit, held over 2 s (0.11.22)."],
-["Native Swift view","rev","App 9 is on the download page. Your first app 9 run (0.11.21, lens fitted) is logged in REPORTS.md. PR 143 adds earthquakes, peak names and distance rings."],
+["Native Swift view","rev","The weekly app build (15 Dec, from main 0.11.24) has the same Swift code as app 9, so it is only needed for the 7-day reinstall. Your first app 9 run (0.11.21, lens fitted) is logged in REPORTS.md. PR 143 adds earthquakes, peak names and distance rings."],
 ["See-through","live","Works with ARKit on, from ARKit's own camera picture (0.11.18)."],
 ["Tools wheel","done","Tools open in pages: pick a group, then a tool in that group's wheel (0.11.19)."],
 ["Virtual wearer","done","Scripted tours, a real controller on the PC and recorded tours, plus a nightly random wearer (report only)."],
@@ -243,7 +243,7 @@ document.getElementById('links').innerHTML=links.map(l=>`<a href="${l[1]}">${esc
 <script>
 /* Latest iPhone app build, read live from GitHub's iphone-app release, so it is right after every app build.
    ASOF is when this page's own lists were last refreshed: a newer build gets a note. */
-(function(){const ASOF="2026-12-14T21:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
+(function(){const ASOF="2026-12-15T13:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
 const j=u=>fetch(A+u).then(r=>r.ok?r.json():null).catch(()=>null);
 j('releases/tags/iphone-app').then(async r=>{if(!r||!el)return;const a=(r.assets||[]).find(x=>/\.ipa$/.test(x.name));if(!a)return;
 const sha=((r.body||'').match(/main at ([0-9a-f]{7})/)||[])[1]||'';const c=sha?await j('commits/'+sha):null;
