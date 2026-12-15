@@ -189,7 +189,8 @@ class UsbCamera(Camera):
         import cv2
         self.cv2 = cv2
         super().__init__('USB camera %d' % index)
-        self.cap = cv2.VideoCapture(index)
+        # on Windows (trying the helper on a PC) DirectShow opens a camera at once; the default there took about 27 s for two
+        self.cap = cv2.VideoCapture(index, cv2.CAP_DSHOW) if sys.platform == 'win32' else cv2.VideoCapture(index)
         self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))  # most USB microscopes send JPEG themselves: faster
         self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, size[0])
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, size[1])
@@ -279,11 +280,11 @@ def open_cameras(cfg, fake, scope):
     except ImportError:
         print('picamera2 is not installed: only USB cameras', file=sys.stderr)
     if cfg['camera'].get('usb') or not cams:
-        for i in range(2):
+        for i in cfg['camera'].get('usb_index', [0, 1]):   # which USB cameras, by number (a PC with a webcam: the DM2 is often 1)
             try:
                 cams.append(UsbCamera(i, size, fps))
-            except Exception:
-                pass
+            except Exception as e:
+                print('USB camera %d did not start: %s' % (i, e), file=sys.stderr)
     return cams
 
 

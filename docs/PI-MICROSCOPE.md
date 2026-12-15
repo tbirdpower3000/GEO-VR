@@ -36,17 +36,16 @@ DM2, with motors, over Tailscale or on a phone.
 - Optional: an LED light wired through a transistor or LED driver, if you want the controller to dim it.
 - On Windows: nothing to install beyond Raspberry Pi Imager. Windows already has `ssh` in PowerShell.
 
-## Mounting the DM2 (a suggestion)
+## The stand
 
-The DM2 is held by its short stem, with the lens tube (the clear tube) pointing down; its screen sits on top on a
-tilted bracket. It focuses by its distance to the object, so the **focus motor raises and lowers the whole microscope**:
-clamp the stem in a small carriage on a vertical lead screw (or a rack), turned by the focus motor. The **Y motor slides
-the object** under it on a small sled (a lead screw or a belt). The clear tube can stay on as a stop, or come off to let
-the lens come closer. Keep the USB cable slack enough for the full focus travel. These are suggestions from two photos:
-measure your own DM2 before making parts.
+The DM2 sits in the square hole at the tip of the arm on Brian's printed stand (VR Portal's "Microscope, assembled
+(approx.)": the forked foot, two columns, the bridge and crown, and the rail block riding the linear rail with the arm
+on it). It focuses by its distance to the object, so the **focus motor moves the rail block, and with it the whole
+microscope, up and down**. Keep the USB cable slack enough for the full focus travel.
 
-A 3D model of this layout, at true size, is in `assets/models/dm2-rig.glb` (made by `scripts/blender/dm2-rig.py`; the
-DM2's sizes are at the top of that script, from the photos: change them once measured and run it again).
+A 3D model of the stand with the DM2 in it, at true size, is in `assets/models/dm2-rig.glb` (made by
+`scripts/blender/dm2-rig.py` from VR Portal's own print files; the DM2's sizes are at the top of that script, from
+photos: change them once measured and run it again).
 
 ## 1. Put Raspberry Pi OS on the card (on Windows)
 
@@ -94,6 +93,9 @@ see its picture over USB.
 
 A quick test from Windows first can save time: plug the DM2 into the PC, choose PC camera, and open the Windows
 **Camera** app. If its picture shows there, the Pi should see it too.
+It shows up there as **GENERAL - UVC**. On a PC with its own webcam the DM2 may be camera 1, not 0: the helper
+opens cameras 0 and 1 unless the settings file says which (`"camera": {"usb": true, "usb_index": [1]}`), and it says
+why if one does not open. If the picture is black, the DM2's lights are off or nothing is under the lens.
 
 ## 5. Try it with the made-up microscope, then the real one
 
