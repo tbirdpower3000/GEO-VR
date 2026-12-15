@@ -160,7 +160,10 @@ ever use one instead of the servo):
 - **Turn the current down before the first run.** Each board has a small screw (a potentiometer) that sets the motor
   current; about 0.6 to 1 A is plenty for focus and a light stage, and keeps the motor and board cool and quiet. How
   to set it differs by board: look up "TMC2209 Vref" (or "DRV8825 Vref") for yours.
-- Leave the boards' microstep pins as they come (1/16 on most), so a turn is 3,200 steps.
+- **Microsteps:** on an A4988 or DRV8825, the MS1, MS2 and MS3 pins left loose mean full steps (200 a turn: jerky,
+  more shake). Join all three to the Pi's 3.3 V for 1/16 steps (A4988: 3,200 a turn, smoother); the settings below
+  assume that. (On a DRV8825, M0, M1 and M2 all high is 1/32.) A TMC2209 left as it comes does 1/8 (1,600 a turn).
+- **A4988 and DRV8825 boards:** join RESET to SLEEP (the two pins next to each other), or the motor will not move.
 - Never plug or unplug a motor while the 12 V is on: it can burn out the driver board.
 
 Join the 12 V supply's `-` to one of the Pi's GND pins, so they share a ground.
