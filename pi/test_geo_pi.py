@@ -101,6 +101,11 @@ class Scope(unittest.TestCase):
         self.ask('/cmd', {'cmd': 'stop'})
         ax.pos = 0
 
+    def test_servo_focus_stays_in_its_half_turn(self):
+        # Brian's SG90 for the focus: a step is a tenth of a degree, never past 90 degrees either way
+        ax = geo_pi.Stepper('focus', {'driver': 'servo', 'pin': 18, 'limit': 5000}, True)
+        self.assertEqual(ax.limit, 900)
+
     def test_light_zoom_snap(self):
         self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'light', 'level': 0.25})[1])['light'], 0.25)
         self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'zoom', 'cam': 0, 'zoom': 20})[1])['zoom'], 8.0)

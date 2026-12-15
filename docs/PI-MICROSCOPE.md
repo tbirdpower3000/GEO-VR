@@ -30,7 +30,10 @@ DM2, with motors, over Tailscale or on a phone.
 
 - A Raspberry Pi 4 or 5 (a Pi 3 works, more slowly), a microSD card of 16 GB or more, and the Pi's power supply.
 - The DM2 and its USB cable.
-- Brian's motors: **StepperOnline 17HS19-2004S1**, a NEMA 17 (42 x 42 x 48 mm, 1.8 degrees a step, 2.0 A a coil, 4
+- For the focus: Brian's **SG90 micro servo** (9 g, 3 wires), turning the DM2's focus wheel through a small gear or
+  lever. It turns about 180 degrees to the angle it is told and needs no driver board. Power it from a separate 5 V
+  supply (not the Pi's 5 V pin).
+- For the Y rail: Brian's **StepperOnline 17HS19-2004S1**, a NEMA 17 (42 x 42 x 48 mm, 1.8 degrees a step, 2.0 A a coil, 4
   wires, 59 N·cm). Each needs a **step/dir driver board**: a **TMC2209** (or TMC2208) is quietest, which means less
   shake at high magnification; a DRV8825 or A4988 also works. The little ULN2003 boards cannot drive these motors.
 - A **12 V supply** for the driver boards (2 A or more for two motors), and a 100 µF capacitor across each board's
@@ -139,7 +142,12 @@ It should say `1 camera(s)`. The motors stay off until step 7.
 Turn the Pi off before wiring. The pin numbers below are the Pi's **GPIO numbers** (not the pin positions): look up
 "Raspberry Pi GPIO pinout" for where each one is.
 
-With two NEMA 17 motors (17HS19-2004S1) on TMC2209 or DRV8825 boards:
+The focus servo (SG90): brown to GND (of the 5 V supply, joined to a Pi GND), red to the 5 V supply's +, orange
+(signal) to **GPIO 18**. When the focus is not moving, the helper lets go of the signal so the servo stops buzzing (it
+holds by its gears); if the picture still shakes while it moves, see "Servo jitter" below.
+
+The Y motor (a NEMA 17, 17HS19-2004S1) on a TMC2209 or DRV8825 board (the focus row is for a second NEMA 17, if you
+ever use one instead of the servo):
 
 | Board | STEP | DIR | EN | Motor power | Logic power (VDD/VIO) and GND |
 |---|---|---|---|---|---|
@@ -169,23 +177,30 @@ and put in:
 ```json
 {
   "name": "DM2 microscope",
-  "focus": { "driver": "stepdir", "step": 23, "dir": 24, "enable": 25, "max_rate": 800, "limit": 800 },
+  "focus": { "driver": "servo", "pin": 18, "max_rate": 300, "limit": 600 },
   "y":     { "driver": "stepdir", "step": 17, "dir": 27, "enable": 22, "max_rate": 1600, "limit": 16000 }
 }
 ```
 
 Save with Ctrl+O, Enter, Ctrl+X. Then:
 
-- `max_rate` is the top speed in steps a second: 800 is a quarter turn a second at 1/16 microstepping.
-- `limit` is how far each motor may go either way from where it was when the helper started. **Start the focus limit
-  small** (800 is a quarter turn) so the lens cannot be driven into the slide. Before each start, set the focus by hand
-  to the middle of its travel; raise the limit once you know how far is safe.
+- For the servo a step is a tenth of a degree: `max_rate` 300 is 30 degrees a second, and `limit` 600 lets it turn 60
+  degrees either way from the middle (900, the most, is its full 90). The servo goes to its middle when the helper
+  starts, so fit the gear or lever with the servo at its middle and the DM2's focus wheel in the middle of its range.
+- For the stepper, `max_rate` is the top speed in steps a second (1600 is half a turn a second at 1/16 microstepping),
+  and `limit` is how far it may go either way from where it was when the helper started: start the rail block near
+  the middle of the rail, and raise the limit once you know how far is safe.
+- A second NEMA 17 for the focus instead of the servo: `"focus": { "driver": "stepdir", "step": 23, "dir": 24,
+  "enable": 25, "max_rate": 800, "limit": 800 }` (800 is a quarter turn: start small, so the lens cannot hit the slide).
 - With `enable` set, the helper switches the board on as it starts, so the motor holds its place (and stays slightly
   warm). Leave `enable` out, and tie the board's EN pin to GND, if you prefer.
 - If a motor goes the wrong way, swap the two wires of one coil (with the 12 V off).
 - Small 28BYJ-48 motors on ULN2003 boards instead: `{ "driver": "uln2003", "pins": [5, 6, 13, 19], "max_rate": 300,
   "limit": 1000 }` (about 4,096 steps a turn).
-- A light on a PWM pin: add `"light": { "pin": 18, "start": 0.6 }`.
+- A light on a PWM pin: add `"light": { "pin": 13, "start": 0.6 }`.
+- **Servo jitter:** a servo's signal from an ordinary Pi pin can wobble slightly. If the picture shakes while focusing,
+  run `sudo apt install python3-pigpio pigpio` and `sudo systemctl enable --now pigpiod` (Raspberry Pi 4 and older),
+  then start the helper with `GPIOZERO_PIN_FACTORY=pigpio python3 geo_pi.py`, which times the signal in hardware.
 - An X motor, if you add one later: `"x": { ... }`, the same shape as `y`.
 
 Run `python3 geo_pi.py` again. It should say `focus on, stage on`.

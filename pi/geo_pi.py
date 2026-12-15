@@ -52,7 +52,8 @@ DEFAULTS = {
     # stepper motors: "driver" is "stepdir" (a NEMA 17 such as Brian's 17HS19-2004S1 on an A4988, DRV8825 or TMC2208/2209
     # board: step, dir and optional enable pins) or "uln2003" (a small 28BYJ-48 on its little board: 4 pins). Speeds in
     # steps a second (a NEMA 17 is 200 full steps a turn: 3,200 at the boards' usual 1/16 microstepping).
-    'focus': None,  # e.g. {"driver": "stepdir", "step": 23, "dir": 24, "enable": 25, "max_rate": 800, "limit": 800}
+    # or "servo" (a hobby servo such as an SG90: one signal pin; steps are tenths of a degree, the limit at most 900).
+    'focus': None,  # e.g. {"driver": "servo", "pin": 18, "max_rate": 300, "limit": 900}, or a "stepdir" motor
     'y': None,      # e.g. {"driver": "stepdir", "step": 17, "dir": 27, "enable": 22, "max_rate": 800, "limit": 20000}
     'x': None,      # (Brian's build has no X motor; the same shape as y, if one is added)
     'light': None,  # e.g. {"pin": 18, "start": 0.6}  (an LED through a transistor or LED driver, dimmed by PWM)
@@ -299,10 +300,19 @@ class Stepper:
         self.name, self.conf = name, conf
         self.pos, self.rate, self.until, self.max_rate = 0, 0.0, 0.0, float(conf.get('max_rate', 400))
         self.limit, self.phase, self.lock = int(conf.get('limit', 20000)), 0, threading.Lock()
-        self.pins = None
+        self.pins = self.servo = None
+        if conf.get('driver') == 'servo':
+            self.limit = min(int(conf.get('limit', 900)), 900)
         if not fake:
             from gpiozero import OutputDevice
-            if conf.get('driver', 'uln2003') == 'stepdir':
+            if conf.get('driver', 'uln2003') == 'servo':
+                # a hobby servo (an SG90, Brian's pick for the focus): one signal pin; a "step" is a tenth of a degree
+                # from the middle, so the limit is in tenths too (900: the full 90 degrees each way)
+                from gpiozero import AngularServo
+                self.servo = AngularServo(conf['pin'], min_angle=-90, max_angle=90, min_pulse_width=conf.get('min_pulse', 0.0005),
+                                          max_pulse_width=conf.get('max_pulse', 0.0025), initial_angle=0)
+                self.step_pin = None
+            elif conf.get('driver', 'uln2003') == 'stepdir':
                 self.step_pin, self.dir_pin = OutputDevice(conf['step']), OutputDevice(conf['dir'])
                 # EN is active low on A4988, DRV8825 and TMC2208/2209 boards: switched on here, so the motor holds its place
                 self.en = OutputDevice(conf['enable'], active_high=False, initial_value=True) if conf.get('enable') is not None else None
@@ -325,7 +335,9 @@ class Stepper:
     def one(self, d):
         if self.fake:
             return
-        if self.step_pin is not None:
+        if self.servo is not None:
+            self.servo.angle = max(-90.0, min(90.0, (self.pos + d) / 10.0))
+        elif self.step_pin is not None:
             self.dir_pin.value = 1 if d > 0 else 0
             self.step_pin.on()
             time.sleep(0.000005)
@@ -338,6 +350,8 @@ class Stepper:
     def idle(self):
         if self.fake:
             return
+        if self.servo is not None:  # let go of the signal: an SG90 holds by its gears, and stops buzzing (less shake)
+            self.servo.detach()
         if self.pins:  # a 28BYJ-48 holds well enough unpowered: let its coils cool
             for p in self.pins:
                 p.off()
