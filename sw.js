@@ -42,6 +42,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'src/view/hud.js',
   'src/view/jet-plane.js',
   'src/view/lenses.js',
+  'src/view/moon-landing.js',
   'src/view/note-pins.js',
   'src/view/panels.js',
   'src/view/pass-through.js',
@@ -68,6 +69,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'src/hand-worker.js',
   'src/hud-kit.js',
   'src/lag.js',
+  'src/lander.js',
   'src/layers.js',
   'src/link.js',
   'src/lod.js',
@@ -75,6 +77,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'src/main.js',
   'src/mesh-std.js',
   'src/native-photos.js',
+  'src/native-geo.js',
   'src/native-view.js',
   'src/notes.js',
   'src/packs.js',
@@ -132,6 +135,8 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'assets/sky/constellations.json',
   'assets/models/f104.glb',
   'assets/models/f104.json',
+  'assets/models/lm5.glb',
+  'assets/models/lm5.json',
 ];
 const THREE = ['https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js', 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.core.min.js'];
 
