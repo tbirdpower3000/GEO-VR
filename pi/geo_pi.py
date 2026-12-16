@@ -1023,6 +1023,16 @@ def make_app(cfg, key, fake=False, host='127.0.0.1', port=None, verbose=False):
 SITE = 'https://tbirdpower3000.github.io/GEO-VR/'
 
 
+def show_qr(text, run=None):
+    """The text as a QR code drawn in the terminal (through qrencode, if installed: sudo apt install -y qrencode), or None."""
+    run = run or (lambda: subprocess.run(['qrencode', '-t', 'ansiutf8', '-m', '1', text], capture_output=True, text=True, timeout=5))
+    try:
+        r = run()
+        return r.stdout.rstrip() if r.returncode == 0 and r.stdout.strip() else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def tailnet_name():
     """This Pi's Tailscale name (like microscope.your-tailnet.ts.net), when Tailscale is on; else None."""
     import subprocess
@@ -1255,7 +1265,13 @@ def main(argv=None):
     print('Listening on %s port %d. Key: %s' % ('the home network' if a.lan else 'this Pi only', port, key))
     name = tailnet_name()
     if name:
-        print('Open this link once on the phone (Safari) to set GEO-VR up: %s#scope=https://%s&k=%s' % (SITE, name, key))
+        link = '%s#scope=https://%s&k=%s' % (SITE, name, key)
+        print('Open this link once on the phone (Safari) to set GEO-VR up: %s' % link)
+        print('On a computer, the drive page:  %sscope.html#scope=https://%s&k=%s' % (SITE, name, key))
+        qr = show_qr(link)  # (Brian, 16 Dec 2026: "can we make it easier to put the code from the pi in")
+        if qr:
+            print('Or point the iPhone camera at this code:')
+            print(qr)
         print('(It works once  sudo tailscale serve --bg %d  has been run on this Pi; in the iPhone app, type the address' % port)
         print('https://%s and the key in Settings, Microscope instead.)' % name, flush=True)
     else:

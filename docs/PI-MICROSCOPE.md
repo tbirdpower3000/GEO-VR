@@ -80,7 +80,7 @@ Answer `yes` the first time and type your password. Everything below is typed in
 
 ```
 sudo apt update
-sudo apt install -y python3-opencv python3-gpiozero ffmpeg
+sudo apt install -y python3-opencv python3-gpiozero ffmpeg qrencode
 curl -O https://raw.githubusercontent.com/tbirdpower3000/GEO-VR/main/pi/geo_pi.py
 ```
 
@@ -157,6 +157,10 @@ Then a status line every 5 seconds:
 
 The camera libraries' own notes (INFO and WARN lines) are hidden; `--verbose` shows them and every step. `--status 0`
 turns the status line off, `--status 2` makes it every 2 seconds. The same figures are at `/health` (key needed).
+
+Once Tailscale is on, the helper also prints a link for the phone and one for a computer's drive page, each with the
+address and key built in (after the #, so they never reach a web server), and draws the phone link as a QR code (needs
+`qrencode`): point the iPhone camera at it and GEO-VR is set up, with no key to type.
 
 If a copy of the helper is already running, a second one stops at once and says so, before it can take a camera from
 the first. To start fresh: `pkill -f geo_pi.py`, then start it again.

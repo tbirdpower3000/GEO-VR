@@ -211,6 +211,16 @@ class Scope(unittest.TestCase):
         self.assertEqual(geo_pi.read_power(lambda: 'throttled=0x50005\n')[:7], 'LOW NOW')
         self.assertEqual(geo_pi.read_power(lambda: 'throttled=0x0\n'), 'OK')
 
+    def test_qr_code_for_the_phone(self):
+        # Brian, 16 Dec 2026: "can we make it easier to put the code from the pi in"
+        class Done:
+            returncode, stdout = 0, '\u2588\u2588 \u2588\n'
+        self.assertEqual(geo_pi.show_qr('https://x#scope=a&k=b', lambda: Done()), '\u2588\u2588 \u2588')
+
+        def missing():
+            raise OSError('no qrencode')
+        self.assertIsNone(geo_pi.show_qr('x', missing), 'no qrencode: the link alone')
+
     def test_a_second_copy_stops_before_taking_a_camera(self):
         port = self.app['server'].server_address[1]
         with self.assertRaises(OSError):
