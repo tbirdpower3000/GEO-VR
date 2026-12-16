@@ -127,6 +127,13 @@ jobs:
       # and holds no GPS position (under a second)
       - name: The mesh standard
         run: node tests/mesh.test.cjs
+      # the Apollo 11 lander (src/lander.js): its autopilot lands from the start of the burn, near 1969's times, inside the
+      # real engine's limits, and every figure in assets/models/lm5.json names its source (under a second)
+      - name: The Apollo 11 lander
+        run: node tests/lander.test.cjs
+      # the Moon globe pack (assets/moon/): files, sizes, Apollo 11's place, a Sources entry for every layer (under a second)
+      - name: The Moon pack
+        run: node tests/moon-pack.test.cjs
       # My drones (src/drone-file.js): a drone's 3D file is checked, sized and stood up the same way every time (under a second)
       - name: Drone files
         run: node tests/drones.test.cjs
@@ -134,6 +141,10 @@ jobs:
       # and spec agree on its size (under a second)
       - name: The aircraft standard
         run: node tests/aircraft.test.cjs
+      # (0.11.25) the Pi microscope helper (pi/geo_pi.py), with its made-up microscope: the key, motors stopping on their
+      # own, light, zoom, snapshots (a few seconds; Python 3 is on GitHub's machines)
+      - name: The Pi microscope helper
+        run: python3 pi/test_geo_pi.py
       # (C8) every Fix and About link in Settings, Data sources still answers; a site that is down should not stop a
       # merge, so this only reports (read its lines in the log)
       - name: Data source links answer (report only)

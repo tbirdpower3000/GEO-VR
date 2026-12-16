@@ -611,6 +611,17 @@
       </div>
       <div class="note">Optional. Open pc.html on the computer (Computer page, below), type its code here, and the computer shows your head, position and figures live and can record them. Same Wi-Fi; it goes straight to your computer, scrambled. GEO-VR works the same without it.</div>
     </div>
+    <div class="sect" id="scopeBox"> <!-- (0.11.25: the Pi microscope, src/microscope-ui.js) -->
+      <div class="label">Microscope</div>
+      <div class="glassrow">
+        <label class="item" for="scopeUrl"><span class="tile" style="--h: 95"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18h8M3 22h18M14 22a7 7 0 1 0 0-14h-1M9 14h2M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2ZM12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/></svg></span><span class="body"><span>Raspberry Pi microscope<small id="scopeState" role="status" aria-live="polite">Not set up</small></span></span></label>
+        <div style="display: grid; gap: 8px; padding: 0 16px 14px"><input id="scopeUrl" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://microscope.your-tailnet.ts.net" aria-label="The microscope's address" style="height: 44px; border-radius: 12px; border: 1px solid var(--sep-strong); background: rgba(0, 0, 0, 0.25); color: var(--t1); font: 15px inherit; padding: 0 12px; width: 100%; box-sizing: border-box" />
+          <input id="scopeKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Key (the Pi prints it)" aria-label="The microscope's key" style="height: 44px; border-radius: 12px; border: 1px solid var(--sep-strong); background: rgba(0, 0, 0, 0.25); color: var(--t1); font: 15px inherit; padding: 0 12px; width: 100%; box-sizing: border-box" />
+          <div style="display: flex; gap: 8px"><button class="btn2" id="scopeGo" style="flex: 1">Save and test</button><button class="btn2" id="scopeForget">Forget</button></div>
+          <a class="btn2" id="scopeDrive" href="scope.html" style="text-align: center; text-decoration: none; display: block; line-height: 44px">Drive it here (no headset)</a></div>
+      </div>
+      <div class="note">Optional. For a Raspberry Pi running GEO-VR's microscope helper (pi/geo_pi.py; docs/PI-MICROSCOPE.md says how to set it up). It is reached privately through Tailscale, which must be on in this phone too. The address and key stay on this phone. In the viewer: LB, Look, Microscope. Without the headset: Drive it here, with on-screen buttons or the keyboard.</div>
+    </div>
     <div class="sect" id="srcSect">
       <div class="label">Data sources</div>
       <details class="more2 glassrow" id="srcMore"><summary class="item"><span class="tile" style="--h: 28"><svg class="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14ZM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5M8 7h8M8 11h6"/></svg></span><span class="body"><span>Where the data comes from<small>How accurate it is, and how to correct it</small></span><svg class="i chev" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="transition: transform 0.2s"><path d="m9 18 6-6-6-6"/></svg></span></summary>
@@ -651,6 +662,7 @@
 <script type="module" src="src/main.js"></script>
 <script type="module" src="src/ui.js"></script>
 <script type="module" src="src/sources-ui.js"></script>
+<script type="module" src="src/microscope-ui.js"></script>
 <script type="module" src="src/pad-nav.js"></script>
 <script type="module" src="src/native-view.js"></script>
 </body>

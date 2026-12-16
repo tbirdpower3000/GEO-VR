@@ -49,7 +49,7 @@ export const SOURCES = [
     accuracy: 'A summary for a whole area, not a drill hole at your spot: each layer is drawn at the middle of its least and greatest thickness, so depths can be off by tens to hundreds of metres. Below the deepest unit nothing is mapped. Leaning layers come from your own scan and are a guess.',
     fix: { url: 'https://github.com/UW-Macrostrat/macrostrat/issues', label: 'Report to Macrostrat (its issue list)' },
     about: 'https://macrostrat.org/' },
-  { id: 'quakes', short: 'Within 1 to 5 km across; depth less sure; newest revised', layer: 'quakes', name: 'Earthquakes', shows: 'Map layers: Earthquakes (rings on the map, dots at depth), and the card when you pick one',
+  { id: 'quakes', short: 'Within 1 to 5 km across; depth less sure; newest revised', layer: 'quakes', name: 'Earthquakes', shows: 'Map layers: Earthquakes (rings on the map, dots at depth), and the card when you pick one; in the Swift view (app 9), dots over where they started',
     from: 'USGS Earthquake Hazards Program, the ComCat catalogue (last 30 days, magnitude 1.5 and up)',
     licence: 'Public domain (US Government); credit: U.S. Geological Survey',
     accuracy: 'Where an earthquake started is usually right to within 1 to 5 km across, and depth less well than that; magnitudes to within about 0.1 to 0.3. The newest ones are computer-made and are revised by USGS in the hours and days after.',
@@ -61,7 +61,7 @@ export const SOURCES = [
     accuracy: 'Alerts are the official ones. The reading is from the nearest station, which can be many kilometres away and lower or higher than you, and up to about an hour old. US only.',
     fix: { url: 'https://github.com/weather-gov/api/discussions', label: 'Tell the weather service\'s data team (its forum)' },
     about: 'https://www.weather.gov/documentation/services-web-api' },
-  { id: 'peaks', short: 'Volunteer map: usually within 10s of m', name: 'Peak names', shows: 'the names over the hills when you stand at full size',
+  { id: 'peaks', short: 'Volunteer map: usually within 10s of m', name: 'Peak names', shows: 'the names over the hills when you stand at full size (in the web view and the Swift view)',
     from: 'OpenStreetMap (named peaks and volcanoes, read through the Overpass service)',
     licence: 'ODbL; credit: (c) OpenStreetMap contributors',
     accuracy: 'Added by volunteers: a peak is usually within tens of metres of the right spot, and its height comes from many sources, some old. Names can be missing or wrong.',
@@ -174,6 +174,25 @@ export const SOURCES = [
     accuracy: 'The shading and lift come from heights about 2.4 km apart at zoom 6 down to about 40 m at zoom 12 (less towards the poles), lit from the north-west with the slopes steepened (up to about 4 times at zoom 9) so the shape reads; the lift is three times the true height, and the sea is kept flat. The colour does not get sharper past zoom 8 (about 610 m a pixel): only the shape of the ground does.',
     fix: { url: 'https://github.com/tilezen/joerd/issues', label: 'Report bad heights to Tilezen (its issue list); the tiles are a fixed copy, so a fix may not come' },
     about: 'https://registry.opendata.aws/terrain-tiles/' },
+  // the Moon globe, from the Planetary Modeling Atlas's Moon pack (assets/moon/SOURCES.md; scripts/moon-pack.py)
+  { id: 'moon-colour', globe: ['colour'], short: 'LRO camera colour picture ~5 km a pixel; colour enhanced', name: 'Moon globe picture (colour)', shows: 'Tools: Moon globe, the Colour map',
+    from: 'NASA\'s LRO Wide Angle Camera colour mosaic (NASA SVS CGI Moon Kit), through the Planetary Modeling Atlas',
+    licence: 'NASA, public domain; credit: NASA/GSFC/Arizona State University, NASA SVS',
+    accuracy: 'Drawn 2048 pixels round the Moon, so one pixel is about 5 km. The colour is enhanced to show iron-rich dark maria and bright highlands; it is not the Moon\'s true colour.',
+    fix: { none: 'No edit route: this is a fixed picture. The nearest thing is NASA SVS\'s own page for it.' },
+    about: 'https://svs.gsfc.nasa.gov/4720' },
+  { id: 'moon-relief', globe: ['relief'], short: 'LOLA heights kept every half degree (~15 km)', name: 'Moon globe relief (heights)', shows: 'Tools: Moon globe, the Relief map and the height under the ring',
+    from: 'Wieczorek (2015), LOLA shape MoonTopo2600p (heights above a 1737.151 km sphere), the 10-minute copy from Fatiando a Terra, through the Planetary Modeling Atlas',
+    licence: 'CC BY 4.0 as published by Fatiando a Terra (the LOLA laser data is NASA, public domain); credit: Wieczorek (2015), Fatiando a Terra',
+    accuracy: 'Kept as one height every half degree (about 15 km on the Moon), so a crater or mountain reads as a broad bump. The picture is grey, low ground darker, with hill shading from the north-west.',
+    fix: { url: 'https://github.com/fatiando-data/moon-topography-10arcmin/issues', label: 'Report to Fatiando a Terra (its issue list)' },
+    about: 'https://github.com/fatiando-data/moon-topography-10arcmin' },
+  { id: 'moon-sites', globe: ['*'], short: 'Landers, crashes and basins; spots rounded to ~300 m', name: 'Moon globe landing sites and features', shows: 'Tools: Moon globe, the landing and crash sites (crewed, robotic, impactors, planned) and named basins under the ring',
+    from: 'Wikipedia\'s List of artificial objects on the Moon, through the Planetary Modeling Atlas\'s own list (your project, planetary-atlas-v15mk2)',
+    licence: 'CC BY-SA 4.0 (Wikipedia); credit: Wikipedia contributors; the list itself is your project\'s',
+    accuracy: 'Spots rounded to 0.01 degree (about 300 m on the Moon); the notes are short summaries, not checked against each agency. Some crash spots are only known to a few hundred metres or worse.',
+    fix: { url: 'https://en.wikipedia.org/wiki/List_of_artificial_objects_on_the_Moon', label: 'Edit the Wikipedia list (Edit at the top)' },
+    about: 'https://github.com/tbirdpower3000/planetary-atlas-v15mk2' },
   // (0.11.2) deep time (Tools: Deep time): the spot millions of years ago (src/deeptime.js, src/view/deep-time.js)
   { id: 'deep-rock', short: 'Sea or land from the rock laid down then; an area summary', name: 'Deep time: sea or land then', shows: 'Tools: Deep time, the card\'s "This spot" line, the rock from then, and the sea drawn over the ground',
     from: 'Macrostrat\'s rock columns (the units under a spot, their ages and the setting each was laid down in, such as "shallow subtidal" or "eolian")',
@@ -187,6 +206,18 @@ export const SOURCES = [
     accuracy: 'A model of how the plates moved, one of several that disagree: positions can be off by hundreds of kilometres, more before about 200 million years ago, and the older coastlines are best guesses drawn from rocks and fossils. Where a spot\'s plate is not in the model at that time, no place is shown.',
     fix: { url: 'https://github.com/GPlates/gplates-web-service/issues', label: 'Report to the GPlates Web Service (its issue list)' },
     about: 'https://www.gplates.org/' },
+  { id: 'microscope', short: 'Your own camera, live; about 0.1 to 0.5 s behind; no scale', name: 'Your microscope (Raspberry Pi)', shows: 'Tools: Microscope, the live picture from your Pi microscope',
+    from: 'You: the camera on your own microscope, sent by your Raspberry Pi (pi/geo_pi.py) over your private Tailscale link',
+    licence: 'Yours; pictures and snapshots stay on your Pi and this phone',
+    accuracy: 'A live picture, usually a tenth to half a second behind what the microscope sees (more on a weak link). It has no scale yet: sizes in it are not measured. Zoom above 1x enlarges part of the picture. The focus and stage positions are counted in motor steps from where they were at the start, not measured.',
+    fix: { own: 'It is your own picture: adjust the microscope (focus, light) or its settings file on the Pi (docs/PI-MICROSCOPE.md).' },
+    about: '' },
+  { id: 'microscope-model', short: 'The stand from its print files, put together approximately; the DM2 within ~5 mm', name: 'Microscope rig model (3D)', shows: 'assets/models/dm2-rig.glb, the microscope stand with the DM2 in it',
+    from: 'GEO-VR, scripts/blender/dm2-rig.py: the stand from VR Portal\'s print files and placing ("Microscope, assembled (approx.)"); the DM2 digital microscope drawn from two photos (its 4.3-inch screen as the scale)',
+    licence: 'GEO-VR\'s and VR Portal\'s own models',
+    accuracy: 'The printed parts are as their print files; how they sit together is approximate, as VR Portal says. The DM2 is within about 5 mm until it is measured.',
+    fix: { url: 'https://github.com/tbirdpower3000/VR-Portal/tree/main/models/robotic-microscope-assembled', label: 'The stand in VR Portal (change it there, then run the script again)' },
+    about: '' },
   { id: 'sky', short: 'Star, Moon and planet places within ~1 arc minute (2 km); the phone\'s tilt: tens to hundreds of km', name: 'Sextant: stars, Sun, Moon and planets', shows: 'Tools: Sextant, the drawn sky (stars, constellation lines, Moon, planets) and the star fix against the GPS',
     from: 'The 57 navigational stars and Polaris, and the faint star field, from the Yale Bright Star Catalogue, 5th revised edition (Hoffleit and Warren, 1991; the star file of VR Portal\'s Sky viewer), moved to today by precession; constellation lines from d3-celestial (Olaf Frohn), as in the Sky viewer; the Moon and planets from Astronomy Engine 2.1.19 (Don Cross), the Sky viewer\'s copy; the Sun from Meeus, Astronomical Algorithms (1998), chapter 25; all worked out on the phone (src/sky.js)',
     licence: 'Bright Star Catalogue (CDS V/50): free to use with the citation Hoffleit, D. and Warren, W. H. Jr. (1991); constellation lines: BSD 3-Clause, (c) 2015 Olaf Frohn (assets/sky/LICENSE-d3-celestial.txt); Astronomy Engine: MIT, (c) 2019-2023 Don Cross; the formulas are published methods',
@@ -198,7 +229,7 @@ export const SOURCES = [
 // 'google-ion' | 'scans', plus what the view is showing ({ standing, under, notes, scans, compare, globe: the globe's map id when on the globe }).
 export function sourcesInUse(on = {}, now = {}) {
   return SOURCES.filter((s) => {
-    if (s.globe) return !!now.globe && (s.globe.includes('*') || s.globe.includes(now.globe)); /* (on the globe: the map shown, the names) */
+    if (s.globe) return !!now.globe && s.id.startsWith('moon-') === (now.body === 'moon') && (s.globe.includes('*') || s.globe.includes(now.globe)); /* (on the globe: the map shown, the names) */
     if (now.globe) return false; /* (the ground's own sources are not in view on the globe) */
     if (s.id === 'terrain' || s.id === 'north') return true;
     if (s.id === 'buildings') return !!on.city && now.city !== 'google' && now.city !== 'google-ion' && now.city !== 'scans';
@@ -206,7 +237,7 @@ export function sourcesInUse(on = {}, now = {}) {
     if (s.id === 'geology' && now.rock) return true; /* (0.11.1: the What rock card reads the same map, with the layer on or off) */
     if (s.layer) return !!on[s.layer];
     if (s.id === 'column') return !!now.under; if (s.id === 'deep-rock' || s.id === 'deep-plates') return !!now.deep; if (s.id === 'peaks') return !!now.standing; if (s.id === 'detail') return !!now.detail;
-    if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'compare') return !!now.compare; if (s.id === 'scans') return !!now.scans; if (s.id === 'sky') return !!now.sextant;
+    if (s.id === 'weather') return !!now.weather; if (s.id === 'notes') return !!now.notes; if (s.id === 'compare') return !!now.compare; if (s.id === 'scans') return !!now.scans; if (s.id === 'sky') return !!now.sextant; if (s.id === 'microscope') return !!now.scope; /* (0.11.25) */
     return false; });
 }
 // the correction route of a source as words and an address (address '' where there is none). at: { lat, lon } or null.

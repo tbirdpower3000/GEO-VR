@@ -7,3 +7,5 @@
 scan-*.json
 node_modules/
 test-output/
+__pycache__/
+assets/models/.vr-portal-microscope/

@@ -126,6 +126,17 @@ so. The ground round a spot you rest the ring on at the table is fetched ahead, 
 down at the places. The report's new Loading line counts these. Checked in a desktop browser with test tiles; not yet
 on a phone.
 
+**Version 0.11.25** adds the Microscope: a Raspberry Pi microscope's live picture on a screen in the headset, with
+the controller driving it (left stick: the slide in Y; right stick: focus; triggers: zoom; A: a snapshot saved on the Pi;
+D-pad and X: the light; B: close). The Pi runs `pi/geo_pi.py`, reached privately through Tailscale with a key; motors stop
+half a second after the last command. Set-up, step by step: `docs/PI-MICROSCOPE.md`. Checked only on a computer with the
+helper's made-up microscope and a made-up controller: not yet with a real Pi, camera, motors or phone.
+
+It also has a Microscope page (`scope.html`, from Settings, Microscope, "Drive it here"): the
+microscope's live picture on the phone or a computer, with hold-to-move buttons and keys for the focus and the stage,
+zoom, the light and snapshots, for when the headset is off. The Pi helper also drives a hobby servo (an SG90) for the
+focus, and NEMA 17 motors on step/dir driver boards.
+
 **Version 0.11.22** shows the jet's OVER G warning only at the very limit: the airframe's top g held for more than
 2 seconds. A short hard pull no longer warns (it came up 7 times in one flight before). Checked in a desktop browser;
 not yet tried on a phone.
@@ -170,6 +181,12 @@ colours are finished like a camera's. On the start page, "Draw with" tiles choos
 the Swift view chosen, Start, the place tiles, Where I am and See-through open in the Swift view, with the page's
 aerial photos over the ground. Built on GitHub's Mac; not
 yet tried on a phone.
+
+**Version 0.11.27** brings earthquakes, peak names and distance rings into the Swift view, as a page change with no
+new app (app 9 is enough). Earthquakes from USGS show as dots over where they started, sized by magnitude and coloured
+by age as on the web page, and follow the Map layers switch. Standing at full size (A), the names of the highest peaks
+stand over them, and rings at 1, 2, 5 and 10 km circle where you stand. The run report says what was sent and where it
+comes from. Checked in a desktop browser with a made-up app; not yet tried on a phone.
 
 **Version 0.11.9** makes jet flight fly like a real jet. Speed comes from lift, drag and thrust: a hard turn pulls up
 to about 7 g and bleeds speed, and pulling too hard while slow stalls the jet (the nose drops and the wings rock until you

@@ -2,7 +2,7 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.11.24';
+const VERSION = '0.11.27';
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -286,7 +286,7 @@ function drawStart() {
     if (m.first && stats.firstMs == null && startAt) stats.firstMs = Math.max(0, m.first - startAt);
     if (m.droneOn != null) { droneOn = m.droneOn; padStick2 = [0, 0]; if (droneOn) worker.postMessage({ droneWind: droneWindNow() }); } /* (0.11.13: Fly drone started or stopped) */
     if (m.cmpStats) stats.cmp = m.cmpStats; /* (0.10.6: scan and compare, for the report) */
-    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.loading = s.loading; stats.gps = s.gps; stats.site = s.site; stats.globe = s.globe; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.rockLens = s.rockLens; stats.imagery = s.imagery; stats.atlas = s.atlas; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; stats.under = s.under; stats.deep = s.deep; stats.sextant = s.sextant; stats.flight = s.flight; stats.drone = s.drone; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
+    if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.loading = s.loading; stats.gps = s.gps; stats.site = s.site; stats.globe = s.globe; stats.moonGlobe = s.moonGlobe; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.rockLens = s.rockLens; stats.imagery = s.imagery; stats.atlas = s.atlas; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; stats.under = s.under; stats.deep = s.deep; stats.sextant = s.sextant; stats.flight = s.flight; stats.drone = s.drone; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.scan) scanCmd(m.scan);
     if (m.dip) onDip(m.dip);
@@ -505,7 +505,7 @@ function toolsShow() { if (!worker) return; const g = TOOL_GROUPS[tools.gsel], i
     use: inG ? 'Use' : 'Open', back: inG ? 'Back' : 'Close', items: inG ? list.map((t) => [t.name, t.sub]) : list.map((x) => [x.name, x.sub, groupTools(x.id).length]) } }); }
 // the place on a wheel of n nearest to a direction (radians, 0 right, a quarter turn down; the wheel's first is at the top)
 function toolsNearest(n, dir) { let best = 0, bd = 9; for (let q = 0; q < n; q++) { const an = -Math.PI / 2 + (q * 2 * Math.PI) / n, d = Math.abs(Math.atan2(Math.sin(dir - an), Math.cos(dir - an))); if (d < bd - 1e-6) { bd = d; best = q; } } return best; }
-queueMicrotask(() => Object.assign(window.geoVR, { tools: () => ({ open: tools.open, level: tools.level, group: TOOL_GROUPS[tools.gsel].id, sel: tools.level === 'tools' ? tools.sel : tools.gsel, items: toolsList().map((t) => t.id) }) })); /* (for the checks: tests/quick/34-tools-wheel.cjs) */
+queueMicrotask(() => Object.assign(window.geoVR, { scope: () => scopeState(), scopeToggle: () => scopeToggle(worker), tools: () => ({ open: tools.open, level: tools.level, group: TOOL_GROUPS[tools.gsel].id, sel: tools.level === 'tools' ? tools.sel : tools.gsel, items: toolsList().map((t) => t.id) }) })); /* (for the checks: tests/quick/34-tools-wheel.cjs) */
 function toolsAim(q) { const inG = tools.level === 'tools'; if (q === (inG ? tools.sel : tools.gsel)) return false; if (inG) tools.sel = q; else tools.gsel = q; toolsShow(); sfx('move'); rumble('tick', 'pad', 'focus'); return true; }
 function toolsClose() { tools.open = false; toolsShow(); }
 function padStart() { padOn = true; padWas = []; padT = 0; cancelAnimationFrame(padRaf); padRaf = requestAnimationFrame(padRead); }
@@ -515,10 +515,10 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller'; { const ts = g.timestamp || 0, nw = performance.now(); padStamp = ts > nw - 100 && ts <= nw ? ts : 0; } /* (0.11.17: the iPhone's controller time is on another clock (a 2000 ms press in Brian's 0.11.12 run): used only when it is from the last 0.1 s on this page's clock, else the time of reading) */
   const ax = g.axes || [], bt = g.buttons || [], down = (i) => !!(bt[i] && (bt[i].pressed || bt[i].value > 0.5)), press = (i) => down(i) && !padWas[i];
   const lx = dz(ax[0] || 0), ly = -dz(ax[1] || 0), rx = dz(ax[2] || 0), ry = dz(ax[3] || 0);
-  { const wlx = tools.open ? 0 : lx, wly = tools.open ? 0 : ly; if (Math.abs(wlx - padWalk[0]) > 0.02 || Math.abs(wly - padWalk[1]) > 0.02) { padWalk = [wlx, wly]; worker.postMessage({ walk: { x: wlx, y: wly } }); } } /* (0.11.19: the left stick aims the Tools wheel while it is open) */
+  { const sc = scopeActive(), wlx = tools.open || sc ? 0 : lx, wly = tools.open || sc ? 0 : ly; if (Math.abs(wlx - padWalk[0]) > 0.02 || Math.abs(wly - padWalk[1]) > 0.02) { padWalk = [wlx, wly]; worker.postMessage({ walk: { x: wlx, y: wly } }); } } /* (0.11.19: the left stick aims the Tools wheel while it is open) */
   if (droneOn && !tools.open) { if (Math.abs(rx - padStick2[0]) > 0.02 || Math.abs(ry - padStick2[1]) > 0.02) { padStick2 = [rx, ry]; worker.postMessage({ stick2: padStick2 }); } }
-  else if ((rx || ry) && !tools.open) { if (dragLook) { lookYP.yaw += rx * 120 * dt; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 90 * dt)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 60 * D * dt }); } /* (full over: 60 degrees a second) */
-  const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (Math.abs(lt - padThr[0]) > 0.02 || Math.abs(rt - padThr[1]) > 0.02 || (lt === 0) !== (padThr[0] === 0) || (rt === 0) !== (padThr[1] === 0)) { padThr = [lt, rt]; worker.postMessage({ thr: padThr }); } /* (0.10.11: held, for jet flight's speed) */ if (rt > 0.1 || lt > 0.1) worker.postMessage({ zoomBy: Math.pow(2, (rt - lt) * 1.2 * dt) }); /* (a full pull: a bit over twice as big each second; it was 4.4 times a second at 60 Hz) */
+  else if ((rx || ry) && !tools.open && !scopeActive()) { if (dragLook) { lookYP.yaw += rx * 120 * dt; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 90 * dt)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 60 * D * dt }); } /* (full over: 60 degrees a second) */
+  const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (Math.abs(lt - padThr[0]) > 0.02 || Math.abs(rt - padThr[1]) > 0.02 || (lt === 0) !== (padThr[0] === 0) || (rt === 0) !== (padThr[1] === 0)) { padThr = [lt, rt]; worker.postMessage({ thr: padThr }); } /* (0.10.11: held, for jet flight's speed) */ if ((rt > 0.1 || lt > 0.1) && !scopeActive()) worker.postMessage({ zoomBy: Math.pow(2, (rt - lt) * 1.2 * dt) }); /* (a full pull: a bit over twice as big each second; it was 4.4 times a second at 60 Hz) */
   let i;
   if (rbDown) noteButton(noteKey != null && down(noteKey), null); /* (a note being dropped: held A records a memo) */
   // (0.9.8) the Tools wheel (LB): while it is open the D-pad or a stick points, A opens the group or uses the tool, B goes
@@ -531,12 +531,19 @@ function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationF
     if (press(0)) { padHit(0);
       if (tools.level === 'groups') { const g = TOOL_GROUPS[tools.gsel]; tools.level = 'tools'; tools.sel = Math.min(tools.lastIn[g.id] || 0, groupTools(g.id).length - 1); tools.aim = -1; tools.groups[g.id] = (tools.groups[g.id] || 0) + 1; toolsShow(); sfx('open'); rumble('tick', 'pad', 'focus'); }
       else { sfx('pick'); const g = TOOL_GROUPS[tools.gsel], t = groupTools(g.id)[tools.sel]; tools.lastG = tools.gsel; tools.lastIn[g.id] = tools.sel; tools.used[t.id] = (tools.used[t.id] || 0) + 1; toolsClose();
-        if (t.id === 'note') noteButton(true, 0); else if (t.id === 'atlas') atlasCycle(); else worker.postMessage({ cmd: t.cmd, by: 'pad' }); } }
+        if (t.id === 'note') noteButton(true, 0); else if (t.id === 'atlas') atlasCycle(); else if (t.id === 'scope') scopeToggle(worker); else worker.postMessage({ cmd: t.cmd, by: 'pad' }); } }
     else if ((i = anyPress(press, 'back')) != null) { padHit(i); if (tools.level === 'tools') { tools.level = 'groups'; tools.aim = -1; toolsShow(); sfx('back'); } else { toolsClose(); sfx('close'); } }
     else if ((i = anyPress(press, 'tools')) != null) { padHit(i); toolsClose(); sfx('close'); }
     if ((i = anyPress(press, 'stop')) != null) { padHit(i); toolsClose(); padWas = []; stop(); return; }
     padWas = bt.map((b, k) => down(k)); return; }
   if ((i = anyPress(press, 'tools')) != null) { padHit(i); sfx('open'); tools.open = true; tools.level = 'groups'; tools.gsel = tools.lastG; tools.opened++; tools.aim = -1; toolsShow(); } /* (opens on the groups, at the group last used) */
+  // (0.11.25) the microscope, while open: the sticks, triggers, D-pad, A and X are its (src/microscope.js scopePad); B
+  // closes it; LB (above), View and Menu do what they always do
+  if (scopeActive()) { scopePad({ lx, ly, rx, ry, lt, rt, dt }, press, padHit);
+    if ((i = anyPress(press, 'back')) != null) { padHit(i); scopeToggle(worker); sfx('back'); }
+    if ((i = anyPress(press, 'card')) != null) { padHit(i); padCards++; worker.postMessage({ padCard: 'toggle' }); sfx('open'); }
+    if ((i = anyPress(press, 'stop')) != null) { padHit(i); padWas = []; stop(); return; }
+    padWas = bt.map((b, k) => down(k)); return; }
   if ((i = anyPress(press, 'pick')) != null) { padHit(i); worker.postMessage({ tap: true, by: 'pad' }); }
   if ((i = anyPress(press, 'back')) != null) { padHit(i); worker.postMessage({ cmd: 'table', by: 'pad' }); rumble('back', 'pad', 'B'); sfx('back'); }
   if ((i = anyPress(press, 'card')) != null) { padHit(i); padCards++; worker.postMessage({ padCard: 'toggle' }); sfx('open'); }
@@ -646,11 +653,12 @@ const swCount = { pack: 0, net: 0 }; if (offlineOk()) new BroadcastChannel('geo-
 const swNow = () => Promise.resolve(swCount);
 if (offlineOk() && !inAppUI && Q.get('nosw') !== '1') { const reg = () => navigator.serviceWorker.register('sw.js?v=' + VERSION).catch(() => {}); if (document.readyState === 'complete') reg(); else addEventListener('load', reg); }
 import { passWire, passAtStart, passStop, passLine } from './pass-cam.js'; /* (0.11.11: see-through, the camera in both eyes) */
+import { scopeToggle, scopePad, scopeClose, scopeActive, scopeLine, scopeState } from './microscope.js'; /* (0.11.25: the Pi microscope) */
 import { streamPut, streamLine, streamOnNote } from './stream.js'; /* (0.7.9: send to a computer, optional) */
 streamOnNote((text) => { if (running) $('live').textContent = 'From the computer: ' + text; });
 function stop() {
   running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn); testsStop();
-  if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video = null; passStop();
+  if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video = null; passStop(); scopeClose('stop');
   clearInterval(groundTimer); groundTimer = 0;
   if (arMode) { clearInterval(scanTimer); scanTimer = 0; if (ar.scan.on) arScanStop(); arStop(); }
   if (worker) worker.postMessage({ stop: true }); baroStop(); devStop(); if (gpsWatch != null && navigator.geolocation) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } /* (the GPS off between runs: battery and heat) */ padStop(); clearInterval(tickIv); clearInterval(quakeIv); voiceStop(); $('stick').hidden = true; keysDown.clear();
@@ -704,6 +712,7 @@ function reportText() {
     'Place: ' + (stats.site || '?') + '; terrain built in ' + Math.round(stats.buildMs || 0) + ' ms; ended ' + (stats.mode || '?'),
     notesLine(notesRun),
     globeLine(stats.globe),
+    stats.moonGlobe && stats.moonGlobe.opened ? 'Moon globe: opened ' + stats.moonGlobe.opened + (stats.moonGlobe.opened === 1 ? ' time' : ' times') + '; maps changed ' + stats.moonGlobe.layers + ' times' : null,
     'Picks: ' + (stats.picks || 0) + ', of which ' + (stats.moves || 0) + ' moved you and ' + (stats.missed || 0) + ' found nothing under the ring' + missLine(stats.missWhy),
     weatherLine(wx),
     'Loading: ' + (stats.loading ? stats.loading.glides + ' new pieces of ground glided in, ' + stats.loading.warmed + ' tiles fetched ahead' + (stats.loading.refills ? ', ' + stats.loading.refills + ' pictures redone to fill in tiles that came late' : '') : 'not counted'),
@@ -720,6 +729,7 @@ function reportText() {
     'Jet flight: ' + (stats.flight && stats.flight.starts ? stats.flight.starts + ' flight' + (stats.flight.starts > 1 ? 's' : '') + ', top speed ' + stats.flight.top + ' m/s (' + Math.round(stats.flight.top * 3.6) + ' km/h), ' + stats.flight.km + ' km flown, lifted over the ground ' + stats.flight.lifted + ' m, turned back at the map\'s edge ' + stats.flight.edgeTurns + ' times' + '; ' + (stats.flight.stalls || 0) + ' stalls, ' + (stats.flight.bled || 0) + ' m/s bled in turns; warnings ' + (Object.entries(stats.flight.warned || {}).map(([k, n]) => k + ' ' + n).join(', ') || 'none') + (stats.flight.blocked ? '; ' + stats.flight.blocked + ' other presses ignored while flying' : '') + (stats.flight.on ? '; flying now' : '') : 'not used (Tools ring, Jet flight)'), /* (0.10.11) */
     droneLine(stats.drone), /* (0.11.13) */
     passLine(),
+    scopeLine(), /* (0.11.25) */
     'Buildings and city 3D: ' + city.line(stats),
     offlineLine(offlineOk() ? swCount : null),
   ];
