@@ -28,6 +28,7 @@ stage), so it can be tried on any computer.
 """
 import argparse
 import hmac
+import io
 import json
 import os
 import re
@@ -149,15 +150,28 @@ class PiCamera(Camera):
     def __init__(self, index, info, size, fps):
         super().__init__(info.get('Model', 'camera %d' % index))
         from picamera2 import Picamera2
+        self.cam = Picamera2(index)
+        try:
+            conf = self.cam.create_video_configuration(main={'size': tuple(size)}, controls={'FrameRate': fps})
+            self.cam.configure(conf)
+            self._start(size)
+        except Exception:
+            try:
+                self.cam.close()  # let go of it, so nothing else is kept from the camera
+            except Exception:
+                pass
+            raise
+
+    def _start(self, size):
         from picamera2.encoders import JpegEncoder
         from picamera2.outputs import FileOutput
-        self.cam = Picamera2(index)
-        conf = self.cam.create_video_configuration(main={'size': tuple(size)}, controls={'FrameRate': fps})
-        self.cam.configure(conf)
         self.w, self.h = size
         me = self
 
-        class Out:
+        class Out(io.BufferedIOBase):  # newer picamera2 takes only a real file-like object ("Must pass io.BufferedIOBase")
+            def writable(self):
+                return True
+
             def write(self, buf):
                 me.put(bytes(buf))
                 return len(buf)
@@ -193,7 +207,7 @@ class UsbCamera(Camera):
         self.cv2 = cv2
         super().__init__('USB camera %d' % index)
         # on Windows (trying the helper on a PC) DirectShow opens a camera at once; the default there took about 27 s for two
-        self.cap = cv2.VideoCapture(index, cv2.CAP_DSHOW) if sys.platform == 'win32' else cv2.VideoCapture(index)
+        self.cap = cv2.VideoCapture(index, cv2.CAP_DSHOW if sys.platform == 'win32' else cv2.CAP_V4L2 if sys.platform.startswith('linux') else cv2.CAP_ANY)
         self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))  # most USB microscopes send JPEG themselves: faster
         self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, size[0])
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, size[1])
@@ -300,17 +314,20 @@ def usb_cameras_linux(name=None, root='/sys/class/video4linux'):
 def open_cameras(cfg, fake, scope):
     if fake:
         return [FakeCamera('Made-up microscope', scope, (40, 120, 110)), FakeCamera('Made-up side camera', scope, (110, 60, 130))]
-    cams, size, fps = [], cfg['camera']['size'], cfg['camera']['fps']
+    size, fps = cfg['camera']['size'], cfg['camera']['fps']
+    pis, usbs = [], []
     try:
         from picamera2 import Picamera2
         for i, info in enumerate(Picamera2.global_camera_info()):
+            if '/usb' in str(info.get('Id', '')):  # libcamera lists USB cameras too (the DM2 on Brian's Pi, 16 Dec): OpenCV opens those below
+                continue
             try:
-                cams.append(PiCamera(i, info, size, fps))
+                pis.append(PiCamera(i, info, size, fps))
             except Exception as e:
-                print('camera %d did not start: %s' % (i, e), file=sys.stderr)
+                print('Pi camera %d did not start: %s' % (i, e), file=sys.stderr)
     except ImportError:
         print('picamera2 is not installed: only USB cameras', file=sys.stderr)
-    if cfg['camera'].get('usb') or not cams:
+    if cfg['camera'].get('usb') or not pis:
         found = None if 'usb_index' in cfg['camera'] else usb_cameras_linux(cfg['camera'].get('usb_name'))
         if found is not None:
             print('USB cameras found: %s' % (', '.join('/dev/video%d (%s)' % f for f in found) or 'none'), file=sys.stderr)
@@ -319,10 +336,11 @@ def open_cameras(cfg, fake, scope):
         # (a PC with a webcam: the DM2 is often 1)
         for i in cfg['camera'].get('usb_index', [n for n, _ in found] if found is not None else [0, 1]):
             try:
-                cams.append(UsbCamera(i, size, fps))
+                usbs.append(UsbCamera(i, size, fps))
             except Exception as e:
                 print('USB camera %d did not start: %s' % (i, e), file=sys.stderr)
-    return cams
+    # the USB microscope first (it is camera 0, shown first); a ribbon camera (Brian's Camera Module 3) comes after it
+    return usbs + pis
 
 
 # ---------- motors and light ----------

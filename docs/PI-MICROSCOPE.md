@@ -126,7 +126,8 @@ It prints a line with the **key**. Press Ctrl+C to stop it. Then run it with the
 python3 geo_pi.py
 ```
 
-It should list the USB cameras it found (`/dev/video2 (GENERAL - UVC ...)`) and say `1 camera(s)`. The motors stay off until step 7.
+It should list the USB cameras it found (`/dev/video2 (GENERAL - UVC ...)`) and say `1 camera(s)`. If a Raspberry Pi camera is on the ribbon too (Brian has a Camera Module 3), it says `2 camera(s)`: the DM2 is
+camera 0 (shown first) and the ribbon camera is camera 1 (D-pad left/right switches). The motors stay off until step 7.
 
 ## 6. Tailscale: reach the Pi privately from the phone
 
