@@ -1,8 +1,9 @@
 // (hab 6) The glider's swap-in payload bays: four slots with one mount and one plug, and a check that a load-out fits.
 // One job. Pure sums (tests/hab.test.cjs).
 // Why the slots sit where they do: a flying wing has no tail to fix a trim change, so the centre bay and both wing bays
-// sit on the balance line (about 20% of the mean chord, 0.17 m behind the root's leading edge): any mass there leaves
-// pitch trim alone. The nose bay is ahead of it, so it is always made up to its full 40 g with ballast. The wing bays
+// sit on the balance line (0.158 m behind the root's leading edge, which leaves a 7-11% static margin ahead of the
+// neutral point at about 0.175-0.186 m; moved forward from 0.174 m on 16 Dec 2026, when a vortex-lattice check with the
+// pod counted put the neutral point there): any mass on the line leaves pitch trim alone. The nose bay is ahead of it, so it is always made up to its full 40 g with ballast. The wing bays
 // must match within 10 g, or the lighter side gets ballast, so the roll trim stays put.
 // The wing is about 26 mm thick there (10% of a 0.26 m chord), so a wing bay is 20 mm deep, between the skins; the spar
 // runs just behind it.
