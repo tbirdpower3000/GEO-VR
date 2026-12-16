@@ -32,6 +32,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'src/drones.js',
   'src/scope-page.js',
   'src/draw-worker.js',
+  'src/view/balloon-drop.js',
   'src/view/compare-card.js',
   'src/view/deep-time.js',
   'src/view/drone.js',
@@ -65,6 +66,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'src/hab/bays.js',
   'src/hab/glider.js',
   'src/hab/mission.js',
+  'src/hab/drop.js',
   'src/hab/winds.js',
   'src/hand-worker.js',
   'src/hud-kit.js',
@@ -135,6 +137,7 @@ const CORE = [ /* (one file a line, src/ in a-z order: a new file is one new lin
   'assets/sky/constellations.json',
   'assets/models/f104.glb',
   'assets/models/f104.json',
+  'assets/models/hab-glider.json',
   'assets/models/lm5.glb',
   'assets/models/lm5.json',
 ];
