@@ -24,7 +24,8 @@ Safety, by design:
 Needs: Python 3.9 or newer (Raspberry Pi OS has it). For the camera: picamera2 (installed with Raspberry Pi OS); a USB
 camera needs OpenCV (python3-opencv). Motors and light: gpiozero (installed with Raspberry Pi OS).
 --fake runs a made-up microscope with no camera or motors at all (a test picture that moves as you focus and move the
-stage), so it can be tried on any computer.
+stage), so it can be tried on any computer. --sim is the simulator: the helper's own motor code on simulated pins, a
+simulated rig and a simulated DM2 looking at a made-up slide (docs/PI-MICROSCOPE.md, "Try a new feature with the simulator").
 """
 import argparse
 import hmac
@@ -641,10 +642,13 @@ def pins_used(cfg):
     return used
 
 
-def read_pins(cfg, fake=False, run=None):
-    """Every header pin: what it is, and for a GPIO its mode, pull and level (with "used by" from the settings)."""
+def read_pins(cfg, fake=False, run=None, sim=None):
+    """Every header pin: what it is, and for a GPIO its mode, pull and level (with "used by" from the settings).
+    sim: a SimBoard (--sim), read the way the Pi's own pins are read."""
     gp, source = {}, 'made-up' if fake else None
-    if fake:
+    if sim is not None:
+        gp, source = parse_pinctrl(sim.pinctrl()), 'simulated pins'
+    elif fake:
         gp = {n: {'mode': 'input', 'pull': 'down' if n > 8 else 'up', 'high': n <= 8, 'func': 'input'} for n in range(28)}
         for n in pins_used(cfg):
             gp[n] = {'mode': 'output', 'pull': 'none', 'high': n % 2 == 0, 'func': 'output'}
@@ -811,6 +815,353 @@ class Scope:
             a.stop()
 
 
+# ---------- the simulator: Brian's rig with no Pi ----------
+# (Brian, 16 Dec 2026: "can we make a simulator that can run the code of the microscope so we could test features")
+# --sim runs the helper's own motor and light code (the Stepper, servo and Light classes above, unchanged) against
+# simulated GPIO pins. The simulated rig counts the step pulses, coil changes and servo angles those pins receive, and
+# the simulated microscope camera shows a made-up slide from where the rig really is: it slides with Y, goes soft and
+# sharp with focus, dims with the light. So a fault in the motor code shows up here as it would on the Pi.
+SIM_RIG = {  # Brian's wiring on 16 Dec 2026, used for any part the settings file leaves out
+    'y': {'driver': 'stepdir', 'step': 19, 'dir': 26, 'max_rate': 800, 'limit': 20000},
+    'focus': {'driver': 'servo', 'pin': 18, 'max_rate': 300, 'limit': 600},
+    'light': {'pin': 13, 'start': 0.7},
+}
+
+
+def sim_config(cfg):
+    """The settings with Brian's rig filled in where a part is not set up (the simulator always has its motors)."""
+    cfg = dict(cfg)
+    for k, v in SIM_RIG.items():
+        if not cfg.get(k):
+            cfg[k] = dict(v)
+    cfg['camera'] = dict(cfg.get('camera') or {}, size=[SimCamera.W, SimCamera.H])
+    return cfg
+
+
+class SimBoard:
+    """The Pi's GPIO pins and the rig on them, simulated. Motors are counted from what reaches their pins: a step pulse
+    with the direction pin's level, the 4 coils' pattern of a 28BYJ-48, a servo's angle. Each axis has hard ends a
+    little past its limit in the settings (travel), where a real stage would stop and the motor would skip."""
+
+    def __init__(self, cfg):
+        self.lock = threading.Lock()
+        self.level, self.mode, self.duty, self.angle = {}, {}, {}, {}
+        self.pos = {k: 0 for k in ('focus', 'x', 'y') if cfg.get(k)}
+        self.skipped = {k: 0 for k in self.pos}
+        self.pulses = 0
+        self.on_pin = {}  # gpio -> (axis, what)
+        self.travel = {}
+        for k in self.pos:
+            c = cfg[k]
+            self.travel[k] = int((c.get('sim_travel') or 1.1 * int(c.get('limit', 20000))))
+            if c.get('driver') == 'servo':
+                self.on_pin[int(c['pin'])] = (k, 'servo')
+                self.travel[k] = 900
+            for w in ('step', 'dir', 'enable'):
+                if c.get(w) is not None:
+                    self.on_pin[int(c[w])] = (k, w)
+            for n, p in enumerate(c.get('pins') or []):
+                self.on_pin[int(p)] = (k, n)
+                setattr(self, '_ph_' + k, 0)  # the rotor starts where the helper's own count starts: the first pattern
+        self.light_pin = int(cfg['light']['pin']) if (cfg.get('light') or {}).get('pin') is not None else None
+        # where the focus is sharp: 15 degrees off the servo's middle (or the same share of a motor's limit), so finding it
+        # takes a little turning, as on the real DM2
+        f = cfg.get('focus') or {}
+        self.sharp_at = 150 if f.get('driver') == 'servo' else int(int(f.get('limit', 4000)) / 4)
+        self.focus_unit = max(10, (60 if f.get('driver') == 'servo' else int(f.get('limit', 4000)) / 10))
+
+    def _move(self, k, d):
+        if abs(self.pos[k] + d) > self.travel[k]:
+            self.skipped[k] += 1  # at the end of its travel: the motor skips, the stage stays put
+        else:
+            self.pos[k] += d
+
+    def set(self, pin, high):
+        """A pin driven high or low by the helper's own code."""
+        with self.lock:
+            was = self.level.get(pin, 0)
+            self.level[pin], self.mode[pin] = 1 if high else 0, 'output'
+            k, what = self.on_pin.get(pin, (None, None))
+            if k is None:
+                return
+            if what == 'step' and high and not was:
+                en = [p for p, (a, w) in self.on_pin.items() if a == k and w == 'enable']
+                if en and self.level.get(en[0], 1) == 1:
+                    return  # EN is active low: high means the driver is off and the motor does not turn
+                self.pulses += 1
+                d = 1 if [self.level.get(p, 0) for p, (a, w) in self.on_pin.items() if a == k and w == 'dir'][:1] == [1] else -1
+                self._move(k, d)
+            elif what == 3:
+                # the 4 coils of a 28BYJ-48 are set one by one, the 4th last: the pattern counts once all 4 are set
+                # (a pattern in passing lasts microseconds, too short to turn the motor)
+                coils = tuple(self.level.get(p, 0) for p, (a, w) in sorted(self.on_pin.items(), key=lambda t: str(t[1][1]))
+                              if a == k and isinstance(w, int))
+                if coils in Stepper.HALF:
+                    ph = Stepper.HALF.index(coils)
+                    last = getattr(self, '_ph_' + k, None)
+                    if last is not None and (ph - last) % 8 in (1, 7):
+                        self._move(k, 1 if (ph - last) % 8 == 1 else -1)
+                    setattr(self, '_ph_' + k, ph)
+
+    def set_duty(self, pin, v):
+        with self.lock:
+            self.duty[pin], self.mode[pin], self.level[pin] = float(v), 'pwm', 1 if v > 0 else 0
+
+    def set_angle(self, pin, deg):
+        """A servo told to go to an angle (None: let go of the signal: it stays where it is)."""
+        with self.lock:
+            self.mode[pin] = 'output'
+            if deg is None:
+                self.angle[pin], self.level[pin] = None, 0
+                return
+            self.angle[pin], self.level[pin] = float(deg), 1
+            k, what = self.on_pin.get(pin, (None, None))
+            if what == 'servo':
+                self.pos[k] = int(round(deg * 10))
+
+    def light(self):
+        return self.duty.get(self.light_pin, 1.0) if self.light_pin is not None else 1.0
+
+    def sharpness(self):
+        """1 when the focus is where the picture is sharp, falling to 0 a few turns away."""
+        if 'focus' not in self.pos:
+            return 1.0
+        return max(0.0, 1.0 - abs(self.pos['focus'] - self.sharp_at) / (5.0 * self.focus_unit))
+
+    def summary(self):
+        with self.lock:
+            return {'rig': dict(self.pos), 'sharp': round(self.sharpness(), 2), 'pulses': self.pulses,
+                    'skipped': dict(self.skipped), 'light': round(self.light(), 2)}
+
+    def pinctrl(self):
+        """The pins as `pinctrl get` prints them on the Pi, so the helper's own pin reader reads them."""
+        with self.lock:
+            out = []
+            for g in range(28):
+                if g in self.mode:
+                    lvl = 'hi' if self.level.get(g) else 'lo'
+                    out.append('%d: op dh pn | %s // GPIO%d = output' % (g, lvl, g) if self.mode[g] != 'pwm' else
+                               '%d: op dh pn | %s // GPIO%d = output (PWM %d%%)' % (g, lvl, g, round(self.duty[g] * 100)))
+                else:
+                    pu = g <= 8
+                    out.append('%d: ip    %s | %s // GPIO%d = input' % (g, 'pu' if pu else 'pd', 'hi' if pu else 'lo', g))
+            return '\n'.join(out)
+
+    def gpiozero(self):
+        """A stand-in for the gpiozero library, with the 3 parts the helper uses, wired to these pins."""
+        import types
+        board, m = self, types.ModuleType('gpiozero')
+
+        class OutputDevice:
+            def __init__(self, pin, active_high=True, initial_value=False):
+                self.pin, self.active_high, self._v = int(pin), active_high, 0
+                self.value = initial_value
+
+            @property
+            def value(self):
+                return self._v
+
+            @value.setter
+            def value(self, v):
+                self._v = 1 if v else 0
+                board.set(self.pin, self._v if self.active_high else 1 - self._v)
+
+            def on(self):
+                self.value = 1
+
+            def off(self):
+                self.value = 0
+
+        class PWMLED:
+            def __init__(self, pin):
+                self.pin, self._v = int(pin), 0.0
+                board.set_duty(self.pin, 0.0)
+
+            @property
+            def value(self):
+                return self._v
+
+            @value.setter
+            def value(self, v):
+                self._v = max(0.0, min(1.0, float(v)))
+                board.set_duty(self.pin, self._v)
+
+        class AngularServo:
+            def __init__(self, pin, min_angle=-90, max_angle=90, min_pulse_width=0.001, max_pulse_width=0.002, initial_angle=0):
+                self.pin, self.lo, self.hi, self._a = int(pin), min_angle, max_angle, None
+                self.angle = initial_angle
+
+            @property
+            def angle(self):
+                return self._a
+
+            @angle.setter
+            def angle(self, a):
+                self._a = None if a is None else max(self.lo, min(self.hi, float(a)))
+                board.set_angle(self.pin, self._a)
+
+            def detach(self):
+                board.set_angle(self.pin, None)
+        m.OutputDevice, m.PWMLED, m.AngularServo = OutputDevice, PWMLED, AngularServo
+        return m
+
+
+class SimSlide:
+    """A made-up stained slide (pink ground, purple cells) on a long strip that the Y stage moves along, with a ruler
+    on the left whose colour changes every 100 pixels (so a move can be seen and measured). Made once, the same every
+    time (no randomness), with softer copies for being out of focus."""
+    W, H, LEVELS = 320, 1920, 6
+
+    made = None  # made once a run (a few seconds), shared by every simulated camera
+
+    def __init__(self):
+        # made before the motors run: done alongside them, it held up their steps (Python runs one thread at a time)
+        if SimSlide.made is None:
+            base = self.make()
+            SimSlide.made = {lv: (self.blur(base, 2 * lv) if lv else base) for lv in range(self.LEVELS)}
+        self.levels = SimSlide.made
+
+    def make(self):
+        W, H = self.W, self.H
+        img = bytearray(bytes((236, 206, 218)) * (W * H))
+        seed = [12345]
+
+        def rnd(n):
+            seed[0] = (seed[0] * 1103515245 + 12345) & 0x7fffffff
+            return seed[0] % n
+        for _ in range(240):
+            cx, cy, r = 30 + rnd(W - 30), rnd(H), 7 + rnd(14)
+            body = (200 - rnd(40), 150 - rnd(50), 200 - rnd(30))
+            nuc = (90 + rnd(40), 40 + rnd(30), 120 + rnd(40))
+            rn = max(2, r // 3)
+            for dy in range(-r, r + 1):
+                y = (cy + dy) % H
+                for dx in range(-r, r + 1):
+                    x = cx + dx
+                    if 26 <= x < W and dx * dx + dy * dy <= r * r:
+                        i = (y * W + x) * 3
+                        img[i:i + 3] = bytes(nuc if dx * dx + dy * dy <= rn * rn else body)
+        bands = [(200, 70, 60), (220, 160, 40), (90, 170, 80), (60, 140, 200), (140, 90, 190)]
+        for y in range(H):
+            c = bands[(y // 100) % len(bands)]
+            w = 22 if y % 100 == 0 else 14 if y % 20 == 0 else 8
+            for x in range(26):
+                i = (y * W + x) * 3
+                img[i:i + 3] = bytes((30, 30, 30)) if (x < w and (y % 20 == 0 or y % 100 == 1)) else bytes(c) if x < 6 else bytes((245, 240, 235))
+        return img
+
+    def blur(self, img, r):
+        """A box blur r pixels each way, across then down (the strip wraps top to bottom)."""
+        W, H = self.W, self.H
+        out = bytearray(len(img))
+        n = 2 * r + 1
+        for y in range(H):
+            row = img[y * W * 3:(y + 1) * W * 3]
+            for ch in range(3):
+                vals = row[ch::3]
+                s = vals[0] * (r + 1) + sum(vals[1:r + 1])
+                for x in range(W):
+                    out[(y * W + x) * 3 + ch] = s // n
+                    s += vals[min(W - 1, x + r + 1)] - vals[max(0, x - r)]
+        res = bytearray(len(img))
+        for x in range(W):
+            for ch in range(3):
+                col = out[x * 3 + ch::W * 3]
+                s = sum(col[i % H] for i in range(-r, r + 1))
+                for y in range(H):
+                    res[(y * W + x) * 3 + ch] = s // n
+                    s += col[(y + r + 1) % H] - col[(y - r) % H]
+        return res
+
+    def get(self, level):
+        """The slide at this softness (0 sharp)."""
+        return self.levels[max(0, min(self.LEVELS - 1, level))]
+
+
+class SimCamera(Camera):
+    """The simulated DM2: a window onto the slide where the rig really is (from its pins), softened by the focus,
+    dimmed by the light, enlarged by zoom. A white mark runs along the top to show the picture is live."""
+    kind = 'image/png'
+    W, H = 320, 240
+    STEPS_PER_PIXEL = 10  # Y stage: 10 steps move the slide 1 pixel
+
+    def __init__(self, board, slide, fps=15):
+        super().__init__('Simulated DM2 microscope')
+        self.board, self.slide, self.w, self.h, self.on, self.gap = board, slide, self.W, self.H, True, 1.0 / fps
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def picture(self):
+        return png(self.W, self.H, self.rows())
+
+    def rows(self):
+        b = self.board
+        sharp, lit = b.sharpness(), b.light()
+        img = self.slide.get(min(SimSlide.LEVELS - 1, int(round((1 - sharp) * (SimSlide.LEVELS - 1)))))
+        W, H, SW, SH = self.W, self.H, SimSlide.W, SimSlide.H
+        top = int(b.pos.get('y', 0) / self.STEPS_PER_PIXEL) % SH
+        z = self.zoom
+        xs = [int(SW / 2 + (x - W / 2) / z) for x in range(W)]
+        idx = [3 * x + c for x in xs for c in range(3)]
+        dim = bytes(int(v * (0.15 + 0.85 * lit)) for v in range(256))
+        tick = int(time.monotonic() * 20) % W
+        rows = []
+        for y in range(H):
+            sy = (top + H // 2 + int((y - H / 2) / z)) % SH
+            src = img[sy * SW * 3:(sy + 1) * SW * 3]
+            row = bytearray(src if z == 1.0 else bytes(src[i] for i in idx)).translate(dim)
+            if y < 3:
+                row[tick * 3:(tick + 4) * 3] = b'\xff' * 12
+            rows.append(row)
+        return rows
+
+    def run(self):
+        while self.on:
+            t = time.monotonic()
+            self.put(self.picture())
+            time.sleep(max(0, self.gap - (time.monotonic() - t)))
+
+    def close(self):
+        self.on = False
+
+
+class SimSideCamera(SimCamera):
+    """A simulated side view of the rig: the Y stage block sliding along its rail between its ends, the microscope
+    raised and lowered by the focus, and the servo's arm."""
+
+    def __init__(self, board, fps=10):
+        Camera.__init__(self, 'Simulated side view of the rig')
+        self.board, self.w, self.h, self.on, self.gap = board, self.W, self.H, True, 1.0 / fps
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def picture(self):
+        W, H, b = self.W, self.H, self.board
+        img = [bytearray(bytes((34, 30, 28)) * W) for _ in range(H)]
+
+        def box(x0, y0, x1, y1, c):
+            for y in range(max(0, int(y0)), min(H, int(y1))):
+                a, e = max(0, int(x0)), min(W, int(x1))
+                if a < e:
+                    img[y][a * 3:e * 3] = bytes(c) * (e - a)
+        box(20, 200, 300, 206, (120, 110, 100))  # the rail
+        box(16, 186, 22, 206, (200, 80, 60))     # its ends
+        box(298, 186, 304, 206, (200, 80, 60))
+        ty, tf = b.travel.get('y', 1), b.travel.get('focus', 1)
+        sx = 160 + 130 * b.pos.get('y', 0) / max(1, ty)
+        box(sx - 26, 184, sx + 26, 200, (201, 133, 74))  # the stage, sandstone
+        box(150, 20, 170, 200, (90, 84, 78))             # the column
+        f = b.pos.get('focus', 0) / max(1, tf)
+        my = 90 - 50 * f
+        box(140, my, 200, my + 34, (200, 200, 205))      # the DM2
+        box(160, my + 34, 172, my + 58, (160, 200, 230))  # its lens
+        import math
+        ang = math.radians(b.pos.get('focus', 0) / 10.0) if 'servo' in [w for _, w in b.on_pin.values()] else 0.0
+        for t in range(24):
+            x, y = 230 + t * math.cos(ang), 60 - t * math.sin(ang)
+            box(x - 1, y - 1, x + 2, y + 2, (240, 240, 240))  # the servo arm
+        box(222, 52, 238, 68, (60, 90, 160))
+        return png(W, H, img)
+
+
 # ---------- the web side ----------
 PAGE = """<!doctype html><meta name=viewport content="width=device-width"><title>%s</title>
 <body style="margin:0;background:#111;color:#ddd;font:15px system-ui"><p style="padding:8px">%s: %d camera(s). This page is
@@ -899,7 +1250,7 @@ def make_handler(app):
             if parts == ['health']:
                 return self.reply(200, app.get('health') or health(app, {}))
             if parts == ['pins']:
-                return self.reply(200, read_pins(app['cfg'], app['fake']))
+                return self.reply(200, read_pins(app['cfg'], app['fake'], sim=app.get('sim')))
             if parts == ['state']:
                 s = scope.state()
                 s.update({'cmds': scope.cmds, 'snaps': app['snaps'], 'zoom': [c.zoom for c in app['cams']]})
@@ -1007,7 +1358,10 @@ def run_cmd(app, m):
     return 400, {'error': 'unknown command'}
 
 
-def make_app(cfg, key, fake=False, host='127.0.0.1', port=None, verbose=False):
+def make_app(cfg, key, fake=False, host='127.0.0.1', port=None, verbose=False, sim=False):
+    """sim: the simulator (--sim): the real motor code on simulated pins, a simulated rig and camera."""
+    if sim:
+        cfg = sim_config(cfg)
     app = {'cfg': cfg, 'key': key, 'fake': fake, 'snaps': [], 'running': True, 'verbose': verbose, 'cams': [],
            'sent': 0, 'seen': 0.0, 'update_note': 'updates off', 'report': []}
     # the port first: a second copy of the helper stops here, before it can take a camera from the first (two copies on
@@ -1015,6 +1369,23 @@ def make_app(cfg, key, fake=False, host='127.0.0.1', port=None, verbose=False):
     srv = ThreadingHTTPServer((host, cfg['port'] if port is None else port), make_handler(app))
     srv.daemon_threads = True
     app['server'] = srv
+    if sim:
+        slide = SimSlide()
+        board = app['sim'] = SimBoard(cfg)
+        was = sys.modules.get('gpiozero')
+        sys.modules['gpiozero'] = board.gpiozero()  # only while the motors and light are made: nothing else sees it
+        try:
+            app['scope'] = Scope(cfg, False)
+        finally:
+            if was is None:
+                del sys.modules['gpiozero']
+            else:
+                sys.modules['gpiozero'] = was
+        app['cams'] = [SimCamera(board, slide), SimSideCamera(board)]
+        for c in app['cams']:
+            c.how = 'simulated'
+            app['report'].append({'name': c.name, 'dev': '', 'how': 'simulated', 'ok': True, 'why': ''})
+        return app
     app['scope'] = scope = Scope(cfg, fake)
     app['cams'] = open_cameras(cfg, fake, scope, app['report'], verbose)
     return app
@@ -1102,12 +1473,14 @@ def health(app, keep):
         out['cpu_pct'] = round(100.0 * busy / total) if total > 0 else None
     keep['cpu'] = cpu
     out['temp_c'] = read_temp()
-    out['power'] = None if app.get('fake') else read_power()
+    out['power'] = None if app.get('fake') or app.get('sim') else read_power()
     scope = app['scope']
     out['axes'] = {k: a.pos for k, a in scope.axes.items()}
     out['servo'] = [k for k, a in scope.axes.items() if a.conf.get('driver') == 'servo']
     out['light'] = scope.light.level if scope.light else None
     out['update'] = app.get('update_note', 'updates off')
+    if app.get('sim'):
+        out['sim'] = app['sim'].summary()
     keep['t'] = now
     return out
 
@@ -1135,6 +1508,10 @@ def status_line(h):
             bits.append('%s %s' % (k.upper() if len(k) == 1 else k, ('%g\u00b0' % (v / 10.0)) if k in h['servo'] else '%d steps' % v))
     if h.get('light') is not None:
         bits.append('light %d%%' % round(h['light'] * 100))
+    if h.get('sim'):
+        sm = h['sim']
+        bits.append('SIMULATOR: focus %d%% sharp%s' % (round(sm['sharp'] * 100), ''.join(
+            '  %s SKIPPED %d steps at its end' % (k.upper() if len(k) == 1 else k, n) for k, n in sm['skipped'].items() if n)))
     bits.append('helper ' + h['update'])
     return '  '.join(bits)
 
@@ -1227,6 +1604,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description='GEO-VR microscope helper (docs/PI-MICROSCOPE.md)')
     ap.add_argument('--config', default=os.path.join(HOME, 'config.json'), help='settings file (JSON)')
     ap.add_argument('--fake', action='store_true', help='a made-up microscope: no camera or motors needed')
+    ap.add_argument('--sim', action='store_true', help='the simulator: the helper\'s own motor code on simulated pins, a simulated '
+                    'rig and camera (no Pi needed; Brian\'s wiring unless the settings file says otherwise)')
     ap.add_argument('--lan', action='store_true', help='also listen on the home network (plain http: for a first look only)')
     ap.add_argument('--port', type=int, help='port (default 8765)')
     ap.add_argument('--key', help='use this key instead of the saved one (for tests)')
@@ -1239,7 +1618,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
     if a.pins:
-        return print_pins(read_pins(cfg, a.fake))
+        return print_pins(read_pins(sim_config(cfg), sim=SimBoard(sim_config(cfg))) if a.sim else read_pins(cfg, a.fake))
     if a.origin:
         cfg['allow_origins'] = list(cfg['allow_origins']) + a.origin
     key = load_key(os.path.join(HOME, 'key'), a.key)
@@ -1249,7 +1628,8 @@ def main(argv=None):
         import logging
         logging.getLogger('picamera2').setLevel(logging.ERROR)
     try:
-        app = make_app(cfg, key, a.fake, '0.0.0.0' if a.lan else '127.0.0.1', a.port, a.verbose)
+        app = make_app(cfg, key, a.fake, '0.0.0.0' if a.lan else '127.0.0.1', a.port, a.verbose, sim=a.sim)
+        cfg = app['cfg']
     except OSError as e:
         if e.errno in (98, 48, 10048):  # address in use (Linux, Mac, Windows)
             print('The helper is already running (port %d is taken), so this copy stops here.' % (a.port or cfg['port']))
@@ -1262,9 +1642,13 @@ def main(argv=None):
         VERSION, cfg['name'], len(app['cams']), 'on' if 'focus' in s.axes else 'off',
         'on' if 'x' in s.axes or 'y' in s.axes else 'off', 'on' if s.light else 'off'))
     print(camera_summary(app['report'], app['cams'], cfg['camera']['size']))
-    print('Listening on %s port %d. Key: %s' % ('the home network' if a.lan else 'this Pi only', port, key))
-    name = tailnet_name()
-    if name:
+    print('Listening on %s port %d. Key: %s' % ('the home network' if a.lan else 'this computer only' if a.sim else 'this Pi only', port, key))
+    name = None if a.sim else tailnet_name()
+    if a.sim:
+        print('SIMULATOR: no Pi, camera or motors. The helper\'s own motor code drives simulated pins; the picture comes')
+        print('from where the simulated rig really is. On this computer, open the drive page:')
+        print('  %sscope.html#scope=http://127.0.0.1:%d&k=%s' % (SITE, port, key), flush=True)
+    elif name:
         link = '%s#scope=https://%s&k=%s' % (SITE, name, key)
         print('Open this link once on the phone (Safari) to set GEO-VR up: %s' % link)
         print('On a computer, the drive page:  %sscope.html#scope=https://%s&k=%s' % (SITE, name, key))
@@ -1280,7 +1664,7 @@ def main(argv=None):
     up = dict(cfg.get('update') or {})
     if a.branch:
         up['branch'] = a.branch
-    every = 0 if (a.no_update or a.fake) else float(up.get('every_s') or 0)
+    every = 0 if (a.no_update or a.fake or a.sim) else float(up.get('every_s') or 0)
     me = os.path.abspath(__file__)
     if every > 0:
         print('Checks GitHub (%s) for a newer helper every %d s.' % (up.get('branch', 'main'), every), flush=True)
