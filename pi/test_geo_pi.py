@@ -168,6 +168,23 @@ class Scope(unittest.TestCase):
             raise OSError('no network')
         self.assertIsNone(geo_pi.newer_helper('main', mine, down), 'no network: keeps running')
 
+    def test_ffmpeg_pictures_are_split_whole(self):
+        # the DM2 on Brian's Pi is read through ffmpeg (OpenCV cannot open it): its MJPEG stream is cut into pictures
+        import io
+        pics = [b'\xff\xd8\xff\xe0' + bytes([n]) * (5000 + n) + b'\xff\xd9' for n in range(4)]
+        cam = geo_pi.FfmpegCamera.__new__(geo_pi.FfmpegCamera)
+        geo_pi.Camera.__init__(cam, 'test')
+        cam.on = True
+        stream = b''.join(pics)
+
+        class Proc:
+            stdout = io.BufferedReader(io.BytesIO(stream), buffer_size=777)
+        cam.proc = Proc()
+        got = []
+        cam.put = got.append
+        cam.run()
+        self.assertEqual(got, pics[:3], 'each whole picture, in order (the last one waits for the next start mark)')
+
     def test_light_zoom_snap(self):
         self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'light', 'level': 0.25})[1])['light'], 0.25)
         self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'zoom', 'cam': 0, 'zoom': 20})[1])['zoom'], 8.0)

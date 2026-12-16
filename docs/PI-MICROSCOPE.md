@@ -80,7 +80,7 @@ Answer `yes` the first time and type your password. Everything below is typed in
 
 ```
 sudo apt update
-sudo apt install -y python3-opencv python3-gpiozero
+sudo apt install -y python3-opencv python3-gpiozero ffmpeg
 curl -O https://raw.githubusercontent.com/tbirdpower3000/GEO-VR/main/pi/geo_pi.py
 ```
 
@@ -127,7 +127,8 @@ python3 geo_pi.py
 ```
 
 It should list the USB cameras it found (`/dev/video2 (GENERAL - UVC ...)`) and say `1 camera(s)`. If a Raspberry Pi camera is on the ribbon too (Brian has a Camera Module 3), it says `2 camera(s)`: the DM2 is
-camera 0 (shown first) and the ribbon camera is camera 1 (D-pad left/right switches). The motors stay off until step 7.
+camera 0 (shown first) and the ribbon camera is camera 1 (D-pad left/right switches). Some USB microscopes (the DM2 is one) refuse OpenCV's
+first question; the helper then reads them through `ffmpeg` instead and says so. The motors stay off until step 7.
 
 ## It keeps itself up to date
 

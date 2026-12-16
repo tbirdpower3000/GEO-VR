@@ -261,6 +261,75 @@ class UsbCamera(Camera):
         self.cap.release()
 
 
+class FfmpegCamera(Camera):
+    """A USB camera read through ffmpeg, for cameras OpenCV cannot open: Brian's DM2 on his Pi (16 Dec 2026) offers only
+    MJPEG 1280x720 at 30 a second and answers OpenCV's format check with an error. ffmpeg asks for that mode outright
+    and passes the camera's own JPEG pictures through untouched (no decoding, so little work for the Pi)."""
+
+    def __init__(self, index, size, fps):
+        import shutil
+        super().__init__('USB camera %d' % index)
+        if not shutil.which('ffmpeg'):
+            raise RuntimeError('ffmpeg is not installed (sudo apt install -y ffmpeg)')
+        self.w, self.h = size
+        self.proc = subprocess.Popen(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'v4l2', '-input_format', 'mjpeg',
+                                      '-video_size', '%dx%d' % tuple(size), '-i', '/dev/video%d' % index,
+                                      '-c:v', 'copy', '-f', 'mjpeg', 'pipe:1'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.on = True
+        threading.Thread(target=self.run, daemon=True).start()
+        end = time.monotonic() + 5
+        while self.frame is None and self.proc.poll() is None and time.monotonic() < end:
+            time.sleep(0.05)
+        if self.frame is None:
+            err = b''
+            if self.proc.poll() is not None:
+                err = self.proc.stderr.read()[-300:]
+            self.close()
+            raise RuntimeError('no picture through ffmpeg either%s' % ((': ' + err.decode('utf-8', 'replace').strip()) if err else ''))
+
+    def run(self):
+        buf = b''
+        while self.on:
+            chunk = self.proc.stdout.read1(65536) if hasattr(self.proc.stdout, 'read1') else self.proc.stdout.read(65536)
+            if not chunk:
+                break
+            buf += chunk
+            while True:  # one picture runs from its start mark (FF D8 FF) to the next picture's
+                a = buf.find(b'\xff\xd8\xff')
+                b = buf.find(b'\xff\xd8\xff', a + 3) if a >= 0 else -1
+                if b < 0:
+                    if a > 0:
+                        buf = buf[a:]
+                    break
+                self.put(self.zoomed(buf[a:b]))
+                buf = buf[b:]
+            if len(buf) > 8 << 20:
+                buf = b''
+
+    def zoomed(self, jpg):
+        if self.zoom <= 1:
+            return jpg
+        try:
+            import cv2
+            import numpy as np
+            img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
+            h, w = img.shape[:2]
+            cw, ch = int(w / self.zoom), int(h / self.zoom)
+            img = cv2.resize(img[(h - ch) // 2:(h + ch) // 2, (w - cw) // 2:(w + cw) // 2], (w, h))
+            ok, out = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            return out.tobytes() if ok else jpg
+        except Exception:
+            return jpg
+
+    def close(self):
+        self.on = False
+        try:
+            self.proc.terminate()
+            self.proc.wait(2)
+        except Exception:
+            pass
+
+
 class FakeCamera(Camera):
     """A made-up microscope camera: a grid of 'cells' that slides as the stage moves, blurs away from focus, brightens
     with the light and enlarges with zoom. For trying GEO-VR with no Pi (and for the checks)."""
@@ -352,7 +421,12 @@ def open_cameras(cfg, fake, scope):
             try:
                 usbs.append(UsbCamera(i, size, fps))
             except Exception as e:
-                print('USB camera %d did not start: %s' % (i, e), file=sys.stderr)
+                print('USB camera %d did not open through OpenCV (%s): trying ffmpeg' % (i, e), file=sys.stderr)
+                try:
+                    usbs.append(FfmpegCamera(i, size, fps))
+                    print('USB camera %d: reading it through ffmpeg' % i, file=sys.stderr)
+                except Exception as e2:
+                    print('USB camera %d did not start: %s' % (i, e2), file=sys.stderr)
     try:
         from picamera2 import Picamera2
         for i, info in enumerate(Picamera2.global_camera_info()):
