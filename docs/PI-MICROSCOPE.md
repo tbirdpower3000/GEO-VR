@@ -130,6 +130,37 @@ It should list the USB cameras it found (`/dev/video2 (GENERAL - UVC ...)`) and 
 camera 0 (shown first) and the ribbon camera is camera 1 (D-pad left/right switches). Some USB microscopes (the DM2 is one) refuse OpenCV's
 first question; the helper then reads them through `ffmpeg` instead and says so. The motors stay off until step 7.
 
+## What the helper's window tells you
+
+At the start it prints one line for each camera: its number, name, where it is plugged in, picture size, how it is read,
+and OK, or FAILED with the reason in plain words and what to do:
+
+```
+Cameras:
+  Camera 0  GENERAL - UVC                /dev/video2  1280x720  via V4L2        OK
+  Camera -  imx708 (Pi camera)           ribbon                 via libcamera   FAILED: out of camera memory: another copy of the helper is probably running (pkill -f geo_pi.py), or reboot
+```
+
+Then a status line every 5 seconds:
+
+```
+16:59:40  cam0 29 fps  cam1 20 fps  phone: watching (12 pictures/s)  CPU 34%  52°C  power OK  Y 1200 steps  focus 9°  light 60%  helper up to date (checked 16:58)
+```
+
+- **cam0 29 fps**: pictures a second each camera is giving. "NO PICTURE" means a camera stopped.
+- **phone**: whether GEO-VR is connected, and how many pictures a second go to it.
+- **CPU, °C**: how busy and how hot the Pi is (HOT from 80 °C).
+- **power**: the Pi's own low-power warning. "LOW NOW" or "dipped earlier" means the power supply is too weak; that is a
+  common cause of a USB camera giving "Input/output error". Use the official 5.1 V 3 A supply.
+- **Y, focus, light**: where the motors are (steps, or degrees for the servo) and the light level.
+- **helper**: whether it is up to date with GitHub.
+
+The camera libraries' own notes (INFO and WARN lines) are hidden; `--verbose` shows them and every step. `--status 0`
+turns the status line off, `--status 2` makes it every 2 seconds. The same figures are at `/health` (key needed).
+
+If a copy of the helper is already running, a second one stops at once and says so, before it can take a camera from
+the first. To start fresh: `pkill -f geo_pi.py`, then start it again.
+
 ## It keeps itself up to date
 
 Every 5 minutes the helper checks GitHub for a newer `pi/geo_pi.py` (on `main`, or the branch given with

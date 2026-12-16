@@ -187,6 +187,35 @@ class Scope(unittest.TestCase):
         cam.run()
         self.assertEqual(got, pics[:3], 'each whole picture, in order (the last one waits for the next start mark)')
 
+    def test_readable_camera_lines_and_status(self):
+        # Brian, 16 Dec 2026: "better telemetry I can actually read and would be relevant"
+        self.assertIn('USB error', geo_pi.plain_reason([RuntimeError('USB camera 2 did not open'), RuntimeError('no picture through ffmpeg either: /dev/video2: Input/output error')]))
+        self.assertIn('another copy of the helper', geo_pi.plain_reason([OSError(12, 'Cannot allocate memory')]))
+        self.assertIn('another program has it', geo_pi.plain_reason([OSError(16, 'Device or resource busy')]))
+        lines = geo_pi.camera_summary([{'name': 'GENERAL - UVC', 'dev': '/dev/video2', 'how': 'V4L2', 'ok': True, 'why': ''},
+                                       {'name': 'imx708 (Pi camera)', 'dev': 'ribbon', 'how': 'libcamera', 'ok': False, 'why': 'out of camera memory'}],
+                                      self.app['cams'], [1280, 720])
+        self.assertRegex(lines, r'Camera 0 +GENERAL - UVC +/dev/video2 .*via V4L2 +OK')
+        self.assertRegex(lines, r'Camera - +imx708 .*FAILED: out of camera memory')
+        keep = {}
+        geo_pi.health(self.app, keep)
+        time.sleep(0.6)
+        h = json.loads(self.ask('/health')[1])
+        self.assertEqual(len(h['cams']), 2)
+        h = geo_pi.health(self.app, keep)
+        self.assertGreater(h['cams'][0]['fps'], 3, 'pictures a second, measured')
+        line = geo_pi.status_line(h)
+        self.assertRegex(line, r'^\d\d:\d\d:\d\d  cam0 [\d.]+ fps  cam1 [\d.]+ fps  phone: ')
+        self.assertRegex(line, r'Y -?\d+ steps  focus -?\d+ steps  light \d+%  helper ')
+        self.assertIn('NO PICTURE', geo_pi.status_line(dict(h, cams=[{'n': 0, 'fps': 0, 'age_s': 9}])))
+        self.assertEqual(geo_pi.read_power(lambda: 'throttled=0x50005\n')[:7], 'LOW NOW')
+        self.assertEqual(geo_pi.read_power(lambda: 'throttled=0x0\n'), 'OK')
+
+    def test_a_second_copy_stops_before_taking_a_camera(self):
+        port = self.app['server'].server_address[1]
+        with self.assertRaises(OSError):
+            geo_pi.make_app(geo_pi.load_config(None), KEY, fake=True, port=port)
+
     def test_light_zoom_snap(self):
         self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'light', 'level': 0.25})[1])['light'], 0.25)
         self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'zoom', 'cam': 0, 'zoom': 20})[1])['zoom'], 8.0)
