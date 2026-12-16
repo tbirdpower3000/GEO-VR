@@ -34,6 +34,12 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | A voice command | `src/main.js` (voiceCommand) | draw-worker (command) |
 | A card that floats in the headset | `src/view/hud.js` | |
 | The guided first 30 seconds | `src/guide.js` | `src/view/flight-warn.js` | 2 | Jet flight's warnings in the headset: STALL, PULL UP, SPEED, OVER G, OVERSPEED |
+| `src/hab/atmosphere.js` | 2 | Balloon drop: the air at any height to 47 km (1976 standard atmosphere); sums only |
+| `src/hab/bays.js` | 2 | Balloon drop: the glider's four swap-in payload bays (one mount, one plug) and a check that a load-out fits its size, weight, balance and power limits; sums only |
+| `src/hab/balloon.js` | 2 | Balloon drop: gas fill, neck lift, burst height (CUSF method), the climb drifting with the wind; sums only |
+| `src/hab/glider.js` | 2 | Balloon drop: the glider's speed and sink in thin air from its aircraft spec, best speed into a wind, powered cruise; sums only |
+| `src/hab/mission.js` | 2 | Balloon drop: the whole mission from the parts (climb, release, glide home, motor); sums only |
+| `src/hab/winds.js` | 2 | Balloon drop: wind by height (typical winter and summer presets; a forecast drops in with fromLevels); sums only |
 | `src/view/deep-time.js` | 9 | Deep time in the view: the card with that time's map, and the sea drawn over the ground |
 | `src/view/guide-card.js` |
 | A map layer draped on the ground | `src/layers.js` | `src/sources.js`, `index.html` (Settings, Map layers) |
@@ -59,6 +65,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | Ring run (the reaction game in jet flight) | `src/ring-run.js`, `src/view/ring-run.js` | `src/padmap.js` (TOOLS), draw-worker (controls, command 'rings') |
 | My drones (add a drone's 3D model, true size, how it flies (its figures), the test wind; keeping it bakes the mesh the view flies) | `src/drone-page.js`, `src/drone-file.js`, `src/drones.js`, `drones.html` | `tests/drones.test.cjs`, `tests/quick/31-drones.cjs` |
 | Fly drone (Tools ring: your drone over the place; chase, its camera, watch; wind from `src/main.js` droneWindNow, battery and crash words) | `src/view/drone.js`, `src/drone.js` | `src/padmap.js` (TOOLS), `src/main.js` (padRead: right stick and D-pad while it flies), draw-worker (controls, command), `tests/quick/32-fly-drone.cjs` |
+| Balloon drop sums (the space project's balloon-launched glider: air, wind, balloon, glider, mission; one job a file, swap a part without touching the rest) | `src/hab/atmosphere.js`, `src/hab/winds.js`, `src/hab/balloon.js`, `src/hab/glider.js`, `src/hab/mission.js`, `src/hab/bays.js` | `assets/models/hab-glider.json` (the glider's figures), `tests/hab.test.cjs` |
 | See-through (the camera in both eyes: Room, Walk) | `src/view/pass-through.js`, `src/pass-cam.js` | `src/padmap.js` (TOOLS), draw-worker (command 'pass') |
 | The Pi microscope (its live picture in the headset; the controller drives focus, the stage, light, zoom, snapshots) | `src/microscope.js`, `src/view/microscope.js`, `pi/geo_pi.py` (runs on the Pi); without the headset: `scope.html` + `src/scope-page.js` | `src/padmap.js` (TOOLS), `src/main.js` (padRead: scopePad), `src/microscope-ui.js` + `index.html` (Settings, Microscope), `docs/PI-MICROSCOPE.md`, `pi/test_geo_pi.py`, `tests/quick/39-microscope.cjs` |
 | The Sextant (star sights, a star fix against the GPS) | `src/sky.js`, `src/view/sextant.js`, `assets/sky/` (VR Portal Sky viewer's stars and constellation lines) | `src/padmap.js` (TOOLS), draw-worker (command 'sextant', pick), `src/main.js` (sextantLine), `src/sources.js` (sky) |

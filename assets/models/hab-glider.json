@@ -18,16 +18,16 @@
    "accuracy": "Design target over the winglets (model 1.206 m)"
   },
   "height": {
-   "value": 0.17,
+   "value": 0.2,
    "unit": "m",
    "source": "design",
-   "accuracy": "Pod bottom to winglet top, as modelled"
+   "accuracy": "Bottom of the belly bay to winglet top, as modelled"
   },
   "massTakeoff": {
-   "value": 1.56,
+   "value": 1.67,
    "unit": "kg",
    "source": "design",
-   "accuracy": "Sum of the planned parts list (1,563 g); expect +/-10% when built"
+   "accuracy": "Sum of the planned parts list with the payload bays (1,668 g: airframe, avionics, logger and batteries 1,318 g; bay modules, ballast and trays 350 g; src/hab/bays.js); expect +/-10% when built"
   },
   "massMax": {
    "value": 1.814,
@@ -109,6 +109,12 @@
    "unit": "m",
    "source": "design",
    "accuracy": "Planned release; balloon bursts near 29 km"
+  },
+  "meanChord": {
+   "value": 0.24,
+   "unit": "m",
+   "source": "design",
+   "accuracy": "Average of the 0.32 m root and 0.16 m tip chords; used for the thin-air (Reynolds number) penalty"
   }
  }
 }
