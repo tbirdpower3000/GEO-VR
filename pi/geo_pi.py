@@ -61,6 +61,7 @@ DEFAULTS = {
     'y': None,      # e.g. {"driver": "stepdir", "step": 17, "dir": 27, "enable": 22, "max_rate": 800, "limit": 20000}
     'x': None,      # (Brian's build has no X motor; the same shape as y, if one is added)
     'light': None,  # e.g. {"pin": 18, "start": 0.6}  (an LED through a transistor or LED driver, dimmed by PWM)
+    'lcd': None,    # a 16x2 status screen with an I2C board: {"address": "0x27"} (i2cdetect -y 1 shows it; often 0x27 or 0x3f)
     'snap_dir': os.path.join(HOME, 'snaps'),
     # keep itself up to date from GitHub (Brian, 16 Dec 2026: "a loop ... that automatically checks my github"): every
     # every_s seconds it fetches pi/geo_pi.py from this branch; a newer one that compiles replaces this file, and the
@@ -639,6 +640,8 @@ def pins_used(cfg):
             used[int(p)] = '%s coil %d' % (axis, n + 1)
     if (cfg.get('light') or {}).get('pin') is not None:
         used[int(cfg['light']['pin'])] = 'light'
+    if cfg.get('lcd'):
+        used[2], used[3] = 'screen SDA', 'screen SCL'
     return used
 
 
@@ -825,6 +828,7 @@ SIM_RIG = {  # Brian's wiring on 16 Dec 2026, used for any part the settings fil
     'y': {'driver': 'stepdir', 'step': 19, 'dir': 26, 'max_rate': 800, 'limit': 20000},
     'focus': {'driver': 'servo', 'pin': 18, 'max_rate': 300, 'limit': 600},
     'light': {'pin': 13, 'start': 0.7},
+    'lcd': {'address': 0x27},
 }
 
 
@@ -1162,6 +1166,135 @@ class SimSideCamera(SimCamera):
         return png(W, H, img)
 
 
+# ---------- a status screen on the rig: a 16x2 character LCD with an I2C board on its back ----------
+# (Brian, 16 Dec 2026, with a photo of one: "can we add this in"). The I2C board (a PCF8574) passes each byte to the
+# screen's 4-bit connection: bit 0 RS, 1 RW, 2 E (the "take it" pulse), 3 backlight, 4-7 the 4 data bits. No library
+# is needed: Linux's /dev/i2c-1 takes the bytes.
+class I2cBus:
+    """One device on the Pi's I2C pins (SDA GPIO 2, SCL GPIO 3)."""
+
+    def __init__(self, bus, addr):
+        import fcntl
+        self.fd = os.open('/dev/i2c-%d' % bus, os.O_RDWR)
+        fcntl.ioctl(self.fd, 0x0703, addr)  # I2C_SLAVE: talk to this address
+
+    def write(self, b):
+        os.write(self.fd, bytes([b]))
+
+
+class Lcd:
+    """A 16x2 HD44780 screen through its PCF8574 I2C board. show(line1, line2) rewrites only a line that changed."""
+    RS, E, LIGHT = 0x01, 0x04, 0x08
+    COLS = 16
+
+    def __init__(self, conf, bus=None):
+        a = conf.get('address', conf.get('addr', 0x27))
+        self.addr = int(a, 16) if isinstance(a, str) else int(a)
+        self.bus = bus or I2cBus(int(conf.get('bus', 1)), self.addr)
+        self.shown = [None, None]
+        time.sleep(0.05)
+        for n in (0x30, 0x30, 0x30, 0x20):  # wake it in 8-bit mode three times, then switch it to 4-bit
+            self.pulse(n)
+            time.sleep(0.005)
+        for c in (0x28, 0x0C, 0x06, 0x01):  # 2 lines; screen on, no cursor; left to right; clear
+            self.send(c, 0)
+        time.sleep(0.002)
+
+    def pulse(self, b):
+        b |= self.LIGHT
+        self.bus.write(b | self.E)
+        time.sleep(0.0005)
+        self.bus.write(b & ~self.E)
+        time.sleep(0.0001)
+
+    def send(self, v, rs):
+        self.pulse((v & 0xF0) | rs)
+        self.pulse(((v << 4) & 0xF0) | rs)
+
+    def show(self, *lines):
+        for row, text in enumerate(lines[:2]):
+            text = text[:self.COLS].ljust(self.COLS)
+            if text == self.shown[row]:
+                continue
+            self.send(0x80 | (0x40 * row), 0)  # to the start of this line
+            for ch in text:
+                self.send(0xDF if ch == '\u00b0' else ord(ch) if ord(ch) < 128 else ord('?'), self.RS)
+            self.shown[row] = text
+
+
+def lcd_lines(app):
+    """What the screen shows: where Y and the focus are; whether pictures come, the Pi's temperature, the phone."""
+    s, now = app['scope'], time.monotonic()
+    y, f = s.axes.get('y'), s.axes.get('focus')
+    l1 = ('Y%6d' % y.pos if y else 'Y   off') + ' F' + (
+        ('%5.1f\u00b0' % (f.pos / 10.0) if f.conf.get('driver') == 'servo' else '%6d' % f.pos) if f else '   off')
+    fresh = any(c.t_last and now - c.t_last < 3 for c in app['cams'])
+    t = None if app.get('sim') else read_temp()
+    watching = bool(app.get('seen')) and now - app['seen'] < 5
+    l2 = '%s %s %s' % ('cam ok' if fresh else 'NO PIC', 'SIM' if app.get('sim') else ('%2dC' % t if t is not None else '   '),
+                       'ph on' if watching else 'ph --')
+    return l1, l2
+
+
+def lcd_error(e, addr):
+    """Why the screen did not start, in plain words."""
+    if getattr(e, 'errno', None) == 2:
+        return 'I2C is off: run  sudo raspi-config nonint do_i2c 0  then start the helper again'
+    if getattr(e, 'errno', None) in (121, 5, 6):
+        return 'nothing answers at 0x%02x: check the 4 wires, and run  i2cdetect -y 1  to see its address' % addr
+    return str(e)
+
+
+def start_lcd(app, every_s=1.0):
+    """Keeps the screen up to date in its own thread; a fault is told once, and the helper carries on without it."""
+    def run():
+        while app['running']:
+            try:
+                app['lcd'].show(*lcd_lines(app))
+            except Exception as e:
+                print('status screen stopped: %s' % e, file=sys.stderr)
+                return
+            time.sleep(every_s)
+    threading.Thread(target=run, daemon=True).start()
+
+
+class SimI2c:
+    """The simulator's status screen: takes the bytes the Lcd class sends, as the real screen would (4-bit pairs on each
+    fall of E, after the wake-up in 8-bit mode), and keeps its 2 lines of text, to read back."""
+
+    def __init__(self):
+        self.eight, self.half, self.rs, self.e, self.at = True, None, 0, 0, 0
+        self.ram = [' '] * 0x50
+        self.light = False
+
+    def write(self, b):
+        e = b & Lcd.E
+        if self.e and not e:  # the fall of E: the screen takes the 4 data bits
+            nib, rs = b & 0xF0, b & Lcd.RS
+            if self.eight:
+                if nib == 0x20:
+                    self.eight = False
+            elif self.half is None:
+                self.half = nib
+            else:
+                self.take(self.half | (nib >> 4), rs)
+                self.half = None
+        self.e, self.light = e, bool(b & Lcd.LIGHT)
+
+    def take(self, v, rs):
+        if rs:
+            if self.at < len(self.ram):
+                self.ram[self.at] = '\u00b0' if v == 0xDF else chr(v)
+            self.at += 1
+        elif v & 0x80:
+            self.at = v & 0x7F
+        elif v == 0x01:
+            self.ram, self.at = [' '] * 0x50, 0
+
+    def lines(self):
+        return ''.join(self.ram[0:16]), ''.join(self.ram[0x40:0x50])
+
+
 # ---------- the web side ----------
 PAGE = """<!doctype html><meta name=viewport content="width=device-width"><title>%s</title>
 <body style="margin:0;background:#111;color:#ddd;font:15px system-ui"><p style="padding:8px">%s: %d camera(s). This page is
@@ -1385,9 +1518,17 @@ def make_app(cfg, key, fake=False, host='127.0.0.1', port=None, verbose=False, s
         for c in app['cams']:
             c.how = 'simulated'
             app['report'].append({'name': c.name, 'dev': '', 'how': 'simulated', 'ok': True, 'why': ''})
-        return app
-    app['scope'] = scope = Scope(cfg, fake)
-    app['cams'] = open_cameras(cfg, fake, scope, app['report'], verbose)
+    else:
+        app['scope'] = scope = Scope(cfg, fake)
+        app['cams'] = open_cameras(cfg, fake, scope, app['report'], verbose)
+    app['lcd'], app['lcd_note'] = None, 'off'
+    if cfg.get('lcd') and not fake:
+        try:
+            app['lcd'] = Lcd(cfg['lcd'], SimI2c() if sim else None)
+            app['lcd_note'] = 'on (0x%02x)' % app['lcd'].addr
+        except Exception as e:
+            a = cfg['lcd'].get('address', cfg['lcd'].get('addr', 0x27))
+            app['lcd_note'] = 'FAILED: ' + lcd_error(e, int(a, 16) if isinstance(a, str) else int(a))
     return app
 
 
@@ -1481,6 +1622,8 @@ def health(app, keep):
     out['update'] = app.get('update_note', 'updates off')
     if app.get('sim'):
         out['sim'] = app['sim'].summary()
+        if app.get('lcd'):
+            out['sim']['screen'] = list(app['lcd'].bus.lines())
     keep['t'] = now
     return out
 
@@ -1642,6 +1785,8 @@ def main(argv=None):
         VERSION, cfg['name'], len(app['cams']), 'on' if 'focus' in s.axes else 'off',
         'on' if 'x' in s.axes or 'y' in s.axes else 'off', 'on' if s.light else 'off'))
     print(camera_summary(app['report'], app['cams'], cfg['camera']['size']))
+    if cfg.get('lcd'):
+        print('Status screen: %s' % app['lcd_note'])
     print('Listening on %s port %d. Key: %s' % ('the home network' if a.lan else 'this computer only' if a.sim else 'this Pi only', port, key))
     name = None if a.sim else tailnet_name()
     if a.sim:
@@ -1675,6 +1820,8 @@ def main(argv=None):
         print('A status line follows every %g s (time, pictures a second for each camera, the phone, processor, power,' % st)
         print('motors, updates).', flush=True)
         start_status(app, st)
+    if app['lcd']:
+        start_lcd(app)
     try:
         app['server'].serve_forever()
     except KeyboardInterrupt:

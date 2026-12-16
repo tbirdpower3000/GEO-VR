@@ -359,6 +359,29 @@ class Simulator(unittest.TestCase):
         self.assertIn('SIMULATOR', line)
         self.assertNotIn('power', line)
 
+    def test_status_screen_through_its_own_driver(self):
+        # Brian's 16x2 LCD with an I2C board (16 Dec 2026: "can we add this in"): the simulator's screen reads back the
+        # bytes the real driver sends
+        app, scr = self.app, self.app['lcd']
+        self.assertEqual(app['lcd_note'], 'on (0x27)')
+        y, f = self.scope.axes['y'], self.scope.axes['focus']
+        y.pos, f.pos = 1234, 143
+        scr.show(*geo_pi.lcd_lines(app))
+        l1, l2 = scr.bus.lines()
+        self.assertEqual(l1, 'Y  1234 F 14.3\u00b0 ')
+        self.assertTrue(l2.startswith('cam ok SIM'))
+        self.assertTrue(scr.bus.light)
+        scr.show('hello', 'world')
+        self.assertEqual(scr.bus.lines(), ('hello'.ljust(16), 'world'.ljust(16)))
+        y.pos = f.pos = 0
+        by = {r['gpio']: r for r in json.loads(self.ask('/pins')[1])['pins'] if 'gpio' in r}
+        self.assertEqual(by[2]['used'], 'screen SDA')
+
+    def test_screen_faults_in_plain_words(self):
+        self.assertIn('raspi-config', geo_pi.lcd_error(FileNotFoundError(2, 'No such file'), 0x27))
+        self.assertIn('0x3f', geo_pi.lcd_error(OSError(121, 'Remote I/O error'), 0x3f))
+        self.assertIn('i2cdetect', geo_pi.lcd_error(OSError(121, 'Remote I/O error'), 0x3f))
+
     def test_other_drivers_on_simulated_pins(self):
         # a 28BYJ-48 on its 4-pin board, and a NEMA 17 board with an enable pin: same code as on the Pi
         b = geo_pi.SimBoard({'y': {'driver': 'uln2003', 'pins': [5, 6, 16, 20], 'limit': 4000}})
