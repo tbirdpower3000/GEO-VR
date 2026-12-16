@@ -1,0 +1,120 @@
+{
+ "standard": "geo-vr-aircraft",
+ "v": 1,
+ "kind": "plane",
+ "name": "Balloon-launched return glider (design study figures, Dec 2026)",
+ "note": "The balloon-drop glider from Brian's 'space' project (sketch of 14 Dec 2026). The model is GEO-VR's own, made from code in Blender (scripts/blender/hab_glider.py), prop folded for gliding, no markings. These are DESIGN figures from the design study and its model (glider_calc.py), not measurements of a built aircraft: replace them with measured glide tests.",
+ "figures": {
+  "length": {
+   "value": 0.69,
+   "unit": "m",
+   "source": "design",
+   "accuracy": "Pitot tip to spinner, as modelled; the design target; a real kit differs by about 10%"
+  },
+  "span": {
+   "value": 1.2,
+   "unit": "m",
+   "source": "design",
+   "accuracy": "Design target over the winglets (model 1.206 m)"
+  },
+  "height": {
+   "value": 0.2,
+   "unit": "m",
+   "source": "design",
+   "accuracy": "Bottom of the belly bay to winglet top, as modelled"
+  },
+  "massTakeoff": {
+   "value": 1.67,
+   "unit": "kg",
+   "source": "design",
+   "accuracy": "Sum of the planned parts list with the payload bays (1,668 g: airframe, avionics, logger and batteries 1,318 g; bay modules, ballast and trays 350 g; src/hab/bays.js); expect +/-10% when built"
+  },
+  "massMax": {
+   "value": 1.814,
+   "unit": "kg",
+   "source": "cfr101",
+   "accuracy": "Exact: 4 lb, the payload limit that keeps the balloon flight outside Part 101's rules"
+  },
+  "vStall": {
+   "value": 9.3,
+   "unit": "m/s",
+   "source": "design",
+   "accuracy": "At sea level, from CLmax 0.9 assumed, 0.32 m2 wing, 1.56 kg; rises as 1/sqrt(air density) with height"
+  },
+  "vCruise": {
+   "value": 16,
+   "unit": "m/s",
+   "source": "design",
+   "accuracy": "Best powered speed into an 8 m/s headwind at 300 m, from the model; +/-2 m/s"
+  },
+  "ceiling": {
+   "value": 28000,
+   "unit": "m",
+   "source": "design",
+   "accuracy": "Planned release height, not a performance limit: the glider does not climb under its own power"
+  },
+  "dragArea": {
+   "value": 0.008,
+   "unit": "m2",
+   "source": "design",
+   "accuracy": "Zero-lift drag CD0 0.025 x wing area 0.32 m2, assumed for a foam flying wing; could be 30% higher"
+  },
+  "batteryWh": {
+   "value": 50,
+   "unit": "Wh",
+   "source": "design",
+   "accuracy": "Li-ion 2S2P 18650 pack, nominal; about 80% usable, less if cold"
+  },
+  "range": {
+   "value": 44,
+   "unit": "km",
+   "source": "design",
+   "accuracy": "Powered, calm air at 300 m, 45% motor and prop efficiency; 19 km into an 8 m/s headwind"
+  },
+  "thrustMax": {
+   "value": null,
+   "unit": "N",
+   "why": "Motor and propeller not chosen yet; measure static thrust on a scale once built"
+  }
+ },
+ "game": {},
+ "sources": [
+  {
+   "id": "design",
+   "title": "Balloon-launched return glider: design study and glider_calc.py (space project, balloon-glider folder)",
+   "url": "https://github.com/tbirdpower3000/lorentz-vs.-einstein",
+   "fix": {
+    "none": "Design figures: correct them in glider_calc.py and the page when glide tests give real numbers"
+   }
+  },
+  {
+   "id": "cfr101",
+   "title": "14 CFR 101.1(a)(4), unmanned free balloons (Cornell LII)",
+   "url": "https://www.law.cornell.edu/cfr/text/14/101.1",
+   "fix": {
+    "none": "Federal regulation text; the official copy is at ecfr.gov"
+   }
+  }
+ ],
+ "model": "hab-glider.glb",
+ "otherFigures": {
+  "wingArea": {
+   "value": 0.32,
+   "unit": "m2",
+   "source": "design",
+   "accuracy": "Wing 0.29 m2 plus the pod; design figure"
+  },
+  "releaseAltitude": {
+   "value": 28000,
+   "unit": "m",
+   "source": "design",
+   "accuracy": "Planned release; balloon bursts near 29 km"
+  },
+  "meanChord": {
+   "value": 0.24,
+   "unit": "m",
+   "source": "design",
+   "accuracy": "Average of the 0.32 m root and 0.16 m tip chords; used for the thin-air (Reynolds number) penalty"
+  }
+ }
+}

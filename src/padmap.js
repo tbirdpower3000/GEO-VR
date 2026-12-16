@@ -36,16 +36,19 @@ export const TOOLS = [
   { id: 'deeptime', name: 'Deep time', sub: 'again: further back', cmd: 'deeptime' }, /* (0.11.2, Brian 8 Dec: the same spot millions of years ago, sea or land) */
   { id: 'sextant', name: 'Sextant', sub: 'star sights vs GPS', cmd: 'sextant' }, /* (0.11.10, Brian 8 Dec: "add a sextant ... so we can compare star sightings to gps"; A: sight, B or again: close) */
   { id: 'earth', name: 'Earth globe', sub: 'spin it, pick a spot', cmd: 'earth' }, /* (0.10.0: the atlas's Earth; again: back to the table) */
+  { id: 'moon', name: 'Moon globe', sub: 'the Apollo 11 site', cmd: 'moon' }, /* (the atlas's Moon: colour and relief; again: back to the table) */
+  { id: 'moonland', name: 'Moon landing', sub: 'Apollo 11, easy', cmd: 'moonland' }, /* (Brian 8 Dec: ride the Apollo 11 lunar module down; the autopilot, then you fly the last part; again: back to the table) */
   { id: 'atlas', name: 'Gravity map', sub: 'gravity, geoid, off', cmd: 'atlas' }, /* (0.10.4: the atlas's gravity and geoid laid on the ground; the page steps it, src/main.js atlasCycle) */
   { id: 'sources', name: 'Sources', sub: 'where the data is from', cmd: 'sources' }, /* (0.10.1, Brian 8 Dec: say where data comes from and how accurate it is; C8) */
   { id: 'rings', name: 'Ring run', sub: 'a reaction game in flight', cmd: 'rings' }, /* (0.11.12, Brian 8 Dec: measure reaction time; a small game for the plane. Last, so the others keep their places: from Jet flight, left once) */
   { id: 'drone', name: 'Fly drone', sub: 'your drone; again or B: stop', cmd: 'drone' }, /* (0.11.13, Brian 8 Dec: test-fly the drones from My drones) */
+  { id: 'balloon', name: 'Balloon drop', sub: 'glider from 28 km; again or B: stop', cmd: 'balloon' }, /* (14 Dec 2026, the space project: Brian's balloon-launched glider, "can we reuse the simulator from geo vr") */
   { id: 'scope', name: 'Microscope', sub: 'your Pi microscope; B: close', cmd: 'scope' }, /* (0.11.25, Brian 15 Dec: view and drive his Raspberry Pi microscope; the page opens it, src/microscope.js) */
 ];
 // (0.11.19, Brian 8 Dec: the wheel was too crowded; he picked "category pages") LB opens a wheel of these groups; A opens
 // the group's own smaller wheel of tools, B goes back to the groups. Fly is first, so LB, A, A still takes off.
 export const TOOL_GROUPS = [
-  { id: 'fly', name: 'Fly', sub: 'jet, ring run, drones', tools: ['jet', 'rings', 'drone', 'moonland'] },
+  { id: 'fly', name: 'Fly', sub: 'jet, ring run, drones, balloon', tools: ['jet', 'rings', 'drone', 'moonland', 'balloon'] },
   { id: 'field', name: 'Field', sub: 'notes, scans, sources', tools: ['note', 'scan', 'compare', 'sources'] },
   { id: 'look', name: 'Look', sub: 'see-through, light, under, deep time, microscope', tools: ['pass', 'look', 'under', 'deeptime', 'scope'] },
   { id: 'sky', name: 'Sky and Earth', sub: 'rocks, stars, globes, gravity', tools: ['rock', 'sextant', 'earth', 'moon', 'atlas'] },
