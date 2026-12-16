@@ -5,9 +5,10 @@ slide, the light, zoom and snapshots. It was made for Brian's build (15 Dec 2026
 on a Raspberry Pi, with a motor on the focus and a motor moving the slide in Y. Any USB microscope camera or Raspberry Pi
 camera works the same way.
 
-**What has been checked so far:** only on a computer, with the helper's made-up microscope (`--fake`) and a made-up
-controller (`tests/quick/39-microscope.cjs`, `pi/test_geo_pi.py`). Nothing has been tried yet on a real Pi, with the
-DM2, with motors, over Tailscale or on a phone.
+**What has been checked so far:** on a computer, with the helper's made-up microscope (`--fake`), its simulator
+(`--sim`) and a made-up controller (`tests/quick/39-microscope.cjs`, `pi/test_geo_pi.py`). On 16 Dec 2026, on Brian's
+own Pi 4: the DM2's live picture, the Y stage motor and the focus servo, driven from the drive page on his PC over
+Tailscale. Nothing has been tried on a phone or in the headset yet.
 
 ## How it fits together
 
@@ -129,6 +130,38 @@ python3 geo_pi.py
 It should list the USB cameras it found (`/dev/video2 (GENERAL - UVC ...)`) and say `1 camera(s)`. If a Raspberry Pi camera is on the ribbon too (Brian has a Camera Module 3), it says `2 camera(s)`: the DM2 is
 camera 0 (shown first) and the ribbon camera is camera 1 (D-pad left/right switches). Some USB microscopes (the DM2 is one) refuse OpenCV's
 first question; the helper then reads them through `ffmpeg` instead and says so. The motors stay off until step 7.
+
+## Try a new feature with the simulator (no Pi needed)
+
+The simulator runs the helper on any computer with Python 3, with no Pi, camera or motors:
+
+```
+python3 geo_pi.py --sim
+```
+
+(On Windows, in Command Prompt, from the folder with `geo_pi.py` in it: `python geo_pi.py --sim`. To get the newest
+copy first: `curl -O https://raw.githubusercontent.com/tbirdpower3000/GEO-VR/main/pi/geo_pi.py`.)
+
+It prints a drive-page link with the key in it; open it in Chrome on the same computer. What it does:
+
+- It runs the helper's **own** motor and light code, unchanged. Only the GPIO pins underneath are simulated. The
+  simulated rig counts the step pulses, coil patterns and servo angles that reach those pins, so a fault in the motor
+  code shows up as it would on the Pi.
+- **Camera 0** is a simulated DM2 looking at a made-up stained slide. The slide slides as the Y stage moves (10 steps
+  are 1 pixel; the ruler on the left changes colour every 100 pixels), goes soft and sharp with the focus (sharpest 15
+  degrees off the servo's middle, so it takes a little finding), dims with the light and enlarges with zoom.
+- **Camera 1** is a side view of the rig: the stage sliding on its rail between its ends, the microscope going up and
+  down with the focus, and the servo's arm.
+- **Speeds, limits and the 0.5 s stop** are the real ones from the settings. The rig has hard ends a little past each
+  limit. If a setting ever lets a motor reach one, the status line says `SKIPPED`, as a real motor would skip.
+- **The pin map** (`/pins`, or `python3 geo_pi.py --sim --pins`) reads the simulated pins the same way it reads the
+  Pi's.
+- It uses Brian's wiring (Y: STEP 19, DIR 26; focus: SG90 servo on 18; light on 13) for any part that the settings file
+  leaves out. To try other settings, give it another file: `python3 geo_pi.py --sim --config my-test.json`.
+- It never updates itself and never touches real pins. The status line starts with the usual figures and adds
+  `SIMULATOR: focus NN% sharp`.
+
+`python3 pi/test_geo_pi.py` runs the same simulator in GitHub's checks.
 
 ## What the helper's window tells you
 

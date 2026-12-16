@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Checks for the microscope helper (pi/geo_pi.py), with its made-up microscope (--fake): no Pi, camera or motors.
+"""Checks for the microscope helper (pi/geo_pi.py), with its made-up microscope (--fake) and its simulator (--sim): no Pi,
+camera or motors.
 They show the key is needed, only GEO-VR's page may use it, pictures come and are new, focus and the stage move and stop
 on their own when commands stop, the light, zoom and snapshots work. Not that a real Pi camera or motor works.
     python3 pi/test_geo_pi.py
@@ -253,6 +254,139 @@ class Scope(unittest.TestCase):
         self.assertGreaterEqual(len(k), 24)
         self.assertEqual(geo_pi.load_key(p), k)
         self.assertEqual(os.stat(p).st_mode & 0o077, 0)
+
+
+class Simulator(unittest.TestCase):
+    """--sim (Brian, 16 Dec 2026: "a simulator that can run the code of the microscope so we could test features"): the
+    helper's own motor code on simulated pins; the rig is counted from the pins, not from the helper's own numbers."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        cfg = geo_pi.load_config(None)
+        cfg['snap_dir'] = os.path.join(cls.tmp, 'snaps')
+        cls.app = geo_pi.make_app(cfg, KEY, port=0, sim=True)
+        threading.Thread(target=cls.app['server'].serve_forever, daemon=True).start()
+        cls.base = 'http://127.0.0.1:%d' % cls.app['server'].server_address[1]
+        cls.board, cls.scope = cls.app['sim'], cls.app['scope']
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.app['running'] = False
+        cls.app['server'].shutdown()
+        for c in cls.app['cams']:
+            c.close()
+
+    ask = Scope.ask
+
+    def hold(self, axis, rate, secs):
+        """Hold a button on the page: a move command every 0.2 s, then wait for the motor to stop on its own."""
+        end = time.monotonic() + secs
+        while time.monotonic() < end:
+            self.assertEqual(self.ask('/cmd', {'cmd': 'move', axis: rate})[0], 200)
+            time.sleep(0.2)
+        time.sleep(geo_pi.DEADMAN_S + 0.2)
+
+    def test_brians_rig_without_a_pi(self):
+        st, body, _ = self.ask('/info')
+        info = json.loads(body)
+        self.assertEqual(st, 200)
+        self.assertEqual(len(info['cams']), 2)
+        self.assertEqual(self.app['cfg']['y']['step'], 19)
+        self.assertEqual(self.app['cfg']['focus']['driver'], 'servo')
+        self.assertIsNone(sys.modules.get('gpiozero'))  # the stand-in library is gone once the motors are made
+
+    def test_y_stage_moves_by_step_pulses_and_the_slide_follows(self):
+        cam, y = self.app['cams'][0], self.scope.axes['y']
+        before, pulses = cam.rows()[3:], self.board.pulses
+        self.hold('y', 1, 0.6)
+        self.assertGreater(y.pos, 100)
+        self.assertEqual(self.board.pos['y'], y.pos)  # every step the helper counted reached the pins as a pulse
+        self.assertEqual(self.board.pulses - pulses, abs(y.pos))
+        self.assertNotEqual(cam.rows()[3:], before)
+        self.hold('y', -1, 0.6)
+        self.assertEqual(self.board.pos['y'], y.pos)
+
+    def test_focus_servo_sharpens_and_softens_the_picture(self):
+        cam, f, b = self.app['cams'][0], self.scope.axes['focus'], self.board
+
+        def contrast():
+            px = b''.join(bytes(r[200:800]) for r in cam.rows()[60:180])
+            return max(px) - min(px)
+        f.pos = b.pos['focus'] = b.sharp_at
+        self.assertEqual(b.sharpness(), 1.0)
+        sharp = contrast()
+        self.hold('focus', -1, 0.8)
+        self.assertEqual(b.pos['focus'], f.pos)  # the servo was told this angle
+        self.assertLess(b.sharpness(), 0.5)
+        self.assertLess(contrast(), sharp)
+        f.pos = b.pos['focus'] = 0
+
+    def test_limits_keep_the_stage_off_its_ends(self):
+        y, b = self.scope.axes['y'], self.board
+        y.pos = b.pos['y'] = y.limit - 30
+        self.hold('y', 1, 0.4)
+        self.assertEqual(y.pos, y.limit)
+        self.assertEqual(b.skipped['y'], 0)
+        b.pos['y'] = b.travel['y']
+        b._move('y', 1)  # past the end (no limit in the settings would do this): the stage stays, the motor skips
+        self.assertEqual(b.skipped['y'], 1)
+        self.assertIn('SKIPPED', geo_pi.status_line(geo_pi.health(self.app, {})))
+        b.skipped['y'] = 0
+        y.pos = b.pos['y'] = 0
+
+    def test_pins_read_like_the_pi(self):
+        st, body, _ = self.ask('/pins')
+        info = json.loads(body)
+        self.assertEqual(info['source'], 'simulated pins')
+        by = {r['gpio']: r for r in info['pins'] if 'gpio' in r}
+        self.assertEqual(by[19]['used'], 'y step')
+        self.assertEqual(by[26]['used'], 'y dir')
+        self.assertEqual(by[18]['used'], 'focus servo')
+        self.assertEqual(by[13]['mode'], 'output')
+        self.assertTrue(by[13]['high'])  # the light, on at 70%
+        self.assertEqual(by[4]['mode'], 'input')
+
+    def test_light_dims_the_picture(self):
+        cam = self.app['cams'][0]
+        bright = sum(cam.rows()[120])
+        self.ask('/cmd', {'cmd': 'light', 'level': 0.1})
+        self.assertLess(sum(cam.rows()[120]), bright)
+        self.ask('/cmd', {'cmd': 'light', 'level': 0.7})
+
+    def test_status_says_simulator(self):
+        line = geo_pi.status_line(geo_pi.health(self.app, {}))
+        self.assertIn('SIMULATOR', line)
+        self.assertNotIn('power', line)
+
+    def test_other_drivers_on_simulated_pins(self):
+        # a 28BYJ-48 on its 4-pin board, and a NEMA 17 board with an enable pin: same code as on the Pi
+        b = geo_pi.SimBoard({'y': {'driver': 'uln2003', 'pins': [5, 6, 16, 20], 'limit': 4000}})
+        was = sys.modules.get('gpiozero')
+        sys.modules['gpiozero'] = b.gpiozero()
+        try:
+            ax = geo_pi.Stepper('y', {'driver': 'uln2003', 'pins': [5, 6, 16, 20], 'max_rate': 400, 'limit': 4000}, False)
+        finally:
+            sys.modules.pop('gpiozero')
+            if was is not None:
+                sys.modules['gpiozero'] = was
+        ax.drive(1)
+        time.sleep(0.3)
+        ax.drive(-1)
+        time.sleep(0.15)
+        ax.stop()
+        time.sleep(0.05)
+        self.assertGreater(abs(ax.pos), 5)
+        self.assertEqual(b.pos['y'], ax.pos)
+        e = geo_pi.SimBoard({'y': {'driver': 'stepdir', 'step': 19, 'dir': 26, 'enable': 22}})
+        e.set(22, 1)  # EN high: the driver board is off
+        e.set(19, 1)
+        e.set(19, 0)
+        self.assertEqual(e.pos['y'], 0)
+        e.set(22, 0)
+        e.set(26, 1)
+        e.set(19, 1)
+        self.assertEqual(e.pos['y'], 1)
 
 
 if __name__ == '__main__':
