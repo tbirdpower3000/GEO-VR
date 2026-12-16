@@ -144,8 +144,9 @@ def box(cx, cy, z0, sx, sy, sz, m, top=None):
     face((p[0], p[2], p[3], p[1]), m); face((p[4], p[5], p[7], p[6]), t)
     face((p[0], p[1], p[5], p[4]), m); face((p[2], p[6], p[7], p[3]), m); face((p[0], p[4], p[6], p[2]), m); face((p[1], p[3], p[7], p[5]), m)
 # The payload bays (src/hab/bays.js): two flush hatches in the wings and a belly fairing under the pod, all on the
-# balance line (0.174 m behind the root's leading edge, about 20% of the mean chord), so a swap leaves the trim alone.
-YCG = LE0 - 0.174
+# balance line (0.158 m behind the root's leading edge, a 7-11% static margin; it was 0.174 m until a vortex-lattice
+# check on 16 Dec 2026 put the neutral point near 0.175 m with the pod counted), so a swap leaves the trim alone.
+YCG = LE0 - 0.158
 def upper(x, y):  # the wing's upper surface height at span station x, plan position y (washout ignored: under 1 mm here)
     c = CR + (CT - CR) * (abs(x) - 0.03) / (SPAN2 - 0.03); u = (LE0 - abs(x) * math.tan(SWEEP) - y) / c
     top = [p for p in AF[:len(AF) // 2 + 1]]; w = min(top, key=lambda p: abs(p[0] - u))[1]
