@@ -182,7 +182,7 @@ the Swift view chosen, Start, the place tiles, Where I am and See-through open i
 aerial photos over the ground. Built on GitHub's Mac; not
 yet tried on a phone.
 
-**Version 0.11.26** brings earthquakes, peak names and distance rings into the Swift view, as a page change with no
+**Version 0.11.27** brings earthquakes, peak names and distance rings into the Swift view, as a page change with no
 new app (app 9 is enough). Earthquakes from USGS show as dots over where they started, sized by magnitude and coloured
 by age as on the web page, and follow the Map layers switch. Standing at full size (A), the names of the highest peaks
 stand over them, and rings at 1, 2, 5 and 10 km circle where you stand. The run report says what was sent and where it
