@@ -84,8 +84,6 @@ sudo apt install -y python3-opencv python3-gpiozero
 curl -O https://raw.githubusercontent.com/tbirdpower3000/GEO-VR/main/pi/geo_pi.py
 ```
 
-(Until this change is merged into GEO-VR's main branch, use its branch's address instead of `main` in that line.)
-
 ## 4. Check the DM2 is seen as a camera
 
 Plug the DM2 into the Pi's USB. If the DM2 asks on its screen, choose **PC camera** (some call it "PC Cam" or "USB
@@ -95,7 +93,18 @@ camera"). Then:
 ls /dev/video*
 ```
 
-You should see `/dev/video0` (maybe more). If nothing shows, the DM2 is in its "storage" mode: unplug it and choose PC
+You should see several. On a Pi most of them (`video10` and up) are the Pi's own picture parts, and `video0` and
+`video1` are often its ribbon-camera socket. To see which one is the DM2:
+
+```
+sudo apt install -y v4l-utils
+v4l2-ctl --list-devices
+```
+
+The DM2 is listed as **GENERAL - UVC** (on Brian's Pi 4 it was `/dev/video2`, with a `video3` beside it that carries no
+picture). The helper finds USB cameras like this by itself on a Pi, so you don't need the number. If more than one USB
+camera is plugged in and you want only the DM2, put `"usb_name": "GENERAL"` in the settings' `camera` part, or the
+number itself: `"usb_index": [2]`. If nothing shows, the DM2 is in its "storage" mode: unplug it and choose PC
 camera when you plug it in again. Not every handheld microscope offers PC camera mode: if yours does not, the Pi cannot
 see its picture over USB.
 
@@ -117,7 +126,7 @@ It prints a line with the **key**. Press Ctrl+C to stop it. Then run it with the
 python3 geo_pi.py
 ```
 
-It should say `1 camera(s)`. The motors stay off until step 7.
+It should list the USB cameras it found (`/dev/video2 (GENERAL - UVC ...)`) and say `1 camera(s)`. The motors stay off until step 7.
 
 ## 6. Tailscale: reach the Pi privately from the phone
 

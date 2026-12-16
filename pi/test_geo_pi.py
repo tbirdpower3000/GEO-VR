@@ -106,6 +106,26 @@ class Scope(unittest.TestCase):
         ax = geo_pi.Stepper('focus', {'driver': 'servo', 'pin': 18, 'limit': 5000}, True)
         self.assertEqual(ax.limit, 900)
 
+    def test_finds_the_usb_microscope_by_itself(self):
+        # Brian's Pi 4 (16 Dec 2026): video0/1 the ribbon-camera port, video2 the DM2 ("GENERAL - UVC"), video3 its data-only twin
+        with tempfile.TemporaryDirectory() as t:
+            sysfs, devs = os.path.join(t, 'class'), os.path.join(t, 'devices')
+            os.makedirs(sysfs)
+            for n, where, index, name in [(0, 'platform/fe801000.csi', 0, 'unicam-image'), (1, 'platform/fe801000.csi', 1, 'unicam-embedded'),
+                                          (2, 'platform/usb/1-1.2', 0, 'GENERAL - UVC : GENERAL - UVC'), (3, 'platform/usb/1-1.2', 1, 'GENERAL - UVC : GENERAL - UVC'),
+                                          (19, 'platform/rpi-hevc-dec', 0, 'rpi-hevc-dec')]:
+                d, dev = os.path.join(sysfs, 'video%d' % n), os.path.join(devs, where)
+                os.makedirs(d)
+                os.makedirs(dev, exist_ok=True)
+                os.symlink(dev, os.path.join(d, 'device'))
+                open(os.path.join(d, 'index'), 'w').write('%d\n' % index)
+                open(os.path.join(d, 'name'), 'w').write(name + '\n')
+            if sys.platform.startswith('linux'):
+                self.assertEqual([n for n, _ in geo_pi.usb_cameras_linux(root=sysfs)], [2])
+                self.assertEqual(geo_pi.usb_cameras_linux('general', root=sysfs)[0][0], 2)
+                self.assertEqual(geo_pi.usb_cameras_linux('brio', root=sysfs), [])
+            self.assertIsNone(geo_pi.usb_cameras_linux(root=os.path.join(t, 'nothing')))
+
     def test_light_zoom_snap(self):
         self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'light', 'level': 0.25})[1])['light'], 0.25)
         self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'zoom', 'cam': 0, 'zoom': 20})[1])['zoom'], 8.0)

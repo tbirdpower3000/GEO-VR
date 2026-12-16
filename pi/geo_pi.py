@@ -30,6 +30,7 @@ import argparse
 import hmac
 import json
 import os
+import re
 import secrets
 import struct
 import sys
@@ -268,6 +269,34 @@ class FakeCamera(Camera):
         self.on = False
 
 
+def usb_cameras_linux(name=None, root='/sys/class/video4linux'):
+    """On Linux (the Pi): the /dev/videoN numbers that are USB cameras with a picture, as (N, name), lowest first; None
+    where Linux does not list them. A USB camera makes two: the one with index 0 has the picture, the other carries only
+    extra data. The Pi's own parts (ribbon-camera port, encoder, decoder) are not on USB, so they are left out. With a
+    name (e.g. "GENERAL"), only cameras whose name holds it."""
+    if not sys.platform.startswith('linux') or not os.path.isdir(root):
+        return None
+    out = []
+    for d in os.listdir(root):
+        m = re.match(r'video(\d+)$', d)
+        if not m:
+            continue
+        here = os.path.join(root, d)
+        try:
+            if '/usb' not in os.path.realpath(os.path.join(here, 'device')):
+                continue
+            ix = os.path.join(here, 'index')
+            if os.path.exists(ix) and open(ix).read().strip() != '0':
+                continue
+            nm = open(os.path.join(here, 'name')).read().strip() if os.path.exists(os.path.join(here, 'name')) else d
+        except OSError:
+            continue
+        if name and name.lower() not in nm.lower():
+            continue
+        out.append((int(m.group(1)), nm))
+    return sorted(out)
+
+
 def open_cameras(cfg, fake, scope):
     if fake:
         return [FakeCamera('Made-up microscope', scope, (40, 120, 110)), FakeCamera('Made-up side camera', scope, (110, 60, 130))]
@@ -282,7 +311,13 @@ def open_cameras(cfg, fake, scope):
     except ImportError:
         print('picamera2 is not installed: only USB cameras', file=sys.stderr)
     if cfg['camera'].get('usb') or not cams:
-        for i in cfg['camera'].get('usb_index', [0, 1]):   # which USB cameras, by number (a PC with a webcam: the DM2 is often 1)
+        found = None if 'usb_index' in cfg['camera'] else usb_cameras_linux(cfg['camera'].get('usb_name'))
+        if found is not None:
+            print('USB cameras found: %s' % (', '.join('/dev/video%d (%s)' % f for f in found) or 'none'), file=sys.stderr)
+        # which USB cameras, by number: "usb_index" if set; on a Pi the ones Linux lists as USB cameras (the DM2 was
+        # /dev/video2 on Brian's Pi 4, 16 Dec 2026: 0 and 1 are the Pi's ribbon-camera port); elsewhere 0 and 1
+        # (a PC with a webcam: the DM2 is often 1)
+        for i in cfg['camera'].get('usb_index', [n for n, _ in found] if found is not None else [0, 1]):
             try:
                 cams.append(UsbCamera(i, size, fps))
             except Exception as e:
