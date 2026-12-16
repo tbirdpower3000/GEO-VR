@@ -106,6 +106,126 @@ class Scope(unittest.TestCase):
         ax = geo_pi.Stepper('focus', {'driver': 'servo', 'pin': 18, 'limit': 5000}, True)
         self.assertEqual(ax.limit, 900)
 
+    def test_finds_the_usb_microscope_by_itself(self):
+        # Brian's Pi 4 (16 Dec 2026): video0/1 the ribbon-camera port, video2 the DM2 ("GENERAL - UVC"), video3 its data-only twin
+        with tempfile.TemporaryDirectory() as t:
+            sysfs, devs = os.path.join(t, 'class'), os.path.join(t, 'devices')
+            os.makedirs(sysfs)
+            for n, where, index, name in [(0, 'platform/fe801000.csi', 0, 'unicam-image'), (1, 'platform/fe801000.csi', 1, 'unicam-embedded'),
+                                          (2, 'platform/usb/1-1.2', 0, 'GENERAL - UVC : GENERAL - UVC'), (3, 'platform/usb/1-1.2', 1, 'GENERAL - UVC : GENERAL - UVC'),
+                                          (19, 'platform/rpi-hevc-dec', 0, 'rpi-hevc-dec')]:
+                d, dev = os.path.join(sysfs, 'video%d' % n), os.path.join(devs, where)
+                os.makedirs(d)
+                os.makedirs(dev, exist_ok=True)
+                os.symlink(dev, os.path.join(d, 'device'))
+                open(os.path.join(d, 'index'), 'w').write('%d\n' % index)
+                open(os.path.join(d, 'name'), 'w').write(name + '\n')
+            if sys.platform.startswith('linux'):
+                self.assertEqual([n for n, _ in geo_pi.usb_cameras_linux(root=sysfs)], [2])
+                self.assertEqual(geo_pi.usb_cameras_linux('general', root=sysfs)[0][0], 2)
+                self.assertEqual(geo_pi.usb_cameras_linux('brio', root=sysfs), [])
+            self.assertIsNone(geo_pi.usb_cameras_linux(root=os.path.join(t, 'nothing')))
+
+    def test_pins_read_and_shown(self):
+        # Brian (16 Dec 2026): "read what pins are being utlized ... and can we get voltages"
+        sample = """ 2: ip    pu | hi // GPIO2 = input
+17: op dh pd | hi // GPIO17 = output
+18: a5    pd | lo // GPIO18 = PWM0_0
+27: op dl pd | lo // GPIO27 = output
+"""
+        g = geo_pi.parse_pinctrl(sample)
+        self.assertEqual(g[17], {'mode': 'output', 'pull': 'down', 'high': True, 'func': 'output'})
+        self.assertEqual(g[18]['mode'], 'alt 5')
+        self.assertFalse(g[27]['high'])
+        old = geo_pi.parse_pinctrl('GPIO 17: level=1 fsel=1 func=OUTPUT pull=DOWN')
+        self.assertEqual((old[17]['mode'], old[17]['high']), ('output', True))
+        cfg = {'focus': {'driver': 'servo', 'pin': 18}, 'y': {'driver': 'stepdir', 'step': 17, 'dir': 27, 'enable': 22}, 'light': {'pin': 13}}
+        info = geo_pi.read_pins(cfg, run=lambda cmd: sample if cmd[0] == 'pinctrl' else '')
+        by = {r['pin']: r for r in info['pins']}
+        self.assertEqual(len(info['pins']), 40)
+        self.assertEqual(info['source'], 'pinctrl')
+        self.assertEqual((by[11]['gpio'], by[11]['used'], by[11]['volts']), (17, 'y step', 3.3))
+        self.assertEqual((by[12]['gpio'], by[12]['used'], by[12]['volts']), (18, 'focus servo', 0.0))
+        self.assertEqual(by[33]['used'], 'light')
+        self.assertEqual((by[1]['power'], by[2]['volts'], by[6]['power']), ('3V3', 5.0, 'GND'))
+        st, body, _ = self.ask('/pins')
+        self.assertEqual(st, 200)
+        self.assertEqual(len(json.loads(body)['pins']), 40)
+        self.assertEqual(self.ask('/pins', key=None)[0], 401)
+
+    def test_update_from_github_only_when_newer_and_whole(self):
+        # Brian (16 Dec 2026): "a loop in the code that automatically checks my git hub ... so it can do auto updates"
+        mine = open(geo_pi.__file__, 'rb').read()
+        newer = mine + b'\n# a later version\n'
+        asked = []
+        self.assertEqual(geo_pi.newer_helper('main', mine, lambda u: (asked.append(u), newer)[1]), newer)
+        self.assertIn('/GEO-VR/main/pi/geo_pi.py', asked[0])
+        self.assertIsNone(geo_pi.newer_helper('main', mine, lambda u: mine), 'the same file: no update')
+        self.assertIsNone(geo_pi.newer_helper('main', mine, lambda u: newer + b'def broken(:\n'), 'a file that does not compile')
+        self.assertIsNone(geo_pi.newer_helper('main', mine, lambda u: b'<html>404</html>'), 'not the helper')
+        older = mine.replace(b'def start_updater(', b'def something_else(')
+        self.assertIsNone(geo_pi.newer_helper('main', mine, lambda u: older), 'a helper without the updater is older: no going back')
+
+        def down(u):
+            raise OSError('no network')
+        self.assertIsNone(geo_pi.newer_helper('main', mine, down), 'no network: keeps running')
+
+    def test_ffmpeg_pictures_are_split_whole(self):
+        # the DM2 on Brian's Pi is read through ffmpeg (OpenCV cannot open it): its MJPEG stream is cut into pictures
+        import io
+        pics = [b'\xff\xd8\xff\xe0' + bytes([n]) * (5000 + n) + b'\xff\xd9' for n in range(4)]
+        cam = geo_pi.FfmpegCamera.__new__(geo_pi.FfmpegCamera)
+        geo_pi.Camera.__init__(cam, 'test')
+        cam.on = True
+        stream = b''.join(pics)
+
+        class Proc:
+            stdout = io.BufferedReader(io.BytesIO(stream), buffer_size=777)
+        cam.proc = Proc()
+        got = []
+        cam.put = got.append
+        cam.run()
+        self.assertEqual(got, pics[:3], 'each whole picture, in order (the last one waits for the next start mark)')
+
+    def test_readable_camera_lines_and_status(self):
+        # Brian, 16 Dec 2026: "better telemetry I can actually read and would be relevant"
+        self.assertIn('USB error', geo_pi.plain_reason([RuntimeError('USB camera 2 did not open'), RuntimeError('no picture through ffmpeg either: /dev/video2: Input/output error')]))
+        self.assertIn('another copy of the helper', geo_pi.plain_reason([OSError(12, 'Cannot allocate memory')]))
+        self.assertIn('another program has it', geo_pi.plain_reason([OSError(16, 'Device or resource busy')]))
+        lines = geo_pi.camera_summary([{'name': 'GENERAL - UVC', 'dev': '/dev/video2', 'how': 'V4L2', 'ok': True, 'why': ''},
+                                       {'name': 'imx708 (Pi camera)', 'dev': 'ribbon', 'how': 'libcamera', 'ok': False, 'why': 'out of camera memory'}],
+                                      self.app['cams'], [1280, 720])
+        self.assertRegex(lines, r'Camera 0 +GENERAL - UVC +/dev/video2 .*via V4L2 +OK')
+        self.assertRegex(lines, r'Camera - +imx708 .*FAILED: out of camera memory')
+        keep = {}
+        geo_pi.health(self.app, keep)
+        time.sleep(0.6)
+        h = json.loads(self.ask('/health')[1])
+        self.assertEqual(len(h['cams']), 2)
+        h = geo_pi.health(self.app, keep)
+        self.assertGreater(h['cams'][0]['fps'], 3, 'pictures a second, measured')
+        line = geo_pi.status_line(h)
+        self.assertRegex(line, r'^\d\d:\d\d:\d\d  cam0 [\d.]+ fps  cam1 [\d.]+ fps  phone: ')
+        self.assertRegex(line, r'Y -?\d+ steps  focus -?\d+ steps  light \d+%  helper ')
+        self.assertIn('NO PICTURE', geo_pi.status_line(dict(h, cams=[{'n': 0, 'fps': 0, 'age_s': 9}])))
+        self.assertEqual(geo_pi.read_power(lambda: 'throttled=0x50005\n')[:7], 'LOW NOW')
+        self.assertEqual(geo_pi.read_power(lambda: 'throttled=0x0\n'), 'OK')
+
+    def test_qr_code_for_the_phone(self):
+        # Brian, 16 Dec 2026: "can we make it easier to put the code from the pi in"
+        class Done:
+            returncode, stdout = 0, '\u2588\u2588 \u2588\n'
+        self.assertEqual(geo_pi.show_qr('https://x#scope=a&k=b', lambda: Done()), '\u2588\u2588 \u2588')
+
+        def missing():
+            raise OSError('no qrencode')
+        self.assertIsNone(geo_pi.show_qr('x', missing), 'no qrencode: the link alone')
+
+    def test_a_second_copy_stops_before_taking_a_camera(self):
+        port = self.app['server'].server_address[1]
+        with self.assertRaises(OSError):
+            geo_pi.make_app(geo_pi.load_config(None), KEY, fake=True, port=port)
+
     def test_light_zoom_snap(self):
         self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'light', 'level': 0.25})[1])['light'], 0.25)
         self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'zoom', 'cam': 0, 'zoom': 20})[1])['zoom'], 8.0)

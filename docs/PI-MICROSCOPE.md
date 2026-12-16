@@ -80,11 +80,9 @@ Answer `yes` the first time and type your password. Everything below is typed in
 
 ```
 sudo apt update
-sudo apt install -y python3-opencv python3-gpiozero
+sudo apt install -y python3-opencv python3-gpiozero ffmpeg qrencode
 curl -O https://raw.githubusercontent.com/tbirdpower3000/GEO-VR/main/pi/geo_pi.py
 ```
-
-(Until this change is merged into GEO-VR's main branch, use its branch's address instead of `main` in that line.)
 
 ## 4. Check the DM2 is seen as a camera
 
@@ -95,7 +93,18 @@ camera"). Then:
 ls /dev/video*
 ```
 
-You should see `/dev/video0` (maybe more). If nothing shows, the DM2 is in its "storage" mode: unplug it and choose PC
+You should see several. On a Pi most of them (`video10` and up) are the Pi's own picture parts, and `video0` and
+`video1` are often its ribbon-camera socket. To see which one is the DM2:
+
+```
+sudo apt install -y v4l-utils
+v4l2-ctl --list-devices
+```
+
+The DM2 is listed as **GENERAL - UVC** (on Brian's Pi 4 it was `/dev/video2`, with a `video3` beside it that carries no
+picture). The helper finds USB cameras like this by itself on a Pi, so you don't need the number. If more than one USB
+camera is plugged in and you want only the DM2, put `"usb_name": "GENERAL"` in the settings' `camera` part, or the
+number itself: `"usb_index": [2]`. If nothing shows, the DM2 is in its "storage" mode: unplug it and choose PC
 camera when you plug it in again. Not every handheld microscope offers PC camera mode: if yours does not, the Pi cannot
 see its picture over USB.
 
@@ -117,7 +126,61 @@ It prints a line with the **key**. Press Ctrl+C to stop it. Then run it with the
 python3 geo_pi.py
 ```
 
-It should say `1 camera(s)`. The motors stay off until step 7.
+It should list the USB cameras it found (`/dev/video2 (GENERAL - UVC ...)`) and say `1 camera(s)`. If a Raspberry Pi camera is on the ribbon too (Brian has a Camera Module 3), it says `2 camera(s)`: the DM2 is
+camera 0 (shown first) and the ribbon camera is camera 1 (D-pad left/right switches). Some USB microscopes (the DM2 is one) refuse OpenCV's
+first question; the helper then reads them through `ffmpeg` instead and says so. The motors stay off until step 7.
+
+## What the helper's window tells you
+
+At the start it prints one line for each camera: its number, name, where it is plugged in, picture size, how it is read,
+and OK, or FAILED with the reason in plain words and what to do:
+
+```
+Cameras:
+  Camera 0  GENERAL - UVC                /dev/video2  1280x720  via V4L2        OK
+  Camera -  imx708 (Pi camera)           ribbon                 via libcamera   FAILED: out of camera memory: another copy of the helper is probably running (pkill -f geo_pi.py), or reboot
+```
+
+Then a status line every 5 seconds:
+
+```
+16:59:40  cam0 29 fps  cam1 20 fps  phone: watching (12 pictures/s)  CPU 34%  52°C  power OK  Y 1200 steps  focus 9°  light 60%  helper up to date (checked 16:58)
+```
+
+- **cam0 29 fps**: pictures a second each camera is giving. "NO PICTURE" means a camera stopped.
+- **phone**: whether GEO-VR is connected, and how many pictures a second go to it.
+- **CPU, °C**: how busy and how hot the Pi is (HOT from 80 °C).
+- **power**: the Pi's own low-power warning. "LOW NOW" or "dipped earlier" means the power supply is too weak; that is a
+  common cause of a USB camera giving "Input/output error". Use the official 5.1 V 3 A supply.
+- **Y, focus, light**: where the motors are (steps, or degrees for the servo) and the light level.
+- **helper**: whether it is up to date with GitHub.
+
+The camera libraries' own notes (INFO and WARN lines) are hidden; `--verbose` shows them and every step. `--status 0`
+turns the status line off, `--status 2` makes it every 2 seconds. The same figures are at `/health` (key needed).
+
+Once Tailscale is on, the helper also prints a link for the phone and one for a computer's drive page, each with the
+address and key built in (after the #, so they never reach a web server), and draws the phone link as a QR code (needs
+`qrencode`): point the iPhone camera at it and GEO-VR is set up, with no key to type.
+
+If a copy of the helper is already running, a second one stops at once and says so, before it can take a camera from
+the first. To start fresh: `pkill -f geo_pi.py`, then start it again.
+
+## It keeps itself up to date
+
+Every 5 minutes the helper checks GitHub for a newer `pi/geo_pi.py` (on `main`, or the branch given with
+`--branch NAME`). A newer one that compiles replaces the file (the old one is kept as `geo_pi.py.old`), and the helper
+restarts itself once no motor is moving. `--no-update` turns this off, as does `"update": {"every_s": 0}` in the settings.
+Whatever lands on that branch runs on the Pi, so keep it to your own repository.
+
+## Which pins are in use, high or low
+
+On the Pi, `python3 geo_pi.py --pins` prints all 40 header pins: power and ground pins, and for each GPIO its mode
+(input, output, alt), its pull, whether it reads high (about 3.3 V) or low (0 V), and which microscope setting uses it.
+It reads them with `pinctrl` (Raspberry Pi OS Bookworm; `raspi-gpio` on older systems). The Microscope page (Drive it
+here) shows the same as a map of the header under **Pins on the Pi**, read every 2 seconds while it is open.
+
+The Pi's pins are digital, so they only read high or low. To measure real voltages (a battery, a motor supply, a
+sensor), add an ADC chip such as an **ADS1115** (4 inputs, on the I2C pins 3 and 5); the helper does not read one yet.
 
 ## 6. Tailscale: reach the Pi privately from the phone
 

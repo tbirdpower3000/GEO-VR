@@ -25,6 +25,7 @@ module.exports = async ({ b, port, ok, errs, path, root }) => {
     await pg.addInitScript(([url, key]) => { window.__pad = { id: 'Xbox Wireless Controller (test)', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.__pad];
       try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoScope', JSON.stringify({ url, key })); } catch (e) {} }, [base, KEY]);
     await pg.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1&ahead=0');
+    ok(await pg.evaluate(() => { const a = document.getElementById('scopeTop'); return !!a && a.getAttribute('href') === 'scope.html' && a.textContent.trim() === 'Microscope'; }), 'the start page links straight to the Microscope drive page (Brian, 16 Dec: easier to get to from the GitHub page)');
     await pg.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0 && window.geoVR.scope, null, { timeout: 30000 });
     const btn = async (i) => { await pg.evaluate((i) => { window.__pad.buttons[i] = { pressed: true, value: 1 }; }, i); await pg.waitForTimeout(150); await pg.evaluate((i) => { window.__pad.buttons[i] = { pressed: false, value: 0 }; }, i); await pg.waitForTimeout(150); };
     const stick = (ax) => pg.evaluate((a) => { window.__pad.axes = a; }, ax);
@@ -76,7 +77,11 @@ module.exports = async ({ b, port, ok, errs, path, root }) => {
     const q2 = await ask('/state'); await p3.keyboard.press('Space'); await p3.click('#lDown'); await p3.waitForTimeout(500); const q3 = await ask('/state'), pgS = await p3.evaluate(() => window.geoScopePage());
     ok(pgS.shown > 2 && q1.focus > q0.focus && JSON.stringify(q1.moving) === '{}' && q2.y > q1.y && JSON.stringify(q2.moving) === '{}' && q3.snaps.length === 2 && q3.light < q2.light,
       'the Microscope page (scope.html) shows the picture; a held button focuses, the arrow key moves Y, both stop when let go; Space snaps; the light dims (' + JSON.stringify({ shown: pgS.shown, focus: [q0.focus, q1.focus], y: [q1.y, q2.y], snaps: q3.snaps.length, light: q3.light }) + ')');
-    await p3.screenshot({ path: path.join(process.env.SHOTS || os.tmpdir(), 'microscope-page.png') }).catch(() => {});
+    await p3.evaluate(() => { document.getElementById('pinsBox').open = true; });
+    const pinsN = await p3.waitForFunction(() => window.geoScopePage().pins, null, { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => 0);
+    const pinTxt = await p3.evaluate(() => document.getElementById('pinGrid').textContent);
+    ok(pinsN === 40 && /GPIO17/.test(pinTxt) && /5V/.test(pinTxt), 'the Microscope page lists the Pi\'s 40 pins with their volts when Pins is opened (' + pinsN + ' pins)');
+    await p3.screenshot({ path: path.join(process.env.SHOTS || os.tmpdir(), 'microscope-page.png'), fullPage: true }).catch(() => {});
     await p3.close();
     ok(errs.length === 0, 'nothing threw with the microscope' + (errs.length ? ': ' + errs.join('; ') : ''));
   } finally { pi.kill(); }

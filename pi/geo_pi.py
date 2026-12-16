@@ -28,10 +28,13 @@ stage), so it can be tried on any computer.
 """
 import argparse
 import hmac
+import io
 import json
 import os
+import re
 import secrets
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -58,6 +61,13 @@ DEFAULTS = {
     'x': None,      # (Brian's build has no X motor; the same shape as y, if one is added)
     'light': None,  # e.g. {"pin": 18, "start": 0.6}  (an LED through a transistor or LED driver, dimmed by PWM)
     'snap_dir': os.path.join(HOME, 'snaps'),
+    # keep itself up to date from GitHub (Brian, 16 Dec 2026: "a loop ... that automatically checks my github"): every
+    # every_s seconds it fetches pi/geo_pi.py from this branch; a newer one that compiles replaces this file, and the
+    # helper restarts itself once no motor is moving. every_s 0 turns it off.
+    'update': {'branch': 'main', 'every_s': 300},
+    # a plain status line in the helper's window this often, in seconds (Brian, 16 Dec 2026: "better telemetry I can
+    # actually read and would be relevant"); 0 turns it off
+    'status_every_s': 5,
 }
 
 
@@ -109,10 +119,11 @@ class Camera:
         self.name, self.seq, self.frame, self.w, self.h = name, 0, None, 0, 0
         self.cond = threading.Condition()
         self.zoom = 1.0
+        self.t_last = 0.0  # when the newest picture came (time.monotonic())
 
     def put(self, data):
         with self.cond:
-            self.frame, self.seq = data, self.seq + 1
+            self.frame, self.seq, self.t_last = data, self.seq + 1, time.monotonic()
             self.cond.notify_all()
 
     def after(self, seq, timeout=2.0):
@@ -148,15 +159,28 @@ class PiCamera(Camera):
     def __init__(self, index, info, size, fps):
         super().__init__(info.get('Model', 'camera %d' % index))
         from picamera2 import Picamera2
+        self.cam = Picamera2(index)
+        try:
+            conf = self.cam.create_video_configuration(main={'size': tuple(size)}, controls={'FrameRate': fps})
+            self.cam.configure(conf)
+            self._start(size)
+        except Exception:
+            try:
+                self.cam.close()  # let go of it, so nothing else is kept from the camera
+            except Exception:
+                pass
+            raise
+
+    def _start(self, size):
         from picamera2.encoders import JpegEncoder
         from picamera2.outputs import FileOutput
-        self.cam = Picamera2(index)
-        conf = self.cam.create_video_configuration(main={'size': tuple(size)}, controls={'FrameRate': fps})
-        self.cam.configure(conf)
         self.w, self.h = size
         me = self
 
-        class Out:
+        class Out(io.BufferedIOBase):  # newer picamera2 takes only a real file-like object ("Must pass io.BufferedIOBase")
+            def writable(self):
+                return True
+
             def write(self, buf):
                 me.put(bytes(buf))
                 return len(buf)
@@ -192,12 +216,31 @@ class UsbCamera(Camera):
         self.cv2 = cv2
         super().__init__('USB camera %d' % index)
         # on Windows (trying the helper on a PC) DirectShow opens a camera at once; the default there took about 27 s for two
-        self.cap = cv2.VideoCapture(index, cv2.CAP_DSHOW) if sys.platform == 'win32' else cv2.VideoCapture(index)
+        # ways to open it, best first: on Linux by number and by its /dev path through V4L2, then OpenCV's own choice
+        if sys.platform == 'win32':
+            tries = [(index, cv2.CAP_DSHOW), (index, cv2.CAP_ANY)]
+        elif sys.platform.startswith('linux'):
+            tries = [(index, cv2.CAP_V4L2), ('/dev/video%d' % index, cv2.CAP_V4L2), (index, cv2.CAP_ANY)]
+        else:
+            tries = [(index, cv2.CAP_ANY)]
+        self.cap = None
+        for what, api in tries:
+            cap = cv2.VideoCapture(what, api)
+            if cap.isOpened():
+                self.cap = cap
+                break
+            cap.release()
+        if self.cap is None:
+            busy = ''
+            if sys.platform.startswith('linux'):
+                try:
+                    busy = subprocess.run(['fuser', '/dev/video%d' % index], capture_output=True, text=True, timeout=3).stdout.strip()
+                except (OSError, subprocess.SubprocessError):
+                    pass
+            raise RuntimeError('USB camera %d did not open%s' % (index, (' (in use by process %s: stop it, or unplug and replug the camera)' % busy) if busy else ''))
         self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))  # most USB microscopes send JPEG themselves: faster
         self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, size[0])
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, size[1])
-        if not self.cap.isOpened():
-            raise RuntimeError('USB camera %d did not open' % index)
         self.gap, self.on = 1.0 / fps, True
         threading.Thread(target=self.run, daemon=True).start()
 
@@ -220,6 +263,158 @@ class UsbCamera(Camera):
     def close(self):
         self.on = False
         self.cap.release()
+
+
+class FfmpegCamera(Camera):
+    """A USB camera read through ffmpeg, for cameras OpenCV cannot open: Brian's DM2 on his Pi (16 Dec 2026) offers only
+    MJPEG 1280x720 at 30 a second and answers OpenCV's format check with an error. ffmpeg asks for that mode outright
+    and passes the camera's own JPEG pictures through untouched (no decoding, so little work for the Pi)."""
+
+    def __init__(self, index, size, fps):
+        import shutil
+        super().__init__('USB camera %d' % index)
+        if not shutil.which('ffmpeg'):
+            raise RuntimeError('ffmpeg is not installed (sudo apt install -y ffmpeg)')
+        self.w, self.h = size
+        self.proc = subprocess.Popen(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'v4l2', '-input_format', 'mjpeg',
+                                      '-video_size', '%dx%d' % tuple(size), '-i', '/dev/video%d' % index,
+                                      '-c:v', 'copy', '-f', 'mjpeg', 'pipe:1'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.on = True
+        threading.Thread(target=self.run, daemon=True).start()
+        end = time.monotonic() + 5
+        while self.frame is None and self.proc.poll() is None and time.monotonic() < end:
+            time.sleep(0.05)
+        if self.frame is None:
+            err = b''
+            if self.proc.poll() is not None:
+                err = self.proc.stderr.read()[-300:]
+            self.close()
+            raise RuntimeError('no picture through ffmpeg either%s' % ((': ' + err.decode('utf-8', 'replace').strip()) if err else ''))
+
+    def run(self):
+        buf = b''
+        while self.on:
+            chunk = self.proc.stdout.read1(65536) if hasattr(self.proc.stdout, 'read1') else self.proc.stdout.read(65536)
+            if not chunk:
+                break
+            buf += chunk
+            while True:  # one picture runs from its start mark (FF D8 FF) to the next picture's
+                a = buf.find(b'\xff\xd8\xff')
+                b = buf.find(b'\xff\xd8\xff', a + 3) if a >= 0 else -1
+                if b < 0:
+                    if a > 0:
+                        buf = buf[a:]
+                    break
+                self.put(self.zoomed(buf[a:b]))
+                buf = buf[b:]
+            if len(buf) > 8 << 20:
+                buf = b''
+
+    def zoomed(self, jpg):
+        if self.zoom <= 1:
+            return jpg
+        try:
+            import cv2
+            import numpy as np
+            img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
+            h, w = img.shape[:2]
+            cw, ch = int(w / self.zoom), int(h / self.zoom)
+            img = cv2.resize(img[(h - ch) // 2:(h + ch) // 2, (w - cw) // 2:(w + cw) // 2], (w, h))
+            ok, out = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            return out.tobytes() if ok else jpg
+        except Exception:
+            return jpg
+
+    def close(self):
+        self.on = False
+        try:
+            self.proc.terminate()
+            self.proc.wait(2)
+        except Exception:
+            pass
+
+
+class V4l2Camera(Camera):
+    """A USB camera read straight from Linux (V4L2), without asking it to change its picture mode: Brian's DM2 (16 Dec
+    2026) answers every mode change (OpenCV's and ffmpeg's) with an input/output error, yet streams in the mode it is
+    already in (MJPEG 1280x720, its only one). Its own JPEG pictures are passed through, as with ffmpeg."""
+    BUF_SIZE = 88 if struct.calcsize('P') == 8 else 68  # struct v4l2_buffer
+
+    @staticmethod
+    def _iowr(nr, size, rw=3):
+        return (rw << 30) | (size << 16) | (ord('V') << 8) | nr
+
+    def __init__(self, index, size, fps):
+        import fcntl
+        import mmap
+        super().__init__('USB camera %d' % index)
+        self.fcntl, self.w, self.h = fcntl, size[0], size[1]
+        self.fd = os.open('/dev/video%d' % index, os.O_RDWR | os.O_NONBLOCK)
+        self.maps, self.on = [], False
+        try:
+            req = bytearray(struct.pack('IIII4B', 4, 1, 1, 0, 0, 0, 0, 0))  # 4 buffers, video capture, mmap
+            fcntl.ioctl(self.fd, self._iowr(8, len(req)), req)               # VIDIOC_REQBUFS
+            for i in range(struct.unpack_from('I', req, 0)[0]):
+                b = self._buf(i)
+                fcntl.ioctl(self.fd, self._iowr(9, self.BUF_SIZE), b)         # VIDIOC_QUERYBUF
+                off = struct.unpack_from('I', b, 64 if self.BUF_SIZE == 88 else 52)[0]
+                ln = struct.unpack_from('I', b, 72 if self.BUF_SIZE == 88 else 56)[0]
+                self.maps.append(mmap.mmap(self.fd, ln, mmap.MAP_SHARED, mmap.PROT_READ, offset=off))
+                fcntl.ioctl(self.fd, self._iowr(15, self.BUF_SIZE), b)        # VIDIOC_QBUF
+            fcntl.ioctl(self.fd, self._iowr(18, 4, 1), struct.pack('i', 1))   # VIDIOC_STREAMON
+        except Exception:
+            self.close()
+            raise
+        self.on = True
+        threading.Thread(target=self.run, daemon=True).start()
+        end = time.monotonic() + 5
+        while self.frame is None and time.monotonic() < end:
+            time.sleep(0.05)
+        if self.frame is None:
+            self.close()
+            raise RuntimeError('no picture straight from V4L2 either')
+
+    def _buf(self, i):
+        b = bytearray(self.BUF_SIZE)
+        struct.pack_into('III', b, 0, i, 1, 0)                              # index, type: video capture
+        struct.pack_into('I', b, 60 if self.BUF_SIZE == 88 else 48, 1)    # memory: mmap
+        return b
+
+    def run(self):
+        import select
+        while self.on:
+            r, _, _ = select.select([self.fd], [], [], 1.0)
+            if not r:
+                continue
+            b = self._buf(0)
+            try:
+                self.fcntl.ioctl(self.fd, self._iowr(17, self.BUF_SIZE), b)    # VIDIOC_DQBUF
+            except OSError:
+                continue
+            i, used = struct.unpack_from('I', b, 0)[0], struct.unpack_from('I', b, 8)[0]
+            data = self.maps[i][:used]
+            try:
+                self.fcntl.ioctl(self.fd, self._iowr(15, self.BUF_SIZE), b)    # VIDIOC_QBUF: give it back
+            except OSError:
+                pass
+            if data[:2] == b'\xff\xd8':
+                self.put(FfmpegCamera.zoomed(self, data))
+
+    def close(self):
+        self.on = False
+        try:
+            self.fcntl.ioctl(self.fd, self._iowr(19, 4, 1), struct.pack('i', 1))  # VIDIOC_STREAMOFF
+        except Exception:
+            pass
+        for m in self.maps:
+            try:
+                m.close()
+            except Exception:
+                pass
+        try:
+            os.close(self.fd)
+        except Exception:
+            pass
 
 
 class FakeCamera(Camera):
@@ -268,26 +463,228 @@ class FakeCamera(Camera):
         self.on = False
 
 
-def open_cameras(cfg, fake, scope):
+def usb_cameras_linux(name=None, root='/sys/class/video4linux'):
+    """On Linux (the Pi): the /dev/videoN numbers that are USB cameras with a picture, as (N, name), lowest first; None
+    where Linux does not list them. A USB camera makes two: the one with index 0 has the picture, the other carries only
+    extra data. The Pi's own parts (ribbon-camera port, encoder, decoder) are not on USB, so they are left out. With a
+    name (e.g. "GENERAL"), only cameras whose name holds it."""
+    if not sys.platform.startswith('linux') or not os.path.isdir(root):
+        return None
+    out = []
+    for d in os.listdir(root):
+        m = re.match(r'video(\d+)$', d)
+        if not m:
+            continue
+        here = os.path.join(root, d)
+        try:
+            if '/usb' not in os.path.realpath(os.path.join(here, 'device')):
+                continue
+            ix = os.path.join(here, 'index')
+            if os.path.exists(ix) and open(ix).read().strip() != '0':
+                continue
+            nm = open(os.path.join(here, 'name')).read().strip() if os.path.exists(os.path.join(here, 'name')) else d
+        except OSError:
+            continue
+        if name and name.lower() not in nm.lower():
+            continue
+        out.append((int(m.group(1)), nm))
+    return sorted(out)
+
+
+def plain_reason(errs):
+    """Why a camera did not start, in plain words with what to do, from the errors of each way that was tried."""
+    errs = [e for e in errs if e is not None]
+    text = ' | '.join(str(e) for e in errs).lower()
+    codes = {getattr(e, 'errno', None) for e in errs}
+    if 16 in codes or 'busy' in text or 'in use by process' in text:
+        return 'busy: another program has it (another copy of the helper? stop them all with: pkill -f geo_pi.py)'
+    if 12 in codes or 'cannot allocate memory' in text:
+        return 'out of camera memory: another copy of the helper is probably running (pkill -f geo_pi.py), or reboot'
+    if 5 in codes or 'input/output error' in text:
+        return 'USB error from the camera: unplug it and plug it back in; if it keeps happening, check "power" below'
+    if 13 in codes or 'permission denied' in text:
+        return 'no permission: run  sudo usermod -aG video $USER  then log out and back in'
+    if 2 in codes or 'no such file' in text:
+        return 'not found: is it plugged in?'
+    if not errs:
+        return 'did not start'
+    return (str(errs[-1]) or type(errs[-1]).__name__).strip()[:160]
+
+
+def open_cameras(cfg, fake, scope, report=None, verbose=False):
+    """The cameras that started, in order (the USB microscope first). report, if a list, gets one entry a camera
+    tried: {name, dev, how, ok, why} (the plain start-up summary)."""
+    report = [] if report is None else report
+
+    def say(msg):
+        if verbose:
+            print(msg, file=sys.stderr)
     if fake:
-        return [FakeCamera('Made-up microscope', scope, (40, 120, 110)), FakeCamera('Made-up side camera', scope, (110, 60, 130))]
-    cams, size, fps = [], cfg['camera']['size'], cfg['camera']['fps']
+        cams = [FakeCamera('Made-up microscope', scope, (40, 120, 110)), FakeCamera('Made-up side camera', scope, (110, 60, 130))]
+        for c in cams:
+            c.how = 'made up'
+            report.append({'name': c.name, 'dev': '', 'how': 'made up', 'ok': True, 'why': ''})
+        return cams
+    size, fps = cfg['camera']['size'], cfg['camera']['fps']
+    pis, usbs = [], []
+    # USB cameras are opened before the Pi camera library loads: libcamera lists them too and could hold them
+    if cfg['camera'].get('usb', True):
+        found = None if 'usb_index' in cfg['camera'] else usb_cameras_linux(cfg['camera'].get('usb_name'))
+        if found is not None:
+            say('USB cameras found: %s' % (', '.join('/dev/video%d (%s)' % f for f in found) or 'none'))
+            if not found:
+                report.append({'name': 'USB camera', 'dev': '', 'how': '', 'ok': False,
+                               'why': 'none plugged in that Linux can see (try another USB port or cable)'})
+        names = dict(found or [])
+        # which USB cameras, by number: "usb_index" if set; on a Pi the ones Linux lists as USB cameras (the DM2 was
+        # /dev/video2 on Brian's Pi 4, 16 Dec 2026: 0 and 1 are the Pi's ribbon-camera port); elsewhere 0 and 1
+        # (a PC with a webcam: the DM2 is often 1)
+        for i in cfg['camera'].get('usb_index', [n for n, _ in found] if found is not None else [0, 1]):
+            label = names.get(i, 'USB camera %d' % i).split(' : ')[0]
+            dev = '/dev/video%d' % i if sys.platform.startswith('linux') else 'USB %d' % i
+            errs, cam = [], None
+            for how, make in (('OpenCV', UsbCamera), ('ffmpeg', FfmpegCamera), ('V4L2', V4l2Camera)):
+                if how == 'V4L2' and not sys.platform.startswith('linux'):
+                    break
+                try:
+                    cam = make(i, size, fps)
+                    cam.how = how
+                    say('USB camera %d: reading it through %s' % (i, how))
+                    break
+                except Exception as e:
+                    errs.append(e)
+                    say('USB camera %d did not open through %s: %s' % (i, how, e))
+            if cam:
+                usbs.append(cam)
+                report.append({'name': label, 'dev': dev, 'how': cam.how, 'ok': True, 'why': ''})
+            else:
+                report.append({'name': label, 'dev': dev, 'how': '', 'ok': False, 'why': plain_reason(errs)})
     try:
         from picamera2 import Picamera2
         for i, info in enumerate(Picamera2.global_camera_info()):
+            if '/usb' in str(info.get('Id', '')):  # libcamera lists USB cameras too (the DM2 on Brian's Pi, 16 Dec): OpenCV opens those above
+                continue
+            label = '%s (Pi camera)' % info.get('Model', 'camera %d' % i)
             try:
-                cams.append(PiCamera(i, info, size, fps))
+                cam = PiCamera(i, info, size, fps)
+                cam.how = 'libcamera'
+                pis.append(cam)
+                report.append({'name': label, 'dev': 'ribbon', 'how': 'libcamera', 'ok': True, 'why': ''})
             except Exception as e:
-                print('camera %d did not start: %s' % (i, e), file=sys.stderr)
+                say('Pi camera %d did not start: %s' % (i, e))
+                report.append({'name': label, 'dev': 'ribbon', 'how': 'libcamera', 'ok': False, 'why': plain_reason([e])})
     except ImportError:
-        print('picamera2 is not installed: only USB cameras', file=sys.stderr)
-    if cfg['camera'].get('usb') or not cams:
-        for i in cfg['camera'].get('usb_index', [0, 1]):   # which USB cameras, by number (a PC with a webcam: the DM2 is often 1)
+        say('picamera2 is not installed: only USB cameras')
+    # the USB microscope first (it is camera 0, shown first); a ribbon camera (Brian's Camera Module 3) comes after it
+    return usbs + pis
+
+
+def camera_summary(report, cams, size):
+    """The start-up lines, one a camera: its number, name, where it is, size, how it is read, OK or why not."""
+    lines, n = ['Cameras:'], 0
+    for r in report:
+        num = 'Camera %d' % n if r['ok'] else 'Camera -'
+        if r['ok']:
+            c = cams[n]
+            wh = '%dx%d' % (c.w or size[0], c.h or size[1])
+            n += 1
+        else:
+            wh = ''
+        end = 'OK' if r['ok'] else 'FAILED: ' + r['why']
+        lines.append('  %-9s %-28s %-12s %-9s %-15s %s' % (num, r['name'][:28], r['dev'], wh, ('via ' + r['how']) if r['how'] else '', end))
+    if len(lines) == 1:
+        lines.append('  none started')
+    return '\n'.join(lines)
+
+
+# ---------- the GPIO pins: which are used, and high (3.3 V) or low (0 V) ----------
+# the 40-pin header, by physical pin number: a GPIO number, or what the pin is (Brian, 16 Dec 2026: "read what pins are
+# being utilized ... and can we get voltages"). The Pi's pins are digital: each reads only high (about 3.3 V) or low
+# (0 V). Real in-between voltages need an ADC chip such as an ADS1115 on the I2C pins (3 and 5).
+HEADER = ['3V3', '5V', 2, '5V', 3, 'GND', 4, 14, 'GND', 15, 17, 18, 27, 'GND', 22, 23, '3V3', 24, 10, 'GND', 9, 25, 11, 8,
+          'GND', 7, 0, 1, 5, 'GND', 6, 12, 13, 'GND', 19, 16, 26, 20, 'GND', 21]
+MODES = {'ip': 'input', 'op': 'output', 'no': 'off', 'a0': 'alt 0', 'a1': 'alt 1', 'a2': 'alt 2', 'a3': 'alt 3', 'a4': 'alt 4', 'a5': 'alt 5'}
+
+
+def parse_pinctrl(text):
+    """`pinctrl get` (Raspberry Pi OS Bookworm), e.g. "18: a5    pd | lo // GPIO18 = PWM0_0", or the older
+    `raspi-gpio get` ("GPIO 18: level=0 fsel=2 alt=5 func=PWM0"): {gpio: {mode, pull, high, func}}."""
+    out = {}
+    for line in text.splitlines():
+        m = re.match(r'\s*(\d+):\s*([a-z0-9]+)\s*(?:(dh|dl)\s*)?(pu|pd|pn)?\s*\|\s*(hi|lo|--)\s*//\s*(\S+)\s*=\s*(.*)$', line)
+        if m:
+            out[int(m.group(1))] = {'mode': MODES.get(m.group(2), m.group(2)), 'pull': {'pu': 'up', 'pd': 'down'}.get(m.group(4), 'none'),
+                                    'high': None if m.group(5) == '--' else m.group(5) == 'hi', 'func': m.group(7).strip()}
+            continue
+        m = re.match(r'\s*GPIO (\d+): level=([01]) fsel=(\d+)(?: alt=(\d+))? func=(\S+)(?: pull=(\S+))?', line)
+        if m:
+            fsel = int(m.group(3))
+            out[int(m.group(1))] = {'mode': 'input' if fsel == 0 else 'output' if fsel == 1 else 'alt ' + (m.group(4) or '?'),
+                                    'pull': (m.group(6) or 'none').lower(), 'high': m.group(2) == '1', 'func': m.group(5)}
+    return out
+
+
+def pins_used(cfg):
+    """{gpio: what the helper's settings put on it} (focus, Y, light)."""
+    used = {}
+    for axis in ('focus', 'x', 'y'):
+        c = cfg.get(axis) or {}
+        if c.get('driver') == 'servo' and c.get('pin') is not None:
+            used[int(c['pin'])] = axis + ' servo'
+        for k in ('step', 'dir', 'enable'):
+            if c.get(k) is not None:
+                used[int(c[k])] = '%s %s' % (axis, k)
+        for n, p in enumerate(c.get('pins') or []):
+            used[int(p)] = '%s coil %d' % (axis, n + 1)
+    if (cfg.get('light') or {}).get('pin') is not None:
+        used[int(cfg['light']['pin'])] = 'light'
+    return used
+
+
+def read_pins(cfg, fake=False, run=None):
+    """Every header pin: what it is, and for a GPIO its mode, pull and level (with "used by" from the settings)."""
+    gp, source = {}, 'made-up' if fake else None
+    if fake:
+        gp = {n: {'mode': 'input', 'pull': 'down' if n > 8 else 'up', 'high': n <= 8, 'func': 'input'} for n in range(28)}
+        for n in pins_used(cfg):
+            gp[n] = {'mode': 'output', 'pull': 'none', 'high': n % 2 == 0, 'func': 'output'}
+    else:
+        run = run or (lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout)
+        for cmd in (['pinctrl', 'get'], ['raspi-gpio', 'get']):
             try:
-                cams.append(UsbCamera(i, size, fps))
-            except Exception as e:
-                print('USB camera %d did not start: %s' % (i, e), file=sys.stderr)
-    return cams
+                gp = parse_pinctrl(run(cmd))
+            except (OSError, subprocess.SubprocessError):
+                gp = {}
+            if gp:
+                source = cmd[0]
+                break
+    used = pins_used(cfg)
+    rows = []
+    for i, what in enumerate(HEADER):
+        r = {'pin': i + 1}
+        if isinstance(what, int):
+            g = gp.get(what) or {}
+            r.update({'gpio': what, 'used': used.get(what, ''), 'mode': g.get('mode'), 'pull': g.get('pull'), 'func': g.get('func'),
+                      'high': g.get('high'), 'volts': None if g.get('high') is None else (3.3 if g['high'] else 0.0)})
+        else:
+            r.update({'power': what, 'volts': {'3V3': 3.3, '5V': 5.0, 'GND': 0.0}[what]})
+        rows.append(r)
+    return {'source': source, 'pins': rows,
+            'note': 'GPIO pins are digital: high is about 3.3 V, low 0 V. In-between voltages need an ADC such as an ADS1115.'}
+
+
+def print_pins(info):
+    if not info['source']:
+        print('Could not read the pins: "pinctrl" (or "raspi-gpio") is not on this computer. Run this on the Pi.')
+        return
+    print('Pin  GPIO    Mode     Pull  Level     Used by     Function   (read with %s)' % info['source'])
+    for r in info['pins']:
+        if 'power' in r:
+            print('%3d  %-6s  %s' % (r['pin'], r['power'], '(power, %.1f V)' % r['volts'] if r['power'] != 'GND' else '(ground)'))
+        else:
+            lvl = '-' if r['high'] is None else ('HIGH 3.3V' if r['high'] else 'low 0V')
+            print('%3d  GPIO%-2d  %-7s  %-4s  %-9s %-11s %s' % (r['pin'], r['gpio'], r['mode'] or '-', r['pull'] or '-', lvl, r['used'] or '', r['func'] or ''))
+    print(info['note'])
 
 
 # ---------- motors and light ----------
@@ -488,6 +885,7 @@ def make_handler(app):
             q, parts = parse_qs(u.query), [p for p in u.path.split('/') if p]
             if not self.allowed(q):
                 return
+            app['seen'] = time.monotonic()
             scope = app['scope']
             if parts in ([], ['index.html']):
                 k = (q.get('k') or [''])[0]
@@ -498,6 +896,10 @@ def make_handler(app):
                                         'cams': [{'name': c.name, 'w': c.w, 'h': c.h, 'kind': c.kind} for c in app['cams']],
                                         'focus': 'focus' in scope.axes, 'x': 'x' in scope.axes, 'y': 'y' in scope.axes,
                                         'light': scope.light is not None, 'zoom': True, 'snap': True, 'deadman_s': DEADMAN_S})
+            if parts == ['health']:
+                return self.reply(200, app.get('health') or health(app, {}))
+            if parts == ['pins']:
+                return self.reply(200, read_pins(app['cfg'], app['fake']))
             if parts == ['state']:
                 s = scope.state()
                 s.update({'cmds': scope.cmds, 'snaps': app['snaps'], 'zoom': [c.zoom for c in app['cams']]})
@@ -513,6 +915,7 @@ def make_handler(app):
                 seq, data = c.after(after, 2.0)
                 if data is None:
                     return self.reply(503, {'error': 'no picture yet'})
+                app['sent'] += 1
                 return self.reply(200, data, c.kind, {'X-Seq': str(seq), 'X-Size': '%dx%d' % (c.w, c.h)})
             if len(parts) == 3 and parts[0] == 'cam' and parts[2] == 'stream':
                 c = self.cam(parts)
@@ -533,6 +936,8 @@ def make_handler(app):
                             continue
                         self.wfile.write(b'--frame\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n' % (c.kind.encode(), len(data)))
                         self.wfile.write(data + b'\r\n')
+                        app['sent'] += 1
+                        app['seen'] = time.monotonic()
                 except (BrokenPipeError, ConnectionResetError):
                     pass
                 return
@@ -603,16 +1008,29 @@ def run_cmd(app, m):
 
 
 def make_app(cfg, key, fake=False, host='127.0.0.1', port=None, verbose=False):
-    scope = Scope(cfg, fake)
-    app = {'cfg': cfg, 'key': key, 'fake': fake, 'scope': scope, 'snaps': [], 'running': True, 'verbose': verbose}
-    app['cams'] = open_cameras(cfg, fake, scope)
+    app = {'cfg': cfg, 'key': key, 'fake': fake, 'snaps': [], 'running': True, 'verbose': verbose, 'cams': [],
+           'sent': 0, 'seen': 0.0, 'update_note': 'updates off', 'report': []}
+    # the port first: a second copy of the helper stops here, before it can take a camera from the first (two copies on
+    # Brian's Pi, 16 Dec 2026, gave "Cannot allocate memory" and "Input/output error")
     srv = ThreadingHTTPServer((host, cfg['port'] if port is None else port), make_handler(app))
     srv.daemon_threads = True
     app['server'] = srv
+    app['scope'] = scope = Scope(cfg, fake)
+    app['cams'] = open_cameras(cfg, fake, scope, app['report'], verbose)
     return app
 
 
 SITE = 'https://tbirdpower3000.github.io/GEO-VR/'
+
+
+def show_qr(text, run=None):
+    """The text as a QR code drawn in the terminal (through qrencode, if installed: sudo apt install -y qrencode), or None."""
+    run = run or (lambda: subprocess.run(['qrencode', '-t', 'ansiutf8', '-m', '1', text], capture_output=True, text=True, timeout=5))
+    try:
+        r = run()
+        return r.stdout.rstrip() if r.returncode == 0 and r.stdout.strip() else None
+    except (OSError, subprocess.SubprocessError):
+        return None
 
 
 def tailnet_name():
@@ -625,6 +1043,186 @@ def tailnet_name():
         return None
 
 
+# ---------- the status line: what is worth knowing, every few seconds ----------
+def read_cpu():
+    """(busy, total) processor time since the Pi started, from /proc/stat; None elsewhere."""
+    try:
+        with open('/proc/stat') as f:
+            v = [int(x) for x in f.readline().split()[1:]]
+        idle = v[3] + (v[4] if len(v) > 4 else 0)
+        return sum(v) - idle, sum(v)
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def read_temp():
+    """The processor's temperature in degrees C, or None."""
+    try:
+        with open('/sys/class/thermal/thermal_zone0/temp') as f:
+            return int(f.read().strip()) / 1000.0
+    except (OSError, ValueError):
+        return None
+
+
+def read_power(run=None):
+    """The Pi's own power warning (vcgencmd get_throttled): 'OK', 'LOW NOW', 'dipped earlier', or None where there is no
+    vcgencmd. A weak supply is a common cause of USB cameras giving "Input/output error"."""
+    run = run or (lambda: subprocess.run(['vcgencmd', 'get_throttled'], capture_output=True, text=True, timeout=2).stdout)
+    try:
+        v = int(run().strip().split('=')[1], 16)
+    except Exception:
+        return None
+    if v & 0x1:
+        return 'LOW NOW (use the official 5.1 V 3 A supply)'
+    if v & 0x4:
+        return 'slowed down (too hot or low power)'
+    if v & 0x10000:
+        return 'dipped earlier'
+    return 'OK'
+
+
+def health(app, keep):
+    """What the status line shows, as a dict (also GET /health). keep holds the last counts, to work out rates."""
+    now, out = time.monotonic(), {'time': time.strftime('%H:%M:%S')}
+    dt = max(0.001, now - keep.get('t', now - 1))
+    cams = []
+    for i, c in enumerate(app['cams']):
+        last = keep.get('seq%d' % i, c.seq)
+        cams.append({'n': i, 'name': c.name, 'fps': round((c.seq - last) / dt, 1) if 't' in keep else None,
+                     'age_s': round(now - c.t_last, 1) if c.t_last else None})
+        keep['seq%d' % i] = c.seq
+    out['cams'] = cams
+    sent = app.get('sent', 0)
+    out['sent_fps'] = round((sent - keep.get('sent', sent)) / dt, 1) if 't' in keep else None
+    keep['sent'] = sent
+    out['watching'] = bool(app.get('seen')) and now - app['seen'] < 5
+    cpu = read_cpu()
+    if cpu and keep.get('cpu'):
+        busy, total = cpu[0] - keep['cpu'][0], cpu[1] - keep['cpu'][1]
+        out['cpu_pct'] = round(100.0 * busy / total) if total > 0 else None
+    keep['cpu'] = cpu
+    out['temp_c'] = read_temp()
+    out['power'] = None if app.get('fake') else read_power()
+    scope = app['scope']
+    out['axes'] = {k: a.pos for k, a in scope.axes.items()}
+    out['servo'] = [k for k, a in scope.axes.items() if a.conf.get('driver') == 'servo']
+    out['light'] = scope.light.level if scope.light else None
+    out['update'] = app.get('update_note', 'updates off')
+    keep['t'] = now
+    return out
+
+
+def status_line(h):
+    """One line a person can read at a glance."""
+    bits = [h['time']]
+    for c in h['cams']:
+        if c['age_s'] is None or c['age_s'] > 3:
+            bits.append('cam%d NO PICTURE%s' % (c['n'], '' if c['age_s'] is None else ' (last %d s ago)' % c['age_s']))
+        else:
+            bits.append('cam%d %s fps' % (c['n'], '%g' % c['fps'] if c['fps'] is not None else '..'))
+    if not h['cams']:
+        bits.append('no camera')
+    bits.append('phone: watching (%g pictures/s)' % (h['sent_fps'] or 0) if h['watching'] else 'phone: not connected')
+    if h.get('cpu_pct') is not None:
+        bits.append('CPU %d%%' % h['cpu_pct'])
+    if h.get('temp_c') is not None:
+        bits.append('%d\u00b0C%s' % (h['temp_c'], ' HOT' if h['temp_c'] >= 80 else ''))
+    if h.get('power'):
+        bits.append('power ' + h['power'])
+    for k in ('y', 'x', 'focus'):
+        if k in h['axes']:
+            v = h['axes'][k]
+            bits.append('%s %s' % (k.upper() if len(k) == 1 else k, ('%g\u00b0' % (v / 10.0)) if k in h['servo'] else '%d steps' % v))
+    if h.get('light') is not None:
+        bits.append('light %d%%' % round(h['light'] * 100))
+    bits.append('helper ' + h['update'])
+    return '  '.join(bits)
+
+
+def start_status(app, every_s):
+    """Prints the status line every every_s seconds (and keeps the newest for GET /health)."""
+    keep = {}
+    app['health'] = health(app, keep)
+
+    def run():
+        while app['running']:
+            time.sleep(every_s)
+            try:
+                app['health'] = health(app, keep)
+                print(status_line(app['health']), flush=True)
+            except Exception as e:  # the status line must never stop the helper
+                if app['verbose']:
+                    print('status line failed: %s' % e, file=sys.stderr)
+    threading.Thread(target=run, daemon=True).start()
+
+
+# ---------- keeping itself up to date from GitHub ----------
+UPDATE_URL = 'https://raw.githubusercontent.com/tbirdpower3000/GEO-VR/%s/pi/geo_pi.py'
+
+
+def newer_helper(branch, mine, fetch=None, say=None):
+    """The helper on GitHub's branch, if it differs from this one (bytes) and looks whole: it compiles and is this
+    helper. None when it is the same, cannot be fetched, or looks wrong."""
+    say = say or (lambda m: print(m, file=sys.stderr))
+    if fetch is None:
+        import urllib.request
+
+        def fetch(url):
+            with urllib.request.urlopen(url + '?t=%d' % int(time.time()), timeout=20) as r:
+                return r.read()
+    try:
+        new = fetch(UPDATE_URL % branch)
+    except Exception as e:
+        say('update check failed: %s' % e)
+        return None
+    # (a helper without this updater is an older one, e.g. main before it had this: never go back to it)
+    if not new or new == mine or b'GEO-VR microscope helper' not in new or b'def main(' not in new or b'def start_updater(' not in new:
+        return None
+    try:
+        compile(new, 'geo_pi.py', 'exec')
+    except SyntaxError as e:
+        say('the helper on GitHub does not compile (%s): not updating' % e)
+        return None
+    return new
+
+
+def start_updater(app, path, branch, every_s):
+    """A loop that checks GitHub every every_s seconds; on a newer helper it saves it (the old one as .old) and stops
+    the server once nothing moves, so main() restarts with the new file."""
+    def run():
+        time.sleep(min(15, every_s))
+        while app['running']:
+            try:
+                with open(path, 'rb') as f:
+                    mine = f.read()
+                notes = []
+                new = newer_helper(branch, mine, say=notes.append)
+                stamp = time.strftime('%H:%M')
+                if notes:
+                    note = 'not updated: ' + ('no internet' if 'update check failed' in notes[0] else 'the new one is broken') + ' (%s)' % stamp
+                    if app.get('verbose') or not app.get('update_note', '').startswith('not updated'):
+                        print('Update check: %s' % notes[0], file=sys.stderr)
+                    app['update_note'] = note
+                elif not new:
+                    app['update_note'] = 'up to date (checked %s)' % stamp
+                if new:
+                    with open(path + '.new', 'wb') as f:
+                        f.write(new)
+                    os.replace(path, path + '.old')
+                    os.replace(path + '.new', path)
+                    print('A newer helper is on GitHub (%s): saved; restarting when no motor is moving.' % branch, flush=True)
+                    while app['running'] and app['scope'].state().get('moving'):
+                        time.sleep(0.5)
+                    app['update'] = True
+                    app['server'].shutdown()
+                    return
+            except Exception as e:
+                app['update_note'] = 'not updated: %s' % e
+                print('update check failed: %s' % e, file=sys.stderr)
+            time.sleep(every_s)
+    threading.Thread(target=run, daemon=True).start()
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='GEO-VR microscope helper (docs/PI-MICROSCOPE.md)')
     ap.add_argument('--config', default=os.path.join(HOME, 'config.json'), help='settings file (JSON)')
@@ -633,27 +1231,66 @@ def main(argv=None):
     ap.add_argument('--port', type=int, help='port (default 8765)')
     ap.add_argument('--key', help='use this key instead of the saved one (for tests)')
     ap.add_argument('--origin', action='append', help='another page allowed to use it (for tests: http://localhost:PORT)')
-    ap.add_argument('--verbose', action='store_true')
+    ap.add_argument('--verbose', action='store_true', help='show every step and the camera libraries\' own messages')
+    ap.add_argument('--status', type=float, help='seconds between status lines (default 5; 0: none)')
+    ap.add_argument('--pins', action='store_true', help='print every GPIO pin: in use or not, high (3.3 V) or low (0 V); then stop')
+    ap.add_argument('--branch', help='keep up to date from this GitHub branch instead of main')
+    ap.add_argument('--no-update', action='store_true', help='do not check GitHub for a newer helper')
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
+    if a.pins:
+        return print_pins(read_pins(cfg, a.fake))
     if a.origin:
         cfg['allow_origins'] = list(cfg['allow_origins']) + a.origin
     key = load_key(os.path.join(HOME, 'key'), a.key)
-    app = make_app(cfg, key, a.fake, '0.0.0.0' if a.lan else '127.0.0.1', a.port, a.verbose)
+    if not a.verbose:  # the camera libraries' own notes (INFO, WARN) hide what matters: errors only, unless --verbose
+        os.environ.setdefault('LIBCAMERA_LOG_LEVELS', '*:ERROR')
+        os.environ.setdefault('OPENCV_LOG_LEVEL', 'ERROR')
+        import logging
+        logging.getLogger('picamera2').setLevel(logging.ERROR)
+    try:
+        app = make_app(cfg, key, a.fake, '0.0.0.0' if a.lan else '127.0.0.1', a.port, a.verbose)
+    except OSError as e:
+        if e.errno in (98, 48, 10048):  # address in use (Linux, Mac, Windows)
+            print('The helper is already running (port %d is taken), so this copy stops here.' % (a.port or cfg['port']))
+            print('To start it fresh, stop every copy first:  pkill -f geo_pi.py   then run this again.')
+            return 1
+        raise
     port = app['server'].server_address[1]
     s = app['scope']
     print('GEO-VR microscope helper %s: %s, %d camera(s), focus %s, stage %s, light %s' % (
         VERSION, cfg['name'], len(app['cams']), 'on' if 'focus' in s.axes else 'off',
         'on' if 'x' in s.axes or 'y' in s.axes else 'off', 'on' if s.light else 'off'))
+    print(camera_summary(app['report'], app['cams'], cfg['camera']['size']))
     print('Listening on %s port %d. Key: %s' % ('the home network' if a.lan else 'this Pi only', port, key))
     name = tailnet_name()
     if name:
-        print('Open this link once on the phone (Safari) to set GEO-VR up: %s#scope=https://%s&k=%s' % (SITE, name, key))
+        link = '%s#scope=https://%s&k=%s' % (SITE, name, key)
+        print('Open this link once on the phone (Safari) to set GEO-VR up: %s' % link)
+        print('On a computer, the drive page:  %sscope.html#scope=https://%s&k=%s' % (SITE, name, key))
+        qr = show_qr(link)  # (Brian, 16 Dec 2026: "can we make it easier to put the code from the pi in")
+        if qr:
+            print('Or point the iPhone camera at this code:')
+            print(qr)
         print('(It works once  sudo tailscale serve --bg %d  has been run on this Pi; in the iPhone app, type the address' % port)
         print('https://%s and the key in Settings, Microscope instead.)' % name, flush=True)
     else:
         print('Reach it from your phone: install Tailscale here, run  sudo tailscale serve --bg %d  once, then put the' % port)
         print('https address it prints and the key above into GEO-VR, Settings, Microscope.', flush=True)
+    up = dict(cfg.get('update') or {})
+    if a.branch:
+        up['branch'] = a.branch
+    every = 0 if (a.no_update or a.fake) else float(up.get('every_s') or 0)
+    me = os.path.abspath(__file__)
+    if every > 0:
+        print('Checks GitHub (%s) for a newer helper every %d s.' % (up.get('branch', 'main'), every), flush=True)
+        app['update_note'] = 'checking...'
+        start_updater(app, me, up.get('branch', 'main'), every)
+    st = float(cfg.get('status_every_s', 5) if a.status is None else a.status)
+    if st > 0:
+        print('A status line follows every %g s (time, pictures a second for each camera, the phone, processor, power,' % st)
+        print('motors, updates).', flush=True)
+        start_status(app, st)
     try:
         app['server'].serve_forever()
     except KeyboardInterrupt:
@@ -663,7 +1300,12 @@ def main(argv=None):
         s.stop()
         for c in app['cams']:
             c.close()
+        app['server'].server_close()
+    if app.get('update'):
+        print('Restarting with the new helper...', flush=True)
+        time.sleep(1)  # (cameras let go)
+        os.execv(sys.executable, [sys.executable, me] + list(sys.argv[1:] if argv is None else argv))
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main() or 0)
