@@ -25,6 +25,7 @@ module.exports = async ({ b, port, ok, errs, path, root }) => {
     await pg.addInitScript(([url, key]) => { window.__pad = { id: 'Xbox Wireless Controller (test)', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.__pad];
       try { localStorage.setItem('geoSite', 'st-helens'); localStorage.setItem('geoScope', JSON.stringify({ url, key })); } catch (e) {} }, [base, KEY]);
     await pg.goto('http://localhost:' + port + '/index.html?nosw=1&autodetail=0&photos=0&auto=1&webgl=1&mono=1&ahead=0');
+    ok(await pg.evaluate(() => { const a = document.getElementById('scopeTop'); return !!a && a.getAttribute('href') === 'scope.html' && a.textContent.trim() === 'Microscope'; }), 'the start page links straight to the Microscope drive page (Brian, 16 Dec: easier to get to from the GitHub page)');
     await pg.waitForFunction(() => window.geoVR && window.geoVR.last() && window.geoVR.last().pictures > 0 && window.geoVR.scope, null, { timeout: 30000 });
     const btn = async (i) => { await pg.evaluate((i) => { window.__pad.buttons[i] = { pressed: true, value: 1 }; }, i); await pg.waitForTimeout(150); await pg.evaluate((i) => { window.__pad.buttons[i] = { pressed: false, value: 0 }; }, i); await pg.waitForTimeout(150); };
     const stick = (ax) => pg.evaluate((a) => { window.__pad.axes = a; }, ax);
