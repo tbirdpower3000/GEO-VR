@@ -330,6 +330,89 @@ class FfmpegCamera(Camera):
             pass
 
 
+class V4l2Camera(Camera):
+    """A USB camera read straight from Linux (V4L2), without asking it to change its picture mode: Brian's DM2 (16 Dec
+    2026) answers every mode change (OpenCV's and ffmpeg's) with an input/output error, yet streams in the mode it is
+    already in (MJPEG 1280x720, its only one). Its own JPEG pictures are passed through, as with ffmpeg."""
+    BUF_SIZE = 88 if struct.calcsize('P') == 8 else 68  # struct v4l2_buffer
+
+    @staticmethod
+    def _iowr(nr, size, rw=3):
+        return (rw << 30) | (size << 16) | (ord('V') << 8) | nr
+
+    def __init__(self, index, size, fps):
+        import fcntl
+        import mmap
+        super().__init__('USB camera %d' % index)
+        self.fcntl, self.w, self.h = fcntl, size[0], size[1]
+        self.fd = os.open('/dev/video%d' % index, os.O_RDWR | os.O_NONBLOCK)
+        self.maps, self.on = [], False
+        try:
+            req = bytearray(struct.pack('IIII4B', 4, 1, 1, 0, 0, 0, 0, 0))  # 4 buffers, video capture, mmap
+            fcntl.ioctl(self.fd, self._iowr(8, len(req)), req)               # VIDIOC_REQBUFS
+            for i in range(struct.unpack_from('I', req, 0)[0]):
+                b = self._buf(i)
+                fcntl.ioctl(self.fd, self._iowr(9, self.BUF_SIZE), b)         # VIDIOC_QUERYBUF
+                off = struct.unpack_from('I', b, 64 if self.BUF_SIZE == 88 else 52)[0]
+                ln = struct.unpack_from('I', b, 72 if self.BUF_SIZE == 88 else 56)[0]
+                self.maps.append(mmap.mmap(self.fd, ln, mmap.MAP_SHARED, mmap.PROT_READ, offset=off))
+                fcntl.ioctl(self.fd, self._iowr(15, self.BUF_SIZE), b)        # VIDIOC_QBUF
+            fcntl.ioctl(self.fd, self._iowr(18, 4, 1), struct.pack('i', 1))   # VIDIOC_STREAMON
+        except Exception:
+            self.close()
+            raise
+        self.on = True
+        threading.Thread(target=self.run, daemon=True).start()
+        end = time.monotonic() + 5
+        while self.frame is None and time.monotonic() < end:
+            time.sleep(0.05)
+        if self.frame is None:
+            self.close()
+            raise RuntimeError('no picture straight from V4L2 either')
+
+    def _buf(self, i):
+        b = bytearray(self.BUF_SIZE)
+        struct.pack_into('III', b, 0, i, 1, 0)                              # index, type: video capture
+        struct.pack_into('I', b, 60 if self.BUF_SIZE == 88 else 48, 1)    # memory: mmap
+        return b
+
+    def run(self):
+        import select
+        while self.on:
+            r, _, _ = select.select([self.fd], [], [], 1.0)
+            if not r:
+                continue
+            b = self._buf(0)
+            try:
+                self.fcntl.ioctl(self.fd, self._iowr(17, self.BUF_SIZE), b)    # VIDIOC_DQBUF
+            except OSError:
+                continue
+            i, used = struct.unpack_from('I', b, 0)[0], struct.unpack_from('I', b, 8)[0]
+            data = self.maps[i][:used]
+            try:
+                self.fcntl.ioctl(self.fd, self._iowr(15, self.BUF_SIZE), b)    # VIDIOC_QBUF: give it back
+            except OSError:
+                pass
+            if data[:2] == b'\xff\xd8':
+                self.put(FfmpegCamera.zoomed(self, data))
+
+    def close(self):
+        self.on = False
+        try:
+            self.fcntl.ioctl(self.fd, self._iowr(19, 4, 1), struct.pack('i', 1))  # VIDIOC_STREAMOFF
+        except Exception:
+            pass
+        for m in self.maps:
+            try:
+                m.close()
+            except Exception:
+                pass
+        try:
+            os.close(self.fd)
+        except Exception:
+            pass
+
+
 class FakeCamera(Camera):
     """A made-up microscope camera: a grid of 'cells' that slides as the stage moves, blurs away from focus, brightens
     with the light and enlarges with zoom. For trying GEO-VR with no Pi (and for the checks)."""
@@ -426,7 +509,15 @@ def open_cameras(cfg, fake, scope):
                     usbs.append(FfmpegCamera(i, size, fps))
                     print('USB camera %d: reading it through ffmpeg' % i, file=sys.stderr)
                 except Exception as e2:
-                    print('USB camera %d did not start: %s' % (i, e2), file=sys.stderr)
+                    if not sys.platform.startswith('linux'):
+                        print('USB camera %d did not start: %s' % (i, e2), file=sys.stderr)
+                        continue
+                    print('USB camera %d: not through ffmpeg either (%s): reading it straight from Linux' % (i, e2), file=sys.stderr)
+                    try:
+                        usbs.append(V4l2Camera(i, size, fps))
+                        print('USB camera %d: reading it straight from Linux (V4L2), in the mode it is in' % i, file=sys.stderr)
+                    except Exception as e3:
+                        print('USB camera %d did not start: %s' % (i, e3), file=sys.stderr)
     try:
         from picamera2 import Picamera2
         for i, info in enumerate(Picamera2.global_camera_info()):
