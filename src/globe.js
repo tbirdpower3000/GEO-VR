@@ -4,7 +4,8 @@
 // and tip it, the triggers make it bigger; the ring on it says what is under it (a place's name, and the height,
 // gravity or geoid there), and a pick opens GEO-VR's own terrain at that spot: a bundled place when the spot is in one
 // (Mount St. Helens, say), otherwise the nine elevation tiles round the spot, as Where I am does round the GPS.
-// It runs in the view's thread (src/draw-worker.js). Other worlds can use the same pack shape later.
+// It runs in the view's thread (src/draw-worker.js). The same code shows the Moon (body 'moon', assets/moon/): its colour
+// and relief pictures and its landing sites, with no map tiles and no gravity or geoid, as its pack has none.
 const D = Math.PI / 180;
 const R0 = 0.4, AT = [0, -0.2, -1.15], AL = Math.hypot(AT[1], AT[2]); /* (80 cm across, just above the pedestal's top) */
 const SAND = 0xc9854a, CHALK = 0xf0ebe4, LIVE = 0x6cc4e6;
@@ -23,7 +24,8 @@ export const GLOBE_ELEV = (z, x, y) => 'https://s3.amazonaws.com/elevation-tiles
 const PIC_MAX = 8, SHADE_MIN = 6, ELEV_MAX = 12, EARTH_R = 6371000, LIFT_EX = 3; /* (heights lifted three times: at the true height a 1 km hill at 175 times stands 1 cm, too little to see) */
 let Z = null;
 
-export function makeGlobe(THREE, { scene, label, base }) {
+export function makeGlobe(THREE, { scene, label, base, body = 'earth' }) {
+  const MOON = body === 'moon'; /* (the pack file is earth.json or moon.json; the map tiles, finer grids and the GEO-VR places are Earth's alone) */
   Z = new THREE.Vector3(0, 0, 1);
   const group = new THREE.Group(), spinner = new THREE.Group(); group.add(spinner); group.visible = false; scene.add(group);
   group.position.set(AT[0], AT[1], AT[2]);
@@ -45,7 +47,7 @@ export function makeGlobe(THREE, { scene, label, base }) {
   }
   async function getGrids() { if (gridsAsked) return; gridsAsked = true;
     try { const r = await fetch(base + pack.grids.file); if (!r.ok) throw new Error(r.status); const b = await r.arrayBuffer(); grids = {}; const n = pack.grids.rows * pack.grids.cols;
-      for (const g of pack.grids.list) grids[g.id] = { a: new Int16Array(b, g.offset, n), scale: g.scale, unit: g.unit }; } catch (e) { grids = null; } }
+      for (const g of pack.grids.list) grids[g.id] = { a: new Int16Array(b, g.offset || 0, n), scale: g.scale, unit: g.unit }; } catch (e) { grids = null; } }
   // (0.10.9) the Gravity and Geoid maps' ring values from the finer grids (assets/earth/gravity10.bin, geoid10.bin: every
   // sixth of a degree, about 18 km; 2161 by 1081, rows from 90 N, columns 180 W to 180 E both included), the same the
   // ground uses; asked for only when that map is shown (4.7 MB each), the half-degree value until it comes
@@ -64,7 +66,7 @@ export function makeGlobe(THREE, { scene, label, base }) {
   async function load() {
     if (pack) return; if (loading) return loading;
     loading = (async () => {
-      const r = await fetch(base + 'earth.json'); if (!r.ok) throw new Error('the Earth pack did not load (' + r.status + ')'); pack = await r.json();
+      const r = await fetch(base + body + '.json'); if (!r.ok) throw new Error('the ' + (MOON ? 'Moon' : 'Earth') + ' pack did not load (' + r.status + ')'); pack = await r.json();
       const t = await picture(pack.layers[layer].pic);
       sphere = new THREE.Mesh(new THREE.SphereGeometry(R0, 96, 48), new THREE.MeshBasicMaterial({ map: t, fog: false })); spinner.add(sphere);
       // a thin rim of air round the edge, as the atlas draws it
@@ -72,7 +74,7 @@ export function makeGlobe(THREE, { scene, label, base }) {
       // the atlas's named places as small dots (launch sites blue, craters and features chalk), GEO-VR's own places larger, in sandstone
       const dot = new THREE.SphereGeometry(1, 10, 6), list = pack.places.filter((p) => p[3] !== 'feature');
       pins = new THREE.InstancedMesh(dot, new THREE.MeshBasicMaterial({ fog: false }), Math.max(1, list.length)); const m = new THREE.Matrix4(), v = new THREE.Vector3(), c = new THREE.Color();
-      list.forEach((p, i) => { unit(p[1], p[2], v).multiplyScalar(R0 * 1.002); m.makeScale(0.0028, 0.0028, 0.0028).setPosition(v); pins.setMatrixAt(i, m); pins.setColorAt(i, c.set(p[3] === 'port' || p[3] === 'ret' ? LIVE : CHALK)); });
+      list.forEach((p, i) => { unit(p[1], p[2], v).multiplyScalar(R0 * 1.002); m.makeScale(0.0028, 0.0028, 0.0028).setPosition(v); pins.setMatrixAt(i, m); pins.setColorAt(i, c.set(p[3] === 'port' || p[3] === 'ret' || p[3] === 'crew' ? LIVE : CHALK)); });
       pins.count = list.length; spinner.add(pins);
       siteDots = new THREE.Group(); spinner.add(siteDots); placeSites();
       aimMark = new THREE.Mesh(new THREE.RingGeometry(0.006, 0.0095, 32), new THREE.MeshBasicMaterial({ color: SAND, transparent: true, opacity: 0.95, depthTest: false, side: THREE.DoubleSide, fog: false })); aimMark.renderOrder = 26; aimMark.visible = false; scene.add(aimMark);
@@ -118,7 +120,7 @@ export function makeGlobe(THREE, { scene, label, base }) {
     const top = value('topo', h.lat, h.lon), bits = [];
     if (L.grid === 'fa') { getFine('fa'); const f = fineValue('fa', h.lat, h.lon), g = f != null ? f : value('fa', h.lat, h.lon); if (g != null) bits.push('Gravity ' + (g >= 0 ? '+' : '') + fmt(g) + ' mGal'); }
     else if (L.grid === 'geo') { getFine('geo'); const f = fineValue('geo', h.lat, h.lon), g = f != null ? f : value('geo', h.lat, h.lon); if (g != null) bits.push('Geoid ' + (g >= 0 ? '+' : '') + g.toFixed(1) + ' m'); }
-    if (top != null) bits.push(top < 0 ? 'Sea floor ' + fmt(-top) + ' m down' : 'Height ' + fmt(top) + ' m');
+    if (top != null) bits.push(MOON ? (top < 0 ? 'Low ground ' + fmt(-top) + ' m below' : 'High ground ' + fmt(top) + ' m above') + ' the Moon\'s mean radius' : top < 0 ? 'Sea floor ' + fmt(-top) + ' m down' : 'Height ' + fmt(top) + ' m');
     const title = h.site ? h.name : h.name ? h.name + (h.kind ? ' (' + h.kind.toLowerCase() + ')' : '') : where;
     return [title, (h.site ? 'GEO-VR place: pick to stand in it. ' : '') + bits.join(' · ')]; }
 
@@ -127,7 +129,7 @@ export function makeGlobe(THREE, { scene, label, base }) {
   // with the 5 by 5 round it, and 3 by 3 at each coarser zoom down to 4 so there is always something while the fine ones
   // come. A tile is a piece of the sphere cut along its web-mercator edges, a hair above the atlas's picture (finer zooms
   // a hair higher). At most 6 asked at once; at most 90 kept, the least lately wanted let go.
-  const dtiles = new Map(), dcount = { asked: 0, got: 0, failed: 0, level: 0, shown: 0, shaded: 0 }; let dBusy = 0, dWant = [], dLast = 0, dOn = true;
+  const dtiles = new Map(), dcount = { asked: 0, got: 0, failed: 0, level: 0, shown: 0, shaded: 0 }; let dBusy = 0, dWant = [], dLast = 0, dOn = !MOON; /* (no tiles for the Moon: the pack's own pictures only) */
   const dlevel = () => Math.max(0, Math.min(ELEV_MAX, Math.ceil(Math.log2(5.7 * view.zoom))));
   function tileMesh(z, x, y) { const n = z >= SHADE_MIN ? 32 : Math.max(2, Math.ceil(64 / 2 ** Math.max(0, z - 2))), k = 2 ** z, lift = 1 + 0.0002 * (1 + 0.15 * z), pos = [], uv = [], idx = [], v = new THREE.Vector3();
     for (let j = 0; j <= n; j++) { const my = (y + j / n) / k, lat = (Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180) / Math.PI;
@@ -200,9 +202,9 @@ export function makeGlobe(THREE, { scene, label, base }) {
   function show(on) { group.visible = !!on; if (!on) { if (aimMark) aimMark.visible = false; if (tag) tag.visible = false; } }
   function opened() { counts.opened++; }
   function picked(h) { counts.picks++; if (h.site) counts.places++; else counts.spots++; }
-  const stats = () => ({ ...counts, tiles: { ...dcount, kept: dtiles.size }, spun: Math.round(counts.spun), layer: pack ? pack.layers[layer].label : '', loaded: !!pack, grids: !!grids, fine: Object.keys(fine), spin: Math.round(view.spin / D), tilt: Math.round(view.tilt / D), zoom: Math.round(view.zoom * 100) / 100 });
+  const stats = () => ({ body, credit: credit(), ...counts, tiles: { ...dcount, kept: dtiles.size }, spun: Math.round(counts.spun), layer: pack ? pack.layers[layer].label : '', loaded: !!pack, grids: !!grids, fine: Object.keys(fine), spin: Math.round(view.spin / D), tilt: Math.round(view.tilt / D), zoom: Math.round(view.zoom * 100) / 100 });
   // for the checks: which way to look (yaw, pitch in degrees) to put the ring on a spot, with the globe as it is
   function lookAt(lat, lon, camPos) { group.updateMatrixWorld(true); const v = unit(lat, lon).multiplyScalar(R0).applyMatrix4(spinner.matrixWorld).sub(camPos), l = v.length(); return [Math.atan2(-v.x, -v.z) / D, Math.asin(v.y / l) / D]; }
-  const credit = () => (pack ? 'The globe\'s maps are from the Planetary Modeling Atlas: NASA Blue Marble, Celestia, ETOPO1 relief, EIGEN-6C4 gravity and geoid, the Earth Impact Database (all credits in assets/earth/SOURCES.md)' : '');
+  const credit = () => (!pack ? '' : MOON ? 'The Moon globe\'s maps are from the Planetary Modeling Atlas: the LRO camera colour picture (NASA), LOLA relief, and the landing sites (all credits in assets/moon/SOURCES.md)' : 'The globe\'s maps are from the Planetary Modeling Atlas: NASA Blue Marble, Celestia, ETOPO1 relief, EIGEN-6C4 gravity and geoid, the Earth Impact Database (all credits in assets/earth/SOURCES.md)');
   return { load, show, update, hit, faceTo, spinBy, tiltBy, zoomBy, stick, nextLayer, layerNow, setSites, opened, picked, stats, lookAt, credit, group, get ready() { return !!pack; }, get view() { return view; } };
 }
