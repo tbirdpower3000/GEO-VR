@@ -215,6 +215,32 @@ here) shows the same as a map of the header under **Pins on the Pi**, read every
 The Pi's pins are digital, so they only read high or low. To measure real voltages (a battery, a motor supply, a
 sensor), add an ADC chip such as an **ADS1115** (4 inputs, on the I2C pins 3 and 5); the helper does not read one yet.
 
+## A status screen on the rig (16×2 LCD)
+
+A 16×2 character screen with an I2C board on its back (Brian's has a blue knob on that board) shows, about once a
+second:
+
+```
+Y  1234 F 14.3°
+cam ok 55C ph on
+```
+
+Top line: where the Y stage is (steps) and the focus (degrees for the servo). Bottom line: pictures coming (`cam ok`,
+or `NO PIC`), the Pi's temperature, and whether a phone or computer is watching (`ph on`).
+
+1. Wire the board's 4 pins: GND to GND (pin 9), VCC to 5V (pin 4), SDA to GPIO 2 (pin 3), SCL to GPIO 3 (pin 5).
+2. Switch the Pi's I2C on: `sudo raspi-config nonint do_i2c 0`
+3. Find its address: `sudo apt install -y i2c-tools && i2cdetect -y 1`. A number shows in the grid, usually `27` or `3f`.
+4. Tell the helper (with your number after the `0x`):
+
+```
+python3 -c "import json,os;p=os.path.expanduser('~/.geo-pi/config.json');c=json.load(open(p));c['lcd']={'address':'0x27'};json.dump(c,open(p,'w'),indent=2);print('screen on')"
+```
+
+Start the helper again. Its start-up lines say `Status screen: on (0x27)`, or why not in plain words. If the screen
+lights up but shows no letters, turn the blue knob slowly (the contrast). No extra library is needed. The simulator
+(`--sim`) has the screen too: its two lines are in `/health`.
+
 ## 6. Tailscale: reach the Pi privately from the phone
 
 1. Make a free account at tailscale.com (sign in with Google, Microsoft or Apple).
