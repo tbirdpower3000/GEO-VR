@@ -129,6 +129,13 @@ python3 geo_pi.py
 It should list the USB cameras it found (`/dev/video2 (GENERAL - UVC ...)`) and say `1 camera(s)`. If a Raspberry Pi camera is on the ribbon too (Brian has a Camera Module 3), it says `2 camera(s)`: the DM2 is
 camera 0 (shown first) and the ribbon camera is camera 1 (D-pad left/right switches). The motors stay off until step 7.
 
+## It keeps itself up to date
+
+Every 5 minutes the helper checks GitHub for a newer `pi/geo_pi.py` (on `main`, or the branch given with
+`--branch NAME`). A newer one that compiles replaces the file (the old one is kept as `geo_pi.py.old`), and the helper
+restarts itself once no motor is moving. `--no-update` turns this off, as does `"update": {"every_s": 0}` in the settings.
+Whatever lands on that branch runs on the Pi, so keep it to your own repository.
+
 ## Which pins are in use, high or low
 
 On the Pi, `python3 geo_pi.py --pins` prints all 40 header pins: power and ground pins, and for each GPIO its mode

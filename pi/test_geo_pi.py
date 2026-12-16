@@ -153,6 +153,21 @@ class Scope(unittest.TestCase):
         self.assertEqual(len(json.loads(body)['pins']), 40)
         self.assertEqual(self.ask('/pins', key=None)[0], 401)
 
+    def test_update_from_github_only_when_newer_and_whole(self):
+        # Brian (16 Dec 2026): "a loop in the code that automatically checks my git hub ... so it can do auto updates"
+        mine = open(geo_pi.__file__, 'rb').read()
+        newer = mine + b'\n# a later version\n'
+        asked = []
+        self.assertEqual(geo_pi.newer_helper('main', mine, lambda u: (asked.append(u), newer)[1]), newer)
+        self.assertIn('/GEO-VR/main/pi/geo_pi.py', asked[0])
+        self.assertIsNone(geo_pi.newer_helper('main', mine, lambda u: mine), 'the same file: no update')
+        self.assertIsNone(geo_pi.newer_helper('main', mine, lambda u: newer + b'def broken(:\n'), 'a file that does not compile')
+        self.assertIsNone(geo_pi.newer_helper('main', mine, lambda u: b'<html>404</html>'), 'not the helper')
+
+        def down(u):
+            raise OSError('no network')
+        self.assertIsNone(geo_pi.newer_helper('main', mine, down), 'no network: keeps running')
+
     def test_light_zoom_snap(self):
         self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'light', 'level': 0.25})[1])['light'], 0.25)
         self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'zoom', 'cam': 0, 'zoom': 20})[1])['zoom'], 8.0)

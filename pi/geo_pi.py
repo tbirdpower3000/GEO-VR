@@ -61,6 +61,10 @@ DEFAULTS = {
     'x': None,      # (Brian's build has no X motor; the same shape as y, if one is added)
     'light': None,  # e.g. {"pin": 18, "start": 0.6}  (an LED through a transistor or LED driver, dimmed by PWM)
     'snap_dir': os.path.join(HOME, 'snaps'),
+    # keep itself up to date from GitHub (Brian, 16 Dec 2026: "a loop ... that automatically checks my github"): every
+    # every_s seconds it fetches pi/geo_pi.py from this branch; a newer one that compiles replaces this file, and the
+    # helper restarts itself once no motor is moving. every_s 0 turns it off.
+    'update': {'branch': 'main', 'every_s': 300},
 }
 
 
@@ -791,6 +795,61 @@ def tailnet_name():
         return None
 
 
+# ---------- keeping itself up to date from GitHub ----------
+UPDATE_URL = 'https://raw.githubusercontent.com/tbirdpower3000/GEO-VR/%s/pi/geo_pi.py'
+
+
+def newer_helper(branch, mine, fetch=None):
+    """The helper on GitHub's branch, if it differs from this one (bytes) and looks whole: it compiles and is this
+    helper. None when it is the same, cannot be fetched, or looks wrong."""
+    if fetch is None:
+        import urllib.request
+
+        def fetch(url):
+            with urllib.request.urlopen(url + '?t=%d' % int(time.time()), timeout=20) as r:
+                return r.read()
+    try:
+        new = fetch(UPDATE_URL % branch)
+    except Exception as e:
+        print('update check failed: %s' % e, file=sys.stderr)
+        return None
+    if not new or new == mine or b'GEO-VR microscope helper' not in new or b'def main(' not in new:
+        return None
+    try:
+        compile(new, 'geo_pi.py', 'exec')
+    except SyntaxError as e:
+        print('the helper on GitHub does not compile (%s): not updating' % e, file=sys.stderr)
+        return None
+    return new
+
+
+def start_updater(app, path, branch, every_s):
+    """A loop that checks GitHub every every_s seconds; on a newer helper it saves it (the old one as .old) and stops
+    the server once nothing moves, so main() restarts with the new file."""
+    def run():
+        time.sleep(min(15, every_s))
+        while app['running']:
+            try:
+                with open(path, 'rb') as f:
+                    mine = f.read()
+                new = newer_helper(branch, mine)
+                if new:
+                    with open(path + '.new', 'wb') as f:
+                        f.write(new)
+                    os.replace(path, path + '.old')
+                    os.replace(path + '.new', path)
+                    print('A newer helper is on GitHub (%s): saved; restarting when no motor is moving.' % branch, flush=True)
+                    while app['running'] and app['scope'].state().get('moving'):
+                        time.sleep(0.5)
+                    app['update'] = True
+                    app['server'].shutdown()
+                    return
+            except Exception as e:
+                print('update check failed: %s' % e, file=sys.stderr)
+            time.sleep(every_s)
+    threading.Thread(target=run, daemon=True).start()
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='GEO-VR microscope helper (docs/PI-MICROSCOPE.md)')
     ap.add_argument('--config', default=os.path.join(HOME, 'config.json'), help='settings file (JSON)')
@@ -801,6 +860,8 @@ def main(argv=None):
     ap.add_argument('--origin', action='append', help='another page allowed to use it (for tests: http://localhost:PORT)')
     ap.add_argument('--verbose', action='store_true')
     ap.add_argument('--pins', action='store_true', help='print every GPIO pin: in use or not, high (3.3 V) or low (0 V); then stop')
+    ap.add_argument('--branch', help='keep up to date from this GitHub branch instead of main')
+    ap.add_argument('--no-update', action='store_true', help='do not check GitHub for a newer helper')
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
     if a.pins:
@@ -823,6 +884,14 @@ def main(argv=None):
     else:
         print('Reach it from your phone: install Tailscale here, run  sudo tailscale serve --bg %d  once, then put the' % port)
         print('https address it prints and the key above into GEO-VR, Settings, Microscope.', flush=True)
+    up = dict(cfg.get('update') or {})
+    if a.branch:
+        up['branch'] = a.branch
+    every = 0 if (a.no_update or a.fake) else float(up.get('every_s') or 0)
+    me = os.path.abspath(__file__)
+    if every > 0:
+        print('Checks GitHub (%s) for a newer helper every %d s.' % (up.get('branch', 'main'), every), flush=True)
+        start_updater(app, me, up.get('branch', 'main'), every)
     try:
         app['server'].serve_forever()
     except KeyboardInterrupt:
@@ -832,6 +901,11 @@ def main(argv=None):
         s.stop()
         for c in app['cams']:
             c.close()
+        app['server'].server_close()
+    if app.get('update'):
+        print('Restarting with the new helper...', flush=True)
+        time.sleep(1)  # (cameras let go)
+        os.execv(sys.executable, [sys.executable, me] + list(sys.argv[1:] if argv is None else argv))
 
 
 if __name__ == '__main__':
