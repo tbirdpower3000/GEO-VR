@@ -63,5 +63,20 @@ addEventListener('keydown', (e) => { if (e.key === 'Shift') speed(true);
 addEventListener('keyup', (e) => { if (e.key === 'Shift') speed(false); if (KEYS[e.key]) free('k' + e.key); });
 addEventListener('blur', stopAll); document.addEventListener('visibilitychange', () => { if (document.hidden) stopAll(); });
 addEventListener('pagehide', () => { if (st.url) fetch(st.url + '/cmd', { method: 'POST', headers: { ...hdr(), 'Content-Type': 'application/json' }, body: '{"cmd":"stop"}', keepalive: true }).catch(() => {}); });
-window.geoScopePage = () => ({ connected: !!st.info, shown: st.shown, snaps: st.snaps, zoom: st.zoom, light: st.lightOn ? st.light : 0, fast: st.fast, cam: st.cam });
+// (16 Dec) the Pi's pins (Brian: "read what pins are being utlized ... and can we get voltages"): the helper's /pins, read
+// with pinctrl on the Pi every 2 s while the box is open. GPIO pins are digital: high is about 3.3 V, low 0 V.
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const pinCell = (r) => { const d = document.createElement('div');
+  d.className = 'pin' + (r.power ? (r.power === '5V' ? ' p5' : r.power === '3V3' ? ' p3' : ' gnd') : r.high ? ' hi' : '') + (r.used ? ' used' : '');
+  const what = r.power ? r.power : 'GPIO' + r.gpio + (r.used ? ' <em>' + esc(r.used) + '</em>' : '') + (r.mode ? ' · ' + esc(r.mode) : '');
+  const v = r.volts == null ? '?' : r.volts.toFixed(1) + ' V';
+  d.innerHTML = '<i></i><span><b>' + r.pin + '</b> ' + what + '</span><small>' + v + '</small>'; return d; };
+let pinsAt = 0;
+async function pins() { if (!$('pinsBox').open || !st.info) return; pinsAt = Date.now();
+  try { const j = await (await ask('/pins')).json(); $('pinGrid').replaceChildren(...j.pins.map(pinCell));
+    $('pinNote').textContent = (j.source === 'made-up' ? 'Made-up pins (the test microscope)' : j.source ? 'Read with ' + j.source + ' on the Pi' : 'The Pi could not read its pins (pinctrl missing)') + '. ' + j.note + ' Outlined: used by the microscope settings.';
+    st.pinsShown = j.pins.length;
+  } catch (e) { $('pinNote').textContent = /404/.test(e.message) ? 'This Pi\'s helper is older: download geo_pi.py again to see its pins.' : words(e); } }
+setInterval(() => { if (Date.now() - pinsAt > 1900) pins(); }, 500); $('pinsBox').addEventListener('toggle', pins);
+window.geoScopePage = () => ({ connected: !!st.info, shown: st.shown, snaps: st.snaps, zoom: st.zoom, light: st.lightOn ? st.light : 0, fast: st.fast, cam: st.cam, pins: st.pinsShown || 0 });
 start();

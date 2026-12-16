@@ -34,6 +34,7 @@ import os
 import re
 import secrets
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -343,6 +344,96 @@ def open_cameras(cfg, fake, scope):
     return usbs + pis
 
 
+# ---------- the GPIO pins: which are used, and high (3.3 V) or low (0 V) ----------
+# the 40-pin header, by physical pin number: a GPIO number, or what the pin is (Brian, 16 Dec 2026: "read what pins are
+# being utilized ... and can we get voltages"). The Pi's pins are digital: each reads only high (about 3.3 V) or low
+# (0 V). Real in-between voltages need an ADC chip such as an ADS1115 on the I2C pins (3 and 5).
+HEADER = ['3V3', '5V', 2, '5V', 3, 'GND', 4, 14, 'GND', 15, 17, 18, 27, 'GND', 22, 23, '3V3', 24, 10, 'GND', 9, 25, 11, 8,
+          'GND', 7, 0, 1, 5, 'GND', 6, 12, 13, 'GND', 19, 16, 26, 20, 'GND', 21]
+MODES = {'ip': 'input', 'op': 'output', 'no': 'off', 'a0': 'alt 0', 'a1': 'alt 1', 'a2': 'alt 2', 'a3': 'alt 3', 'a4': 'alt 4', 'a5': 'alt 5'}
+
+
+def parse_pinctrl(text):
+    """`pinctrl get` (Raspberry Pi OS Bookworm), e.g. "18: a5    pd | lo // GPIO18 = PWM0_0", or the older
+    `raspi-gpio get` ("GPIO 18: level=0 fsel=2 alt=5 func=PWM0"): {gpio: {mode, pull, high, func}}."""
+    out = {}
+    for line in text.splitlines():
+        m = re.match(r'\s*(\d+):\s*([a-z0-9]+)\s*(?:(dh|dl)\s*)?(pu|pd|pn)?\s*\|\s*(hi|lo|--)\s*//\s*(\S+)\s*=\s*(.*)$', line)
+        if m:
+            out[int(m.group(1))] = {'mode': MODES.get(m.group(2), m.group(2)), 'pull': {'pu': 'up', 'pd': 'down'}.get(m.group(4), 'none'),
+                                    'high': None if m.group(5) == '--' else m.group(5) == 'hi', 'func': m.group(7).strip()}
+            continue
+        m = re.match(r'\s*GPIO (\d+): level=([01]) fsel=(\d+)(?: alt=(\d+))? func=(\S+)(?: pull=(\S+))?', line)
+        if m:
+            fsel = int(m.group(3))
+            out[int(m.group(1))] = {'mode': 'input' if fsel == 0 else 'output' if fsel == 1 else 'alt ' + (m.group(4) or '?'),
+                                    'pull': (m.group(6) or 'none').lower(), 'high': m.group(2) == '1', 'func': m.group(5)}
+    return out
+
+
+def pins_used(cfg):
+    """{gpio: what the helper's settings put on it} (focus, Y, light)."""
+    used = {}
+    for axis in ('focus', 'x', 'y'):
+        c = cfg.get(axis) or {}
+        if c.get('driver') == 'servo' and c.get('pin') is not None:
+            used[int(c['pin'])] = axis + ' servo'
+        for k in ('step', 'dir', 'enable'):
+            if c.get(k) is not None:
+                used[int(c[k])] = '%s %s' % (axis, k)
+        for n, p in enumerate(c.get('pins') or []):
+            used[int(p)] = '%s coil %d' % (axis, n + 1)
+    if (cfg.get('light') or {}).get('pin') is not None:
+        used[int(cfg['light']['pin'])] = 'light'
+    return used
+
+
+def read_pins(cfg, fake=False, run=None):
+    """Every header pin: what it is, and for a GPIO its mode, pull and level (with "used by" from the settings)."""
+    gp, source = {}, 'made-up' if fake else None
+    if fake:
+        gp = {n: {'mode': 'input', 'pull': 'down' if n > 8 else 'up', 'high': n <= 8, 'func': 'input'} for n in range(28)}
+        for n in pins_used(cfg):
+            gp[n] = {'mode': 'output', 'pull': 'none', 'high': n % 2 == 0, 'func': 'output'}
+    else:
+        run = run or (lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout)
+        for cmd in (['pinctrl', 'get'], ['raspi-gpio', 'get']):
+            try:
+                gp = parse_pinctrl(run(cmd))
+            except (OSError, subprocess.SubprocessError):
+                gp = {}
+            if gp:
+                source = cmd[0]
+                break
+    used = pins_used(cfg)
+    rows = []
+    for i, what in enumerate(HEADER):
+        r = {'pin': i + 1}
+        if isinstance(what, int):
+            g = gp.get(what) or {}
+            r.update({'gpio': what, 'used': used.get(what, ''), 'mode': g.get('mode'), 'pull': g.get('pull'), 'func': g.get('func'),
+                      'high': g.get('high'), 'volts': None if g.get('high') is None else (3.3 if g['high'] else 0.0)})
+        else:
+            r.update({'power': what, 'volts': {'3V3': 3.3, '5V': 5.0, 'GND': 0.0}[what]})
+        rows.append(r)
+    return {'source': source, 'pins': rows,
+            'note': 'GPIO pins are digital: high is about 3.3 V, low 0 V. In-between voltages need an ADC such as an ADS1115.'}
+
+
+def print_pins(info):
+    if not info['source']:
+        print('Could not read the pins: "pinctrl" (or "raspi-gpio") is not on this computer. Run this on the Pi.')
+        return
+    print('Pin  GPIO    Mode     Pull  Level     Used by     Function   (read with %s)' % info['source'])
+    for r in info['pins']:
+        if 'power' in r:
+            print('%3d  %-6s  %s' % (r['pin'], r['power'], '(power, %.1f V)' % r['volts'] if r['power'] != 'GND' else '(ground)'))
+        else:
+            lvl = '-' if r['high'] is None else ('HIGH 3.3V' if r['high'] else 'low 0V')
+            print('%3d  GPIO%-2d  %-7s  %-4s  %-9s %-11s %s' % (r['pin'], r['gpio'], r['mode'] or '-', r['pull'] or '-', lvl, r['used'] or '', r['func'] or ''))
+    print(info['note'])
+
+
 # ---------- motors and light ----------
 class Stepper:
     """One stepper motor, run at a rate (steps a second, + or -) by its own thread; stops on its own when the rate is
@@ -551,6 +642,8 @@ def make_handler(app):
                                         'cams': [{'name': c.name, 'w': c.w, 'h': c.h, 'kind': c.kind} for c in app['cams']],
                                         'focus': 'focus' in scope.axes, 'x': 'x' in scope.axes, 'y': 'y' in scope.axes,
                                         'light': scope.light is not None, 'zoom': True, 'snap': True, 'deadman_s': DEADMAN_S})
+            if parts == ['pins']:
+                return self.reply(200, read_pins(app['cfg'], app['fake']))
             if parts == ['state']:
                 s = scope.state()
                 s.update({'cmds': scope.cmds, 'snaps': app['snaps'], 'zoom': [c.zoom for c in app['cams']]})
@@ -687,8 +780,11 @@ def main(argv=None):
     ap.add_argument('--key', help='use this key instead of the saved one (for tests)')
     ap.add_argument('--origin', action='append', help='another page allowed to use it (for tests: http://localhost:PORT)')
     ap.add_argument('--verbose', action='store_true')
+    ap.add_argument('--pins', action='store_true', help='print every GPIO pin: in use or not, high (3.3 V) or low (0 V); then stop')
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
+    if a.pins:
+        return print_pins(read_pins(cfg, a.fake))
     if a.origin:
         cfg['allow_origins'] = list(cfg['allow_origins']) + a.origin
     key = load_key(os.path.join(HOME, 'key'), a.key)

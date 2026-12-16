@@ -76,7 +76,11 @@ module.exports = async ({ b, port, ok, errs, path, root }) => {
     const q2 = await ask('/state'); await p3.keyboard.press('Space'); await p3.click('#lDown'); await p3.waitForTimeout(500); const q3 = await ask('/state'), pgS = await p3.evaluate(() => window.geoScopePage());
     ok(pgS.shown > 2 && q1.focus > q0.focus && JSON.stringify(q1.moving) === '{}' && q2.y > q1.y && JSON.stringify(q2.moving) === '{}' && q3.snaps.length === 2 && q3.light < q2.light,
       'the Microscope page (scope.html) shows the picture; a held button focuses, the arrow key moves Y, both stop when let go; Space snaps; the light dims (' + JSON.stringify({ shown: pgS.shown, focus: [q0.focus, q1.focus], y: [q1.y, q2.y], snaps: q3.snaps.length, light: q3.light }) + ')');
-    await p3.screenshot({ path: path.join(process.env.SHOTS || os.tmpdir(), 'microscope-page.png') }).catch(() => {});
+    await p3.evaluate(() => { document.getElementById('pinsBox').open = true; });
+    const pinsN = await p3.waitForFunction(() => window.geoScopePage().pins, null, { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => 0);
+    const pinTxt = await p3.evaluate(() => document.getElementById('pinGrid').textContent);
+    ok(pinsN === 40 && /GPIO17/.test(pinTxt) && /5V/.test(pinTxt), 'the Microscope page lists the Pi\'s 40 pins with their volts when Pins is opened (' + pinsN + ' pins)');
+    await p3.screenshot({ path: path.join(process.env.SHOTS || os.tmpdir(), 'microscope-page.png'), fullPage: true }).catch(() => {});
     await p3.close();
     ok(errs.length === 0, 'nothing threw with the microscope' + (errs.length ? ': ' + errs.join('; ') : ''));
   } finally { pi.kill(); }

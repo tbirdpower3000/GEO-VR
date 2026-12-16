@@ -154,7 +154,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/rock-fuse.js` | 15 | Scan a rock: LiDAR distances merged into a shape |
 | `src/rock-worker.js` | 6 | Scan a rock's own thread |
 | `src/rock.js` | 18 | Scan a rock's page (rock.html) |
-| `src/scope-page.js` | 6 | The Microscope page (`scope.html`): drive the Pi microscope from the phone or a computer, buttons and keys |
+| `src/scope-page.js` | 6 | The Microscope page (`scope.html`): drive the Pi microscope from the phone or a computer, buttons and keys; the Pi's pin map (/pins) |
 | `src/scan-worker.js` | 11 | The LiDAR scan's pieces, made ready to draw, in their own thread |
 | `src/scans.js` | 12 | Saved LiDAR scans, kept on the phone |
 | `src/sky.js` | 12 | The Sextant's sums: the navigational stars, the Sun, sight reduction, the star fix (no view needed) |

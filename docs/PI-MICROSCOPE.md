@@ -129,6 +129,16 @@ python3 geo_pi.py
 It should list the USB cameras it found (`/dev/video2 (GENERAL - UVC ...)`) and say `1 camera(s)`. If a Raspberry Pi camera is on the ribbon too (Brian has a Camera Module 3), it says `2 camera(s)`: the DM2 is
 camera 0 (shown first) and the ribbon camera is camera 1 (D-pad left/right switches). The motors stay off until step 7.
 
+## Which pins are in use, high or low
+
+On the Pi, `python3 geo_pi.py --pins` prints all 40 header pins: power and ground pins, and for each GPIO its mode
+(input, output, alt), its pull, whether it reads high (about 3.3 V) or low (0 V), and which microscope setting uses it.
+It reads them with `pinctrl` (Raspberry Pi OS Bookworm; `raspi-gpio` on older systems). The Microscope page (Drive it
+here) shows the same as a map of the header under **Pins on the Pi**, read every 2 seconds while it is open.
+
+The Pi's pins are digital, so they only read high or low. To measure real voltages (a battery, a motor supply, a
+sensor), add an ADC chip such as an **ADS1115** (4 inputs, on the I2C pins 3 and 5); the helper does not read one yet.
+
 ## 6. Tailscale: reach the Pi privately from the phone
 
 1. Make a free account at tailscale.com (sign in with Google, Microsoft or Apple).

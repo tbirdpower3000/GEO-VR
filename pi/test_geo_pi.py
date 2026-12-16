@@ -126,6 +126,33 @@ class Scope(unittest.TestCase):
                 self.assertEqual(geo_pi.usb_cameras_linux('brio', root=sysfs), [])
             self.assertIsNone(geo_pi.usb_cameras_linux(root=os.path.join(t, 'nothing')))
 
+    def test_pins_read_and_shown(self):
+        # Brian (16 Dec 2026): "read what pins are being utlized ... and can we get voltages"
+        sample = """ 2: ip    pu | hi // GPIO2 = input
+17: op dh pd | hi // GPIO17 = output
+18: a5    pd | lo // GPIO18 = PWM0_0
+27: op dl pd | lo // GPIO27 = output
+"""
+        g = geo_pi.parse_pinctrl(sample)
+        self.assertEqual(g[17], {'mode': 'output', 'pull': 'down', 'high': True, 'func': 'output'})
+        self.assertEqual(g[18]['mode'], 'alt 5')
+        self.assertFalse(g[27]['high'])
+        old = geo_pi.parse_pinctrl('GPIO 17: level=1 fsel=1 func=OUTPUT pull=DOWN')
+        self.assertEqual((old[17]['mode'], old[17]['high']), ('output', True))
+        cfg = {'focus': {'driver': 'servo', 'pin': 18}, 'y': {'driver': 'stepdir', 'step': 17, 'dir': 27, 'enable': 22}, 'light': {'pin': 13}}
+        info = geo_pi.read_pins(cfg, run=lambda cmd: sample if cmd[0] == 'pinctrl' else '')
+        by = {r['pin']: r for r in info['pins']}
+        self.assertEqual(len(info['pins']), 40)
+        self.assertEqual(info['source'], 'pinctrl')
+        self.assertEqual((by[11]['gpio'], by[11]['used'], by[11]['volts']), (17, 'y step', 3.3))
+        self.assertEqual((by[12]['gpio'], by[12]['used'], by[12]['volts']), (18, 'focus servo', 0.0))
+        self.assertEqual(by[33]['used'], 'light')
+        self.assertEqual((by[1]['power'], by[2]['volts'], by[6]['power']), ('3V3', 5.0, 'GND'))
+        st, body, _ = self.ask('/pins')
+        self.assertEqual(st, 200)
+        self.assertEqual(len(json.loads(body)['pins']), 40)
+        self.assertEqual(self.ask('/pins', key=None)[0], 401)
+
     def test_light_zoom_snap(self):
         self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'light', 'level': 0.25})[1])['light'], 0.25)
         self.assertEqual(json.loads(self.ask('/cmd', {'cmd': 'zoom', 'cam': 0, 'zoom': 20})[1])['zoom'], 8.0)
