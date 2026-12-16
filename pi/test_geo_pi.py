@@ -163,6 +163,8 @@ class Scope(unittest.TestCase):
         self.assertIsNone(geo_pi.newer_helper('main', mine, lambda u: mine), 'the same file: no update')
         self.assertIsNone(geo_pi.newer_helper('main', mine, lambda u: newer + b'def broken(:\n'), 'a file that does not compile')
         self.assertIsNone(geo_pi.newer_helper('main', mine, lambda u: b'<html>404</html>'), 'not the helper')
+        older = mine.replace(b'def start_updater(', b'def something_else(')
+        self.assertIsNone(geo_pi.newer_helper('main', mine, lambda u: older), 'a helper without the updater is older: no going back')
 
         def down(u):
             raise OSError('no network')

@@ -887,7 +887,8 @@ def newer_helper(branch, mine, fetch=None):
     except Exception as e:
         print('update check failed: %s' % e, file=sys.stderr)
         return None
-    if not new or new == mine or b'GEO-VR microscope helper' not in new or b'def main(' not in new:
+    # (a helper without this updater is an older one, e.g. main before it had this: never go back to it)
+    if not new or new == mine or b'GEO-VR microscope helper' not in new or b'def main(' not in new or b'def start_updater(' not in new:
         return None
     try:
         compile(new, 'geo_pi.py', 'exec')
