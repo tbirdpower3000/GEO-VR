@@ -51,6 +51,9 @@ class Texts(unittest.TestCase):
     def test_faked_sender_fails_gmail_check(self):
         self.assertIsNone(s.handle(CFG, mail('otter7 ping', auth='mx.google.com; spf=fail smtp.mailfrom=x@evil.com')))
         self.assertIsNone(s.handle(CFG, mail('otter7 ping', auth=None)))
+        for fake in ('vtext.com.evil.example', 'notvtext.com'):
+            auth = 'mx.google.com; spf=pass smtp.mailfrom=x@%s; dkim=pass header.i=@%s' % (fake, fake)
+            self.assertIsNone(s.handle(CFG, mail('otter7 ping', auth=auth)), fake)
         m = mail('otter7 ping', auth='mx.google.com; spf=softfail smtp.mailfrom=x@evil.com')
         m['Authentication-Results'] = GOOD  # one the sender wrote in, below Gmail's
         self.assertIsNone(s.handle(CFG, m))

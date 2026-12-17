@@ -129,7 +129,8 @@ def verizon_passed(msg):
     res = ((msg.get_all('Authentication-Results') or [''])[0]).lower()
     if not res.strip().startswith('mx.google.com'):
         return False
-    return any(re.search(r'(spf|dkim|dmarc)=pass\b[^;]*' + re.escape(g), res) for g in GATEWAYS)
+    # the whole domain: "vtext.com.evil.example" or "notvtext.com" must not count
+    return any(re.search(r'(spf|dkim|dmarc)=pass\b[^;]*[@=.]' + re.escape(g) + r'(?![\w.-])', res) for g in GATEWAYS)
 
 
 def text_of(msg):
