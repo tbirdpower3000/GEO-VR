@@ -92,7 +92,7 @@ td.n{white-space:nowrap}
 <div class="top">
 <div>
 <h1>GEO-VR tracker</h1>
-<div class="meta">Status as of 17 Dec 2026, 12:20 PM Eastern, from GitHub and the project's threads</div>
+<div class="meta">Status as of 17 Dec 2026, 2:20 PM Eastern, from GitHub and the project's threads</div>
 <p class="meta" id="appbuild" hidden></p>
 </div>
 <div class="figs">
@@ -107,7 +107,7 @@ td.n{white-space:nowrap}
 <h2>Needs you now</h2>
 <ol>
 <li><b>Try Settings, Phone tests (0.11.24)</b><span>A guided tour of the tools not yet tried on the phone, and a 5-minute heat test. Step 1 of GEO-VR 2.0.</span></li>
-<li><b>The Microscope thread is waiting on you</b><span>It has a question for you. Its draft adds a Zero button that resets the step counters without moving (PR 161).</span></li>
+<li><b>Look over the Microscope draft (PR 161)</b><span>A Zero button that resets the step counters without moving, and the simulator now matches your rig (28BYJ-48 focus motor).</span></li>
 <li><b>New on main to try (0.11.26 to 0.11.30)</b><span>Moon landing, Apollo 11 and Balloon drop (Tools), earthquakes, peak names and distance rings in the Swift view, and the Microscope fixes from your Pi. No app reinstall needed.</span></li>
 </ol>
 </section>
@@ -210,7 +210,7 @@ const ws=[
 ["Drones","done","My drones and Fly drone on main (0.11.13)."],
 ["Space and stars","rev","Sextant: no pause when it opens, drawn stars can be sighted (0.11.23). Moon landing, Apollo 11 step 1 (lunar module flight and autopilot) is on main (0.11.26), in Tools."],
 ["Balloon drop","done","From the space project: a true-size return glider, the mission sums in small modules, and Balloon drop in the Tools ring (LB, Fly), flown from launch to landing (0.11.29). Not yet tried on the phone."],
-["Microscope","done","View and drive your Raspberry Pi microscope from the headset (LB, Look, Microscope), or from the phone or a computer with scope.html. Fixes from your real Pi, a pin map, self-update, a QR code and a start page button (0.11.30); a simulator to test with no Pi and a 16x2 status screen on the rig. Set-up steps are in docs/PI-MICROSCOPE.md. Next: a Zero button for the step counters (PR 161, draft)."],
+["Microscope","done","View and drive your Raspberry Pi microscope from the headset (LB, Look, Microscope), or from the phone or a computer with scope.html. Fixes from your real Pi, a pin map, self-update, a QR code and a start page button (0.11.30); a simulator to test with no Pi and a 16x2 status screen on the rig. Set-up steps are in docs/PI-MICROSCOPE.md. Next: a Zero button for the step counters, and a simulator that matches your rig (PR 161, draft)."],
 ["Geology tools","done","What rock, deep time, under the ground, gravity and geoid."],
 ["Checks","done","Green on main; the nightly random wearer passed."],
 ["GEO-VR 2.0","live","Step 1 on main (0.11.24): Settings, Phone tests, a guided tour of the untried tools and a 5-minute heat test."],
@@ -219,7 +219,7 @@ const ws=[
 document.getElementById('ws').innerHTML=ws.map(w=>`<div class="row"><h3>${esc(w[0])}</h3><span class="chip ${C[w[1]][0]}">${C[w[1]][1]}</span><p>${esc(w[2])}</p></div>`).join('');
 const R="https://github.com/tbirdpower3000/GEO-VR/pull/";
 const prs=[
-[161,"","Microscope: a Zero button resets the step counters without moving","Draft"]];
+[161,"","Microscope: Zero button; simulator matches your rig","Draft"]];
 document.getElementById('prs').innerHTML=prs.map(p=>`<tr><td class="n"><a href="${R}${p[0]}">#${p[0]}</a></td><td class="n">${esc(p[1])}</td><td>${esc(p[2])}</td><td class="n">${esc(p[3])}</td></tr>`).join('')||'<tr><td colspan="4">None open right now.</td></tr>';
 const links=[
 ["Feature map","features.html","Every feature, its name and status"],
@@ -244,7 +244,7 @@ document.getElementById('links').innerHTML=links.map(l=>`<a href="${l[1]}">${esc
 <script>
 /* Latest iPhone app build, read live from GitHub's iphone-app release, so it is right after every app build.
    ASOF is when this page's own lists were last refreshed: a newer build gets a note. */
-(function(){const ASOF="2026-12-17T17:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
+(function(){const ASOF="2026-12-17T19:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
 const j=u=>fetch(A+u).then(r=>r.ok?r.json():null).catch(()=>null);
 j('releases/tags/iphone-app').then(async r=>{if(!r||!el)return;const a=(r.assets||[]).find(x=>/\.ipa$/.test(x.name));if(!a)return;
 const sha=((r.body||'').match(/main at ([0-9a-f]{7})/)||[])[1]||'';const c=sha?await j('commits/'+sha):null;
