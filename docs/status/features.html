@@ -69,7 +69,7 @@ h3{font-size:17px}
 <body>
 <div class="wrap">
 <h1>GEO-VR feature map</h1>
-<p class="meta">Main is at 0.11.30 · status as of 16 Dec 2026, 2:20 PM Eastern · phone reports cover up to 0.11.21</p>
+<p class="meta">Main is at 0.11.30 · status as of 17 Dec 2026, 12:20 PM Eastern · phone reports cover up to 0.11.21</p>
 <p class="meta" id="appbuild" hidden></p>
 <p class="intro">One name for each feature, so we both mean the same thing. When you ask for a change, use the bold name. "Tried on phone" means a phone report shows it working; everything newer has only passed desktop checks.</p>
 
@@ -164,7 +164,7 @@ const F=[
 ["sensors","Scan and compare","A LiDAR scan compared with the USGS lidar map to show what changed.","main","0.10.6",[94],"Tools ring (LB), iPhone app"],
 ["sensors","Native heat cuts","While hot, the app uses a smaller camera picture and turns LiDAR distances off (app 5).","main","",[90],"Automatic; needs app build 5"],
 ["sensors","One mesh standard","Room and rock scans share one mesh format; a fake phone lets the PC test scans.","main","0.11.3",[101],"Saved scans; PC testing"],
-["sensors","Microscope","See and drive a Raspberry Pi microscope: live picture, focus, slide stage, light, zoom and snapshots; also from the phone or a computer. Simulator for testing with no Pi; a 16x2 status screen on the rig.","main","0.11.30",[154,156,158,159],"Tools ring, Look, Microscope; scope.html; start page button"],
+["sensors","Microscope","See and drive a Raspberry Pi microscope: live picture, focus, slide stage, light, zoom and snapshots; also from the phone or a computer. Simulator for testing with no Pi; a 16x2 status screen on the rig.","main","0.11.30",[154,156,158,159,161],"Tools ring, Look, Microscope; scope.html; start page button"],
 ["sensors","Native headset view","A headset view drawn in Swift inside the iPhone app; app 8 adds jet flight, the plane, see-through and 120 fps; app 8 runs logged in REPORTS.md; app 9 adds lenses, see-through colours and the start page's tiles (0.11.21, tried on the phone with the lens fitted); quakes, peak names and rings are on main (0.11.27).","phone","0.11.21",[102,120,124,136,141,143],"iPhone app (app 8)"],
 ["sensors","Native view, app 7","The native headset view with ARKit and gyro head, no flip, late pictures timed by the screen.","phone","0.11.6",[105],"iPhone app (app 7)"],
 ["sensors","My drones","Add a drone's 3D model and test-fly it like the real thing.","main","0.11.13",[107],"Start page, My drones; Tools ring, Fly drone"],
@@ -247,7 +247,7 @@ counts();bars();list();
 <script>
 /* Latest iPhone app build, read live from GitHub's iphone-app release, so it is right after every app build.
    ASOF is when this page's own lists were last refreshed: a newer build gets a note. */
-(function(){const ASOF="2026-12-16T19:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
+(function(){const ASOF="2026-12-17T17:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
 const j=u=>fetch(A+u).then(r=>r.ok?r.json():null).catch(()=>null);
 j('releases/tags/iphone-app').then(async r=>{if(!r||!el)return;const a=(r.assets||[]).find(x=>/\.ipa$/.test(x.name));if(!a)return;
 const sha=((r.body||'').match(/main at ([0-9a-f]{7})/)||[])[1]||'';const c=sha?await j('commits/'+sha):null;
