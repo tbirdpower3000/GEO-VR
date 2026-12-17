@@ -1,0 +1,17 @@
+# Starts the text-to-Claude script (pi/sms_claude.py) when the Pi starts, and again if it stops.
+# Put it in place (docs/PI-SMS.md): the command there swaps YOURNAME for your user name.
+[Unit]
+Description=GEO-VR text-to-Claude
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=YOURNAME
+WorkingDirectory=/home/YOURNAME/microscope
+Environment=PATH=/home/YOURNAME/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 /home/YOURNAME/microscope/sms_claude.py
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

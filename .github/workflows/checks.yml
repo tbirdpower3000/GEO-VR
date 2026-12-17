@@ -149,6 +149,10 @@ jobs:
       # own, light, zoom, snapshots (a few seconds; Python 3 is on GitHub's machines)
       - name: The Pi microscope helper
         run: python3 pi/test_geo_pi.py
+      # text-to-Claude on the Pi (pi/sms_claude.py), with made-up emails: only your number with the secret word, ping/pong,
+      # no command tools unless allowed (under a second)
+      - name: Text the Pi
+        run: python3 pi/test_sms_claude.py
       # (C8) every Fix and About link in Settings, Data sources still answers; a site that is down should not stop a
       # merge, so this only reports (read its lines in the log)
       - name: Data source links answer (report only)
