@@ -25,7 +25,8 @@ Tailscale. Nothing has been tried on a phone or in the headset yet.
   answers nothing.
 - The motors move only while the controller keeps sending. **0.5 s after the last command, every motor stops**, so a
   dropped link or a closed app stops the stage. Each motor also keeps within a limit you set (counted in steps from
-  where it was when the helper started).
+  where it was when the helper started, or from where you last pressed **Zero** on the Microscope page: that sets the
+  step count to 0 where the motors are, without moving them, and the limit then counts from there).
 
 ## What you need
 

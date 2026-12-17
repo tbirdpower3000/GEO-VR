@@ -102,6 +102,30 @@ class Scope(unittest.TestCase):
         self.ask('/cmd', {'cmd': 'stop'})
         ax.pos = 0
 
+    def test_zero_counts_from_here_without_moving(self):
+        # Brian, 17 Dec 2026: "can we reset the counter to zero"
+        y = self.app['scope'].axes['y']
+        y.pos = 1998
+        code, body, _ = self.ask('/cmd', {'cmd': 'zero'})
+        a = json.loads(body)
+        self.assertEqual(code, 200)
+        self.assertEqual(a['y'], 0)
+        self.assertIn('y', a['zeroed'])
+        self.assertEqual(a['moving'], {})
+        self.ask('/cmd', {'cmd': 'move', 'y': 1})
+        time.sleep(0.2)
+        self.ask('/cmd', {'cmd': 'stop'})
+        self.assertGreater(y.pos, 0, 'it counts on from the new 0')
+        y.pos = 500
+        a = json.loads(self.ask('/cmd', {'cmd': 'zero', 'axes': ['focus']})[1])
+        self.assertEqual(a['zeroed'], ['focus'])
+        self.assertEqual(a['y'], 500, 'only the motor asked for')
+        y.pos = 0
+        servo = geo_pi.Stepper('focus', {'driver': 'servo', 'pin': 18, 'limit': 600}, True)
+        servo.pos = 120
+        self.assertFalse(servo.zero(), 'a servo counts from its middle')
+        self.assertEqual(servo.pos, 120)
+
     def test_servo_focus_stays_in_its_half_turn(self):
         # Brian's SG90 for the focus: a step is a tenth of a degree, never past 90 degrees either way
         ax = geo_pi.Stepper('focus', {'driver': 'servo', 'pin': 18, 'limit': 5000}, True)
