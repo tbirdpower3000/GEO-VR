@@ -149,16 +149,18 @@ It prints a drive-page link with the key in it; open it in Chrome on the same co
   simulated rig counts the step pulses, coil patterns and servo angles that reach those pins, so a fault in the motor
   code shows up as it would on the Pi.
 - **Camera 0** is a simulated DM2 looking at a made-up stained slide. The slide slides as the Y stage moves (10 steps
-  are 1 pixel; the ruler on the left changes colour every 100 pixels), goes soft and sharp with the focus (sharpest 15
-  degrees off the servo's middle, so it takes a little finding), dims with the light and enlarges with zoom.
+  are 1 pixel; the ruler on the left changes colour every 100 pixels), goes soft and sharp with the focus (sharpest a
+  quarter of the way to the focus limit, 1,000 steps for the 28BYJ-48, or 15 degrees off a servo's middle, so it takes
+  a little finding), dims with the light and enlarges with zoom.
 - **Camera 1** is a side view of the rig: the stage sliding on its rail between its ends, the microscope going up and
-  down with the focus, and the servo's arm.
+  down with the focus.
 - **Speeds, limits and the 0.5 s stop** are the real ones from the settings. The rig has hard ends a little past each
   limit. If a setting ever lets a motor reach one, the status line says `SKIPPED`, as a real motor would skip.
 - **The pin map** (`/pins`, or `python3 geo_pi.py --sim --pins`) reads the simulated pins the same way it reads the
   Pi's.
-- It uses Brian's wiring (Y: STEP 19, DIR 26; focus: SG90 servo on 18; light on 13) for any part that the settings file
-  leaves out. To try other settings, give it another file: `python3 geo_pi.py --sim --config my-test.json`.
+- It uses Brian's wiring (17 Dec 2026: Y on an A4988, STEP 19, DIR 26; focus a 28BYJ-48 on its ULN2003 board, IN1 to
+  IN4 on GPIO 5, 6, 16, 20; light on 13) for any part that the settings file leaves out. The Zero button and moves of
+  both motors at once work in it as on the Pi, so a run of moves can be tried here first. To try other settings, give it another file: `python3 geo_pi.py --sim --config my-test.json`.
 - It never updates itself and never touches real pins. The status line starts with the usual figures and adds
   `SIMULATOR: focus NN% sharp`.
 

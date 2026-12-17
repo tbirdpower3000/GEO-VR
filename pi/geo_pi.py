@@ -835,9 +835,10 @@ class Scope:
 # simulated GPIO pins. The simulated rig counts the step pulses, coil changes and servo angles those pins receive, and
 # the simulated microscope camera shows a made-up slide from where the rig really is: it slides with Y, goes soft and
 # sharp with focus, dims with the light. So a fault in the motor code shows up here as it would on the Pi.
-SIM_RIG = {  # Brian's wiring on 16 Dec 2026, used for any part the settings file leaves out
+SIM_RIG = {  # Brian's wiring (17 Dec 2026), used for any part the settings file leaves out: the Y stage's NEMA 17 on an
+    # A4988, the focus a 28BYJ-48 on its ULN2003 board (4096 half steps a turn; it took over from the SG90 servo that day)
     'y': {'driver': 'stepdir', 'step': 19, 'dir': 26, 'max_rate': 800, 'limit': 20000},
-    'focus': {'driver': 'servo', 'pin': 18, 'max_rate': 300, 'limit': 600},
+    'focus': {'driver': 'uln2003', 'pins': [5, 6, 16, 20], 'max_rate': 400, 'limit': 4000},
     'light': {'pin': 13, 'start': 0.7},
     'lcd': {'address': 0x27},
 }
