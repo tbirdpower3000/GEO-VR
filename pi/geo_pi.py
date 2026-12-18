@@ -736,6 +736,17 @@ class Stepper:
         with self.lock:
             self.rate = 0.0
 
+    def zero(self):
+        """Count from 0 where the motor is now, without moving it (Brian, 17 Dec 2026: "can we reset the counter to zero").
+        The limit then counts from here too. Not for a servo: its count is its angle, so 0 has to stay the middle."""
+        if self.servo is not None or (self.fake and self.conf.get('driver') == 'servo'):
+            return False
+        self.stop()
+        time.sleep(0.03)  # (a step already under way lands first, so it is not counted after the reset)
+        with self.lock:
+            self.pos = 0
+        return True
+
     def one(self, d):
         if self.fake:
             return
@@ -824,9 +835,10 @@ class Scope:
 # simulated GPIO pins. The simulated rig counts the step pulses, coil changes and servo angles those pins receive, and
 # the simulated microscope camera shows a made-up slide from where the rig really is: it slides with Y, goes soft and
 # sharp with focus, dims with the light. So a fault in the motor code shows up here as it would on the Pi.
-SIM_RIG = {  # Brian's wiring on 16 Dec 2026, used for any part the settings file leaves out
+SIM_RIG = {  # Brian's wiring (17 Dec 2026), used for any part the settings file leaves out: the Y stage's NEMA 17 on an
+    # A4988, the focus a 28BYJ-48 on its ULN2003 board (4096 half steps a turn; it took over from the SG90 servo that day)
     'y': {'driver': 'stepdir', 'step': 19, 'dir': 26, 'max_rate': 800, 'limit': 20000},
-    'focus': {'driver': 'servo', 'pin': 18, 'max_rate': 300, 'limit': 600},
+    'focus': {'driver': 'uln2003', 'pins': [5, 6, 16, 20], 'max_rate': 400, 'limit': 4000},
     'light': {'pin': 13, 'start': 0.7},
     'lcd': {'address': 0x27},
 }
@@ -1454,8 +1466,9 @@ def make_handler(app):
 
 
 def run_cmd(app, m):
-    """One command from GEO-VR. The fixed list: move (rates for focus, x, y, each -1 to 1), stop, light (0 to 1),
-    zoom (1 to 8, for one camera), snap (one camera's picture saved on the Pi)."""
+    """One command from GEO-VR. The fixed list: move (rates for focus, x, y, each -1 to 1), stop, zero (count from 0
+    where the motors are now; "axes" to pick some), light (0 to 1), zoom (1 to 8, for one camera), snap (one camera's
+    picture saved on the Pi)."""
     scope, c = app['scope'], m.get('cmd')
     scope.cmds += 1
     scope.last = time.monotonic()
@@ -1468,6 +1481,12 @@ def run_cmd(app, m):
         if c == 'stop':
             scope.stop()
             return 200, scope.state()
+        if c == 'zero':
+            want = m.get('axes') or list(scope.axes)
+            if isinstance(want, str):
+                want = [want]
+            done = [k for k in want if k in scope.axes and scope.axes[k].zero()]
+            return 200, dict(scope.state(), zeroed=done)
         if c == 'light':
             if not scope.light:
                 return 409, {'error': 'no light set up (settings file: light)'}

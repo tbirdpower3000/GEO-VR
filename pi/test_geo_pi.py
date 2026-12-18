@@ -102,6 +102,30 @@ class Scope(unittest.TestCase):
         self.ask('/cmd', {'cmd': 'stop'})
         ax.pos = 0
 
+    def test_zero_counts_from_here_without_moving(self):
+        # Brian, 17 Dec 2026: "can we reset the counter to zero"
+        y = self.app['scope'].axes['y']
+        y.pos = 1998
+        code, body, _ = self.ask('/cmd', {'cmd': 'zero'})
+        a = json.loads(body)
+        self.assertEqual(code, 200)
+        self.assertEqual(a['y'], 0)
+        self.assertIn('y', a['zeroed'])
+        self.assertEqual(a['moving'], {})
+        self.ask('/cmd', {'cmd': 'move', 'y': 1})
+        time.sleep(0.2)
+        self.ask('/cmd', {'cmd': 'stop'})
+        self.assertGreater(y.pos, 0, 'it counts on from the new 0')
+        y.pos = 500
+        a = json.loads(self.ask('/cmd', {'cmd': 'zero', 'axes': ['focus']})[1])
+        self.assertEqual(a['zeroed'], ['focus'])
+        self.assertEqual(a['y'], 500, 'only the motor asked for')
+        y.pos = 0
+        servo = geo_pi.Stepper('focus', {'driver': 'servo', 'pin': 18, 'limit': 600}, True)
+        servo.pos = 120
+        self.assertFalse(servo.zero(), 'a servo counts from its middle')
+        self.assertEqual(servo.pos, 120)
+
     def test_servo_focus_stays_in_its_half_turn(self):
         # Brian's SG90 for the focus: a step is a tenth of a degree, never past 90 degrees either way
         ax = geo_pi.Stepper('focus', {'driver': 'servo', 'pin': 18, 'limit': 5000}, True)
@@ -293,7 +317,8 @@ class Simulator(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertEqual(len(info['cams']), 2)
         self.assertEqual(self.app['cfg']['y']['step'], 19)
-        self.assertEqual(self.app['cfg']['focus']['driver'], 'servo')
+        self.assertEqual(self.app['cfg']['focus']['driver'], 'uln2003')  # (17 Dec: the 28BYJ-48 took over from the servo)
+        self.assertEqual(self.app['cfg']['focus']['pins'], [5, 6, 16, 20])
         self.assertIsNone(sys.modules.get('gpiozero'))  # the stand-in library is gone once the motors are made
 
     def test_y_stage_moves_by_step_pulses_and_the_slide_follows(self):
@@ -307,7 +332,7 @@ class Simulator(unittest.TestCase):
         self.hold('y', -1, 0.6)
         self.assertEqual(self.board.pos['y'], y.pos)
 
-    def test_focus_servo_sharpens_and_softens_the_picture(self):
+    def test_focus_motor_sharpens_and_softens_the_picture(self):
         cam, f, b = self.app['cams'][0], self.scope.axes['focus'], self.board
 
         def contrast():
@@ -316,8 +341,9 @@ class Simulator(unittest.TestCase):
         f.pos = b.pos['focus'] = b.sharp_at
         self.assertEqual(b.sharpness(), 1.0)
         sharp = contrast()
+        f.pos = b.pos['focus'] = b.sharp_at - 9 * b.focus_unit // 4  # (the 28BYJ-48 is slow: start part of the way off)
         self.hold('focus', -1, 0.8)
-        self.assertEqual(b.pos['focus'], f.pos)  # the servo was told this angle
+        self.assertEqual(b.pos['focus'], f.pos)  # every coil step the helper counted reached the pins
         self.assertLess(b.sharpness(), 0.5)
         self.assertLess(contrast(), sharp)
         f.pos = b.pos['focus'] = 0
@@ -342,7 +368,8 @@ class Simulator(unittest.TestCase):
         by = {r['gpio']: r for r in info['pins'] if 'gpio' in r}
         self.assertEqual(by[19]['used'], 'y step')
         self.assertEqual(by[26]['used'], 'y dir')
-        self.assertEqual(by[18]['used'], 'focus servo')
+        self.assertEqual(by[5]['used'], 'focus coil 1')
+        self.assertEqual(by[20]['used'], 'focus coil 4')
         self.assertEqual(by[13]['mode'], 'output')
         self.assertTrue(by[13]['high'])  # the light, on at 70%
         self.assertEqual(by[4]['mode'], 'input')
@@ -365,10 +392,10 @@ class Simulator(unittest.TestCase):
         app, scr = self.app, self.app['lcd']
         self.assertEqual(app['lcd_note'], 'on (0x27)')
         y, f = self.scope.axes['y'], self.scope.axes['focus']
-        y.pos, f.pos = 1234, 143
+        y.pos, f.pos = 1234, 2048
         scr.show(*geo_pi.lcd_lines(app))
         l1, l2 = scr.bus.lines()
-        self.assertEqual(l1, 'Y  1234 F 14.3\u00b0 ')
+        self.assertEqual(l1, 'Y  1234 F  2048 ')
         self.assertTrue(l2.startswith('cam ok SIM'))
         self.assertTrue(scr.bus.light)
         scr.show('hello', 'world')
@@ -376,6 +403,22 @@ class Simulator(unittest.TestCase):
         y.pos = f.pos = 0
         by = {r['gpio']: r for r in json.loads(self.ask('/pins')[1])['pins'] if 'gpio' in r}
         self.assertEqual(by[2]['used'], 'screen SDA')
+
+    def test_zero_leaves_the_rig_where_it_is(self):
+        # the Zero button (17 Dec): the helper counts from 0 again, the simulated stage has not moved, and moves go on
+        # counting from there
+        y, b, cam = self.scope.axes['y'], self.board, self.app['cams'][0]
+        self.hold('y', 1, 0.4)
+        where, view = b.pos['y'], cam.rows()[3:]
+        self.assertGreater(where, 50)
+        a = json.loads(self.ask('/cmd', {'cmd': 'zero'})[1])
+        self.assertEqual((a['y'], a['focus']), (0, 0))
+        self.assertEqual(b.pos['y'], where)
+        self.assertEqual(cam.rows()[3:], view)
+        self.hold('y', -1, 0.3)
+        self.assertEqual(b.pos['y'] - where, y.pos)
+        self.hold('y', -1, 0.0)
+        y.pos = b.pos['y'] = 0
 
     def test_screen_faults_in_plain_words(self):
         self.assertIn('raspi-config', geo_pi.lcd_error(FileNotFoundError(2, 'No such file'), 0x27))

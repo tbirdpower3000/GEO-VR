@@ -15,8 +15,9 @@ const say = (t, bad) => { $('state').textContent = t; $('state').classList.toggl
 const words = (e) => { const m = (e && e.message) || String(e); return /key/.test(m) ? m : /fetch|NetworkError|Load failed/i.test(m) ? 'No answer from ' + st.url + '. Is the Pi on, geo_pi.py running, and Tailscale on in this device?' : m; };
 let busy = false, waiting = null;
 function send(m) { if (busy) { waiting = m; return; } busy = true;
-  ask('/cmd', m).then((r) => r.json()).then((a) => { if (m.cmd === 'snap' && a.snap) { st.snaps++; say('Snapshot saved on the Pi: ' + a.snap); } if (a.zoom) st.zoom = a.zoom; })
-    .catch((e) => say(words(e), true)).finally(() => { busy = false; if (waiting) { const n = waiting; waiting = null; send(n); } }); }
+  ask('/cmd', m).then((r) => r.json()).then((a) => { if (m.cmd === 'snap' && a.snap) { st.snaps++; say('Snapshot saved on the Pi: ' + a.snap); } if (a.zoom) st.zoom = a.zoom;
+    if (m.cmd === 'zero') say(a.zeroed && a.zeroed.length ? 'Step count set to 0 here: ' + a.zeroed.map((k) => k === 'y' ? 'Y' : k === 'x' ? 'X' : 'focus').join(' and ') + '. The motors did not move.' : 'Nothing to zero (a servo always counts from its middle).'); })
+    .catch((e) => say(m.cmd === 'zero' && /answered 400/.test(e.message) ? 'This Pi\'s helper is older: it updates itself within 5 minutes, then Zero works.' : words(e), true)).finally(() => { busy = false; if (waiting) { const n = waiting; waiting = null; send(n); } }); }
 // what is held (buttons and keys together) becomes one move; nothing held, one stop
 let moveAt = 0, moving = false;
 function moveNow() { const k = st.fast ? 1 : FINE, mv = { x: 0, y: 0, focus: 0 }; let any = false;
@@ -53,7 +54,9 @@ for (const b of document.querySelectorAll('[data-move]')) { const id = 'b' + b.d
   b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); hold(id, b.dataset.move, +b.dataset.dir); });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => free(id)); }
 $('zIn').onclick = () => zoom(1.25); $('zOut').onclick = () => zoom(0.8); $('lUp').onclick = () => light(0.1); $('lDown').onclick = () => light(-0.1); $('lOn').onclick = () => light(0);
-$('snap').onclick = snap; $('cam').onclick = camera; $('speed').onclick = () => speed(!st.fast);
+$('snap').onclick = snap; $('cam').onclick = camera;
+// (17 Dec) Brian: "can we reset the counter to zero": the Pi counts each motor's steps from 0 where it is now (nothing moves)
+$('zero').onclick = () => { stopAll(); send({ cmd: 'zero' }); }; $('speed').onclick = () => speed(!st.fast);
 // keys
 const KEYS = { ArrowUp: ['focus', 1], ArrowDown: ['focus', -1], ArrowRight: ['y', 1], ArrowLeft: ['y', -1] };
 addEventListener('keydown', (e) => { if (e.key === 'Shift') speed(true);
