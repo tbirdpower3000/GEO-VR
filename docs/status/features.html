@@ -69,7 +69,7 @@ h3{font-size:17px}
 <body>
 <div class="wrap">
 <h1>GEO-VR feature map</h1>
-<p class="meta">Main is at 0.11.31 · status as of 23 Dec 2026, 10:20 PM Eastern · phone reports cover up to 0.11.21</p>
+<p class="meta">Main is at 0.11.32 · status as of 24 Dec 2026, 4:20 PM Eastern · phone reports cover up to 0.11.21</p>
 <p class="meta" id="appbuild" hidden></p>
 <p class="intro">One name for each feature, so we both mean the same thing. When you ask for a change, use the bold name. "Tried on phone" means a phone report shows it working; everything newer has only passed desktop checks.</p>
 
@@ -180,6 +180,7 @@ const F=[
 ["app","Hot phone draws less","When iOS says the phone is hot, the view draws less; gaps say where their time went.","main","0.9.6",[75],"Automatic; report"],
 ["app","Memory savings","Frees picture copies and tile canvases; a Memory line in the report.","main","0.8.18",[44],"Automatic"],
 ["app","Far ground lighter","The standing view draws far ground with fewer triangles.","main","0.9.0",[62],"Automatic"],
+["app","Meta Quest","The same site in a Quest's browser: Enter VR, head and eyes from the headset, Touch controllers as the one controller. Emulator-checked only.","main","0.11.32",[168],"Quest browser: Enter VR in the viewer"],
 ["app","Desktop Chrome start","The view starts with WebGPU in desktop Chrome instead of hanging at Starting.","main","0.8.19",[57],"Automatic"],
 ["pc","Send to a computer","Pair by code; the computer shows head, position and figures live, and records and replays.","main","0.7.9",[25],"Settings, Send to a computer; Settings, About, Computer page"],
 ["pc","Link re-ask","The computer asks the phone again for its details if they went missing.","main","",[37],"Automatic"],
@@ -247,7 +248,7 @@ counts();bars();list();
 <script>
 /* Latest iPhone app build, read live from GitHub's iphone-app release, so it is right after every app build.
    ASOF is when this page's own lists were last refreshed: a newer build gets a note. */
-(function(){const ASOF="2026-12-24T03:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
+(function(){const ASOF="2026-12-24T21:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
 const j=u=>fetch(A+u).then(r=>r.ok?r.json():null).catch(()=>null);
 j('releases/tags/iphone-app').then(async r=>{if(!r||!el)return;const a=(r.assets||[]).find(x=>/\.ipa$/.test(x.name));if(!a)return;
 const sha=((r.body||'').match(/main at ([0-9a-f]{7})/)||[])[1]||'';const c=sha?await j('commits/'+sha):null;
