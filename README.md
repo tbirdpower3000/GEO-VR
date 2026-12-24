@@ -330,6 +330,15 @@ device and goes only to its own service, which sees which area you look at. It n
 for offline. Checked in a desktop browser only, with a made-up Cesium answer and made-up blocks; not yet against the
 real services or on a phone.
 
+## Meta Quest (0.11.32)
+
+On a Meta Quest, open the site in the headset's own browser and choose Enter VR. The headset gives the head's turn and
+place, and the two Touch controllers do what the game controller does on the phone: A picks, B goes back, X builds detail,
+Y is Where I am, the left stick walks, the right stick turns the table, the triggers zoom, the left grip opens Tools, and
+the right grip held turns the right stick into the D-pad. Pressing the left stick shows every button. With no controllers,
+a pinch picks what the ring is on. It is drawn with WebGL 2. See-through, the LiDAR scan and the lens settings are for the
+phone only. Checked in a desktop browser only, with Meta's headset emulator; not yet tried on a Quest.
+
 ## Map data
 
 - Elevation: Terrain Tiles on AWS (Mapzen, USGS, SRTM and others), https://registry.opendata.aws/terrain-tiles/

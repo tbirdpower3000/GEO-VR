@@ -189,7 +189,7 @@ new MutationObserver(() => { if ($('out').hidden) return; const t = $('txt').val
 
 // ---------- Start: says it is starting, and cannot be pressed twice ----------
 let startTimer = 0;
-function startReady() { clearTimeout(startTimer); const g = $('go'); g.disabled = false; g.querySelector('span').textContent = 'Start in the viewer'; }
+function startReady() { clearTimeout(startTimer); const g = $('go'); g.disabled = false; g.querySelector('span').textContent = g.dataset.label || 'Start in the viewer'; /* (0.11.32: Enter VR on a headset, src/xr.js) */ }
 $('go').addEventListener('click', () => { const g = $('go'); g.disabled = true; g.querySelector('span').textContent = 'Starting...'; startTimer = setTimeout(startReady, 15000); });
 new MutationObserver(() => { if ($('panel').hidden) startReady(); }).observe($('panel'), { attributes: true, attributeFilter: ['hidden'] });
 

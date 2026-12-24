@@ -11,6 +11,7 @@ export const GUIDE_STEPS = [
   { key: 'turn', badge: 'RS', title: 'Turn and zoom the table', line: 'Right stick turns it. The triggers zoom.' },
 ];
 export const GUIDE_END = { key: 'end', badge: 'V', title: 'You are set', line: 'The View button shows every button. Menu stops.' };
+export function guideTouch() { GUIDE_END.badge = 'L3'; GUIDE_END.line = 'Press the left stick to see every button. Left grip: Tools.'; } /* (0.11.32: a headset's Touch controllers) */
 export const STEP_MS = 20000, END_MS = 5000;
 
 // what counts as done, from what the view reports each picture

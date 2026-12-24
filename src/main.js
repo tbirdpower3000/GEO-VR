@@ -2,7 +2,8 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.11.31';
+const VERSION = '0.11.32';
+import { xr, xrFind, viewOnPage, xrStart, xrStop, xrFrame, xrPad, xrRumble, xrWords, xrReady } from './xr.js'; /* (0.11.32: a WebXR headset, Meta Quest) */
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -37,8 +38,8 @@ const CTL = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoC
 // starts: no camera, no hand thread, no hand from ARKit, so the graphics chip and the battery do less. The made-up hand
 // of the checks (?fakehand=1) means hands for that visit.
 let controlWith = (() => { if (FAKE_HAND) return 'hands'; try { return localStorage.getItem('geoControlWith') === 'hands' ? 'hands' : 'pad'; } catch (e) { return 'pad'; } })();
-const useHands = () => controlWith === 'hands';
-const ctlOut = () => ({ ...CTL, hand: CTL.hand && useHands(), with: controlWith }); /* (what the view is told: hand moves only with hands) */
+const useHands = () => controlWith === 'hands' && !xr.on; /* (a headset has its own controllers and pinch) */
+const ctlOut = () => ({ ...CTL, hand: CTL.hand && useHands(), with: xr.on ? 'pad' : controlWith }); /* (what the view is told: hand moves only with hands) */
 const CTL_IDS = { rest: 'cRest', restGround: 'cRestGround', tilt: 'cTilt', voice: 'cVoice', touch: 'cTouch', pad: 'cPad', hand: 'cHand' };
 // (0.8.1) the wake word: voice commands run only after it ("Geo, zoom in"); changed in Settings, blank for none
 $('cWake').value = CTL.wake; $('cWake').onchange = () => { CTL.wake = $('cWake').value.trim().slice(0, 30); $('cWake').value = CTL.wake; try { localStorage.setItem('geoControls', JSON.stringify(CTL)); } catch (e) {} };
@@ -62,7 +63,7 @@ fetch('demo/sites/sites.json').then((r) => r.json()).then((s) => { SITES = s; co
   for (const [k, v] of Object.entries(s)) { const o = document.createElement('option'); o.value = k; o.textContent = v.name; if (k === last) o.selected = true; sel.appendChild(o); }
   { const o = document.createElement('option'); o.value = 'here'; o.textContent = 'Where I am (uses the GPS)'; if (last === 'here') o.selected = true; sel.appendChild(o); }
   { const o = document.createElement('option'); o.value = 'earth'; o.textContent = 'Earth, the whole globe'; if (last === 'earth') o.selected = true; sel.appendChild(o); } /* (0.10.0: the globe from the Planetary Modeling Atlas; pick a spot on it) */
-  drawStart(); /* (the view's thread starts with the page: the terrain is built and drawn once before Start) */ })
+  xrFind(Q.get('xr')).then((on) => { if (on) { handEnd(); padNote(); xrWords(); } drawStart(); }); /* (the view's thread starts with the page: the terrain is built and drawn once before Start) */ })
   .catch((e) => { $('msg').textContent = 'The list of places could not load: ' + e.message; });
 
 // the phone's turn, for a phone held in a viewer with its screen to the eyes (VR Portal's sum, word for word)
@@ -111,7 +112,7 @@ function handStart() {
 }
 function handEnd() { if (!handW) return; handW.terminate(); handW = null; handBusy = false; handStats.ready = false; handStats.delegate = 'off (the controller is chosen)'; }
 // the note on the start page: the hand finder's, or with the controller, whether one is connected
-function padNote() { if (useHands()) return; const g = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean)[0] : null;
+function padNote() { if (xr.on) { $('handNote').textContent = 'Controller ready'; return; } if (useHands()) return; const g = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean)[0] : null;
   $('handNote').textContent = g ? 'Controller ready' : 'Controller: press any button on it'; }
 function setControlWith(v) { controlWith = v === 'hands' ? 'hands' : 'pad'; try { localStorage.setItem('geoControlWith', controlWith); } catch (e) {}
   for (const b of document.querySelectorAll('[data-cw]')) { const on = b.dataset.cw === controlWith; b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
@@ -279,15 +280,16 @@ setControlWith(controlWith); /* (here, once the view's names exist: it starts th
 const stats = {}; let lastStats = null;
 const city = cityUI((m, moved) => worker && worker.postMessage(m, moved || [])); /* (0.9.1: Settings, Buildings and city 3D; src/city-ui.js) */
 function drawStart() {
-  const off = $('view').transferControlToOffscreen(), f = fit();
-  worker = new Worker(new URL('./draw-worker.js', import.meta.url), { type: 'module' });
+  const off = xr.on ? $('view') : $('view').transferControlToOffscreen(), f = fit();
+  worker = xr.on ? viewOnPage() : new Worker(new URL('./draw-worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => { const m = e.data;
-    if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !location.hash) { location.hash = 'webgl'; location.reload(); } }
+    if (m.error) { $('msg').textContent = m.error; if (/lost|device/i.test(m.error) && !WEBGL && !xr.on && !location.hash) { location.hash = 'webgl'; location.reload(); } }
     if (m.first && stats.firstMs == null && startAt) stats.firstMs = Math.max(0, m.first - startAt);
     if (m.droneOn != null) { droneOn = m.droneOn; padStick2 = [0, 0]; if (droneOn) worker.postMessage({ droneWind: droneWindNow() }); } /* (0.11.13: Fly drone started or stopped) */
     if (m.cmpStats) stats.cmp = m.cmpStats; /* (0.10.6: scan and compare, for the report) */
     if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.loading = s.loading; stats.gps = s.gps; stats.site = s.site; stats.globe = s.globe; stats.moonGlobe = s.moonGlobe; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.rockLens = s.rockLens; stats.imagery = s.imagery; stats.atlas = s.atlas; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; stats.under = s.under; stats.deep = s.deep; stats.sextant = s.sextant; stats.flight = s.flight; stats.drone = s.drone; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
+    if (m.viewReady && xr.on) xrReady(); if (m.xrOn && xrGo) { xrGo(); xrGo = null; }
     if (m.scan) scanCmd(m.scan);
     if (m.dip) onDip(m.dip);
     if (m.saveLook) { LOOK = m.saveLook; try { localStorage.setItem('geoLook', m.saveLook); } catch (e) {} }
@@ -308,7 +310,7 @@ function drawStart() {
   passWire(worker, { arMode: () => arMode, video: () => video }); /* (0.11.11: See-through opens and closes the camera) */
   siteSent = $('site').value === 'here' || $('site').value === 'earth' ? Object.keys(SITES)[0] : $('site').value || Object.keys(SITES)[0]; $('site').onchange = () => { try { localStorage.setItem('geoSite', $('site').value); } catch (e) {} if (worker && $('site').value !== 'here') { siteSent = $('site').value; worker.postMessage({ site: siteSent }); } };
   setTimeout(notesToView, 0);
-  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS }, webgl: WEBGL, sites: SITES, site: siteSent, mono: MONO, detail: Q.get('detail'), lod: Q.get('lod'), skirt: Q.get('skirt'), autoDetail: Q.get('autodetail') !== '0', ahead: Q.get('ahead') !== '0', gputime: Q.get('gputime') === '1', eyes: Q.get('eyes'), layers: { ...LAYERS } }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: ctlOut() }); worker.postMessage({ layers: { ...LAYERS } });
+  worker.postMessage({ canvas: off, w: f.w, h: f.h, dpr: Math.min(devicePixelRatio || 1, 2.5), lens: { ...LENS, on: LENS.on && !xr.on }, xr: xr.on, webgl: WEBGL || xr.on, sites: SITES, site: siteSent, mono: MONO, detail: Q.get('detail'), lod: Q.get('lod'), skirt: Q.get('skirt'), autoDetail: Q.get('autodetail') !== '0', ahead: Q.get('ahead') !== '0', gputime: Q.get('gputime') === '1', eyes: Q.get('eyes'), layers: { ...LAYERS } }, [off]); worker.postMessage({ look: LOOK }); if (Q.get('nopredict') === '1') worker.postMessage({ predict: false }); worker.postMessage({ ctl: ctlOut() }); worker.postMessage({ layers: { ...LAYERS } });
   scanStartW(); /* (in the iPhone app: the LiDAR scan's thread) */
   city.tell();
 }
@@ -320,7 +322,7 @@ async function quakesAsk() { if (!LAYERS.quakes || !quakeArea || quakeBusy) retu
   try { const q = await quakesFor(a.key, a); if (quakeArea && quakeArea.key === a.key) { quakeLast = q; if (worker) worker.postMessage({ quakes: { key: a.key, list: q.list, at: q.at, cached: !!q.cached } }); } }
   finally { quakeBusy = false; } }
 
-let startAt = 0; /* (0.8.11: when Start was pressed, on the clock the draw thread shares) */
+let startAt = 0, xrGo = null; /* (0.8.11: when Start was pressed, on the clock the draw thread shares) */
 async function start() { soundWake(); /* (0.11.0: iOS lets a page make sound only after a touch: Start is one) */
   startAt = performance.timeOrigin + performance.now();
   $('msg').textContent = '';
@@ -330,19 +332,22 @@ async function start() { soundWake(); /* (0.11.0: iOS lets a page make sound onl
     arMode = false;
     if (ar.avail && ar.avail.supported && $('arOn').checked && heatTest !== 'noar') { $('msg').textContent = 'Starting ARKit...';
       try { await arStart(onArPose, onArHand, undefined, useHands()); arMode = true; $('msg').textContent = ''; ar.groundErr = ''; ar.groundHot = 0; } catch (e) { $('msg').textContent = 'ARKit did not start (' + ((e && e.message) || e) + '): using the motion sensor and the web camera.'; } }
-    if (!arMode && !AUTO && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') throw new Error('The view follows your head with the motion sensor. Press Start again and choose Allow. If the question does not come up, close GEO-VR (or the Safari tab) and open it again.'); }
+    if (!arMode && !AUTO && !xr.on && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') throw new Error('The view follows your head with the motion sensor. Press Start again and choose Allow. If the question does not come up, close GEO-VR (or the Safari tab) and open it again.'); }
     if (!arMode && !FAKE_HAND && useHands() && navigator.mediaDevices && handW && !/^not running/.test(handStats.delegate)) {
       try { video = document.createElement('video'); video.playsInline = true; video.muted = true;
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
         video.srcObject = stream; await video.play(); } catch (e) { video = null; $('handNote').textContent = 'No camera: use the viewer button'; handStats.delegate = 'no camera: ' + ((e && e.message) || e); } }
     // (step 2) the GPS: asked for here, on the start page, so its question never comes up inside the viewer
-    if (navigator.geolocation && !gpsWatch) { gpsDenied = false; const first = new Promise((res) => { gpsWatch = navigator.geolocation.watchPosition((p) => { gotGeo(p); res(true); }, (er) => { gpsErr = er.message || 'refused'; gpsDenied = er.code === 1; if (gpsDenied) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } res(false); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }); });
+    if (navigator.geolocation && !gpsWatch && (!xr.on || $('site').value === 'here')) { /* (a headset: asked only for Where I am, so no question comes up as the view opens) */ gpsDenied = false; const first = new Promise((res) => { gpsWatch = navigator.geolocation.watchPosition((p) => { gotGeo(p); res(true); }, (er) => { gpsErr = er.message || 'refused'; gpsDenied = er.code === 1; if (gpsDenied) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } res(false); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }); });
       if ($('site').value === 'here') { $('msg').textContent = 'Finding where you are...'; const okGeo = await Promise.race([first, new Promise((r) => setTimeout(() => r(false), 12000))]); $('msg').textContent = '';
         if (!okGeo) throw new Error(gpsDenied && inAppUI
           ? 'Open the iPhone\'s Settings, tap GEO-VR, then Location, and choose While Using the App. Then press Start again.'
           : gpsDenied
           ? '1. In Safari, tap aA beside the address, then Website Settings.\n2. Set Location to Allow, then press Start again.\nIf it is already set: the iPhone\'s Settings, Privacy & Security, Location Services, Safari Websites, While Using the App.'
           : 'The GPS gave no position yet' + (gpsErr ? ' (' + gpsErr + ')' : '') + '. Try outdoors with a clear view of the sky, or choose a place instead.'); } }
+    if (xr.on) { try { await xrStart({ ended: () => { if (running) stop(); }, tap: () => { if (running && worker) worker.postMessage({ tap: true, by: 'pinch' }); } }); }
+        catch (e) { throw new Error(e && e.name === 'SecurityError' ? 'Ready. Press Enter VR once more.' : 'The headset view did not open: ' + ((e && e.message) || e)); }
+      await new Promise((res) => { xrGo = res; worker.postMessage({ xrSession: xr.session }); setTimeout(res, 5000); }); if (!xr.session) return; }
   } catch (e) { $('msg').textContent = (e && e.message) || String(e); return; }
   for (const k of Object.keys(stats)) delete stats[k]; Object.assign(stats, { seconds: 0, pictures: 0, late: 0, worst: 0, drawMs: [] });
   Object.assign(handStats, { looks: 0, found: 0, ms: [], pinches: 0 }); handSeenAt = performance.now() - 2000; handLastLook = 0;
@@ -350,7 +355,7 @@ async function start() { soundWake(); /* (0.11.0: iOS lets a page make sound onl
   dev.onHeat = (t) => { if (worker) worker.postMessage({ heat: t }); }; /* (0.9.6: a hot phone draws less) */ baroStart(); devStart(); /* (in the iPhone app only) */ swNow();
   $('panel').hidden = true; $('bar').hidden = false; $('out').hidden = true; running = true; startedAt = performance.now(); recenter(); groundStart();
   if (!worker) drawStart(); if (lastGeo) worker.postMessage({ geo: lastGeo }); if ($('site').value !== siteSent) { siteSent = $('site').value; worker.postMessage({ site: siteSent }); }
-  worker.postMessage({ go: true, size: fit() }); passAtStart(worker, Q.get('pass')); worker.postMessage({ ctl: ctlOut() }); if (Q.get('heat')) worker.postMessage({ heat: Q.get('heat') }); /* (0.9.6: ?heat=serious tries the cuts for heat on any browser) */ if (GROUND_ANY) worker.postMessage({ groundAny: true });
+  worker.postMessage({ go: true, size: fit() }); if (!xr.on) passAtStart(worker, Q.get('pass')); worker.postMessage({ ctl: ctlOut() }); if (Q.get('heat')) worker.postMessage({ heat: Q.get('heat') }); /* (0.9.6: ?heat=serious tries the cuts for heat on any browser) */ if (GROUND_ANY) worker.postMessage({ groundAny: true });
   clearInterval(quakeIv); quakeIv = setInterval(quakesAsk, 10 * 60 * 1000); quakesAsk();
   if (viewName) { const n = viewName; viewName = null; scanName = n; readScan(n).then((glb) => scanW.postMessage({ model: { glb, name: n } }, [glb.buffer])).catch((e) => worker.postMessage({ scanErr: 'could not read ' + n + ': ' + e.message })); }
   if (CTL.voice) voiceStart(); if (CTL.pad) padStart(); if (!useHands()) { if (guideWanted()) { guideLine = 'Guide: started'; worker.postMessage({ guide: 'start' }); } else { padCards++; worker.postMessage({ padCard: 'show' }); } } tickStart(); testsStart(); streamPut('run', { on: true, site: $('site').value, mono: MONO, arkit: arMode }); $('stick').hidden = !(MONO && CTL.touch);
@@ -359,6 +364,7 @@ async function start() { soundWake(); /* (0.11.0: iOS lets a page make sound onl
   if (handW) { const ch = new MessageChannel(); handW.postMessage({ port: ch.port1 }, [ch.port1]); worker.postMessage({ handPort: ch.port2 }, [ch.port2]); }
   // the head: the motion sensor, or for the checks a head that looks slowly round (?auto=1)
   if (arMode) { worker.postMessage({ arkit: { lidar: !!(ar.avail && ar.avail.lidar) } }); /* (the head, position and hand come from ARKit's events) */ }
+  else if (xr.on) { /* (the headset gives the view its head itself: src/view/xr-eyes.js) */ }
   else if (AUTO) { const t0 = abs(); timer = setInterval(() => { const t = (abs() - t0) / 1000; const q = fixedLook ? lookQ(fixedLook[0], fixedLook[1], fixedLook[2] || 0) : lookQ(20 * Math.sin(t * 0.6), -22 + 10 * Math.sin(t * 0.4)); worker.postMessage({ head: q, t: abs() }); streamPut('head', { q }, true); }, 16); }
   else { addEventListener('deviceorientation', onTurn); setTimeout(() => { if (!sensor) mouseLook(); }, 800); }
   // each camera picture, as it comes, to the hand finder (one at a time)
@@ -467,6 +473,7 @@ const RUMBLE = { panel: [0.0, 0.5, 45], move: [0.55, 0.35, 90], miss: [0.0, 0.18
 let feltBy = { controller: 0, phone: 0 }, nativeFeel = appNative >= 3, rumbleWhy = {};
 const rumbled = (why) => { padRumbles++; feltBy.controller++; rumbleWhy[why] = (rumbleWhy[why] || 0) + 1; };
 function rumble(kind, by = 'pad', why = 'pick') { const f = RUMBLE[kind]; if (!f) return;
+  if (by === 'pad' && xrRumble(Math.max(f[0], f[1]), f[2])) { padCan = true; rumbled(why); return; }
   const g = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean)[0] : null, v = g && g.vibrationActuator;
   if (kind === 'tick' && !(g && ((v && v.playEffect) || padCan === true))) return; /* (no controller that can rumble: no tick, and never a phone tap for it) */
   if (by === 'pad' && v && v.playEffect) { padCan = true;
@@ -508,11 +515,11 @@ function toolsNearest(n, dir) { let best = 0, bd = 9; for (let q = 0; q < n; q++
 queueMicrotask(() => Object.assign(window.geoVR, { scope: () => scopeState(), scopeToggle: () => scopeToggle(worker), tools: () => ({ open: tools.open, level: tools.level, group: TOOL_GROUPS[tools.gsel].id, sel: tools.level === 'tools' ? tools.sel : tools.gsel, items: toolsList().map((t) => t.id) }) })); /* (for the checks: tests/quick/34-tools-wheel.cjs) */
 function toolsAim(q) { const inG = tools.level === 'tools'; if (q === (inG ? tools.sel : tools.gsel)) return false; if (inG) tools.sel = q; else tools.gsel = q; toolsShow(); sfx('move'); rumble('tick', 'pad', 'focus'); return true; }
 function toolsClose() { tools.open = false; toolsShow(); }
-function padStart() { padOn = true; padWas = []; padT = 0; cancelAnimationFrame(padRaf); padRaf = requestAnimationFrame(padRead); }
+function padStart() { padOn = true; padWas = []; padT = 0; cancelAnimationFrame(padRaf); padRaf = xrFrame(padRead); }
 function padStop() { padOn = false; cancelAnimationFrame(padRaf); }
-function padRead(t) { if (!padOn || !running) return; padRaf = requestAnimationFrame(padRead);
+function padRead(t) { if (!padOn || !running) return; padRaf = xrFrame(padRead);
   const dt = padT ? Math.min(0.1, Math.max(0, (t - padT) / 1000)) : 1 / 60; padT = t; /* (0.10.3: sticks and triggers go by the time since the last picture, not per picture: a 120 or 144 Hz screen read them twice as often and turned and zoomed twice as fast) */
-  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller'; { const ts = g.timestamp || 0, nw = performance.now(); padStamp = ts > nw - 100 && ts <= nw ? ts : 0; } /* (0.11.17: the iPhone's controller time is on another clock (a 2000 ms press in Brian's 0.11.12 run): used only when it is from the last 0.1 s on this page's clock, else the time of reading) */
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = xrPad() || pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller'; { const ts = g.timestamp || 0, nw = performance.now(); padStamp = ts > nw - 100 && ts <= nw ? ts : 0; } /* (0.11.17: the iPhone's controller time is on another clock (a 2000 ms press in Brian's 0.11.12 run): used only when it is from the last 0.1 s on this page's clock, else the time of reading) */
   const ax = g.axes || [], bt = g.buttons || [], down = (i) => !!(bt[i] && (bt[i].pressed || bt[i].value > 0.5)), press = (i) => down(i) && !padWas[i];
   const lx = dz(ax[0] || 0), ly = -dz(ax[1] || 0), rx = dz(ax[2] || 0), ry = dz(ax[3] || 0);
   { const sc = scopeActive(), wlx = tools.open || sc ? 0 : lx, wly = tools.open || sc ? 0 : ly; if (Math.abs(wlx - padWalk[0]) > 0.02 || Math.abs(wly - padWalk[1]) > 0.02) { padWalk = [wlx, wly]; worker.postMessage({ walk: { x: wlx, y: wly } }); } } /* (0.11.19: the left stick aims the Tools wheel while it is open) */
@@ -657,7 +664,7 @@ import { scopeToggle, scopePad, scopeClose, scopeActive, scopeLine, scopeState }
 import { streamPut, streamLine, streamOnNote } from './stream.js'; /* (0.7.9: send to a computer, optional) */
 streamOnNote((text) => { if (running) $('live').textContent = 'From the computer: ' + text; });
 function stop() {
-  running = false; if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn); testsStop();
+  running = false; xrStop(); if (timer) clearInterval(timer); timer = 0; removeEventListener('deviceorientation', onTurn); testsStop();
   if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video = null; passStop(); scopeClose('stop');
   clearInterval(groundTimer); groundTimer = 0;
   if (arMode) { clearInterval(scanTimer); scanTimer = 0; if (ar.scan.on) arScanStop(); arStop(); }
@@ -697,6 +704,7 @@ function reportText() {
   const speed = [
     'Drawn with: ' + (stats.backend || '?') + (WEBGL ? ' (WebGL asked for)' : ''),
     'Pictures a second: ' + fps.toFixed(1) + '; late (more than 25 ms after the one before): ' + late + '%; worst gap after the first 2 s: ' + gap + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value; ' + (stats.drawMs.length ? Math.max(...stats.drawMs) : 0).toFixed(1) + ' in the slowest second)' + (stats.firstMs != null ? '; the first picture came ' + (stats.firstMs / 1000).toFixed(1) + ' s after Start' : ''),
+    lastStats && lastStats.xr ? 'Headset (WebXR): each eye ' + lastStats.xr.w + 'x' + lastStats.xr.h + (lastStats.xr.lost ? '; the head was lost for ' + lastStats.xr.lost + ' pictures' : '') : null,
     lagLine(lastStats && lastStats.lag), /* (0.11.12) */
     chipLine(),
     memLine(stats.mem),

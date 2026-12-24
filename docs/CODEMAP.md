@@ -69,6 +69,7 @@ Sizes are as of 0.10.1 (8 Dec 2026). A size in tokens is about the size in KB di
 | Balloon drop sums (the space project's balloon-launched glider: air, wind, balloon, glider, mission; one job a file, swap a part without touching the rest) | `src/hab/atmosphere.js`, `src/hab/winds.js`, `src/hab/balloon.js`, `src/hab/glider.js`, `src/hab/mission.js`, `src/hab/bays.js` | `assets/models/hab-glider.json` (the glider's figures), `tests/hab.test.cjs` |
 | Balloon drop in the headset (Tools ring, Fly: the glider climbs under the balloon, lets go, glides or motors home; one card ahead) | `src/view/balloon-drop.js`, `src/hab/drop.js` | `src/padmap.js` (TOOLS), draw-worker (command, pick, controls, stats), `tests/quick/41-balloon-drop.cjs` |
 | See-through (the camera in both eyes: Room, Walk) | `src/view/pass-through.js`, `src/pass-cam.js` | `src/padmap.js` (TOOLS), draw-worker (command 'pass') |
+| A standalone headset (Meta Quest, WebXR): Enter VR, its Touch controllers, its eyes | `src/xr.js`, `src/view/xr-eyes.js` | `src/main.js` (drawStart, start, padRead), draw-worker (xrPose, draw), `src/padmap.js` (touchNames), `tests/quick/42-quest.cjs` |
 | The Pi microscope (its live picture in the headset; the controller drives focus, the stage, light, zoom, snapshots) | `src/microscope.js`, `src/view/microscope.js`, `pi/geo_pi.py` (runs on the Pi); without the headset: `scope.html` + `src/scope-page.js` | `src/padmap.js` (TOOLS), `src/main.js` (padRead: scopePad), `src/microscope-ui.js` + `index.html` (Settings, Microscope), `docs/PI-MICROSCOPE.md`, `pi/test_geo_pi.py`, `tests/quick/39-microscope.cjs` |
 | The Sextant (star sights, a star fix against the GPS) | `src/sky.js`, `src/view/sextant.js`, `assets/sky/` (VR Portal Sky viewer's stars and constellation lines) | `src/padmap.js` (TOOLS), draw-worker (command 'sextant', pick), `src/main.js` (sextantLine), `src/sources.js` (sky) |
 | Jet flight | `src/flight.js` (the flight model and its warnings) | draw-worker section "jet flight", `src/view/flight-warn.js`, `src/padmap.js` (TOOLS), `src/main.js` (padRead: the triggers) |
@@ -183,6 +184,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/under.js` | 19 | Under the ground: the hole at your feet and its rock column |
 | `src/vsmap.js` | 6 | A LiDAR scan against the elevation map |
 | `src/weather.js` | 7 | Weather alerts and the latest weather (US only) |
+| `src/xr.js` | 6 | A standalone headset (WebXR), the page's side: finds it, opens its session, runs the view on the page's thread, reads the two Touch controllers as one |
 | `src/wmm.js` | 5 | The World Magnetic Model: magnetic against true north |
 | `src/view/compare-card.js` | 8 | Scan and compare in the view: the change colours' card and Tools, Compare |
 | `src/view/drone.js` | 6 | Fly drone in the view: your drone at true size, flown with the sticks; chase, its own camera, or watch it |
@@ -202,6 +204,7 @@ Until those are split (see the plan in the pull request that added this map), to
 | `src/view/ring-run.js` | 4 | Ring run in the view: the ring, its cards, the round's end |
 | `src/view/rock-lens.js` | 11 | What rock: the card under the ring naming the rock there (name, age, kind), from Macrostrat |
 | `src/view/sources-card.js` | 4 | The Sources card in the headset (rule C8) |
+| `src/view/xr-eyes.js` | 3 | A standalone headset (WebXR), the view's side: the head from the headset, and each eye drawn to it |
 | `src/view/state.js` | 0.4 | `V`: the view's own values, as the parts read them |
 | `src/view/tools-ring.js` | 3 | The Tools ring drawn in the headset |
 | `src/view/balloon-drop.js` | 7 | Balloon drop in the view: Tools ring, Fly; the card ahead with the flight's side view, readouts and landing report; A lets go, X skips the climb, the left stick steers |

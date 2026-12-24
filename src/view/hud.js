@@ -8,7 +8,7 @@
 // (Moved out of src/draw-worker.js, the view's thread, which imports it. What it needs from there comes through V.)
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
 import { fwd, textPanel, makePanels } from './panels.js';
-import { PAD_MAP } from '../padmap.js';
+import { PAD_MAP, touchWords } from '../padmap.js';
 import { gPitch, gYaw, guide, guideMesh } from './guide-card.js';
 import { kit, C as KC, cardMesh } from '../hud-kit.js'; /* (0.11.0: the one look for every card and readout) */
 import { SOURCES } from '../sources.js';
@@ -25,7 +25,7 @@ function makeListen() { if (listenMesh || !V.scene) return; listenMesh = hudCard
 function listenCue(on, ms) { if (!on) { V.listenUntil = 0; return; } makeListen(); if (!listenMesh) return; hudAnchor(); V.listenUntil = performance.now() + (ms || 6000); }
 let hintMesh = null;
 // (0.8.4) with the controller chosen, the words say its buttons, not a pinch
-const padWords = (t) => (V.ctl.with !== 'pad' ? t : String(t).replace('Pinch and move to turn or zoom it.', 'The right stick turns it; the triggers zoom.').replace(/\bpinch\b/g, 'press A').replace(/\bPinch\b/g, 'Press A'));
+const padWords = (t0, t = touchWords(t0)) => (V.ctl.with !== 'pad' ? t : String(t).replace('Pinch and move to turn or zoom it.', 'The right stick turns it; the triggers zoom.').replace(/\bpinch\b/g, 'press A').replace(/\bPinch\b/g, 'Press A'));
 // (0.11.0) every card in the column is one kit card (src/hud-kit.js): a small capitals kicker saying what kind of thing it
 // is, the title, figures with their units, the words, a legend when colours mean something, and, for data, the source
 // line (C8: where from, how sure). spec: { kicker, stats: [[value, unit, label]], legend, source, prompts, tone, ms }
@@ -122,7 +122,7 @@ function padCardMesh() {
     k.header(x, M + k.sp(3.5), inner, { kicker: 'Controller', title: 'What each button does' });
     rows.forEach((r, i) => r.forEach((p, j) => { const cx = x + j * (inner / 2), y = M + top + k.sp(2) + i * rowH + rowH / 2, d = k.sp(6.5);
       k.glyph(p.badge, cx + k.sp(4.5), y, d); k.text('label', p.name, cx + k.sp(11), y - k.sp(2), KC.white, { max: inner / 2 - k.sp(13) }); k.text('caption', p.what, cx + k.sp(11), y + k.sp(2.25), KC.t2, { max: inner / 2 - k.sp(13) }); }));
-    k.rule(x, H - M - 70, inner); k.prompts([['V', 'Show or hide']], x + inner, H - M - 35, 'right', k.sp(4)); }, 1138);
+    k.rule(x, H - M - 70, inner); k.prompts([[PAD_MAP.find((p) => p.act === 'card').badge, 'Show or hide']], x + inner, H - M - 35, 'right', k.sp(4)); }, 1138);
   m.renderOrder = 21; return m; }
 function padCardPlace(yaw) { fwd.set(0, 0, -1).applyQuaternion(V.head); if (yaw == null) { padYaw = Math.atan2(-fwd.x, -fwd.z); padPitch = Math.max(-40, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / V.D - 17)) * V.D; } const hp = padPitch, o = V.cam ? V.cam.position : V.UP.clone().setY(0);
   padMesh.position.set(o.x - Math.sin(padYaw) * Math.cos(hp) * 1.3, o.y + Math.sin(hp) * 1.3, o.z - Math.cos(padYaw) * Math.cos(hp) * 1.3); padMesh.rotation.set(hp, padYaw, 0, 'YXZ'); }
