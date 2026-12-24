@@ -431,3 +431,7 @@ Decided along the way:
   "the wheel allows move with the controller"). LB shows four groups (Fly, Field, Look, Sky and Earth) with a count each;
   A opens a group's wheel, B goes back. The D-pad or either stick points at a spot on the wheel. Measured by: the report's
   "Tools opened ... groups opened" line from a phone run, and whether the owner finds tools quicker. Not yet tried on the phone.
+- 0.11.32, a first version for Meta Quest (the owner, 24 Dec 2026: "can we make a version I could try in a meta quest").
+  The same page opens a WebXR session in the headset's browser; the Touch controllers are read as the one controller.
+  Measured by: the report's "Headset (WebXR)", pictures a second and late share from a run on a Quest (aim: its own rate,
+  72 a second or more, under 2% late). Not yet tried on a Quest.

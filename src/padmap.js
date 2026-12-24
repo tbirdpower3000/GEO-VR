@@ -60,5 +60,12 @@ export const groupTools = (g) => { const G = TOOL_GROUPS.find((x) => x.id === g)
   return G === TOOL_GROUPS[TOOL_GROUPS.length - 1] ? mine.concat(TOOLS.filter((t) => !TOOL_GROUPS.some((x) => x.tools.includes(t.id)))) : mine; };
 // each button's name, for the report's count of presses
 export const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu', 10: 'left stick press', 11: 'right stick press', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 16: 'Xbox', 17: 'Share' };
+// (0.11.32) the same map in a headset's words: the two Touch controllers (src/xr.js reads them as this controller)
+const TOUCH = { walk: ['LS', 'Left stick'], turn: ['RS', 'Right stick'], zoom: ['T', 'Triggers'], tools: ['LG', 'Left grip: Tools'],
+  step: ['RG', 'Right grip + stick', 'places, turn; stick press: flying view'], card: ['L3', 'Left stick press'], stop: ['\u221e', 'Meta button', 'leave, back to the page'] };
+let touchOn = false;
+export const touchNames = () => { touchOn = true; for (const p of PAD_MAP) { const t = TOUCH[p.act]; if (t) { p.badge = t[0]; p.name = t[1]; if (t[2]) p.what = t[2]; } } };
+// and in the words of the cards, which name the buttons of an Xbox controller
+export const touchWords = (s) => !touchOn ? s : String(s).replace(/D-pad up/g, 'Right stick press').replace(/D-pad down/g, 'Right grip and stick down').replace(/the D-pad/g, 'right grip and stick').replace(/\bLB\b/g, 'left grip').replace(/the View button/gi, 'the left stick, pressed,');
 // the buttons of one action
 export const padButtons = (act) => (PAD_MAP.find((p) => p.act === act) || { buttons: [] }).buttons || [];
