@@ -2,8 +2,9 @@
 // finder), and sends the view the turn of the head, the pinches and the screen's size. The page itself draws nothing,
 // so nothing it does can make a picture late. Head tracking, the quarter turn for rotation lock and the lens settings
 // are VR Portal's own (VR-Portal-WebGpu, src/main.js), so the phone behaves the same in both.
-const VERSION = '0.11.32';
-import { xr, xrFind, viewOnPage, xrStart, xrStop, xrFrame, xrPad, xrRumble, xrWords, xrReady } from './xr.js'; /* (0.11.32: a WebXR headset, Meta Quest) */
+const VERSION = '0.11.33';
+import { deviceOf, controllerName, SCHEMES } from './device.js'; /* (0.11.33: what it is running on) */
+import { xr, xrFind, viewOnPage, xrStart, xrStop, xrFrame, xrPad, xrTrigger, xrTurn, xrScheme, xrSources, xrRumble, xrWords, xrReady } from './xr.js'; /* (0.11.32: a WebXR headset, Meta Quest) */
 const $ = (id) => document.getElementById(id);
 const D = Math.PI / 180;
 const Q = new URLSearchParams(location.search);
@@ -39,7 +40,11 @@ const CTL = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem('geoC
 // of the checks (?fakehand=1) means hands for that visit.
 let controlWith = (() => { if (FAKE_HAND) return 'hands'; try { return localStorage.getItem('geoControlWith') === 'hands' ? 'hands' : 'pad'; } catch (e) { return 'pad'; } })();
 const useHands = () => controlWith === 'hands' && !xr.on; /* (a headset has its own controllers and pinch) */
-const ctlOut = () => ({ ...CTL, hand: CTL.hand && useHands(), with: xr.on ? 'pad' : controlWith }); /* (what the view is told: hand moves only with hands) */
+const ctlOut = () => ({ ...CTL, hand: CTL.hand && useHands(), with: xr.on ? (xr.scheme === 'hands' ? 'hands' : 'pad') : controlWith, ...(xr.on ? { scheme: xr.scheme, ...(xr.scheme === 'pad' ? {} : { rest: false, restGround: false, tilt: false }) } : {}) }); /* (what the view is told: hand moves only with hands; 0.11.33: pointing with a hand, resting on a thing never picks it) */
+// (0.11.33) the device, and on a headset Comfort (Settings): turns by steps and a dark rim as you move; kept for next time
+const DEVICE = deviceOf({ ua: navigator.userAgent, touch: navigator.maxTouchPoints || 0, app: !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) });
+xr.slow = !!DEVICE.slow; try { xr.comfort = localStorage.getItem('geoComfort') !== 'off'; } catch (e) {}
+$('xrComfort').checked = xr.comfort; $('xrComfort').onchange = () => { xr.comfort = $('xrComfort').checked; try { localStorage.setItem('geoComfort', xr.comfort ? 'on' : 'off'); } catch (e) {} };
 const CTL_IDS = { rest: 'cRest', restGround: 'cRestGround', tilt: 'cTilt', voice: 'cVoice', touch: 'cTouch', pad: 'cPad', hand: 'cHand' };
 // (0.8.1) the wake word: voice commands run only after it ("Geo, zoom in"); changed in Settings, blank for none
 $('cWake').value = CTL.wake; $('cWake').onchange = () => { CTL.wake = $('cWake').value.trim().slice(0, 30); $('cWake').value = CTL.wake; try { localStorage.setItem('geoControls', JSON.stringify(CTL)); } catch (e) {} };
@@ -63,7 +68,7 @@ fetch('demo/sites/sites.json').then((r) => r.json()).then((s) => { SITES = s; co
   for (const [k, v] of Object.entries(s)) { const o = document.createElement('option'); o.value = k; o.textContent = v.name; if (k === last) o.selected = true; sel.appendChild(o); }
   { const o = document.createElement('option'); o.value = 'here'; o.textContent = 'Where I am (uses the GPS)'; if (last === 'here') o.selected = true; sel.appendChild(o); }
   { const o = document.createElement('option'); o.value = 'earth'; o.textContent = 'Earth, the whole globe'; if (last === 'earth') o.selected = true; sel.appendChild(o); } /* (0.10.0: the globe from the Planetary Modeling Atlas; pick a spot on it) */
-  xrFind(Q.get('xr')).then((on) => { if (on) { handEnd(); padNote(); xrWords(); } drawStart(); }); /* (the view's thread starts with the page: the terrain is built and drawn once before Start) */ })
+  xrFind(Q.get('xr')).then((on) => { if (on) { handEnd(); padNote(); xrWords(DEVICE.kind === 'quest' ? DEVICE.name : 'A headset'); } drawStart(); }); /* (the view's thread starts with the page: the terrain is built and drawn once before Start) */ })
   .catch((e) => { $('msg').textContent = 'The list of places could not load: ' + e.message; });
 
 // the phone's turn, for a phone held in a viewer with its screen to the eyes (VR Portal's sum, word for word)
@@ -112,7 +117,7 @@ function handStart() {
 }
 function handEnd() { if (!handW) return; handW.terminate(); handW = null; handBusy = false; handStats.ready = false; handStats.delegate = 'off (the controller is chosen)'; }
 // the note on the start page: the hand finder's, or with the controller, whether one is connected
-function padNote() { if (xr.on) { $('handNote').textContent = 'Controller ready'; return; } if (useHands()) return; const g = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean)[0] : null;
+function padNote() { if (xr.on) { $('handNote').textContent = 'Controllers or hands'; return; } if (useHands()) return; const g = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean)[0] : null;
   $('handNote').textContent = g ? 'Controller ready' : 'Controller: press any button on it'; }
 function setControlWith(v) { controlWith = v === 'hands' ? 'hands' : 'pad'; try { localStorage.setItem('geoControlWith', controlWith); } catch (e) {}
   for (const b of document.querySelectorAll('[data-cw]')) { const on = b.dataset.cw === controlWith; b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
@@ -189,7 +194,7 @@ function scanStartW() {
     if (m.file) saveScan(m.file.info, m.file.glb).then((i) => { scanName = i.name; if (worker) worker.postMessage({ scanSaved: i.name }); }).catch((er) => worker && worker.postMessage({ scanSaveErr: (er && er.message) || String(er) })); };
 }
 // ---------- field notes (src/notes.js): dropped in the viewer, kept on this phone, listed on the start page ----------
-import { PAD_NAMES, padButtons, TOOLS, TOOL_GROUPS, groupTools } from './padmap.js';
+import { PAD_NAMES, padButtons, setScheme, TOOLS, TOOL_GROUPS, groupTools } from './padmap.js';
 import { lagLine } from './lag.js'; import { ringLine, ringShort } from './ring-run.js'; /* (0.11.12: how fast the app answers; your reactions in Ring run) */
 import { makeTour, heatRung, heatLine, HEAT_MS } from './tour.js'; /* (GEO-VR 2.0 step 1, Brian 10 Dec: the phone test tour and the heat test, Settings > Phone tests) */
 import { compareWords } from './compare.js'; /* (0.10.6: the report's Scan and compare line) */
@@ -290,6 +295,7 @@ function drawStart() {
     if (m.stats) { const s = m.stats; lastStats = s; streamPut('stats', s); stats.city3d = s.city3d; city.line(s); stats.seconds++; stats.pictures += s.pictures; stats.late += s.late; if (stats.seconds > 2) stats.worst = Math.max(stats.worst, s.worst); stats.drawMs.push(s.drawMs); stats.backend = s.backend; stats.lens = s.lens; stats.picks = s.picks; stats.moves = s.moves; stats.missed = s.missed; stats.missWhy = s.missWhy; if (stats.seconds > 2 && s.worst >= stats.worst) stats.worstWhy = s.worstWhy; stats.mode = s.mode; stats.compass = s.compass; stats.detail = s.detail; stats.loading = s.loading; stats.gps = s.gps; stats.site = s.site; stats.globe = s.globe; stats.moonGlobe = s.moonGlobe; stats.buildMs = s.buildMs; stats.pickedBy = s.pickedBy; stats.voiceCmds = s.voiceCmds; stats.tableView = s.tableView; stats.gaps = s.gaps; stats.predict = s.predict; stats.geology = s.geology; stats.rockLens = s.rockLens; stats.imagery = s.imagery; stats.atlas = s.atlas; stats.quakes = s.quakes; stats.handMoves = s.handMoves; stats.eyes = s.eyes; stats.heat = s.heat; stats.lod = s.lod; stats.standing = s.standing; stats.under = s.under; stats.deep = s.deep; stats.sextant = s.sextant; stats.flight = s.flight; stats.drone = s.drone; if (s.chip) (stats.chip = stats.chip || []).push(s.chip); stats.ground = s.ground; stats.scanVs = s.scan; if (s.guideNow) guideLine = s.guideNow; /* (0.9.5: a Stop before the guide ends says how far it got) */ if (s.predict && s.predict.rate > (stats.turnMax || 0)) stats.turnMax = s.predict.rate;
       $('live').textContent = noPos((s.site || '').split(',')[0] + ', ' + s.mode + ($('showSpeed') && $('showSpeed').checked ? ' · ' + s.pictures + ' pictures a second' + (s.hand ? ' · hand seen' : '') : '')); } /* (the figures only when Settings asks for them) */
     if (m.viewReady && xr.on) xrReady(); if (m.xrOn && xrGo) { xrGo(); xrGo = null; }
+    if (m.toolsOpen && !tools.open) toolsOpen();
     if (m.scan) scanCmd(m.scan);
     if (m.dip) onDip(m.dip);
     if (m.saveLook) { LOOK = m.saveLook; try { localStorage.setItem('geoLook', m.saveLook); } catch (e) {} }
@@ -345,7 +351,7 @@ async function start() { soundWake(); /* (0.11.0: iOS lets a page make sound onl
           : gpsDenied
           ? '1. In Safari, tap aA beside the address, then Website Settings.\n2. Set Location to Allow, then press Start again.\nIf it is already set: the iPhone\'s Settings, Privacy & Security, Location Services, Safari Websites, While Using the App.'
           : 'The GPS gave no position yet' + (gpsErr ? ' (' + gpsErr + ')' : '') + '. Try outdoors with a clear view of the sky, or choose a place instead.'); } }
-    if (xr.on) { try { await xrStart({ ended: () => { if (running) stop(); }, tap: () => { if (running && worker) worker.postMessage({ tap: true, by: 'pinch' }); } }); }
+    if (xr.on) { try { await xrStart({ ended: () => { if (running) stop(); }, tap: (h) => { if (running && worker) pointTap(h, 'pinch'); } }); }
         catch (e) { throw new Error(e && e.name === 'SecurityError' ? 'Ready. Press Enter VR once more.' : 'The headset view did not open: ' + ((e && e.message) || e)); }
       await new Promise((res) => { xrGo = res; worker.postMessage({ xrSession: xr.session }); setTimeout(res, 5000); }); if (!xr.session) return; }
   } catch (e) { $('msg').textContent = (e && e.message) || String(e); return; }
@@ -358,7 +364,7 @@ async function start() { soundWake(); /* (0.11.0: iOS lets a page make sound onl
   worker.postMessage({ go: true, size: fit() }); if (!xr.on) passAtStart(worker, Q.get('pass')); worker.postMessage({ ctl: ctlOut() }); if (Q.get('heat')) worker.postMessage({ heat: Q.get('heat') }); /* (0.9.6: ?heat=serious tries the cuts for heat on any browser) */ if (GROUND_ANY) worker.postMessage({ groundAny: true });
   clearInterval(quakeIv); quakeIv = setInterval(quakesAsk, 10 * 60 * 1000); quakesAsk();
   if (viewName) { const n = viewName; viewName = null; scanName = n; readScan(n).then((glb) => scanW.postMessage({ model: { glb, name: n } }, [glb.buffer])).catch((e) => worker.postMessage({ scanErr: 'could not read ' + n + ': ' + e.message })); }
-  if (CTL.voice) voiceStart(); if (CTL.pad) padStart(); if (!useHands()) { if (guideWanted()) { guideLine = 'Guide: started'; worker.postMessage({ guide: 'start' }); } else { padCards++; worker.postMessage({ padCard: 'show' }); } } tickStart(); testsStart(); streamPut('run', { on: true, site: $('site').value, mono: MONO, arkit: arMode }); $('stick').hidden = !(MONO && CTL.touch);
+  if (CTL.voice) voiceStart(); if (CTL.pad || xr.on) padStart(); if (!useHands()) { if (guideWanted()) { guideLine = 'Guide: started'; worker.postMessage({ guide: 'start' }); } else { padCards++; worker.postMessage({ padCard: 'show' }); } } tickStart(); testsStart(); streamPut('run', { on: true, site: $('site').value, mono: MONO, arkit: arMode }); $('stick').hidden = !(MONO && CTL.touch);
   if (video) worker.postMessage({ cam: { w: video.videoWidth, h: video.videoHeight } }); /* (the hand is drawn where the camera sees it: its picture's shape) */
   // the hand thread talks to the view through a channel of its own
   if (handW) { const ch = new MessageChannel(); handW.postMessage({ port: ch.port1 }, [ch.port1]); worker.postMessage({ handPort: ch.port2 }, [ch.port2]); }
@@ -515,15 +521,34 @@ function toolsNearest(n, dir) { let best = 0, bd = 9; for (let q = 0; q < n; q++
 queueMicrotask(() => Object.assign(window.geoVR, { scope: () => scopeState(), scopeToggle: () => scopeToggle(worker), tools: () => ({ open: tools.open, level: tools.level, group: TOOL_GROUPS[tools.gsel].id, sel: tools.level === 'tools' ? tools.sel : tools.gsel, items: toolsList().map((t) => t.id) }) })); /* (for the checks: tests/quick/34-tools-wheel.cjs) */
 function toolsAim(q) { const inG = tools.level === 'tools'; if (q === (inG ? tools.sel : tools.gsel)) return false; if (inG) tools.sel = q; else tools.gsel = q; toolsShow(); sfx('move'); rumble('tick', 'pad', 'focus'); return true; }
 function toolsClose() { tools.open = false; toolsShow(); }
+function toolsOpen() { sfx('open'); tools.open = true; tools.level = 'groups'; tools.gsel = tools.lastG; tools.opened++; tools.aim = -1; toolsShow(); } /* (opens on the groups, at the group last used) */
+function toolsBack() { if (tools.level === 'tools') { tools.level = 'groups'; tools.aim = -1; toolsShow(); sfx('back'); } else { toolsClose(); sfx('close'); } }
+function toolsUse(by = 'pad') {
+  if (tools.level === 'groups') { const g = TOOL_GROUPS[tools.gsel]; tools.level = 'tools'; tools.sel = Math.min(tools.lastIn[g.id] || 0, groupTools(g.id).length - 1); tools.aim = -1; tools.groups[g.id] = (tools.groups[g.id] || 0) + 1; toolsShow(); sfx('open'); rumble('tick', 'pad', 'focus'); return; }
+  sfx('pick'); const g = TOOL_GROUPS[tools.gsel], t = groupTools(g.id)[tools.sel]; tools.lastG = tools.gsel; tools.lastIn[g.id] = tools.sel; tools.used[t.id] = (tools.used[t.id] || 0) + 1; toolsClose();
+  if (t.id === 'note') { noteButton(true, 0); if (by !== 'pad') noteButton(false, null); /* (a trigger or a pinch: a note at once; a voice memo is A held) */ } else if (t.id === 'atlas') atlasCycle(); else if (t.id === 'scope') scopeToggle(worker); else worker.postMessage({ cmd: t.cmd, by: 'pad' }); }
+// (0.11.33) a trigger or a pinch on a headset: on the Tools wheel it uses what it points at (its middle goes back, off the
+// wheel closes it); anywhere else the view picks where that hand points. The other hand's first pull at the wheel only
+// takes over the pointing.
+function pointTap(h, by) { if (tools.open) { if (h !== xr.hand) { xr.hand = h; xr.n.swaps++; return; }
+    if (xr.wheel === 'mid') toolsBack(); else if (typeof xr.wheel === 'number') { toolsAim(xr.wheel); toolsUse(by); } else { toolsClose(); sfx('close'); } return; }
+  if (!scopeActive()) worker.postMessage({ tap: true, by, hand: h }); }
+// what is in your hands on a headset, looked at with every picture: the words, the card and the aim follow it
+let xrWheelWas = null, xrHeld = '';
+function xrInput(pad) { const s = xrScheme(pad), held = xrSources()[0]; if (held) xrHeld = controllerName(held.profiles);
+  if (s !== xr.scheme) { xr.scheme = s; xr.n.switches++; setScheme(s); worker.postMessage({ scheme: s }); worker.postMessage({ ctl: ctlOut() }); if (s === 'hands') worker.postMessage({ guide: 'stop' }); padWas = Array(20).fill(true); padCards++; worker.postMessage({ padCard: 'show' }); } /* (padWas: the press that brought the other controls in does nothing else) */
+  if (tools.open && xr.wheel !== xrWheelWas && typeof xr.wheel === 'number') toolsAim(xr.wheel); xrWheelWas = tools.open ? xr.wheel : null;
+  if (s === 'touch') { const h = xrTrigger(scopeActive()); if (h) { padHit(h === 'left' ? 6 : 7); pointTap(h, 'trigger'); } } }
 function padStart() { padOn = true; padWas = []; padT = 0; cancelAnimationFrame(padRaf); padRaf = xrFrame(padRead); }
 function padStop() { padOn = false; cancelAnimationFrame(padRaf); }
 function padRead(t) { if (!padOn || !running) return; padRaf = xrFrame(padRead);
   const dt = padT ? Math.min(0.1, Math.max(0, (t - padT) / 1000)) : 1 / 60; padT = t; /* (0.10.3: sticks and triggers go by the time since the last picture, not per picture: a 120 or 144 Hz screen read them twice as often and turned and zoomed twice as fast) */
-  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], g = xrPad() || pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller'; { const ts = g.timestamp || 0, nw = performance.now(); padStamp = ts > nw - 100 && ts <= nw ? ts : 0; } /* (0.11.17: the iPhone's controller time is on another clock (a 2000 ms press in Brian's 0.11.12 run): used only when it is from the last 0.1 s on this page's clock, else the time of reading) */
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : []; if (xr.session && worker) xrInput(pads[0]); const g = xr.session && xr.scheme !== 'pad' ? xrPad(scopeActive()) : pads[0]; if (!g || !worker) return; padSeen = g.id || 'a controller'; { const ts = g.timestamp || 0, nw = performance.now(); padStamp = ts > nw - 100 && ts <= nw ? ts : 0; } /* (0.11.17: the iPhone's controller time is on another clock (a 2000 ms press in Brian's 0.11.12 run): used only when it is from the last 0.1 s on this page's clock, else the time of reading) */
   const ax = g.axes || [], bt = g.buttons || [], down = (i) => !!(bt[i] && (bt[i].pressed || bt[i].value > 0.5)), press = (i) => down(i) && !padWas[i];
   const lx = dz(ax[0] || 0), ly = -dz(ax[1] || 0), rx = dz(ax[2] || 0), ry = dz(ax[3] || 0);
   { const sc = scopeActive(), wlx = tools.open || sc ? 0 : lx, wly = tools.open || sc ? 0 : ly; if (Math.abs(wlx - padWalk[0]) > 0.02 || Math.abs(wly - padWalk[1]) > 0.02) { padWalk = [wlx, wly]; worker.postMessage({ walk: { x: wlx, y: wly } }); } } /* (0.11.19: the left stick aims the Tools wheel while it is open) */
   if (droneOn && !tools.open) { if (Math.abs(rx - padStick2[0]) > 0.02 || Math.abs(ry - padStick2[1]) > 0.02) { padStick2 = [rx, ry]; worker.postMessage({ stick2: padStick2 }); } }
+  else if (g.turns) { const t = tools.open ? null : xrTurn(rx, ry, dt); if (t === 'snap') rumble('tick', 'pad', 'focus'); else if (t) worker.postMessage(t.turn ? { turnBy: t.turn * 60 * D } : { zoomBy: t.zoom }); } /* (0.11.33: a headset's right stick) */
   else if ((rx || ry) && !tools.open && !scopeActive()) { if (dragLook) { lookYP.yaw += rx * 120 * dt; lookYP.pitch = Math.max(-85, Math.min(85, lookYP.pitch + ry * 90 * dt)); worker.postMessage({ head: lookQ(lookYP.yaw, lookYP.pitch), t: abs() }); } else if (rx) worker.postMessage({ turnBy: -rx * 60 * D * dt }); } /* (full over: 60 degrees a second) */
   const lt = bt[6] ? bt[6].value : 0, rt = bt[7] ? bt[7].value : 0; if (Math.abs(lt - padThr[0]) > 0.02 || Math.abs(rt - padThr[1]) > 0.02 || (lt === 0) !== (padThr[0] === 0) || (rt === 0) !== (padThr[1] === 0)) { padThr = [lt, rt]; worker.postMessage({ thr: padThr }); } /* (0.10.11: held, for jet flight's speed) */ if ((rt > 0.1 || lt > 0.1) && !scopeActive()) worker.postMessage({ zoomBy: Math.pow(2, (rt - lt) * 1.2 * dt) }); /* (a full pull: a bit over twice as big each second; it was 4.4 times a second at 60 Hz) */
   let i;
@@ -535,15 +560,12 @@ function padRead(t) { if (!padOn || !running) return; padRaf = xrFrame(padRead);
     const dp = press(12) ? 12 : press(15) ? 15 : press(13) ? 13 : press(14) ? 14 : null;
     if (dp != null) { padHit(dp); toolsAim(toolsNearest(n, { 12: -Math.PI / 2, 15: 0, 13: Math.PI / 2, 14: Math.PI }[dp])); }
     if (Math.hypot(sx, sy) > 0.6) { const q = toolsNearest(n, Math.atan2(sy, sx)); if (q !== tools.aim) { tools.aim = q; toolsAim(q); } } else tools.aim = -1;
-    if (press(0)) { padHit(0);
-      if (tools.level === 'groups') { const g = TOOL_GROUPS[tools.gsel]; tools.level = 'tools'; tools.sel = Math.min(tools.lastIn[g.id] || 0, groupTools(g.id).length - 1); tools.aim = -1; tools.groups[g.id] = (tools.groups[g.id] || 0) + 1; toolsShow(); sfx('open'); rumble('tick', 'pad', 'focus'); }
-      else { sfx('pick'); const g = TOOL_GROUPS[tools.gsel], t = groupTools(g.id)[tools.sel]; tools.lastG = tools.gsel; tools.lastIn[g.id] = tools.sel; tools.used[t.id] = (tools.used[t.id] || 0) + 1; toolsClose();
-        if (t.id === 'note') noteButton(true, 0); else if (t.id === 'atlas') atlasCycle(); else if (t.id === 'scope') scopeToggle(worker); else worker.postMessage({ cmd: t.cmd, by: 'pad' }); } }
-    else if ((i = anyPress(press, 'back')) != null) { padHit(i); if (tools.level === 'tools') { tools.level = 'groups'; tools.aim = -1; toolsShow(); sfx('back'); } else { toolsClose(); sfx('close'); } }
+    if (press(0)) { padHit(0); toolsUse(); }
+    else if ((i = anyPress(press, 'back')) != null) { padHit(i); toolsBack(); }
     else if ((i = anyPress(press, 'tools')) != null) { padHit(i); toolsClose(); sfx('close'); }
     if ((i = anyPress(press, 'stop')) != null) { padHit(i); toolsClose(); padWas = []; stop(); return; }
     padWas = bt.map((b, k) => down(k)); return; }
-  if ((i = anyPress(press, 'tools')) != null) { padHit(i); sfx('open'); tools.open = true; tools.level = 'groups'; tools.gsel = tools.lastG; tools.opened++; tools.aim = -1; toolsShow(); } /* (opens on the groups, at the group last used) */
+  if ((i = anyPress(press, 'tools')) != null) { padHit(i); toolsOpen(); }
   // (0.11.25) the microscope, while open: the sticks, triggers, D-pad, A and X are its (src/microscope.js scopePad); B
   // closes it; LB (above), View and Menu do what they always do
   if (scopeActive()) { scopePad({ lx, ly, rx, ry, lt, rt, dt }, press, padHit);
@@ -702,9 +724,10 @@ function reportText() {
   const secs = Math.max(1, stats.seconds), L = stats.lens, fps = stats.pictures / secs, late = Math.round((100 * stats.late) / Math.max(1, stats.pictures)), gap = Math.round(stats.worst);
   const hands = useHands();
   const speed = [
+    'Device: ' + (xr.on && DEVICE.kind !== 'quest' ? 'a headset' : DEVICE.name),
     'Drawn with: ' + (stats.backend || '?') + (WEBGL ? ' (WebGL asked for)' : ''),
     'Pictures a second: ' + fps.toFixed(1) + '; late (more than 25 ms after the one before): ' + late + '%; worst gap after the first 2 s: ' + gap + ' ms' + (stats.worstWhy ? ' (while ' + stats.worstWhy + ')' : '') + '; a picture takes ' + med(stats.drawMs).toFixed(1) + ' ms to draw (middle value; ' + (stats.drawMs.length ? Math.max(...stats.drawMs) : 0).toFixed(1) + ' in the slowest second)' + (stats.firstMs != null ? '; the first picture came ' + (stats.firstMs / 1000).toFixed(1) + ' s after Start' : ''),
-    lastStats && lastStats.xr ? 'Headset (WebXR): each eye ' + lastStats.xr.w + 'x' + lastStats.xr.h + (lastStats.xr.lost ? '; the head was lost for ' + lastStats.xr.lost + ' pictures' : '') : null,
+    lastStats && lastStats.xr ? 'Headset (WebXR): each eye ' + lastStats.xr.w + 'x' + lastStats.xr.h + (lastStats.xr.lost ? '; the head was lost for ' + lastStats.xr.lost + ' pictures' : '') + '; controls: ' + SCHEMES[xr.scheme] + (xrHeld ? ' (' + xrHeld + ')' : '') + ', ' + xr.n.picks + ' picks by pointing or A, ' + xr.n.grabs + ' grabs, ' + xr.n.snaps + ' step turns, changed ' + xr.n.switches + ' times; Comfort ' + (xr.comfort ? 'on' : 'off') : null,
     lagLine(lastStats && lastStats.lag), /* (0.11.12) */
     chipLine(),
     memLine(stats.mem),

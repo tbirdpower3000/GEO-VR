@@ -330,14 +330,25 @@ device and goes only to its own service, which sees which area you look at. It n
 for offline. Checked in a desktop browser only, with a made-up Cesium answer and made-up blocks; not yet against the
 real services or on a phone.
 
-## Meta Quest (0.11.32)
+## Meta Quest (0.11.33)
 
-On a Meta Quest, open the site in the headset's own browser and choose Enter VR. The headset gives the head's turn and
-place, and the two Touch controllers do what the game controller does on the phone: A picks, B goes back, X builds detail,
-Y is Where I am, the left stick walks, the right stick turns the table, the triggers zoom, the left grip opens Tools, and
-the right grip held turns the right stick into the D-pad. Pressing the left stick shows every button. With no controllers,
-a pinch picks what the ring is on. It is drawn with WebGL 2. See-through, the LiDAR scan and the lens settings are for the
-phone only. Checked in a desktop browser only, with Meta's headset emulator; not yet tried on a Quest.
+On a Meta Quest, open the site in the headset's own browser and choose Enter VR. The app works out which device it is on
+and uses that device's main controls; on a Quest it also watches what is in your hands and switches as you change.
+
+- **Touch controllers.** Point with either one: a short beam shows the way and a ring sits where it lands. The trigger
+  picks there. The grip grabs the table: one hand turns it (or slides it when it is zoomed in), both hands zoom and turn
+  it. The left stick walks. The right stick turns, 45 degrees at a push when you stand on the ground; at the table it also
+  zooms. A picks, B goes back, X or the menu button opens Tools (point at one and pull the trigger), Y is Where I am.
+  Press the left stick for a card of every button, the right stick to build detail. In flight the triggers are the
+  throttle.
+- **Bare hands.** A pinch picks where the hand points. Pinch and move to grab the table, pinch with both hands to zoom.
+  Look at your feet for Tools, places and the way back.
+- **An Xbox controller.** Press any button and it takes over with its own controls and the ring in the middle of the view,
+  as on the phone. Press a Touch button to switch back.
+
+Settings, Controls has a Comfort switch, on to begin with: turning in steps, and a darker rim while you walk or bank. The
+view is drawn with WebGL 2. See-through, the LiDAR scan and the lens settings are for the phone only. Checked in a desktop
+browser only, with Meta's headset emulator; not yet tried on a Quest.
 
 ## Map data
 

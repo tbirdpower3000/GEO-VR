@@ -14,6 +14,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.w
 import { fwd } from './panels.js';
 import { padMesh } from './hud.js';
 import { C as KC, cardMesh, fadeStep } from '../hud-kit.js'; /* (0.11.0: the one look for every card and readout) */
+import { toolsGlyph } from '../padmap.js';
 import { V } from './state.js'; /* (what this part reads from the view's thread: src/draw-worker.js fills it) */
 
 const API = 'https://macrostrat.org/api/v2/';
@@ -120,7 +121,7 @@ function draw() {
   const H = info ? (info.about ? 470 : 400) : 290;
   const m = cardMesh(THREE, wide, W, H, (k) => { const g = k.g, x = M + k.sp(5), inner = W - 2 * M - k.sp(10); k.panel(M, M, W - 2 * M, H - 2 * M, {});
     let y = k.header(x, M + k.sp(3), inner, { kicker: 'What rock' + (asking ? ' \u00b7 asking the map\u2026' : ''), right: ' ' });
-    k.prompts([['LB', 'What rock: off']], x + inner, M + k.sp(3) + k.lineH('kicker') / 2, 'right', k.sp(3.5));
+    k.prompts([[toolsGlyph(), 'What rock: off']], x + inner, M + k.sp(3) + k.lineH('kicker') / 2, 'right', k.sp(3.5));
     if (info) {
       let tx = x; const th = k.lineH('title');
       if (info.colour) { const d = Math.round(th * 0.9); g.fillStyle = info.colour; k.round(x, y + (th - d) / 2, d, d, k.sp(1)); g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.stroke(); tx = x + d + k.sp(2); } /* (the unit's colour on the geology map) */

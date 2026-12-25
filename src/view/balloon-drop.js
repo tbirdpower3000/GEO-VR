@@ -17,6 +17,7 @@ import { PRESETS } from '../hab/winds.js';
 import { C as KC, cardMesh } from '../hud-kit.js';
 import { hint } from './hud.js';
 import { fwd } from './panels.js';
+import { schemeWords } from '../padmap.js';
 import { V } from './state.js';
 
 const SPEC = new URL('../../assets/models/hab-glider.json', import.meta.url);
@@ -76,7 +77,7 @@ function paint(k) {
        ['Outside', Math.round(a.T) + ' °C, ' + (a.p >= 10 ? Math.round(a.p) : a.p.toFixed(1)) + ' hPa'], ['Air above it', Math.round(a.above) + ' g/cm²' + (a.pfotzer ? ' · Pfotzer' : '')], ['Flying', f.stage === 'climb' ? 'the balloon' : f.auto ? 'autopilot' : 'you']];
   rows.forEach(([l, v], i) => { const x = 50 + (i % 3) * 340, y = 448 + Math.floor(i / 3) * 84; k.text('caption', l, x, y, KC.t3); k.text('label', v, x, y + 32, KC.t1, { max: 320 }); });
   const foot = done ? 'Balloon drop again: a new flight. B: close.' : f.stage === 'climb' ? 'A: let go now · X: skip to 28 km · B: stop' : 'Left stick: steer, slower, faster (let go 5 s: autopilot) · B: stop';
-  k.text('caption', foot, 50, H - 46, KC.t2, { max: W - 100 });
+  k.text('caption', schemeWords(foot), 50, H - 46, KC.t2, { max: W - 100 });
 }
 function place(fresh) {
   fwd.set(0, 0, -1).applyQuaternion(V.head); if (fresh) { cYaw = Math.atan2(-fwd.x, -fwd.z); cPitch = -12 * V.D; }

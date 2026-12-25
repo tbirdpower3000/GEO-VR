@@ -7,9 +7,10 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
 import { fwd } from './panels.js';
 import { C as KC, cardMesh } from '../hud-kit.js'; /* (0.11.0: the one look for every card and readout) */
+import { pickGlyph } from '../padmap.js'; import { xr } from '../xr.js';
 import { V } from './state.js'; /* (what this part reads from the view's thread: src/draw-worker.js fills it) */
 let toolsMesh = null;
-function toolsDraw() {
+function toolsDraw() { const kept = xr.session && toolsMesh ? [toolsMesh.position.clone(), toolsMesh.quaternion.clone()] : null; /* (0.11.33: on a headset the wheel stays where it opened, so it does not move under what you point with) */
   if (toolsMesh) { V.scene.remove(toolsMesh); toolsMesh.material.map.dispose(); toolsMesh.material.dispose(); toolsMesh.geometry.dispose(); toolsMesh = null; }
   if (!V.toolsNow.open || !V.scene) return;
   // (0.11.0) a console radial menu, drawn with the kit: a glass disc, each tool a glass button round it, the one aimed at
@@ -29,9 +30,10 @@ function toolsDraw() {
     const cur = it[V.toolsNow.sel] || ['', ''];
     k.text('kicker', V.toolsNow.title || 'Tools', R, R - 78, KC.accentHi, { align: 'center', max: 220 }); k.text('caption', V.toolsNow.count || '', R, R - 48, KC.t2, { align: 'center', max: 210 });
     k.text('caption', cur[1] || '', R, R - 16, KC.t1, { align: 'center', max: 220 });
-    k.prompts([['A', V.toolsNow.use || 'Use']], R, R + 26, 'center', 40); k.prompts([['B', V.toolsNow.back || 'Close']], R, R + 72, 'center', 40); }, 1090);
+    k.prompts([[pickGlyph(), V.toolsNow.use || 'Use']], R, R + 26, 'center', 40); k.prompts([['B', V.toolsNow.back || 'Close']], R, R + 72, 'center', 40); }, 1090);
   toolsMesh.renderOrder = 24;
+  if (kept) { toolsMesh.position.copy(kept[0]); toolsMesh.quaternion.copy(kept[1]); V.scene.add(toolsMesh); return; }
   fwd.set(0, 0, -1).applyQuaternion(V.head); const yaw = Math.atan2(-fwd.x, -fwd.z), pitch = Math.max(-35, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / V.D - 8)) * V.D, o = V.cam ? V.cam.position : new THREE.Vector3();
   toolsMesh.position.set(o.x - Math.sin(yaw) * Math.cos(pitch) * 1.2, o.y + Math.sin(pitch) * 1.2, o.z - Math.cos(yaw) * Math.cos(pitch) * 1.2); toolsMesh.lookAt(o); V.scene.add(toolsMesh); }
 
-export { toolsDraw };
+export { toolsDraw, toolsMesh };

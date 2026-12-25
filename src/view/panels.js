@@ -42,6 +42,7 @@ const menu = new THREE.Group();
 function makePanels() {
   for (const p of panels) { menu.remove(p); p.geometry.dispose(); p.material.map.dispose(); p.material.dispose(); } panels = [];
   const items = [];
+  if (V.ctl.scheme === 'hands') items.push({ icon: 'layers', lines: ['Tools', 'Fly, Field, Look, Sky'], act: () => self.postMessage({ toolsOpen: true }) }); /* (0.11.33: bare hands on a headset have no Tools button) */
   if (V.geo && !(V.siteKey === 'here' && V.following)) items.push({ icon: 'locate', lines: ['Where I am', 'Within ' + Math.round(V.geo.acc) + ' m'], act: () => V.blink(() => { if (V.siteKey === 'here' && V.here && Math.hypot(V.hereXZ(V.geo.lat, V.geo.lon).x, V.hereXZ(V.geo.lat, V.geo.lon).z) < V.here.size * 0.35) V.standHere(); else return V.loadSite('here').catch((e) => { self.postMessage({ error: e.message }); hint('Where you are', e.message); }); }, 'Where you are') });
   // (0.8.15) one pick: A (or a pinch) always does what the ring is on, so there is no pick mode to set here. Detail is
   // the controller's X; with hands, standing, it is this tile, round where you stand. Rocks are named wherever you go.

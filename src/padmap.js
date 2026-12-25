@@ -60,12 +60,37 @@ export const groupTools = (g) => { const G = TOOL_GROUPS.find((x) => x.id === g)
   return G === TOOL_GROUPS[TOOL_GROUPS.length - 1] ? mine.concat(TOOLS.filter((t) => !TOOL_GROUPS.some((x) => x.tools.includes(t.id)))) : mine; };
 // each button's name, for the report's count of presses
 export const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu', 10: 'left stick press', 11: 'right stick press', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 16: 'Xbox', 17: 'Share' };
-// (0.11.32) the same map in a headset's words: the two Touch controllers (src/xr.js reads them as this controller)
-const TOUCH = { walk: ['LS', 'Left stick'], turn: ['RS', 'Right stick'], zoom: ['T', 'Triggers'], tools: ['LG', 'Left grip: Tools'],
-  step: ['RG', 'Right grip + stick', 'places, turn; stick press: flying view'], card: ['L3', 'Left stick press'], stop: ['\u221e', 'Meta button', 'leave, back to the page'] };
-let touchOn = false;
-export const touchNames = () => { touchOn = true; for (const p of PAD_MAP) { const t = TOUCH[p.act]; if (t) { p.badge = t[0]; p.name = t[1]; if (t[2]) p.what = t[2]; } } };
-// and in the words of the cards, which name the buttons of an Xbox controller
-export const touchWords = (s) => !touchOn ? s : String(s).replace(/D-pad up/g, 'Right stick press').replace(/D-pad down/g, 'Right grip and stick down').replace(/the D-pad/g, 'right grip and stick').replace(/\bLB\b/g, 'left grip').replace(/the View button/gi, 'the left stick, pressed,');
+// (0.11.33, Brian 24 Dec: the Quest's own main controls) what the button card shows on a headset: its Touch controllers in
+// Meta's layout (src/xr.js reads them), or bare hands. With an Xbox controller it is the map above, unchanged.
+const CARDS = { pad: PAD_MAP.slice(), touch: [
+  { act: 'pick', badge: 'T', name: 'Triggers', what: 'pick where you point; flying: slower, faster' },
+  { act: 'grab', badge: 'G', name: 'Grips', what: 'grab the table; both: zoom and turn it' },
+  { act: 'walk', badge: 'LS', name: 'Left stick', what: 'walk, or slide the table; flying: steer' },
+  { act: 'turn', badge: 'RS', name: 'Right stick', what: 'turn; on the table, up and down zooms' },
+  { act: 'pick2', badge: 'A', name: 'Pick', what: 'the same as a trigger' },
+  { act: 'back', badge: 'B', name: 'Back', what: 'to the table; in Tools: back' },
+  { act: 'tools', badge: 'X', name: 'Tools', what: 'or the menu button; point at one' },
+  { act: 'here', badge: 'Y', name: 'Where I am', what: 'go to your spot' },
+  { act: 'card', badge: 'L3', name: 'Left stick press', what: 'this card' },
+  { act: 'detail', badge: 'R3', name: 'Right stick press', what: 'build detail; flying: the view' }],
+hands: [
+  { act: 'pick', badge: '1', name: 'Pinch', what: 'pick where your hand points' },
+  { act: 'grab', badge: '2', name: 'Pinch and move', what: 'grab the table: turn it, slide it' },
+  { act: 'zoom', badge: '3', name: 'Pinch with both hands', what: 'pull apart to zoom, twist to turn' },
+  { act: 'card', badge: '4', name: 'Look at your feet', what: 'Tools, places, back to the table' }] };
+let way = 'pad'; const BUTTONS = Object.fromEntries(PAD_MAP.map((p) => [p.act, p.buttons || []]));
+export const setScheme = (s) => { way = CARDS[s] ? s : 'pad'; PAD_MAP.splice(0, PAD_MAP.length, ...CARDS[way]); };
+export const schemeNow = () => way;
+// the glyph for A in a prompt: the trigger or a pinch where that is the main way to pick
+export const pickGlyph = () => (way === 'hands' ? '1' : 'A');
+// and for the Tools (on the button card by hand: 4, look at your feet)
+export const toolsGlyph = () => (way === 'touch' ? 'X' : way === 'hands' ? '4' : 'LB');
+// and in the words of the cards, which name the buttons of an Xbox controller and the ring you aim with your head
+export const schemeWords = (s) => { if (way === 'pad') return String(s);
+  const p = way === 'hands' ? ['Pinch', 'pinch'] : ['Pull the trigger', 'pull the trigger'];
+  return String(s).replace(/The right stick turns it; the triggers zoom\./, 'The right stick turns and zooms it, or grab it with a grip.').replace(/The sticks spin it, the triggers zoom, X changes the map\./, way === 'hands' ? 'Pinch and move to spin it.' : 'The sticks spin and zoom it, or grab it with a grip. The right stick, pressed, changes the map.')
+    .replace(/Aim the ring at/g, 'Point at').replace(/Put the ring on the (model|ground)/g, 'Point at the $1').replace(/under the ring/g, 'where you point')
+    .replace(/Press A\b/g, p[0]).replace(/press A\b/g, p[1]).replace(/D-pad up/g, 'Right stick press').replace(/; down: watch it/g, '; right grip: watch it').replace(/D-pad down/g, 'Right grip')
+    .replace(/\bX:/g, 'Right stick press:').replace(/\bLB\b/g, 'X').replace(/the View button/gi, 'the left stick, pressed,'); };
 // the buttons of one action
-export const padButtons = (act) => (PAD_MAP.find((p) => p.act === act) || { buttons: [] }).buttons || [];
+export const padButtons = (act) => BUTTONS[act] || [];

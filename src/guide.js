@@ -11,7 +11,9 @@ export const GUIDE_STEPS = [
   { key: 'turn', badge: 'RS', title: 'Turn and zoom the table', line: 'Right stick turns it. The triggers zoom.' },
 ];
 export const GUIDE_END = { key: 'end', badge: 'V', title: 'You are set', line: 'The View button shows every button. Menu stops.' };
-export function guideTouch() { GUIDE_END.badge = 'L3'; GUIDE_END.line = 'Press the left stick to see every button. Left grip: Tools.'; } /* (0.11.32: a headset's Touch controllers) */
+// (0.11.33) a headset's Touch controllers, and an Xbox controller again if that is what you pick up there
+const PAD_WORDS = [...GUIDE_STEPS, GUIDE_END].map((s) => ({ ...s })), TOUCH_WORDS = { stand: ['RT', 'Pull the trigger to stand on it', 'Point at the model, then pull the trigger.'], turn: ['RS', 'Turn and zoom the table', 'Use the right stick, or grab it with a grip.'], end: ['L3', 'You are set', 'Press the left stick to see every button. X: Tools.'] };
+export function guideWords(way) { [...GUIDE_STEPS, GUIDE_END].forEach((s, i) => { Object.assign(s, PAD_WORDS[i]); const t = way === 'touch' && TOUCH_WORDS[s.key]; if (t) [s.badge, s.title, s.line] = t; }); }
 export const STEP_MS = 20000, END_MS = 5000;
 
 // what counts as done, from what the view reports each picture

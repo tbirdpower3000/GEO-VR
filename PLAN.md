@@ -435,3 +435,9 @@ Decided along the way:
   The same page opens a WebXR session in the headset's browser; the Touch controllers are read as the one controller.
   Measured by: the report's "Headset (WebXR)", pictures a second and late share from a run on a Quest (aim: its own rate,
   72 a second or more, under 2% late). Not yet tried on a Quest.
+- 0.11.33, the Quest's own controls (the owner, 24 Dec 2026: "actually make it good for the meta quest", "so it knows what
+  device it is running on and switch to its main controls"). After Meta's guidance: point with the controller or hand,
+  trigger to pick, grip to grab, A and B, the menu button, turning in 45 degree steps, a darker rim while moving. What is in
+  your hands is watched, not guessed (src/xr.js); the device itself is named in src/device.js. The Xbox controls are
+  unchanged. Measured by: the report's "Device" and "controls" lines, and pictures a second as for 0.11.32. Not yet tried
+  on a Quest.
