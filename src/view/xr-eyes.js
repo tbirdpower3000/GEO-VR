@@ -12,7 +12,7 @@ const headM = new THREE.Matrix4(), headInv = new THREE.Matrix4(), one = new THRE
 async function xrBegin(s, draw, ended) { const r = V.renderer, x = r.xr;
   x._useLayers = false; /* (three.js's older of its two ways, one picture for both eyes: the one the emulated headset of the checks can run too) */
   x.setReferenceSpaceType('local'); /* (nought is your head when it starts, as with ARKit) */
-  s.addEventListener('end', () => { smooth(0); r.setAnimationLoop(null); xrv.on = false; session = null; ended(); }, { once: true });
+  s.addEventListener('end', () => { setTimeout(() => smooth(0)); /* (a moment later: three.js, told of the same end just after this, puts that kept picture away itself, and stops part way if it is gone) */ r.setAnimationLoop(null); xrv.on = false; session = null; ended(); }, { once: true });
   await r.setAnimationLoop(draw); /* (before the session: three.js then calls it with each of the headset's pictures) */
   await x.setSession(s); x.enabled = false; /* (three.js keeps the session and its pictures; the eyes are drawn here) */
   x.setFoveation(xr.slow ? 1 : 0.5); /* (the picture's rim, where the lenses blur, drawn coarser: smooth before sharp) */ session = s; rig.identity(); rigged = false; near = far = 0; xrv.on = true;
