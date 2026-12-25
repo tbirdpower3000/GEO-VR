@@ -11,6 +11,7 @@ import { AGES, pointUrl, coastUrl, unitsUrl, parsePoint, coastRings, latWords, d
 import { hint } from './hud.js';
 import { C as KC, cardMesh } from '../hud-kit.js'; /* (0.11.0: the one look for every card) */
 import { fwd } from './panels.js';
+import { toolsGlyph } from '../padmap.js';
 import { V } from './state.js';
 
 const unitsCache = new Map(), pointCache = new Map(), coastCache = new Map();
@@ -72,7 +73,7 @@ function cardDraw() {
     k.text('caption', 'Dot: the spot then. Ring: today.', mx, top + mh + k.sp(2), KC.t2, { max: mw });
     const by = H - M - k.sp(13); k.rule(x, by, inner);
     k.source('Rock record: Macrostrat (CC BY 4.0). Plates and coasts: GPlates, PALEOMAP (Scotese).', x, by + k.sp(3), inner);
-    k.prompts([['LB', step < AGES.length - 1 ? 'Further back' : 'Today'], ['B', 'Close']], x + inner, by + k.sp(8), 'right', k.sp(4)); }, 1024);
+    k.prompts([[toolsGlyph(), step < AGES.length - 1 ? 'Further back' : 'Today'], ['B', 'Close']], x + inner, by + k.sp(8), 'right', k.sp(4)); }, 1024);
   card.renderOrder = 23; card.userData.a = now.shownA || 0; card.material.opacity = 0;
   fwd.set(0, 0, -1).applyQuaternion(V.head); const yaw = Math.atan2(-fwd.x, -fwd.z), pitch = Math.max(-30, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / V.D - 6)) * V.D, o = V.cam ? V.cam.position : new THREE.Vector3();
   if (now.pos) card.position.copy(now.pos); else { card.position.set(o.x - Math.sin(yaw) * Math.cos(pitch) * 1.3, o.y + Math.sin(pitch) * 1.3, o.z - Math.cos(yaw) * Math.cos(pitch) * 1.3); now.pos = card.position.clone(); }

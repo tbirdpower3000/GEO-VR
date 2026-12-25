@@ -8,14 +8,20 @@
 const crypto = require('crypto');
 const SHA = 'fa686037e908e1434cb24db9d9a1facf56018f0f2e3acab8438dd0779786c1f7';
 module.exports = async ({ b, port, ok, errs, path, fs, root }) => {
-  // the two controllers as one: every button of the map, and the right grip that turns the right stick into the D-pad
+  // the two controllers as one (0.11.33: in Meta's own layout), at the table, in flight and at the microscope
   const src = fs.readFileSync(path.join(root, 'src/xr.js'), 'utf8'), { touchPad } = await import('data:text/javascript,' + encodeURIComponent(src));
-  const btn = (...on) => Array.from({ length: 7 }, (_, i) => ({ pressed: on.includes(i), value: on.includes(i) ? 1 : 0 })), hand = (on = [], x = 0, y = 0) => ({ axes: [0, 0, x, y], buttons: btn(...on) });
-  const held = (L, R) => touchPad(L, R).buttons.flatMap((v, i) => (v.pressed ? [i] : []));
-  const got = [[[], [4]], [[], [5]], [[4], []], [[5], []], [[1], []], [[0], []], [[], [0]], [[3], []], [[], [3]], [[], [1]]].map(([l, r]) => held(hand(l), hand(r)).join('+')).join(' ');
-  ok(got === '0 1 2 3 4 6 7 8 12 ', 'Quest: A, B, X, Y, left grip (Tools), triggers and stick presses land on their buttons; the right grip alone does nothing (' + got + ')');
-  const d1 = held(hand(), hand([1], 0, 0.9)), stay = touchPad(hand(), hand([], 0, 0.9)), mid = touchPad(hand(), hand()), turn = touchPad(hand(), hand([], 0.9, 0));
-  ok(d1.join() === '13' && !stay.axes[3] && !mid.axes[2] && turn.axes[2] === 0.9, 'Quest: the right grip with the right stick is the D-pad, and letting the grip go first turns nothing');
+  const btn = (...on) => Array.from({ length: 8 }, (_, i) => ({ pressed: on.includes(i), value: on.includes(i) ? 1 : 0 })), hand = (on = [], x = 0, y = 0) => ({ axes: [0, 0, x, y], buttons: btn(...on) });
+  const held = (L, R, o) => touchPad(L, R, o).buttons.flatMap((v, i) => (v.pressed ? [i] : [])).join('+') || '-';
+  const all = (o) => [[[], [4]], [[], [5]], [[4], []], [[7], []], [[5], []], [[1], []], [[], [1]], [[0], []], [[], [0]], [[3], []], [[], [3]]].map(([l, r]) => held(hand(l), hand(r), o)).join(' ');
+  const got = all(), jet = all({ fly: 'jet' }), drone = all({ fly: 'drone' }), hab = all({ fly: 'hab' });
+  ok(got === '0 1 4 4 3 - - - - 8 2', 'Quest: A picks, B goes back, X and the menu button open Tools, Y is Where I am, the sticks pressed are the card and detail; triggers and grips are for pointing and grabbing (' + got + ')');
+  ok(jet === '0 1 4 4 3 - - 6 7 8 12' && drone === '0 1 4 4 3 - 13 6 7 8 12' && hab === '0 1 4 4 3 - - 6 7 8 2', 'Quest: flying, the triggers are the throttle and the right stick, pressed, changes the view (' + jet + '; drone ' + drone + '; balloon ' + hab + ')');
+  const sc = { scope: true }, d1 = held(hand(), hand([1], 0, 0.9), sc), stay = touchPad(hand(), hand([], 0, 0.9), sc), mid = touchPad(hand(), hand(), sc), turn = touchPad(hand(), hand([], 0.9, 0), sc);
+  ok(d1 === '13' && !stay.axes[3] && !mid.axes[2] && turn.axes[2] === 0.9, 'Quest: at the microscope the right grip with the right stick is the D-pad, and letting the grip go first turns nothing');
+  // what it is running on, from what browsers say of themselves
+  const { deviceOf } = await import('data:text/javascript,' + encodeURIComponent(fs.readFileSync(path.join(root, 'src/device.js'), 'utf8')));
+  const X = (q) => 'Mozilla/5.0 (X11; Linux x86_64; ' + q + ') AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/140.0.0.0 VR Safari/537.36', kinds = [deviceOf({ ua: X('Quest 3') }), deviceOf({ ua: X('Quest Pro') }), deviceOf({ ua: X('Quest 2') }), deviceOf({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' }), deviceOf({ ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)', touch: 5 }), deviceOf({ ua: 'Mozilla/5.0 (Linux; Android 15; Pixel 9)' }), deviceOf({ ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })].map((d) => d.name + '/' + d.main).join(', ');
+  ok(kinds === 'Meta Quest 3 or 3S/touch, Meta Quest Pro/touch, Meta Quest 2/touch, iPhone/pad, iPad/pad, Android phone or tablet/pad, a computer/pad', 'Device: a Quest, an iPhone, an iPad, an Android phone and a computer are told apart, each with its main controls (' + kinds + ')');
 
   const code = process.env.IWER_DIR ? fs.readFileSync(path.join(process.env.IWER_DIR, 'build/iwer.min.js')) : Buffer.from(await (await fetch('https://cdn.jsdelivr.net/npm/iwer@2.10.0/build/iwer.min.js')).arrayBuffer());
   ok(crypto.createHash('sha256').update(code).digest('hex') === SHA, 'Quest: the made-up headset is the pinned one');
@@ -44,17 +50,57 @@ module.exports = async ({ b, port, ok, errs, path, fs, root }) => {
     const eyes = () => pg.evaluate(() => { const { a, w, h } = window.__eyes(), half = w / 2; const cols = [new Set(), new Set()]; let diff = 0;
       for (let y = 0; y < h; y += 2) for (let x = 0; x < half; x += 2) { const i = (y * w + x) * 4, j = i + half * 4; cols[0].add((a[i] >> 3) + '/' + (a[i + 1] >> 3)); cols[1].add((a[j] >> 3) + '/' + (a[j + 1] >> 3)); if (Math.abs(a[i] - a[j]) + Math.abs(a[i + 1] - a[j + 1]) > 24) diff++; }
       return { left: cols[0].size, right: cols[1].size, diff }; });
-    await pg.evaluate(() => { window.__quest.quaternion.set(-0.25, 0, 0, 0.968); }); await until(() => window.geoVR.last().aim === 'ground');
+    await pg.evaluate(() => { window.__quest.quaternion.set(-0.25, 0, 0, 0.968); }); await until(() => window.geoVR.last().ar);
     const e = await eyes(); ok(e.left > 40 && e.right > 40 && e.diff > 100, 'Quest: both eyes show the model, each from its own place (' + JSON.stringify(e) + ')');
     await pg.evaluate(() => { window.__quest.position.x += 0.2; });
     const near = await until(() => { const a = window.geoVR.last().ar; return a && Math.abs(a.x - 0.2) < 0.02; }); ok(near, 'Quest: a 20 cm step to the side moves you 20 cm beside the table (' + JSON.stringify((await last()).ar) + ')');
     const press = async (h, id) => { const set = (v) => pg.evaluate(([h2, id2, v2]) => window.__quest.controllers[h2].updateButtonValue(id2, v2), [h, id, v]); const n = await pg.evaluate(() => new Promise((r) => window.__quest.activeSession.requestAnimationFrame(() => r(1)))); await set(1); await pg.evaluate(() => new Promise((r) => { let k = 0; const f = () => (++k > 3 ? r() : window.__quest.activeSession.requestAnimationFrame(f)); f(); })); await set(0); await pg.evaluate(() => new Promise((r) => { let k = 0; const f = () => (++k > 3 ? r() : window.__quest.activeSession.requestAnimationFrame(f)); f(); })); return n; };
-    await press('right', 'a-button'); ok(await until(() => window.geoVR.last().mode === 'standing at full size'), 'Quest: A stands you on the model at full size');
-    await press('left', 'squeeze'); const tools = await pg.evaluate(() => window.geoVR.tools()); ok(tools.open && tools.level === 'groups', 'Quest: the left grip opens Tools');
-    await press('right', 'a-button'); await press('right', 'a-button'); ok(await until(() => window.geoVR.last().flight.on), 'Quest: left grip, A, A takes off');
-    await press('right', 'b-button'); ok(await until(() => !window.geoVR.last().flight.on), 'Quest: B lands');
+    // (0.11.33) pointing: a controller is turned to a spot (metres from where the head began: the table's middle is 1.15 m ahead)
+    const frames = (n = 4) => pg.evaluate((n2) => new Promise((r) => { let k = 0; const f = () => (++k > n2 ? r() : window.__quest.activeSession.requestAnimationFrame(f)); f(); }), n);
+    const point = (h, at, kind = 'controllers') => pg.evaluate(([h2, a, k]) => { const c = window.__quest[k][h2], p = c.position, d = [a[0] - p.x, 1.6 + a[1] - p.y, a[2] - p.z], l = Math.hypot(...d), [x, y, z] = d.map((v) => v / l), w = 1 - z, q = [y, -x, 0, w], m = Math.hypot(...q); c.quaternion.set(q[0] / m, q[1] / m, 0, w / m); }, [h, at, kind]);
+    const place = (h, x, y, z) => pg.evaluate(([h2, x2, y2, z2]) => window.__quest.controllers[h2].position.set(x2, y2, z2), [h, x, y, z]);
+    const stick = (h, x, y) => pg.evaluate(([h2, x2, y2]) => window.__quest.controllers[h2].updateAxes('thumbstick', x2, y2), [h, x, y]), setB = (h, id, v) => pg.evaluate(([h2, i, v2]) => window.__quest.controllers[h2].updateButtonValue(i, v2), [h, id, v]);
+    const X2 = () => window.geoVR.last().xr;
+    await pg.evaluate(() => { window.__quest.quaternion.set(0, 0, 0, 1); }); await point('right', [0, 2, -1]); await place('left', -0.25, 1.3, -0.3); await until(() => window.geoVR.last().aim === '');
+    await point('right', [0, -0.55, -1.15]); ok(await until(() => { const l = window.geoVR.last(); return l.aim === 'ground' && l.xr.scheme === 'touch' && l.xr.beam; }), 'Quest: the controller aims, with its beam shown, while the head looks straight ahead');
+    // grabbing: one grip turns the table; both, pulled apart, make it bigger
+    const tv = async () => (await until(() => true), await pg.waitForTimeout(1100), (await last()).tableView);
+    await place('right', 0.3, 1.1, -0.9); await frames(); await setB('right', 'squeeze', 1); await frames(); await place('right', 0.3, 1.1, -1.3); await frames(); await setB('right', 'squeeze', 0); const g1 = await tv();
+    ok(Math.abs(g1.yaw) > 20 && g1.zoom === 1, 'Quest: a grip grabs the table and turns it with the hand (' + g1.yaw + ' degrees)');
+    await place('right', 0.2, 1.1, -1); await place('left', -0.2, 1.1, -1); await frames(); await setB('right', 'squeeze', 1); await setB('left', 'squeeze', 1); await frames(); for (const x of [0.24, 0.28, 0.32, 0.36, 0.4]) { await place('right', x, 1.1, -1); await place('left', -x, 1.1, -1); await frames(3); } await setB('right', 'squeeze', 0); await setB('left', 'squeeze', 0); const g2 = await tv();
+    ok(g2.zoom > 1.8 && g2.zoom < 2.2 && Math.abs(g2.yaw - g1.yaw) < 3, 'Quest: both grips pulled to twice as far apart show it twice as big (' + g2.zoom.toFixed(2) + ' times)');
+    await stick('right', 0, 1); await frames(40); await stick('right', 0, 0); const g3 = await tv(); ok(g3.zoom < g2.zoom, 'Quest: the right stick pulled back zooms out (' + g3.zoom.toFixed(2) + ' times)');
+    // the trigger picks where that hand points: the left one takes over the pointing by being pulled
+    await place('right', 0.25, 1.3, -0.3); await place('left', -0.25, 1.3, -0.3); await point('right', [0, 2, -1]); await point('left', [0, -0.55, -1.15]); await frames();
+    await press('left', 'trigger'); ok(await until(() => window.geoVR.last().mode === 'standing at full size' && window.geoVR.last().xr.hand === 'left'), 'Quest: the other controller\'s trigger takes over and stands you where it points');
+    await frames(20); const yaw0 = (await last()).xr.yaw; await stick('right', 1, 0); await frames(12); await stick('right', 0, 0); await frames(6);
+    ok(await until((y) => { const d = ((window.geoVR.last().xr.yaw - y) % 360 + 540) % 360 - 180; return Math.abs(d + 45) < 2; }, yaw0), 'Quest: standing, the right stick turns you 45 degrees at a push, once (' + JSON.stringify((await last()).xr.snaps) + ')');
+    await stick('left', 0, -1); ok(await until(() => window.geoVR.last().xr.shade > 0.5), 'Quest: walking darkens the rim (Comfort)'); await stick('left', 0, 0);
+    // Tools: X opens the wheel, which is pointed at; the first group is at its top
+    await press('left', 'x-button'); let tools = await pg.evaluate(() => window.geoVR.tools()); ok(tools.open && tools.level === 'groups', 'Quest: X opens Tools');
+    await press('right', 'a-button'); await press('right', 'a-button'); ok(await until(() => window.geoVR.last().flight.on && window.geoVR.last().xr.fly === 'jet'), 'Quest: X, A, A takes off'); ok(await until(() => !window.geoVR.last().xr.beam), 'Quest: flying, the beam is put away');
+    await press('right', 'b-button'); ok(await until(() => !window.geoVR.last().flight.on), 'Quest: B lands'); await press('right', 'b-button'); await until(() => window.geoVR.last().mode === 'on the table'); await frames(30);
+    ok(await until(() => Math.abs(window.geoVR.last().xr.yaw) < 2), 'Quest: back at the table, it is ahead of you again');
+    // the wheel stands 1.2 m ahead of the head (20 cm to the right now), a little below (8 degrees): its right-hand place, then its middle, then beside it
+    await press('left', 'x-button'); await point('left', [0.4, -0.167, -1.19]); await until(() => window.geoVR.last().xr.wheel === 1); tools = await pg.evaluate(() => window.geoVR.tools()); ok(tools.open && tools.sel === 1, 'Quest: the wheel follows what you point at (' + tools.sel + ', ' + JSON.stringify((await last()).xr) + ')');
+    await press('left', 'trigger'); tools = await pg.evaluate(() => window.geoVR.tools()); ok(tools.level === 'tools' && tools.group === 'field', 'Quest: the trigger opens the group pointed at (' + tools.group + ')');
+    await point('left', [0.2, -0.167, -1.19]); await frames(); await press('left', 'trigger'); tools = await pg.evaluate(() => window.geoVR.tools()); ok(tools.open && tools.level === 'groups', 'Quest: the wheel\'s middle goes back');
+    await point('left', [1.1, 0.3, -1]); await frames(); await press('left', 'trigger'); ok(!(await pg.evaluate(() => window.geoVR.tools().open)), 'Quest: a trigger beside the wheel closes it');
+    // an Xbox controller picked up on the headset: its own map and the ring aimed with the head; a Touch button brings the Quest's back
+    await pg.evaluate(() => { const b = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), g = { id: 'Xbox Wireless Controller', connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: b }; window.__pad = g; navigator.getGamepads = () => [g]; b[4].pressed = true; });
+    ok(await until(() => window.geoVR.last().xr.scheme === 'pad' && !window.geoVR.last().xr.beam), 'Quest: an Xbox controller, once pressed, takes over with its own controls'); await pg.evaluate(() => { window.__pad.buttons[4].pressed = false; }); await frames();
+    await pg.evaluate(() => { window.__pad.buttons[4].pressed = true; }); await frames(); await pg.evaluate(() => { window.__pad.buttons[4].pressed = false; }); ok(await pg.evaluate(() => window.geoVR.tools().open), 'Quest: there its LB opens Tools, as on the phone'); await pg.evaluate(() => { window.__pad.buttons[1].pressed = true; }); await frames(); await pg.evaluate(() => { window.__pad.buttons[1].pressed = false; }); await frames();
+    await press('right', 'thumbstick'); ok(await until(() => window.geoVR.last().xr.scheme === 'touch'), 'Quest: a press on a Touch controller brings the Quest\'s own back');
+    // bare hands: the controllers put down
+    await pg.evaluate(() => { const q = window.__quest; q.primaryInputMode = 'hand'; q.hands.left.position.set(-0.2, 1.3, -0.3); q.hands.right.position.set(0.2, 1.3, -0.3); }); await point('left', [0, -0.55, -1.15], 'hands'); await point('right', [0, -0.55, -1.15], 'hands'); /* (the hand that pointed last goes on pointing: the left; the right one's pinch then takes over) */
+    ok(await until(() => { const l = window.geoVR.last(); return l.xr.scheme === 'hands' && l.xr.hand === 'left' && l.aim === 'ground'; }), 'Quest: with the controllers put down, a hand points (' + JSON.stringify([(await last()).aim, (await last()).xr, await pg.evaluate(() => [...window.__quest.activeSession.inputSources].map((i) => [i.handedness, !!i.hand, i.profiles[0]]))]) + ')');
+    const pinch = async (v) => { await pg.evaluate((v2) => window.__quest.hands.right.updatePinchValue(v2), v); await frames(); };
+    const yawA = (await tv()).yaw; await pinch(1); for (const x of [0.25, 0.3, 0.35, 0.4]) { await pg.evaluate((x2) => window.__quest.hands.right.position.set(x2, 1.3, -0.3), x); await frames(3); } await pinch(0); const after = await tv();
+    ok(Math.abs(after.yaw - yawA) > 5 && (await last()).mode === 'on the table', 'Quest: a pinch that moves turns the table and picks nothing (' + yawA + ' to ' + after.yaw + ' degrees)');
+    await pg.evaluate(() => window.__quest.hands.right.position.set(0.2, 1.3, -0.3)); await point('right', [0, -0.55, -1.15], 'hands'); await frames(); await pinch(1); await pinch(0);
+    ok(await until(() => window.geoVR.last().mode === 'standing at full size'), 'Quest: a pinch stands you where the hand points');
     await pg.evaluate(() => window.__quest.activeSession.end()); await pg.waitForFunction(() => !document.getElementById('panel').hidden, null, { timeout: 10000 }).catch(() => {});
-    const rep = await pg.evaluate(() => document.getElementById('txt').value); ok(/Headset \(WebXR\): each eye 300x300/.test(rep), 'Quest: leaving the headset view comes back to the page, with its line in the report');
+    const rep = await pg.evaluate(() => document.getElementById('txt').value); ok(/Headset \(WebXR\): each eye 300x300.*controls: hands/.test(rep) && /Device: Meta Quest 3/.test(rep), 'Quest: leaving the headset view comes back to the page, with its line in the report (' + (rep.match(/(Device|Headset).*/g) || []).join(' | ') + ')');
     await pg.evaluate(() => document.body.prepend(document.getElementById('view'))); /* (the made-up headset puts the canvas back last on the page, over the buttons; a real one never moves it) */
     await pg.click('#go', { timeout: 10000 }); ok(await until(() => window.__quest.activeSession && window.geoVR.last() && window.geoVR.last().xr && !document.getElementById('bar').hidden), 'Quest: Enter VR opens it a second time');
   } finally { await ctx.close(); }

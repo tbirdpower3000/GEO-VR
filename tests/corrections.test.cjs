@@ -212,5 +212,18 @@ const ok = (c, name, why) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${!c 
   ok(/OutputDevice\(conf\['enable'\][^\n]*initial_value=True/.test(h), 'C14 the helper switches the driver board on (enable pin)');
 }
 
+// ---- C15 (24 Dec 2026): "have some sense in code so it knows what device it is running on and switch to its main
+// controls". A Quest gets its Touch controllers' own layout, bare hands get theirs, the Xbox controller keeps its map.
+{
+  const run = (p, out) => { try { return new Function(read(p).replace(/^export /gm, '') + '; return ' + out)(); } catch (e) { ok(false, 'C15 ' + p + ' can be read', e.message); return null; } };
+  const deviceOf = run('src/device.js', 'deviceOf') || (() => ({})), P = run('src/padmap.js', '{ PAD_MAP, setScheme, schemeWords, pickGlyph, toolsGlyph }');
+  ok(deviceOf({ ua: 'Mozilla/5.0 (X11; Linux x86_64; Quest 3) OculusBrowser/41.0' }).main === 'touch' && deviceOf({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)' }).main === 'pad', 'C15 the app knows a Quest from a phone, each with its main controls');
+  if (P) { const now = () => JSON.stringify(P.PAD_MAP), by = (act) => (P.PAD_MAP.find((x) => x.act === act) || {}).name, xbox = now();
+    P.setScheme('touch'); ok(by('pick') === 'Triggers' && by('grab') === 'Grips' && !/\bLB\b|D-pad|"View"/.test(now()) && P.toolsGlyph() === 'X' && !/\bLB\b|under the ring/.test(P.schemeWords('Press LB, or Press A on what is under the ring')), 'C15 on Touch controllers the triggers pick and the grips grab, and nothing names an Xbox button');
+    P.setScheme('hands'); ok(by('pick') === 'Pinch' && /Pinch/.test(P.schemeWords('Press A to start')), 'C15 with bare hands a pinch picks');
+    P.setScheme('pad'); ok(now() === xbox && P.schemeWords('Press A, or LB') === 'Press A, or LB', 'C15 the Xbox controller keeps its own map and words'); }
+  ok(/return t\.length \? 'touch' : T\.length \? 'hands'/.test(read('src/xr.js')) && /setScheme\(s\)/.test(read('src/main.js')) && /m\.scheme/.test(read('src/draw-worker.js')), 'C15 what is in your hands is watched, and the controls and words follow it');
+}
+
 console.log(failed ? `${failed} correction check(s) failed` : 'every correction holds');
 process.exit(failed ? 1 : 0);

@@ -8,10 +8,11 @@
 // (Moved out of src/draw-worker.js, the view's thread, which imports it. What it needs from there comes through V.)
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.webgpu.min.js';
 import { fwd, textPanel, makePanels } from './panels.js';
-import { PAD_MAP, touchWords } from '../padmap.js';
+import { PAD_MAP, schemeWords, schemeNow } from '../padmap.js';
 import { gPitch, gYaw, guide, guideMesh } from './guide-card.js';
 import { kit, C as KC, cardMesh } from '../hud-kit.js'; /* (0.11.0: the one look for every card and readout) */
 import { SOURCES } from '../sources.js';
+import { xr } from '../xr.js';
 import { V } from './state.js'; /* (what this part reads from the view's thread: src/draw-worker.js fills it) */
 const HUD_R = 1.4, HUD_GAP = 0.03, hud = { yaw: 0, pitch: 0, glide: false, glideP: false, overlaps: 0, worst: 0, on: [] };
 const hE = new THREE.Euler(), hDir = new THREE.Vector3(), hY = new THREE.Vector3();
@@ -25,7 +26,7 @@ function makeListen() { if (listenMesh || !V.scene) return; listenMesh = hudCard
 function listenCue(on, ms) { if (!on) { V.listenUntil = 0; return; } makeListen(); if (!listenMesh) return; hudAnchor(); V.listenUntil = performance.now() + (ms || 6000); }
 let hintMesh = null;
 // (0.8.4) with the controller chosen, the words say its buttons, not a pinch
-const padWords = (t0, t = touchWords(t0)) => (V.ctl.with !== 'pad' ? t : String(t).replace('Pinch and move to turn or zoom it.', 'The right stick turns it; the triggers zoom.').replace(/\bpinch\b/g, 'press A').replace(/\bPinch\b/g, 'Press A'));
+const padWords = (t) => schemeWords(V.ctl.with !== 'pad' ? t : String(t).replace('Pinch and move to turn or zoom it.', 'The right stick turns it; the triggers zoom.').replace(/\bpinch\b/g, 'press A').replace(/\bPinch\b/g, 'Press A'));
 // (0.11.0) every card in the column is one kit card (src/hud-kit.js): a small capitals kicker saying what kind of thing it
 // is, the title, figures with their units, the words, a legend when colours mean something, and, for data, the source
 // line (C8: where from, how sure). spec: { kicker, stats: [[value, unit, label]], legend, source, prompts, tone, ms }
@@ -119,19 +120,21 @@ function padCardMesh() {
   const rows = []; for (let q = 0; q < PAD_MAP.length; q += 2) rows.push(PAD_MAP.slice(q, q + 2));
   const W = 1024, M = 20, top = 128, rowH = 100, H = M * 2 + top + rows.length * rowH + 76;
   const m = cardMesh(THREE, 0.8, W, H, (k) => { k.panel(M, M, W - 2 * M, H - 2 * M, {}); const x = M + k.sp(5), inner = W - 2 * M - k.sp(10);
-    k.header(x, M + k.sp(3.5), inner, { kicker: 'Controller', title: 'What each button does' });
+    k.header(x, M + k.sp(3.5), inner, schemeNow() === 'hands' ? { kicker: 'Your hands', title: 'What your hands do' } : { kicker: schemeNow() === 'touch' ? 'Touch controllers' : 'Controller', title: 'What each button does' });
     rows.forEach((r, i) => r.forEach((p, j) => { const cx = x + j * (inner / 2), y = M + top + k.sp(2) + i * rowH + rowH / 2, d = k.sp(6.5);
       k.glyph(p.badge, cx + k.sp(4.5), y, d); k.text('label', p.name, cx + k.sp(11), y - k.sp(2), KC.white, { max: inner / 2 - k.sp(13) }); k.text('caption', p.what, cx + k.sp(11), y + k.sp(2.25), KC.t2, { max: inner / 2 - k.sp(13) }); }));
-    k.rule(x, H - M - 70, inner); k.prompts([[PAD_MAP.find((p) => p.act === 'card').badge, 'Show or hide']], x + inner, H - M - 35, 'right', k.sp(4)); }, 1138);
+    k.rule(x, H - M - 70, inner); if (schemeNow() !== 'hands') k.prompts([[PAD_MAP.find((p) => p.act === 'card').badge, 'Show or hide']], x + inner, H - M - 35, 'right', k.sp(4)); }, 1138);
   m.renderOrder = 21; return m; }
 function padCardPlace(yaw) { fwd.set(0, 0, -1).applyQuaternion(V.head); if (yaw == null) { padYaw = Math.atan2(-fwd.x, -fwd.z); padPitch = Math.max(-40, Math.min(10, Math.asin(Math.max(-1, Math.min(1, fwd.y))) / V.D - 17)) * V.D; } const hp = padPitch, o = V.cam ? V.cam.position : V.UP.clone().setY(0);
   padMesh.position.set(o.x - Math.sin(padYaw) * Math.cos(hp) * 1.3, o.y + Math.sin(hp) * 1.3, o.z - Math.cos(padYaw) * Math.cos(hp) * 1.3); padMesh.rotation.set(hp, padYaw, 0, 'YXZ'); }
+// (0.11.33) other controls picked up on a headset: the card is made again in their words
+function padCardNew() { if (padMesh) { hudFree(padMesh); padMesh = null; } }
 function padCardStep(now, dt = 0) {
   if (V.padWant && V.ready && !V.fadeAct) { const w = V.padWant; V.padWant = null; const on = w === 'show' || (w === 'toggle' && !(padMesh && now < padUntil));
     if (on) { if (!padMesh) { padMesh = padCardMesh(); padMesh.userData.a = 0; padMesh.material.opacity = 0; V.scene.add(padMesh); } padCardPlace(); padUntil = w === 'show' ? now + 12000 : now + 600000; V.padShown++; } else padUntil = 0; }
-  if (!padMesh) return; const u = padMesh.userData, want = now < padUntil && !V.menuOn; /* (0.8.9: it fades in and out, never pops) */
+  if (!padMesh) return; const u = padMesh.userData, want = now < padUntil && !V.menuOn && !(xr.session && V.toolsNow.open); /* (0.8.9: it fades in and out, never pops) */
   u.a = want ? Math.min(1, u.a + dt / 0.22) : Math.max(0, u.a - dt / 0.3); padMesh.material.opacity = u.a * u.a * (3 - 2 * u.a); padMesh.visible = u.a > 0;
   if (padMesh.visible) { fwd.set(0, 0, -1).applyQuaternion(V.head); let dy = Math.atan2(-fwd.x, -fwd.z) - padYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (Math.abs(dy) > 25 * V.D) padGlide = true; else if (Math.abs(dy) < 2 * V.D) padGlide = false;
     if (padGlide) { padYaw += dy * 0.08; padCardPlace(padYaw); } /* (turned away, it glides after you, never jumps) */ padMesh.lookAt(V.cam ? V.cam.position : V.UP.clone().setY(0)); } } /* (it faces the eye, level, so its words stay square on) */
 
-export { infoCard, srcLine, hint, wxShown, showWeather, padCardStep, hudStep, hudOverlaps, padMesh, hud, listenCue, hintMesh, makeListen, listenMesh };
+export { infoCard, srcLine, hint, wxShown, showWeather, padCardStep, padCardNew, hudStep, hudOverlaps, padMesh, hud, listenCue, hintMesh, makeListen, listenMesh };
