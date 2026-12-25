@@ -92,13 +92,13 @@ td.n{white-space:nowrap}
 <div class="top">
 <div>
 <h1>GEO-VR tracker</h1>
-<div class="meta">Status as of 24 Dec 2026, 8:20 PM Eastern, from GitHub and the project's threads</div>
+<div class="meta">Status as of 24 Dec 2026, 10:20 PM Eastern, from GitHub and the project's threads</div>
 <p class="meta" id="appbuild" hidden></p>
 </div>
 <div class="figs">
 <div><b>0.11.33</b><span>live on the site</span></div>
 <div><b>0</b><span>pull requests open</span></div>
-<div><b>167</b><span>merged so far</span></div>
+<div><b>169</b><span>merged so far</span></div>
 <div><b>0.11.21</b><span>last tried on phone</span></div>
 </div>
 </div>
@@ -215,7 +215,7 @@ const ws=[
 ["Microscope","done","View and drive your Raspberry Pi microscope from the headset (LB, Look, Microscope), or from the phone or a computer with scope.html. Fixes from your real Pi, a pin map, self-update, a QR code and a start page button (0.11.30); a simulator to test with no Pi and a 16x2 status screen on the rig. Set-up steps are in docs/PI-MICROSCOPE.md. A Zero button resets the step counters without moving, and the simulator matches your rig (0.11.31)."],
 ["Geology tools","done","What rock, deep time, under the ground, gravity and geoid."],
 ["Meta Quest","wait","A first version (0.11.32): Enter VR in the headset's browser, head and both eyes from the headset. The Quest's own controls (0.11.33): point and pick with either Touch controller, grab and zoom with the grips, pinch with hands, step turns with a comfort switch; an Xbox controller still works. The thread is waiting on you. See-through, LiDAR and the hand finder stay phone-only. Checked in Meta's headset emulator; not yet tried on a Quest."],
-["Checks","hold","Red on main after 0.11.33: two Fly drone checks failed (the test drone crashed instead of landing). The rest of the quick check passed."],
+["Checks","done","Green on main again: the Fly drone check now climbs clear of the hillside before flying on (PR 172)."],
 ["GEO-VR 2.0","live","Step 1 on main (0.11.24): Settings, Phone tests, a guided tour of the untried tools and a 5-minute heat test."],
 ["Handoffs","done","Handoff papers for each long piece of work in docs/handoffs/."],
 ["Tracker and feature map","done","In the repo under docs/status/ and on the site; refreshed from these docs every 2 hours."]];
@@ -247,7 +247,7 @@ document.getElementById('links').innerHTML=links.map(l=>`<a href="${l[1]}">${esc
 <script>
 /* Latest iPhone app build, read live from GitHub's iphone-app release, so it is right after every app build.
    ASOF is when this page's own lists were last refreshed: a newer build gets a note. */
-(function(){const ASOF="2026-12-25T01:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
+(function(){const ASOF="2026-12-25T03:20:00Z",el=document.getElementById('appbuild'),A='https://api.github.com/repos/tbirdpower3000/GEO-VR/';
 const j=u=>fetch(A+u).then(r=>r.ok?r.json():null).catch(()=>null);
 j('releases/tags/iphone-app').then(async r=>{if(!r||!el)return;const a=(r.assets||[]).find(x=>/\.ipa$/.test(x.name));if(!a)return;
 const sha=((r.body||'').match(/main at ([0-9a-f]{7})/)||[])[1]||'';const c=sha?await j('commits/'+sha):null;
